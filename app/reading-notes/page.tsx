@@ -85,7 +85,7 @@ export default function ReadingNotesPage() {
         <div className="mb-10 flex flex-col gap-4 sm:flex-row">
           <input
             type="text"
-            placeholder="Search papers..."
+            placeholder="Search literature notes..."
             value={search}
             onChange={(event) => setSearch(event.target.value)}
             className="flex-1 border border-[var(--line)] bg-[var(--panel)] px-4 py-2 text-sm text-[var(--foreground)] placeholder:text-[#526780] focus:border-[#0a9eb6] focus:outline-none"
@@ -106,7 +106,7 @@ export default function ReadingNotesPage() {
         </div>
 
         <p className="mb-5 text-xs font-bold uppercase tracking-[0.26em] text-[#087e99]">
-          {filtered.length} paper{filtered.length !== 1 ? "s" : ""}
+          {filtered.length} note{filtered.length !== 1 ? "s" : ""}
         </p>
 
         <div className="divide-y divide-[var(--line)] border-y border-[var(--line)]">
