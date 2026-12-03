@@ -26,3 +26,7 @@ body{background:var(--background);color:var(--foreground);font-family:var(--font
 html{overflow-x:clip}
 @media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
 @media print{ @page{size:A4;margin:16mm}nav,footer,.print-hide{display:none!important} body,main{background:white!important;color:#111!important}a{text-decoration:none!important} .command-panel{box-shadow:none!important;border:0!important} section{break-inside:avoid} }
+
+/* Keep interactive drawings inside their container on narrow screens. */
+canvas,svg{max-width:100%}
+:focus-visible{outline:2px solid #087e99;outline-offset:3px}
