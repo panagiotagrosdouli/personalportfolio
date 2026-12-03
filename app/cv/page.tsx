@@ -1,3 +1,4 @@
+import { PrintCvButton } from "@/components/portfolio/PrintCvButton";
 import { Footer } from "@/components/portfolio/Footer";
 import { SiteNav } from "@/components/portfolio/SiteNav";
 import { projects } from "@/data/projects";
@@ -7,7 +8,7 @@ const link = "text-[var(--accent)] underline-offset-4 transition hover:underline
 
 function Section({ label, children }: { label: string; children: React.ReactNode }) {
   return (
-    <section className="border-t border-[var(--line)] py-8">
+    <section className="border-t border-[var(--line)] py-10">
       <div className="grid gap-6 sm:grid-cols-[210px_1fr]">
         <p className={`pt-0.5 font-mono text-[11px] font-semibold uppercase tracking-[0.24em] ${accent}`}>{label}</p>
         <div>{children}</div>
@@ -37,6 +38,7 @@ export default function CVPage() {
             <a href="https://www.linkedin.com/in/panagiota-g-b468b0201" target="_blank" rel="noopener noreferrer" className="focus-ring mt-2 inline-flex items-center rounded-full border border-[var(--accent)] px-5 py-3 text-xs font-semibold uppercase tracking-[0.16em] text-[var(--accent)] transition hover:bg-[var(--accent)] hover:text-[var(--background)]">
               LinkedIn profile
             </a>
+            <PrintCvButton />
           </div>
 
           <Section label="Profile">
