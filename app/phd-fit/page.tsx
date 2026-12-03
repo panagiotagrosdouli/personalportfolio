@@ -41,16 +41,16 @@ const topics = [
 
 export default function PhDFitPage() {
   return (
-    <main className="min-h-screen bg-stone-950 text-stone-100">
-      <SiteNav theme="dark" />
+    <main className="min-h-screen bg-[var(--background)] text-[var(--foreground)]">
+      <SiteNav />
 
       <section className="px-6 py-24 md:px-10 lg:px-12">
         <div className="mx-auto max-w-7xl">
-          <p className="mb-5 text-xs font-bold uppercase tracking-[0.26em] text-emerald-400">PhD Fit</p>
-          <h1 className="max-w-6xl font-serif text-6xl leading-[0.88] tracking-[-0.06em] text-white md:text-8xl">
+          <p className="mb-5 text-xs font-bold uppercase tracking-[0.26em] text-[#087e99]">PhD Fit</p>
+          <h1 className="max-w-6xl font-serif text-6xl leading-[0.88] tracking-[-0.06em] text-[var(--foreground)] md:text-8xl">
             A focused case for a robotics PhD.
           </h1>
-          <p className="mt-8 max-w-4xl text-xl leading-10 text-stone-300 md:text-2xl md:leading-[3rem]">
+          <p className="mt-8 max-w-4xl text-xl leading-10 text-[#3c5471] md:text-2xl md:leading-[3rem]">
             I am preparing for PhD environments where perception, prediction, uncertainty, and decision making are studied together for autonomous systems that operate around people.
           </p>
         </div>
@@ -59,27 +59,27 @@ export default function PhDFitPage() {
       <section className="px-6 py-20 md:px-10 lg:px-12">
         <div className="mx-auto grid max-w-7xl gap-8 md:grid-cols-3">
           {fitArguments.map(([title, text]) => (
-            <article key={title} className="rounded-2xl border border-stone-800 bg-stone-900/40 p-7">
-              <h2 className="font-serif text-4xl leading-none tracking-[-0.04em] text-white">{title}</h2>
-              <p className="mt-5 text-sm leading-7 text-stone-400">{text}</p>
+            <article key={title} className="rounded-2xl border border-[var(--line)] bg-[var(--panel)]/40 p-7">
+              <h2 className="font-serif text-4xl leading-none tracking-[-0.04em] text-[var(--foreground)]">{title}</h2>
+              <p className="mt-5 text-sm leading-7 text-[#526780]">{text}</p>
             </article>
           ))}
         </div>
       </section>
 
-      <section className="border-y border-stone-800 bg-stone-900/40 px-6 py-20 md:px-10 lg:px-12">
+      <section className="border-y border-[var(--line)] bg-[var(--panel)]/40 px-6 py-20 md:px-10 lg:px-12">
         <div className="mx-auto grid max-w-7xl gap-12 lg:grid-cols-[0.34fr_0.66fr]">
           <div>
-            <p className="mb-4 text-xs font-bold uppercase tracking-[0.26em] text-emerald-400">What a supervisor sees</p>
-            <h2 className="font-serif text-5xl leading-[0.92] tracking-[-0.05em] text-white">
+            <p className="mb-4 text-xs font-bold uppercase tracking-[0.26em] text-[#087e99]">What a supervisor sees</p>
+            <h2 className="font-serif text-5xl leading-[0.92] tracking-[-0.05em] text-[var(--foreground)]">
               Research direction, technical experience, and motivation.
             </h2>
           </div>
           <div className="grid gap-4">
             {phdSignals.map((signal) => (
-              <article key={signal.name} className="rounded-3xl border border-stone-800 bg-stone-950/50 p-6">
-                <h3 className="font-serif text-3xl leading-none tracking-[-0.04em] text-white">{signal.name}</h3>
-                <p className="mt-4 text-sm leading-7 text-stone-400">{signal.fit}</p>
+              <article key={signal.name} className="rounded-3xl border border-[var(--line)] bg-[var(--background)]/50 p-6">
+                <h3 className="font-serif text-3xl leading-none tracking-[-0.04em] text-[var(--foreground)]">{signal.name}</h3>
+                <p className="mt-4 text-sm leading-7 text-[#526780]">{signal.fit}</p>
               </article>
             ))}
           </div>
@@ -89,36 +89,36 @@ export default function PhDFitPage() {
       <section className="px-6 py-20 md:px-10 lg:px-12">
         <div className="mx-auto grid max-w-7xl gap-12 lg:grid-cols-[0.34fr_0.66fr]">
           <div>
-            <p className="mb-4 text-xs font-bold uppercase tracking-[0.26em] text-emerald-400">Interview Topics</p>
-            <h2 className="font-serif text-5xl leading-[0.92] tracking-[-0.05em] text-white">
+            <p className="mb-4 text-xs font-bold uppercase tracking-[0.26em] text-[#087e99]">Interview Topics</p>
+            <h2 className="font-serif text-5xl leading-[0.92] tracking-[-0.05em] text-[var(--foreground)]">
               Concrete things a professor can ask me about.
             </h2>
           </div>
-          <div className="divide-y divide-stone-800 border-y border-stone-800">
+          <div className="divide-y divide-[var(--line)] border-y border-[var(--line)]">
             {topics.map((topic) => (
-              <div key={topic} className="py-4 text-base leading-8 text-stone-400">{topic}</div>
+              <div key={topic} className="py-4 text-base leading-8 text-[#526780]">{topic}</div>
             ))}
           </div>
         </div>
       </section>
 
       <section className="px-6 py-20 md:px-10 lg:px-12">
-        <div className="mx-auto max-w-7xl border-t border-stone-800 pt-12">
-          <p className="max-w-3xl font-serif text-4xl leading-tight tracking-[-0.04em] text-white">
+        <div className="mx-auto max-w-7xl border-t border-[var(--line)] pt-12">
+          <p className="max-w-3xl font-serif text-4xl leading-tight tracking-[-0.04em] text-[var(--foreground)]">
             I aim to develop my work in trajectory prediction, robotic perception and autonomous planning through rigorous experiments, interdisciplinary collaboration and doctoral research.
           </p>
           <div className="mt-10 flex flex-wrap gap-3 text-xs font-semibold uppercase tracking-[0.16em]">
-            <Link href="/research" className="rounded-full border border-emerald-400 bg-emerald-400 px-5 py-3 text-stone-950 transition hover:bg-emerald-300">
+            <Link href="/research" className="rounded-full border border-[#0a9eb6] bg-[#b9edf5] px-5 py-3 text-[#132546] transition hover:bg-[#d9f6f7]">
               Research Statement
             </Link>
-            <Link href="/projects" className="rounded-full border border-stone-700 px-5 py-3 text-stone-300 transition hover:border-stone-400 hover:text-white">
+            <Link href="/projects" className="rounded-full border border-[var(--line)] px-5 py-3 text-[#3c5471] transition hover:border-[#a7c3d5] hover:text-[var(--foreground)]">
               Research Evidence
             </Link>
           </div>
         </div>
       </section>
 
-      <Footer theme="dark" />
+      <Footer />
     </main>
   );
 }
