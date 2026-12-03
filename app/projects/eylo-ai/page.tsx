@@ -1,6 +1,34 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { SiteNav } from "@/components/portfolio/SiteNav";
 import { Footer } from "@/components/portfolio/Footer";
-export const metadata: Metadata = { title: "EYLO AI", description: "EYLO AI is an AI-powered research and innovation platform founded by Panagiota Grosdouli." };
-export default function EyloPage() { return <main className="folio"><SiteNav /><div className="folio-page"><header className="folio-page-hero"><div><p className="folio-kicker">Research initiative · founder</p><h1>EYLO AI</h1><p>An AI-powered research and innovation platform designed to help transform ideas into evidence-based projects by connecting people with trusted research, collaborators and funding opportunities.</p></div><aside className="folio-page-aside"><strong>Initiative</strong>Founder: Panagiota Grosdouli<br />Powered by EYRA<br />Research infrastructure and innovation</aside></header><section className="folio-research-figure"><div className="folio-eylo-art" style={{ minHeight: 240, background: "#edf1ec", padding: 28 }}><span>IDEA</span><i>→</i><span>PEOPLE</span><i>→</i><span>EVIDENCE</span><small>Conceptual framing · not a product screenshot or measured outcome</small></div><figcaption><small>Founder initiative · early platform presentation</small><h2>Research infrastructure with a human starting point.</h2><p>Powered by EYRA, EYLO reflects an interest in tools that support research workflows, scientific discovery and the transition from early ideas to well-grounded research initiatives.</p><a className="folio-text-link" href="https://eylo.base44.app/" target="_blank" rel="noreferrer">Visit EYLO AI <span aria-hidden="true">↗</span></a></figcaption></section><nav className="folio-page-links" aria-label="Related pages"><Link href="/about">About Panagiota ↗</Link><Link href="/projects">Other selected work ↗</Link></nav></div><Footer /></main>; }
+import { SiteNav } from "@/components/portfolio/SiteNav";
+
+export const metadata: Metadata = {
+  title: "EYLO AI",
+  description: "EYLO AI, a research and innovation initiative founded by Panagiota Grosdouli.",
+};
+
+export default function EyloPage() {
+  return (
+    <main className="min-h-screen bg-[var(--background)] text-[var(--foreground)]">
+      <SiteNav />
+      <article className="mx-auto max-w-6xl px-5 py-14 md:px-8 md:py-20">
+        <header className="max-w-3xl">
+          <p className="text-xs font-semibold uppercase tracking-[0.2em] text-[var(--accent)]">Research initiative · Founder</p>
+          <h1 className="mt-4 font-serif text-5xl leading-tight tracking-[-0.04em] md:text-6xl">EYLO AI</h1>
+          <p className="mt-6 text-lg leading-8 text-[var(--muted)]">An AI-powered research and innovation platform founded by Panagiota Grosdouli. The initiative explores ways to connect people with research, collaborators and funding opportunities.</p>
+        </header>
+        <section className="mt-12 grid gap-8 border-t border-[var(--line)] pt-8 md:grid-cols-[200px_1fr] md:gap-10">
+          <p className="text-xs font-semibold uppercase tracking-[0.18em] text-[var(--accent)]">About the initiative</p>
+          <div className="max-w-3xl space-y-4 text-sm leading-7 text-[var(--muted)]">
+            <p>EYLO is powered by EYRA and reflects an interest in research workflows, scholarly discovery and moving early ideas toward well-grounded projects.</p>
+            <p>This page describes the initiative; it does not claim measured research outcomes or a validated product evaluation.</p>
+            <a href="https://eylo.base44.app/" target="_blank" rel="noreferrer" className="inline-block font-semibold text-[var(--accent)] underline-offset-4 hover:underline">Visit EYLO AI</a>
+          </div>
+        </section>
+        <nav className="mt-10 flex gap-6 border-t border-[var(--line)] pt-6 text-sm font-semibold text-[var(--accent)]" aria-label="Related pages"><Link href="/about" className="underline-offset-4 hover:underline">About</Link><Link href="/projects" className="underline-offset-4 hover:underline">Other projects</Link></nav>
+      </article>
+      <Footer />
+    </main>
+  );
+}

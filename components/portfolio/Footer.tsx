@@ -1,4 +1,48 @@
-import Link from "next/link";
-export function Footer() {
-  return <footer className="folio-footer"><div className="folio-footer-top"><Link href="/" className="folio-footer-brand">Panagiota Grosdouli<span>.</span></Link><p>Electrical &amp; Computer Engineer · Integrated MEng<br />AI, robotics and autonomous systems.</p><div className="folio-footer-links"><Link href="/projects">Projects</Link><Link href="/research">Research</Link><Link href="/about">About</Link><Link href="/cv">CV</Link></div><div className="folio-footer-links"><a href="mailto:p.g2a15@gmail.com">Email ↗</a><a href="https://github.com/panagiotagrosdouli" target="_blank" rel="noreferrer">GitHub ↗</a><a href="https://www.linkedin.com/in/panagiota-g-b468b0201/" target="_blank" rel="noreferrer">LinkedIn ↗</a></div></div><div className="folio-footer-bottom"><span>© {new Date().getFullYear()} Panagiota Grosdouli</span><span>Made with curiosity, evidence &amp; care.</span></div></footer>;
+export function Footer({ theme = "light" }: { theme?: "light" | "dark" }) {
+  const isDark = theme === "dark";
+
+  return (
+    <footer
+      className={
+        isDark
+          ? "bg-stone-950 px-6 py-20 text-stone-50 md:px-10 lg:px-12"
+          : "bg-[#fbfaf7] px-6 py-20 text-stone-950 md:px-10 lg:px-12"
+      }
+    >
+      <div
+        className={`mx-auto flex max-w-7xl flex-col gap-8 border-t pt-12 md:flex-row md:items-end md:justify-between ${isDark ? "border-stone-800" : "border-stone-200"}`}
+      >
+        <div>
+          <p className={`font-serif text-2xl font-semibold tracking-tight ${isDark ? "text-stone-50" : "text-stone-950"}`}>
+            Panagiota Grosdouli
+          </p>
+          <p className={`mt-3 text-base leading-7 ${isDark ? "text-stone-400" : "text-stone-600"}`}>
+            MEng Electrical & Computer Engineering · Democritus University of Thrace
+          </p>
+        </div>
+
+        <div className={`flex gap-8 text-base ${isDark ? "text-stone-400" : "text-stone-600"}`}>
+          <a
+            href="https://github.com/panagiotagrosdouli"
+            target="_blank"
+            rel="noreferrer"
+            className={`transition ${isDark ? "hover:text-white" : "hover:text-stone-950"}`}
+          >
+            GitHub
+          </a>
+          <a
+            href="https://www.linkedin.com/in/panagiota-g-b468b0201/"
+            target="_blank"
+            rel="noreferrer"
+            className={`transition ${isDark ? "hover:text-white" : "hover:text-stone-950"}`}
+          >
+            LinkedIn
+          </a>
+          <a href="mailto:p.g2a15@gmail.com" className={`transition ${isDark ? "hover:text-white" : "hover:text-stone-950"}`}>
+            Email
+          </a>
+        </div>
+      </div>
+    </footer>
+  );
 }

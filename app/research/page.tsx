@@ -1,25 +1,55 @@
 import type { Metadata } from "next";
-import Image from "next/image";
 import Link from "next/link";
-import { SiteNav } from "@/components/portfolio/SiteNav";
 import { Footer } from "@/components/portfolio/Footer";
+import { SiteNav } from "@/components/portfolio/SiteNav";
+import { projects } from "@/data/projects";
 
 export const metadata: Metadata = {
-  title: "Research Direction",
-  description: "Research interests in robotics, computer vision, human-motion prediction, uncertainty-aware navigation and autonomous systems.",
+  title: "Research",
+  description: "Research interests in robotics, artificial intelligence, computer vision, human motion prediction, and autonomous systems.",
 };
-const base = process.env.GITHUB_ACTIONS === "true" ? "/personalportfolio" : "";
-const questions = [
-  { title: "Human motion prediction", body: "How do social context and interaction change possible futures for pedestrians and other vulnerable road users?", href: "/projects/safecrossai" },
-  { title: "Perception & state estimation", body: "How can a system notice that its own estimate is becoming unreliable, and expose that uncertainty to the next decision?", href: "/projects/aegis-vio" },
-  { title: "Navigation under uncertainty", body: "How should an autonomous system balance progress, safety, and the ability to retreat or recover?", href: "/projects/dynnav" },
+
+const themes = [
+  ["Robotics and autonomy", "How autonomous systems perceive, plan and act when the world changes or their observations are incomplete."],
+  ["Human-motion prediction", "Forecasting the motion of pedestrians and other vulnerable road users around intelligent mobility systems."],
+  ["Computer vision", "Scene understanding for robotics, including segmentation and perception in urban environments."],
+  ["State estimation and sensor fusion", "Visual-inertial odometry and multi-modal SLAM that account for changing sensor reliability."],
+  ["Uncertainty-aware navigation", "Using uncertainty, risk and returnability to inform robot planning and recovery decisions."],
+  ["Artificial intelligence", "Learning and reasoning methods evaluated in the context of the systems and decisions they support."],
 ];
+
+const activeProjects = ["safecrossai", "dynnav", "aegis-vio", "adaptive-multimodal-slam"]
+  .map((slug) => projects.find((project) => project.slug === slug))
+  .filter((project): project is (typeof projects)[number] => Boolean(project));
+
 export default function ResearchPage() {
-  return <main className="folio"><SiteNav />
-    <div className="folio-page">
-      <header className="folio-page-hero"><div><p className="folio-kicker">Research direction · questions, not slogans</p><h1>Autonomy with<br /><em>room to question.</em></h1><p>My interests sit where perception, prediction and action meet. A reliable autonomous system needs to know what it sees, what it may have missed, and how much to trust a forecast before it acts.</p></div><aside className="folio-page-aside"><strong>Connected areas</strong>Robotics · artificial intelligence · computer vision · human-motion prediction · uncertainty-aware navigation · autonomous systems</aside></header>
-      <figure className="folio-research-figure"><div><Image src={base + "/project-media/uncertainty-nav-pipeline.svg"} alt="Conceptual system diagram showing sensing, state estimation, uncertainty and navigation decisions" width={1000} height={520} /></div><figcaption><small>Conceptual research diagram · not a measured system result</small><h2>What happens between a signal and a decision?</h2><p>Sensor quality, model uncertainty and possible future motion can shape a plan. The diagram is an explanatory map of research themes; it does not represent a validated integrated system.</p></figcaption></figure>
-      <section aria-labelledby="research-questions"><p className="folio-kicker">Three linked lines of inquiry</p><div className="folio-question-list" id="research-questions">{questions.map((q, i) => <article className="folio-question" key={q.title}><small>0{i + 1} / RESEARCH QUESTION</small><h3><Link href={q.href}>{q.title} ↗</Link></h3><p>{q.body}</p></article>)}</div></section>
-      <nav className="folio-page-links" aria-label="Research resources"><Link href="/research-agenda">Research agenda ↗</Link><Link href="/experiments">Experiment records ↗</Link><Link href="/publications">Research outputs ↗</Link><Link href="/research-map">Research map ↗</Link></nav>
-    </div><Footer /></main>;
+  return (
+    <main className="min-h-screen bg-[var(--background)] text-[var(--foreground)]">
+      <SiteNav />
+      <article className="mx-auto max-w-6xl px-5 py-14 md:px-8 md:py-20">
+        <header className="max-w-3xl">
+          <p className="text-xs font-semibold uppercase tracking-[0.2em] text-[var(--accent)]">Research interests</p>
+          <h1 className="mt-4 font-serif text-5xl leading-tight tracking-[-0.04em] md:text-6xl">Questions across perception, prediction and action.</h1>
+          <p className="mt-6 text-lg leading-8 text-[var(--muted)]">I am interested in how robots and autonomous systems can interpret their surroundings, reason about people and uncertainty, and make dependable decisions. My current work spans robotics, artificial intelligence and computer vision.</p>
+        </header>
+
+        <section className="mt-14 border-t border-[var(--line)] pt-8 md:mt-16 md:grid md:grid-cols-[200px_1fr] md:gap-10">
+          <div><p className="text-xs font-semibold uppercase tracking-[0.18em] text-[var(--accent)]">Areas of interest</p></div>
+          <div className="divide-y divide-[var(--line)] border-y border-[var(--line)]">
+            {themes.map(([title, description]) => <article key={title} className="grid gap-2 py-5 sm:grid-cols-[220px_1fr] sm:gap-6"><h2 className="font-serif text-2xl">{title}</h2><p className="text-sm leading-7 text-[var(--muted)]">{description}</p></article>)}
+          </div>
+        </section>
+
+        <section className="mt-14 border-t border-[var(--line)] pt-8 md:mt-16 md:grid md:grid-cols-[200px_1fr] md:gap-10">
+          <div><p className="text-xs font-semibold uppercase tracking-[0.18em] text-[var(--accent)]">Current work</p></div>
+          <div className="divide-y divide-[var(--line)] border-y border-[var(--line)]">
+            {activeProjects.map((project) => <article key={project.slug} className="grid gap-2 py-5 sm:grid-cols-[220px_1fr] sm:gap-6"><h2 className="font-serif text-2xl"><Link href={`/projects/${project.slug}`} className="hover:text-[var(--accent)]">{project.shortTitle}</Link></h2><div><p className="text-sm leading-7 text-[var(--foreground)]">{project.scientificQuestion}</p><p className="mt-2 text-sm leading-7 text-[var(--muted)]">{project.technicalContribution}</p><p className="mt-2 text-xs text-[var(--muted)]">{project.status}</p></div></article>)}
+          </div>
+        </section>
+
+        <p className="mt-10 text-sm"><Link href="/research-map" className="font-semibold text-[var(--accent)] underline-offset-4 hover:underline">Explore the research map</Link></p>
+      </article>
+      <Footer />
+    </main>
+  );
 }

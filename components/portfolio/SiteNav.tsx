@@ -1,26 +1,86 @@
 "use client";
-import Link from "next/link";
-import { usePathname } from "next/navigation";
-import { useState } from "react";
 
-const links = [
+import { useEffect, useState } from "react";
+import Link from "next/link";
+import { FiMoon, FiSun } from "react-icons/fi";
+
+const primaryLinks = [
+  { label: "Research", href: "/research-map" },
   { label: "Projects", href: "/projects" },
-  { label: "Research", href: "/research" },
-  { label: "About", href: "/about" },
+  { label: "Publications", href: "/publications" },
   { label: "CV", href: "/cv" },
+  { label: "About", href: "/about" },
 ];
 
-export function SiteNav({ theme }: { theme?: "light" | "dark" }) {
-  void theme;
-  const [open, setOpen] = useState(false);
-  const pathname = usePathname();
-  return <header className="folio-nav-wrap">
-    <nav aria-label="Main navigation" className="folio-nav">
-      <Link href="/" aria-label="Panagiota Grosdouli — Home" className="folio-brand"><span>PG<span className="folio-brand-dot">.</span></span><span className="folio-brand-name">PANAGIOTA GROSDOULI<small>ROBOTICS · AI · RESEARCH</small></span></Link>
-      <div className="folio-nav-links">{links.map(link => <Link key={link.href} href={link.href} aria-current={pathname === link.href ? "page" : undefined} className={pathname === link.href ? "active" : ""}>{link.label}</Link>)}</div>
-      <Link className="folio-nav-contact" href="/contact">Let’s talk <span aria-hidden="true">↗</span></Link>
-      <button type="button" className="folio-nav-menu" aria-expanded={open} aria-controls="mobile-nav" onClick={() => setOpen(!open)}>{open ? "Close" : "Menu"}</button>
+type SiteNavProps = {
+  theme?: "light" | "dark";
+};
+
+function getInitialThemePreference(theme?: SiteNavProps["theme"]) {
+  if (theme) return theme === "dark";
+  if (typeof window === "undefined") return false;
+  const stored = window.localStorage.getItem("theme");
+  if (stored) return stored === "dark";
+  return false;
+}
+
+export function SiteNav({ theme }: SiteNavProps) {
+  const [isOpen, setIsOpen] = useState(false);
+  const [isDark, setIsDark] = useState(() => getInitialThemePreference(theme));
+
+  useEffect(() => {
+    document.documentElement.classList.toggle("dark", isDark);
+  }, [isDark]);
+
+  function toggleTheme() {
+    setIsDark((current) => {
+      const next = !current;
+      window.localStorage.setItem("theme", next ? "dark" : "light");
+      return next;
+    });
+  }
+
+  return (
+    <nav className="sticky top-0 z-40 border-b border-[var(--line)] bg-[var(--background)]/92 px-5 py-3 text-sm font-medium text-[var(--muted)] backdrop-blur-xl md:px-8" aria-label="Primary navigation">
+      <div className="mx-auto flex max-w-7xl items-center justify-between gap-6">
+        <Link href="/" className="focus-ring shrink-0 transition hover:text-[var(--accent)]" aria-label="Panagiota Grosdouli research homepage">
+          <span className="block font-serif text-base font-semibold leading-none tracking-[-0.02em] text-[var(--foreground)]">Panagiota Grosdouli</span>
+          <span className="mt-1 block font-mono text-[0.58rem] font-semibold uppercase tracking-[0.22em] text-[var(--muted)]">Robotics · Autonomy · Uncertainty</span>
+        </Link>
+
+        <div className="hidden items-center gap-6 md:flex">
+          {primaryLinks.map((link) => (
+            <Link key={link.label} href={link.href} className="focus-ring whitespace-nowrap transition hover:text-[var(--foreground)]">
+              {link.label}
+            </Link>
+          ))}
+          <Link href="/contact" className="focus-ring rounded-full bg-[var(--foreground)] px-5 py-2.5 text-xs font-semibold text-[var(--background)] transition hover:bg-[var(--accent)]">
+            Contact
+          </Link>
+          <button type="button" onClick={toggleTheme} className="focus-ring inline-flex h-10 w-10 items-center justify-center rounded-full border border-[var(--line)] text-[var(--foreground)] transition hover:border-[var(--accent)]" aria-label="Toggle dark and light mode">
+            {isDark ? <FiSun aria-hidden="true" /> : <FiMoon aria-hidden="true" />}
+          </button>
+        </div>
+
+        <div className="flex items-center gap-3 md:hidden">
+          <button type="button" onClick={toggleTheme} className="focus-ring inline-flex h-10 w-10 items-center justify-center rounded-full border border-[var(--line)] text-[var(--foreground)]" aria-label="Toggle dark and light mode">
+            {isDark ? <FiSun aria-hidden="true" /> : <FiMoon aria-hidden="true" />}
+          </button>
+          <button type="button" aria-expanded={isOpen} aria-controls="mobile-navigation" className="focus-ring rounded-full border border-[var(--line)] px-4 py-2 text-[0.68rem] font-semibold uppercase tracking-[0.18em] text-[var(--foreground)]" onClick={() => setIsOpen((current) => !current)}>
+            {isOpen ? "Close" : "Menu"}
+          </button>
+        </div>
+      </div>
+
+      {isOpen ? (
+        <div id="mobile-navigation" className="mx-auto mt-4 grid max-w-7xl gap-2 border-t border-[var(--line)] pt-4 md:hidden">
+          {[...primaryLinks, { label: "Contact", href: "/contact" }].map((link) => (
+            <Link key={link.label} href={link.href} className="focus-ring rounded-2xl border border-[var(--line)] bg-[var(--panel)] px-4 py-3 text-[var(--foreground)]" onClick={() => setIsOpen(false)}>
+              {link.label}
+            </Link>
+          ))}
+        </div>
+      ) : null}
     </nav>
-    {open ? <nav aria-label="Mobile navigation" id="mobile-nav" className="folio-mobile-nav">{links.map(link => <Link key={link.href} href={link.href} aria-current={pathname === link.href ? "page" : undefined} onClick={() => setOpen(false)}>{link.label}<span aria-hidden="true">↗</span></Link>)}<Link href="/contact" onClick={() => setOpen(false)}>Contact<span aria-hidden="true">↗</span></Link></nav> : null}
-  </header>;
+  );
 }

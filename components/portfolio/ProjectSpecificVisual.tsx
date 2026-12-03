@@ -119,17 +119,17 @@ export function ProjectSpecificVisual({ slug }: { slug: string }) {
   const item = registry[slug];
   if (!item) return null;
   return (
-    <section className="grid gap-5 border-t border-[#dce8f0] py-10 md:grid-cols-[195px_minmax(0,1fr)] md:gap-9" aria-label="Project architecture and figures">
-      <h2 className="pt-1 text-xs font-semibold uppercase tracking-[.15em] text-[#078da8]">System architecture</h2>
+    <section className="grid gap-5 border-t border-[var(--line)] py-10 md:grid-cols-[195px_minmax(0,1fr)] md:gap-9" aria-label="Project architecture and figures">
+      <h2 className="pt-1 text-xs font-semibold uppercase tracking-[.15em] text-[var(--accent)]">System architecture</h2>
       <div className="min-w-0">
-        <p className="max-w-3xl text-sm leading-8 text-[#526780]">{item.narrative}</p>
-        <ol className="mt-7 grid gap-5 border-y border-[#dce8f0] py-5 sm:grid-cols-2 lg:grid-cols-4">
-          {item.stages.map((stage, i) => <li key={stage}><span className="text-xs font-semibold text-[#078da8]">0{i+1}</span><p className="mt-2 text-sm leading-6 text-[#294764]">{stage}</p></li>)}
+        <p className="max-w-3xl text-sm leading-8 text-[var(--muted)]">{item.narrative}</p>
+        <ol className="mt-7 grid gap-5 border-y border-[var(--line)] py-5 sm:grid-cols-2 lg:grid-cols-4">
+          {item.stages.map((stage, i) => <li key={stage}><span className="text-xs font-semibold text-[var(--accent)]">0{i+1}</span><p className="mt-2 text-sm leading-6 text-[var(--foreground)]">{stage}</p></li>)}
         </ol>
         {item.figures?.length ? <div className={"mt-9 grid gap-7 " + (item.figures.length > 1 ? "md:grid-cols-2" : "")}>
           {item.figures.map(fig=><figure key={fig.src} className="min-w-0">
-            <div className="overflow-hidden rounded-xl border border-[#dbe8f0] bg-white"><Image src={assetBase + fig.src} alt={fig.alt} width={1200} height={780} className="max-h-[380px] w-full object-contain"/></div>
-            <figcaption className="mt-3"><p className="text-xs font-semibold uppercase tracking-[.12em] text-[#078da8]">{fig.type}</p><p className="mt-2 font-serif text-2xl font-semibold">{fig.title}</p><p className="mt-1 text-xs leading-6 text-[#526780]">{fig.caption}</p>{fig.source ? <a href={fig.source} target="_blank" rel="noreferrer" className="mt-2 inline-block text-xs font-semibold text-[#078da8] hover:underline">Source repository ↗</a>:null}</figcaption>
+            <div className="overflow-hidden border border-[var(--line)] bg-white"><Image src={assetBase + fig.src} alt={fig.alt} width={1200} height={780} className="max-h-[380px] w-full object-contain"/></div>
+            <figcaption className="mt-3"><p className="text-xs font-semibold uppercase tracking-[.12em] text-[var(--accent)]">{fig.type}</p><p className="mt-2 font-serif text-2xl font-semibold">{fig.title}</p><p className="mt-1 text-xs leading-6 text-[var(--muted)]">{fig.caption}</p>{fig.source ? <a href={fig.source} target="_blank" rel="noreferrer" className="mt-2 inline-block text-xs font-semibold text-[var(--accent)] hover:underline">Source repository ↗</a>:null}</figcaption>
           </figure>)}
         </div>:null}
       </div>

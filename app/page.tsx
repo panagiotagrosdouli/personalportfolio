@@ -1,59 +1,157 @@
-import type { Metadata } from "next";
 import Image from "next/image";
 import Link from "next/link";
 import { SiteNav } from "@/components/portfolio/SiteNav";
 import { Footer } from "@/components/portfolio/Footer";
+import { projects } from "@/data/projects";
 
-export const metadata: Metadata = {
-  title: "Panagiota Grosdouli — Robotics, AI & Research",
-  description: "Electrical and Computer Engineer working on human-motion prediction, robotic perception and uncertainty-aware autonomy.",
-};
+const base = process.env.GITHUB_ACTIONS === "true" ? "/personalportfolio" : "";
+const selectedSlugs = ["safecrossai", "aegis-vio", "dynnav", "adaptive-multimodal-slam"];
+const selectedProjects = selectedSlugs
+  .map((slug) => projects.find((project) => project.slug === slug))
+  .filter((project): project is (typeof projects)[number] => Boolean(project));
 
-const assetBase = process.env.GITHUB_ACTIONS === "true" ? "/personalportfolio" : "";
-const projects = [
-  { title: "SafeCrossAI", eyebrow: "Completed diploma thesis · 2026", description: "Human-motion forecasting for vulnerable road users at smart intersections.", href: "/projects/safecrossai", image: "/datasets/imptc/sample_01_overview.jpg", alt: "Example frame from the smart-intersection dataset used in the diploma thesis", note: "Dataset example · visual context, not a performance result", kind: "thesis" },
-  { title: "DynNav", eyebrow: "Independent robotics research · 2025–", description: "Planning that considers risk, route change and the ability to recover.", href: "/projects/dynnav", image: "/project-media/dynnav-routes.png", alt: "Grid-world route comparison from a DynNav software simulation", note: "Software simulation output · no physical robot claim", kind: "measured" },
-  { title: "Predictive ROS 2 delivery robot", eyebrow: "Gazebo + Nav2 · one CI run verified", description: "Pedestrian tracking, motion prediction, a predictive costmap and a separate velocity supervisor.", href: "/projects/predictive-ros2-delivery-robot", image: "/project-media/concept-predictive-delivery.svg", alt: "Original conceptual illustration of a robot sharing a crossing with pedestrians", note: "Conceptual illustration · one simulator run · ground-truth perception", kind: "concept" },
-  { title: "AEGIS-VIO", eyebrow: "Estimator-health research prototype", description: "Visual–inertial estimation with reliability diagnostics and protective navigation policies.", href: "/projects/aegis-vio", image: "/project-media/concept-aegis-vio.svg", alt: "Conceptual visualisation of estimator-health signals in visual-inertial odometry", note: "Conceptual figure · synthetic prototype, not a VIO benchmark", kind: "concept" },
-];
+function Section({
+  id,
+  label,
+  title,
+  children,
+}: {
+  id: string;
+  label: string;
+  title: string;
+  children: React.ReactNode;
+}) {
+  return (
+    <section id={id} className="scroll-mt-24 py-16 md:py-20">
+      <div className="grid gap-8 border-t border-stone-300 pt-8 md:grid-cols-[200px_1fr] md:gap-10 md:pt-10">
+        <p className="text-[11px] font-semibold uppercase tracking-[0.24em] text-[#245c49]">{label}</p>
+        <div>
+          <h2 className="font-serif text-3xl leading-tight tracking-[-0.035em] text-stone-950 md:text-4xl">{title}</h2>
+          <div className="mt-6">{children}</div>
+        </div>
+      </div>
+    </section>
+  );
+}
 
 export default function Home() {
   return (
-    <main className="folio">
+    <main className="min-h-screen bg-[#fbfaf7] text-stone-950 selection:bg-[#d7ede4] selection:text-[#12372a]">
       <SiteNav />
-      <section className="folio-hero">
-        <div className="folio-hero-inner">
-          <div className="folio-intro">
-            <p className="folio-kicker"><span className="folio-kicker-dot" /> Engineer · researcher · founder</p>
-            <h1>Building intelligence<br />that understands<br /><em>its uncertainty.</em></h1>
-            <p className="folio-lead">I’m Panagiota, an electrical and computer engineer working across human-motion prediction, robotic perception and safer autonomous systems.</p>
-            <p className="folio-degree">Electrical &amp; Computer Engineering <span>·</span> Integrated MEng <span>·</span> Democritus University of Thrace</p>
-            <div className="folio-actions"><Link className="folio-button" href="#selected-work">Explore selected work <span aria-hidden="true">↗</span></Link><Link className="folio-text-link" href="/research">Research direction <span aria-hidden="true">↗</span></Link></div>
+      <div className="mx-auto max-w-6xl px-5 md:px-8">
+        <header className="grid gap-12 py-16 md:grid-cols-[1fr_300px] md:items-center md:py-20 lg:grid-cols-[1fr_340px] lg:gap-16">
+          <div>
+            <p className="text-[11px] font-semibold uppercase tracking-[0.26em] text-[#245c49]">Robotics · Human Motion · Safe Autonomy</p>
+            <h1 className="mt-7 max-w-4xl font-serif text-5xl leading-[0.98] tracking-[-0.055em] text-stone-950 sm:text-6xl md:text-7xl">Panagiota Grosdouli</h1>
+            <p className="mt-6 max-w-2xl text-2xl leading-tight tracking-[-0.025em] text-stone-950 md:text-3xl">Electrical &amp; Computer Engineer (Integrated MEng)</p>
+            <p className="mt-5 max-w-2xl text-base leading-8 text-stone-600 md:text-lg">
+              I work across artificial intelligence, computer vision and robotics, with research interests in human-motion prediction, uncertainty-aware navigation and autonomous systems.
+            </p>
+            <p className="mt-5 text-sm leading-7 text-stone-600">Democritus University of Thrace · Diploma awarded 2026</p>
+            <div className="mt-8 flex flex-wrap gap-3 text-sm font-medium">
+              <Link href="#research" className="border border-stone-950 px-5 py-3 text-stone-950 transition hover:bg-stone-950 hover:text-white">Research</Link>
+              <Link href="/projects" className="border border-stone-300 px-5 py-3 text-stone-700 transition hover:border-stone-950 hover:text-stone-950">Projects</Link>
+              <Link href="/cv" className="border border-stone-300 px-5 py-3 text-stone-700 transition hover:border-stone-950 hover:text-stone-950">CV</Link>
+            </div>
           </div>
-          <figure className="folio-portrait">
-            <div className="folio-portrait-frame"><Image src={assetBase + "/profile.png"} alt="Portrait of Panagiota Grosdouli" width={1448} height={1086} priority sizes="(max-width: 760px) 90vw, 46vw" /></div>
-            <figcaption><span>THE PERSON BEHIND THE SYSTEMS</span><span>ENGINEERING · STORYTELLING</span></figcaption>
-            <span className="folio-portrait-note">Ideas need<br />room to grow.</span>
+          <figure className="mx-auto w-full max-w-[300px] md:mx-0 md:max-w-none">
+            <Image
+              src={`${base}/profile.png`}
+              alt="Portrait of Panagiota Grosdouli"
+              width={720}
+              height={900}
+              priority
+              sizes="(max-width: 768px) 80vw, 340px"
+              className="aspect-[4/5] w-full object-cover grayscale"
+            />
+            <figcaption className="mt-4 border-l border-stone-400 pl-4 text-sm leading-6 text-stone-600">
+              Research in human-aware robotics, prediction, perception and planning under uncertainty.
+            </figcaption>
           </figure>
-        </div>
-        <div className="folio-hero-rule"><span>01</span><span className="folio-rule-line"/><span>Selected work, research &amp; life beyond the lab</span><span>↓</span></div>
-      </section>
+        </header>
 
-      <section id="selected-work" className="folio-section folio-work">
-        <div className="folio-section-heading"><div><p className="folio-kicker">A few questions in motion · 2024—26</p><h2>Research that leaves<br /><em>the page.</em></h2></div><Link href="/projects" className="folio-text-link">All projects <span aria-hidden="true">↗</span></Link></div>
-        <div className="folio-project-grid">
-          {projects.map((project, index) => <Link className={`folio-project folio-project-${index + 1}`} href={project.href} key={project.title}>
-            <div className={`folio-project-image folio-image-${project.kind}`}><Image src={assetBase + project.image} alt={project.alt} fill sizes="(max-width: 760px) 100vw, (max-width: 1100px) 50vw, 44vw" className="folio-project-img" /></div>
-            <div className="folio-project-caption"><div className="folio-project-meta"><span>{project.eyebrow}</span><span aria-hidden="true">↗</span></div><h3>{project.title}</h3><p>{project.description}</p><small>{project.note}</small></div>
-          </Link>)}
-        </div>
-        <div className="folio-more-work"><p>Also exploring</p><Link href="/projects/ros2-risk-aware-navigation">ROS 2 risk-aware navigation <span>↗</span></Link><Link href="/projects/adaptive-multimodal-slam">Adaptive multi-modal SLAM <span>↗</span></Link><Link href="/projects">Urban scene understanding &amp; more <span>↗</span></Link></div>
-      </section>
+        <Section id="research" label="Research direction" title="Perception, prediction and planning for autonomous systems.">
+          <div className="max-w-3xl space-y-4 text-base leading-8 text-stone-700">
+            <p>
+              My work connects questions in robotics, artificial intelligence and computer vision. I am interested in how an autonomous system can make decisions when observations are incomplete, motion is uncertain, or the environment changes.
+            </p>
+            <p>
+              Current research interests include human-motion prediction, robotic perception, visual-inertial estimation, adaptive sensor fusion, uncertainty-aware navigation and safe autonomous systems.
+            </p>
+            <Link href="/research" className="inline-flex text-sm font-semibold text-[#245c49] underline-offset-4 hover:underline">Research interests and questions ↗</Link>
+          </div>
+        </Section>
 
-      <section className="folio-interlude"><div className="folio-interlude-index">02 / RESEARCH</div><div><h2>Perception <span>→</span> prediction <span>→</span><br />safer decisions.</h2><p>How can autonomous systems act well when their view of the world is incomplete? I’m interested in robotics, computer vision, human-motion prediction, uncertainty-aware navigation and autonomous systems.</p><Link href="/research" className="folio-text-link">A closer look at the questions <span aria-hidden="true">↗</span></Link></div><div className="folio-interlude-diagram"><Image src={assetBase + "/project-media/uncertainty-nav-pipeline.svg"} alt="Conceptual process diagram connecting uncertainty to navigation decisions" width={1000} height={520} /><small>Research architecture · conceptual diagram</small></div></section>
+        <Section id="thesis" label="Diploma thesis" title="Trajectory prediction of vulnerable road users at smart intersections.">
+          <div className="grid gap-8 md:grid-cols-[1fr_250px]">
+            <div className="space-y-4 text-base leading-8 text-stone-700">
+              <p>{projects.find((project) => project.slug === "safecrossai")?.overview}</p>
+              <p>{projects.find((project) => project.slug === "safecrossai")?.technicalContribution}</p>
+              <Link href="/projects/safecrossai" className="inline-flex text-sm font-semibold text-[#245c49] underline-offset-4 hover:underline">Read the thesis research record ↗</Link>
+            </div>
+            <aside className="border-t border-stone-300 pt-5 text-sm leading-7 text-stone-600 md:border-l md:border-t-0 md:pl-6 md:pt-0">
+              <p className="font-semibold text-stone-950">Degree</p>
+              <p className="mt-1">Integrated MEng in Electrical &amp; Computer Engineering</p>
+              <p className="mt-5 font-semibold text-stone-950">Thesis</p>
+              <p className="mt-1">Completed 2026 · Grade 10/10</p>
+            </aside>
+          </div>
+        </Section>
 
-      <section className="folio-life"><div><p className="folio-kicker">03 / Outside the lab</p><h2>Curiosity takes<br />different forms.</h2></div><div className="folio-life-copy"><p>Fiction and storytelling, songwriting and radio, photography, running, aviation and film are part of how I look at people, movement and the worlds we imagine.</p><Link href="/about" className="folio-text-link">Meet the person behind the work <span aria-hidden="true">↗</span></Link></div><div className="folio-life-words" aria-label="Creative interests"><span>STORIES</span><span>SOUND</span><span>MOVEMENT</span></div></section>
-      <section className="folio-contact-band"><span className="folio-kicker">04 / Conversation</span><h2>Good work starts<br />with a good question.</h2><p>Open to research collaboration, doctoral opportunities and AI or robotics engineering roles.</p><div><a href="mailto:p.g2a15@gmail.com">Email ↗</a><a href="https://github.com/panagiotagrosdouli" target="_blank" rel="noreferrer">GitHub ↗</a><a href="https://www.linkedin.com/in/panagiota-g-b468b0201/" target="_blank" rel="noreferrer">LinkedIn ↗</a><Link href="/cv">Curriculum vitae ↓</Link></div></section>
+        <Section id="selected-research" label="Selected research" title="Projects presented through their questions and current evidence.">
+          <div className="divide-y divide-stone-300">
+            {selectedProjects.map((project) => (
+              <article key={project.slug} className="grid gap-4 py-7 md:grid-cols-[190px_1fr] md:gap-6">
+                <div>
+                  <h3 className="font-serif text-2xl tracking-[-0.03em] text-stone-950"><Link href={`/projects/${project.slug}`} className="hover:text-[#245c49]">{project.shortTitle}</Link></h3>
+                  <p className="mt-2 text-xs font-semibold uppercase tracking-[0.16em] text-[#245c49]">{project.status}</p>
+                </div>
+                <div className="max-w-3xl">
+                  <p className="text-xs font-semibold uppercase tracking-[0.16em] text-stone-500">Research question</p>
+                  <p className="mt-2 text-base leading-7 text-stone-800">{project.scientificQuestion}</p>
+                  <p className="mt-4 text-xs font-semibold uppercase tracking-[0.16em] text-stone-500">Current contribution</p>
+                  <p className="mt-2 text-sm leading-7 text-stone-700">{project.technicalContribution}</p>
+                </div>
+              </article>
+            ))}
+            <article className="grid gap-4 py-7 md:grid-cols-[190px_1fr] md:gap-6">
+              <div><h3 className="font-serif text-2xl text-stone-950"><Link href="/projects/predictive-ros2-delivery-robot" className="hover:text-[#245c49]">Predictive ROS 2 delivery robot</Link></h3><p className="mt-2 text-xs font-semibold uppercase tracking-[0.16em] text-[#245c49]">Verified simulator run</p></div>
+              <p className="max-w-3xl text-sm leading-7 text-stone-700">A Gazebo and Nav2 integration connecting pedestrian tracking and motion prediction with a predictive costmap and velocity supervisor. The project record distinguishes the verified simulator run from conceptual diagrams and unvalidated future work.</p>
+            </article>
+          </div>
+          <Link href="/projects" className="mt-6 inline-flex text-sm font-semibold text-[#245c49] underline-offset-4 hover:underline">All research projects ↗</Link>
+        </Section>
+
+        <Section id="experience" label="Experience" title="Computer vision internship at OZZIE Robotics.">
+          <div className="max-w-3xl border-l-2 border-[#245c49] pl-6">
+            <p className="text-xs font-semibold uppercase tracking-[0.18em] text-stone-500">2025 · Thessaloniki, Greece</p>
+            <h3 className="mt-3 text-lg font-semibold text-stone-950">Robotics and Computer Vision Intern</h3>
+            <p className="mt-3 text-sm leading-7 text-stone-700">Curated and annotated a task-specific dataset, trained and evaluated a YOLO-based semantic-segmentation model, and contributed to scene understanding for an autonomous delivery robot.</p>
+          </div>
+        </Section>
+
+        <Section id="eylo" label="Research technology" title="EYLO AI.">
+          <div className="max-w-3xl space-y-4 text-base leading-8 text-stone-700">
+            <p>A research workspace connecting scholarly discovery, source-backed reasoning, researchers, funding records and project execution. Its interface keeps source evidence, model inference and uncertainty distinct.</p>
+            <div className="flex flex-wrap gap-5 text-sm font-semibold text-[#245c49]">
+              <Link href="/projects/eylo-ai" className="underline-offset-4 hover:underline">Initiative overview ↗</Link>
+              <a href="https://eyloai.vercel.app/" target="_blank" rel="noreferrer" className="underline-offset-4 hover:underline">Open EYLO ↗</a>
+              <a href="https://github.com/panagiotagrosdouli/eyloai" target="_blank" rel="noreferrer" className="underline-offset-4 hover:underline">Source repository ↗</a>
+            </div>
+          </div>
+        </Section>
+
+        <Section id="interests" label="Beyond research" title="Writing, music and movement.">
+          <div className="max-w-3xl space-y-4 text-base leading-8 text-stone-700">
+            <p>Outside engineering, I write fiction, develop stories and characters, write songs, and produce radio and podcast content. Photography, film, running and aviation are also part of my interests.</p>
+            <div className="flex flex-wrap gap-5 text-sm font-semibold text-[#245c49]">
+              <Link href="/about" className="underline-offset-4 hover:underline">About me ↗</Link>
+              <Link href="/writing" className="underline-offset-4 hover:underline">Writing ↗</Link>
+              <Link href="/contact" className="underline-offset-4 hover:underline">Contact ↗</Link>
+            </div>
+          </div>
+        </Section>
+      </div>
       <Footer />
     </main>
   );
