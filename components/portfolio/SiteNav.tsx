@@ -45,10 +45,10 @@ export function SiteNav({ theme }: SiteNavProps) {
       <div className="mx-auto flex max-w-7xl items-center justify-between gap-6">
         <Link href="/" className="focus-ring shrink-0 transition hover:text-[var(--accent)]" aria-label="Panagiota Grosdouli research homepage">
           <span className="block font-serif text-base font-semibold leading-none tracking-[-0.02em] text-[var(--foreground)]">Panagiota Grosdouli</span>
-          <span className="mt-1 block font-mono text-[0.58rem] font-semibold uppercase tracking-[0.22em] text-[var(--muted)]">Robotics · Autonomy · Uncertainty</span>
+          <span className="mt-1 hidden font-mono text-[0.58rem] font-semibold uppercase tracking-[0.22em] text-[var(--muted)] sm:block">Robotics · Autonomy · Uncertainty</span>
         </Link>
 
-        <div className="hidden items-center gap-6 md:flex">
+        <div className="hidden items-center gap-6 lg:flex">
           {primaryLinks.map((link) => (
             <Link key={link.label} href={link.href} className="focus-ring whitespace-nowrap transition hover:text-[var(--foreground)]">
               {link.label}
@@ -62,7 +62,7 @@ export function SiteNav({ theme }: SiteNavProps) {
           </button>
         </div>
 
-        <div className="flex items-center gap-3 md:hidden">
+        <div className="flex items-center gap-3 lg:hidden">
           <button type="button" onClick={toggleTheme} className="focus-ring inline-flex h-10 w-10 items-center justify-center rounded-full border border-[var(--line)] text-[var(--foreground)]" aria-label="Toggle dark and light mode">
             {isDark ? <FiSun aria-hidden="true" /> : <FiMoon aria-hidden="true" />}
           </button>
@@ -73,7 +73,7 @@ export function SiteNav({ theme }: SiteNavProps) {
       </div>
 
       {isOpen ? (
-        <div id="mobile-navigation" className="mx-auto mt-4 grid max-w-7xl gap-2 border-t border-[var(--line)] pt-4 md:hidden">
+        <div id="mobile-navigation" className="mx-auto mt-4 grid max-w-7xl gap-2 border-t border-[var(--line)] pt-4 lg:hidden">
           {[...primaryLinks, { label: "Contact", href: "/contact" }].map((link) => (
             <Link key={link.label} href={link.href} className="focus-ring rounded-2xl border border-[var(--line)] bg-[var(--panel)] px-4 py-3 text-[var(--foreground)]" onClick={() => setIsOpen(false)}>
               {link.label}
