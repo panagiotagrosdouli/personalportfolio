@@ -32,7 +32,7 @@ export function ResearchMapClient() {
 
   return (
     <div className="grid gap-6 xl:grid-cols-[1fr_360px]">
-      <section className="relative min-h-[680px] overflow-hidden border-y border-[var(--line)] p-4 research-grid" aria-label="Interactive robotics research map">
+      <section className="command-panel relative min-h-[680px] overflow-hidden rounded-[2rem] p-4 research-grid" aria-label="Interactive robotics research map">
         <svg viewBox="0 0 100 100" className="absolute inset-0 h-full w-full" role="img" aria-label="Research graph edges">
           {researchEdges.map((edge) => {
             const source = nodeById(edge.source);
@@ -51,6 +51,7 @@ export function ResearchMapClient() {
                   strokeWidth={activeEdge ? 0.42 : 0.22}
                   strokeDasharray="1.2 1.2"
                 />
+                {activeEdge ? <circle r="0.65" fill="var(--accent)"><animateMotion dur="5s" repeatCount="indefinite" path={`M${source.x},${source.y} L${target.x},${target.y}`} /></circle> : null}
               </g>
             );
           })}
@@ -64,7 +65,7 @@ export function ResearchMapClient() {
               key={node.id}
               type="button"
               onClick={() => setActiveId(node.id)}
-              className={`focus-ring absolute max-w-[172px] -translate-x-1/2 -translate-y-1/2 border px-3 py-2 text-left transition-colors hover:border-[var(--accent)] ${statusClass[node.status]} ${isActive ? "ring-2 ring-[var(--accent)]" : ""} ${isConnected ? "opacity-100" : "opacity-45"}`}
+              className={`focus-ring absolute max-w-[172px] -translate-x-1/2 -translate-y-1/2 rounded-2xl border px-4 py-3 text-left shadow-lg backdrop-blur transition hover:-translate-y-[54%] hover:border-[var(--accent)] ${statusClass[node.status]} ${isActive ? "ring-2 ring-[var(--accent)]" : ""} ${isConnected ? "opacity-100" : "opacity-45"}`}
               style={{ left: `${node.x}%`, top: `${node.y}%` }}
               aria-pressed={isActive}
             >
@@ -75,7 +76,7 @@ export function ResearchMapClient() {
         })}
       </section>
 
-      <aside className="border-t border-[var(--line)] pt-6 xl:border-l xl:border-t-0 xl:pl-6" aria-label="Research node inspector">
+      <aside className="command-panel rounded-[2rem] p-6" aria-label="Research node inspector">
         <div className="flex items-center gap-3 border-b border-[var(--line)] pb-5">
           <FiGitBranch className="text-[var(--accent)]" aria-hidden="true" />
           <div>

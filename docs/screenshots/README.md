@@ -10,3 +10,8 @@ GitHub Actions artifact. That artifact contains `docs/screenshots/*.png`,
 Do not mistake hand-drawn concept illustrations for website or simulator captures.
 No screenshot is committed until the corresponding browser run and commit are verified.
 
+The audit also captures three homepage design directions from
+`docs/design-previews/homepage-previews.html`: editorial, scientific and hybrid.
+Those screenshots are saved as `preview-editorial.png`, `preview-scientific.png`
+and `preview-hybrid.png` in the same CI artifact. The preview captions distinguish
+concept art, dataset context and retained simulation output.
