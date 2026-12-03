@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { FiCpu, FiEye, FiMap, FiNavigation, FiRadio, FiShield } from "react-icons/fi";
 import { SiteNav } from "@/components/portfolio/SiteNav";
+import { Footer } from "@/components/portfolio/Footer";
 
 export const metadata: Metadata = {
   title: "System Architecture",
@@ -54,57 +55,25 @@ const layers = [
 ];
 
 export default function SystemArchitecturePage() {
-  return (
-    <main className="min-h-screen bg-[var(--background)] text-[var(--foreground)]">
-      <SiteNav />
-      <div className="mx-auto max-w-7xl px-5 py-16 md:px-8 md:py-24">
-        <header className="max-w-5xl">
-          <p className="font-mono text-xs font-semibold uppercase tracking-[0.28em] text-[var(--accent)]">System architecture</p>
-          <h1 className="mt-5 font-serif text-5xl leading-[0.95] tracking-[-0.06em] md:text-7xl">A robotics autonomy stack, not a project list.</h1>
-          <p className="mt-8 max-w-3xl text-lg leading-8 text-[var(--muted)]">This architecture explains how the research modules connect from sensing to perception, state estimation, uncertainty, risk, planning, navigation, safety, and simulation. It is conceptual and honest: planned modules remain labelled as future work until implemented and evaluated.</p>
-        </header>
-
-        <section className="mt-14 grid gap-5" aria-label="Robotics research pipeline">
-          {layers.map((layer, index) => {
-            const Icon = layer.icon;
-            return (
-              <article key={layer.title} className="command-panel rounded-[2rem] p-6">
-                <div className="grid gap-6 lg:grid-cols-[220px_1fr] lg:items-start">
-                  <div className="flex items-start gap-4">
-                    <div className="grid h-12 w-12 place-items-center rounded-2xl border border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent)]"><Icon aria-hidden="true" /></div>
-                    <div>
-                      <p className="font-mono text-[0.68rem] uppercase tracking-[0.2em] text-[var(--muted)]">Layer {String(index + 1).padStart(2, "0")}</p>
-                      <h2 className="mt-2 font-serif text-3xl tracking-[-0.04em]">{layer.title}</h2>
-                    </div>
-                  </div>
-                  <div>
-                    <p className="max-w-3xl text-sm leading-7 text-[var(--muted)]">{layer.description}</p>
-                    <div className="mt-5 grid gap-4 md:grid-cols-2">
-                      <section className="rounded-2xl border border-[var(--line)] p-4">
-                        <p className="font-mono text-[0.65rem] uppercase tracking-[0.18em] text-[var(--accent)]">Modules</p>
-                        <div className="mt-3 flex flex-wrap gap-2">{layer.modules.map((item) => <span key={item} className="rounded-full border border-[var(--line)] px-3 py-1 text-xs text-[var(--muted)]">{item}</span>)}</div>
-                      </section>
-                      <section className="rounded-2xl border border-[var(--line)] p-4">
-                        <p className="font-mono text-[0.65rem] uppercase tracking-[0.18em] text-[var(--accent)]">Connected projects</p>
-                        <div className="mt-3 flex flex-wrap gap-2">{layer.projects.map((item) => <span key={item} className="rounded-full border border-[var(--line)] px-3 py-1 text-xs text-[var(--muted)]">{item}</span>)}</div>
-                      </section>
-                    </div>
-                  </div>
-                </div>
-              </article>
-            );
-          })}
-        </section>
-
-        <section className="mt-12 rounded-[2rem] border border-[var(--line)] bg-[var(--panel)] p-6">
-          <p className="font-mono text-xs font-semibold uppercase tracking-[0.22em] text-[var(--accent)]">Architecture rule</p>
-          <p className="mt-4 max-w-4xl text-sm leading-7 text-[var(--muted)]">The diagram is a research operating model, not a claim of a deployed full robot stack. Each block points to current, prototype, planned, or draft work. Quantitative performance remains pending until reproducible results exist.</p>
-          <div className="mt-6 flex flex-wrap gap-3">
-            <Link href="/research-map" className="text-sm font-semibold text-[var(--accent)] underline-offset-4 hover:underline">Open research map</Link>
-            <Link href="/mission-logs" className="text-sm font-semibold text-[var(--accent)] underline-offset-4 hover:underline">Read mission logs</Link>
-          </div>
-        </section>
+  return <main className="min-h-screen bg-[#fbfcfe] text-[#132546]">
+    <SiteNav />
+    <article className="mx-auto max-w-6xl px-6 pb-20 pt-16 md:px-10 md:pt-24">
+      <Link href="/projects" className="text-sm font-semibold text-[#087e99] hover:underline">← Projects</Link>
+      <p className="mt-10 text-xs font-semibold uppercase tracking-[.17em] text-[#078da8]">Conceptual research model</p>
+      <h1 className="mt-4 font-serif text-5xl font-semibold leading-tight tracking-[-.05em] md:text-6xl">Systems architecture.</h1>
+      <p className="mt-5 max-w-3xl text-sm leading-8 text-[#526780]">A conceptual overview of the research themes connecting sensing, perception, estimation, planning and evaluation. It is not a single integrated or validated robotic system.</p>
+      <div className="mt-12 divide-y divide-[#dce8f0] border-y border-[#dce8f0]">
+        {layers.map((layer,index)=>{
+          const Icon=layer.icon;
+          return <section key={layer.title} className="grid gap-5 py-8 md:grid-cols-[205px_minmax(0,1fr)]">
+            <div className="flex items-start gap-3"><Icon aria-hidden="true" className="mt-1 shrink-0 text-[#0a93aa]"/><div><p className="text-xs font-semibold text-[#078da8]">0{index+1}</p><h2 className="mt-2 font-serif text-2xl font-semibold">{layer.title}</h2></div></div>
+            <div><p className="max-w-3xl text-sm leading-8 text-[#526780]">{layer.description}</p><p className="mt-3 text-xs leading-6 text-[#647b90]">Conceptual modules: {layer.modules.join(" · ")}</p><p className="mt-2 text-xs leading-6 text-[#647b90]">Relevant studies: {layer.projects.join(" · ")}</p></div>
+          </section>;
+        })}
       </div>
-    </main>
-  );
+      <p className="mt-8 text-xs leading-7 text-[#647b90]">Individual projects retain separate implementation status, simulation evidence and research limitations. Proposed modules in this model are not evidence of runtime integration.</p>
+      <div className="mt-7 flex flex-wrap gap-6 text-sm font-semibold text-[#087e99]"><Link href="/projects/predictive-ros2-delivery-robot" className="hover:underline">Verified ROS 2 integration ↗</Link><Link href="/research-map" className="hover:underline">Interactive research map ↗</Link></div>
+    </article>
+    <Footer/>
+  </main>;
 }
