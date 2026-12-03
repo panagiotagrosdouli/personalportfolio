@@ -8,8 +8,8 @@ const base = process.env.GITHUB_ACTIONS === "true" ? "/personalportfolio" : "";
 const studies = [
   { number: "01", type: "MEng diploma thesis", title: "SafeCrossAI", description: "Trajectory forecasting for vulnerable road users at smart intersections.", href: "/projects/safecrossai", image: "/datasets/imptc/sample_01_overview.jpg", alt: "Smart-intersection scene from the thesis dataset", color: "bg-[#eaf0f3]" },
   { number: "02", type: "Software simulation · DynNav", title: "DynNav", description: "Risk-aware online replanning and recoverability in autonomous navigation.", href: "/projects/dynnav", image: "/project-media/dynnav-routes.png", alt: "DynNav grid-world simulation route comparison", color: "bg-[#eaf0f3]" },
-  { number: "03", type: "Research scaffold · Architecture", title: "Adaptive Multi-Modal SLAM", description: "Uncertainty-aware SLAM under perceptual degradation; synthetic validation.", href: "/projects/adaptive-multimodal-slam", image: "", alt: "Conceptual adaptive multi-modal SLAM architecture", color: "bg-[#eaf0f3]" },
-  { number: "04", type: "Research design · Architecture", title: "Uncertainty-Aware Navigation", description: "Research on planning under uncertainty; see the case study for validation scope.", href: "/projects/uncertainty-aware-navigation", image: "", alt: "Conceptual uncertainty-aware navigation pipeline", color: "bg-[#eaf0f3]" },
+  { number: "03", type: "Research prototype", title: "Adaptive Multi-Modal SLAM", description: "Uncertainty-aware SLAM under perceptual degradation; synthetic validation.", href: "/projects/adaptive-multimodal-slam", image: "", alt: "Conceptual adaptive multi-modal SLAM architecture", color: "bg-[#eaf0f3]" },
+  { number: "04", type: "Research concept", title: "Uncertainty-Aware Navigation", description: "Research on planning under uncertainty; see the case study for validation scope.", href: "/projects/uncertainty-aware-navigation", image: "", alt: "Conceptual uncertainty-aware navigation pipeline", color: "bg-[#eaf0f3]" },
 ];
 
 export default function Home() {
@@ -55,9 +55,7 @@ export default function Home() {
         </div>
       </section>
 
-      <section className="border-t border-[#dce6ee]"><div className="mx-auto grid max-w-7xl gap-6 px-6 py-12 sm:grid-cols-2 md:px-10 lg:grid-cols-4">{[{title:"Research",href:"/research",description:"Scientific questions and methods."},{title:"Engineering",href:"/projects",description:"Systems, implementation and evidence."},{title:"Doctoral research",href:"/phd-fit",description:"Research direction and academic fit."},{title:"About & CV",href:"/cv",description:"Training and professional experience."}].map(item=><Link key={item.href} href={item.href} className="border-l border-[#dce6ee] pl-5"><h2 className="font-serif text-3xl font-semibold">{item.title} ↗</h2><p className="mt-2 text-sm text-[#4b607b]">{item.description}</p></Link>)}</div></section>
-
-      <section className="bg-[#13254c] text-white"><div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-8 px-6 py-16 md:px-10"><div><p className="text-[11px] font-bold uppercase tracking-[.22em] text-[#6be2f0]">Let&apos;s connect</p><h2 className="mt-4 font-serif text-5xl md:text-6xl">Curious about what&apos;s next?</h2><p className="mt-4 text-sm text-[#c8d7eb]">Actively seeking PhD positions, AI/ML research opportunities and engineering roles.</p></div><Link href="/contact" className="rounded-md bg-[#10c0dc] px-7 py-3.5 text-sm font-semibold text-[#10234a] transition hover:bg-white">Contact me ↗</Link></div></section>
+      <section className="bg-[#13254c] text-white"><div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-8 px-6 py-16 md:px-10"><div><p className="text-[11px] font-bold uppercase tracking-[.22em] text-[#6be2f0]">Let&apos;s connect</p><h2 className="mt-4 font-serif text-5xl md:text-6xl">Research and collaboration.</h2><p className="mt-4 text-sm text-[#c8d7eb]">Actively seeking PhD positions, AI/ML research opportunities and engineering roles.</p></div><Link href="/contact" className="rounded-md bg-[#10c0dc] px-7 py-3.5 text-sm font-semibold text-[#10234a] transition hover:bg-white">Contact me ↗</Link></div></section>
       <Footer />
     </main>
   );

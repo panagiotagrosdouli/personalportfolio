@@ -7,7 +7,7 @@ const link = "text-[var(--accent)] underline-offset-4 transition hover:underline
 
 function Section({ label, children }: { label: string; children: React.ReactNode }) {
   return (
-    <section className="border-t border-[var(--line)] py-14">
+    <section className="border-t border-[var(--line)] py-8">
       <div className="grid gap-6 sm:grid-cols-[210px_1fr]">
         <p className={`pt-0.5 font-mono text-[11px] font-semibold uppercase tracking-[0.24em] ${accent}`}>{label}</p>
         <div>{children}</div>
@@ -27,7 +27,7 @@ export default function CVPage() {
     <main id="cv" className="min-h-screen bg-[var(--background)] text-[var(--foreground)] selection:bg-[var(--accent-soft)]">
       <SiteNav />
       <div className="mx-auto max-w-5xl px-6 py-16 md:px-10 lg:px-12">
-        <div className="command-panel rounded-[2rem] p-6 md:p-8">
+        <div className="p-0">
           <div className="flex flex-wrap items-start justify-between gap-6 pb-10">
             <div>
               <p className={`mb-4 font-mono text-xs font-bold uppercase tracking-[0.26em] ${accent}`}>Curriculum Vitae</p>
