@@ -10,5 +10,5 @@ export default function sitemap(): MetadataRoute.Sitemap {
   return Array.from(new Set([
     ...staticRoutes.map((route) => `${siteUrl}${route}`),
     ...projects.map((project) => `${siteUrl}/projects/${project.slug}`),
-  ])).map((url) => ({ url: url.replace(/\\/$/, "") + "/" }));
+  ])).map((url) => ({ url: url.endsWith("/") ? url : url + "/" }));
 }
