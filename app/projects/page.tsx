@@ -22,7 +22,7 @@ export default function ProjectsPage() {
       <section className="bg-[#142521] text-white">
         <div className="mx-auto max-w-6xl px-6 py-16 md:px-10 md:py-24">
           <p className="text-[11px] font-semibold uppercase tracking-[.23em] text-[#efb09d]">Selected research / 2026</p>
-          <h1 className="mt-6 font-serif text-7xl leading-[.9] tracking-tight md:text-8xl">Ideas into <span className="italic text-[#efb09d]">experiments.</span></h1>
+          <h1 className="mt-6 font-serif text-5xl leading-[.9] tracking-tight min-[360px]:text-6xl sm:text-7xl md:text-8xl">Ideas into <span className="italic text-[#efb09d]">experiments.</span></h1>
           <p className="mt-6 max-w-2xl text-lg leading-8 text-[#c5d2ca]">Research and engineering projects with their questions, methods and available evidence.</p>
         </div>
       </section>
