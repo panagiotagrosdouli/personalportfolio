@@ -27,9 +27,9 @@ export default async function ProjectDetailPage({params}:{params:Promise<{slug:s
   if(!project) notFound();
   const media = projectMedia[slug];
 
-  return <main className="min-h-screen bg-[#fbfcfe] text-[#132546]">
+  return <main className="folio">
     <SiteNav/>
-    <article className="mx-auto max-w-6xl px-6 pb-20 pt-10 md:px-10 md:pb-24 md:pt-16">
+    <article className="folio-page folio-project-detail">
       <Link href="/projects" className="text-sm font-semibold text-[#087e99] hover:underline">← All projects</Link>
       <header className="mt-10">
         <p className="text-xs font-semibold uppercase tracking-[.16em] text-[#078da8]">{project.status} · {project.year}</p>

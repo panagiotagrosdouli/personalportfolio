@@ -3,55 +3,57 @@ import Image from "next/image";
 import Link from "next/link";
 import { SiteNav } from "@/components/portfolio/SiteNav";
 import { Footer } from "@/components/portfolio/Footer";
-import { FeaturedStudyGrid } from "@/components/portfolio/FeaturedStudyGrid";
 
 export const metadata: Metadata = {
-  title: "Panagiota Grosdouli — Research & Engineering",
-  description: "Research and engineering in human-motion prediction, robotic perception and reliable autonomous navigation.",
+  title: "Panagiota Grosdouli — Robotics, AI & Research",
+  description: "Electrical and Computer Engineer working on human-motion prediction, robotic perception and uncertainty-aware autonomy.",
 };
 
-const base = process.env.GITHUB_ACTIONS === "true" ? "/personalportfolio" : "";
+const assetBase = process.env.GITHUB_ACTIONS === "true" ? "/personalportfolio" : "";
+const projects = [
+  { title: "SafeCrossAI", eyebrow: "Completed diploma thesis · 2026", description: "Human-motion forecasting for vulnerable road users at smart intersections.", href: "/projects/safecrossai", image: "/datasets/imptc/sample_01_overview.jpg", alt: "Example frame from the smart-intersection dataset used in the diploma thesis", note: "Dataset example · visual context, not a performance result", kind: "thesis" },
+  { title: "DynNav", eyebrow: "Independent robotics research · 2025–", description: "Planning that considers risk, route change and the ability to recover.", href: "/projects/dynnav", image: "/project-media/dynnav-routes.png", alt: "Grid-world route comparison from a DynNav software simulation", note: "Software simulation output · no physical robot claim", kind: "measured" },
+  { title: "Predictive ROS 2 delivery robot", eyebrow: "Gazebo + Nav2 · one CI run verified", description: "Pedestrian tracking, motion prediction, a predictive costmap and a separate velocity supervisor.", href: "/projects/predictive-ros2-delivery-robot", image: "/project-media/concept-predictive-delivery.svg", alt: "Original conceptual illustration of a robot sharing a crossing with pedestrians", note: "Conceptual illustration · one simulator run · ground-truth perception", kind: "concept" },
+  { title: "AEGIS-VIO", eyebrow: "Estimator-health research prototype", description: "Visual–inertial estimation with reliability diagnostics and protective navigation policies.", href: "/projects/aegis-vio", image: "/project-media/concept-aegis-vio.svg", alt: "Conceptual visualisation of estimator-health signals in visual-inertial odometry", note: "Conceptual figure · synthetic prototype, not a VIO benchmark", kind: "concept" },
+];
 
 export default function Home() {
   return (
-    <main className="min-h-screen bg-[#fbfcfe] text-[#132546]">
+    <main className="folio">
       <SiteNav />
-      <section className="border-b border-[#e1ebf2]">
-        <div className="mx-auto grid max-w-7xl items-center gap-12 px-6 py-16 md:px-10 md:py-24 lg:grid-cols-[1.13fr_.87fr] lg:gap-20">
-          <div>
-            <p className="text-xs font-semibold uppercase tracking-[.18em] text-[#078da8]">AI · Computer vision · Robotics</p>
-            <h1 className="mt-7 font-serif text-[clamp(3.2rem,7.9vw,7.7rem)] font-semibold leading-[.85] tracking-[-.065em]">Panagiota<br/>Grosdouli<span className="text-[#0eb2ce]">.</span></h1>
-            <p className="mt-8 max-w-xl text-xl font-medium leading-8 text-[#294764]">Electrical &amp; Computer Engineer (Integrated MEng)</p>
-            <p className="mt-4 max-w-xl text-base leading-8 text-[#526780]">I work at the intersection of machine learning, human-motion forecasting and autonomous systems — where reliable decisions matter as much as prediction.</p>
-            <div className="mt-8 flex flex-wrap items-center gap-6 text-sm font-semibold">
-              <Link href="#selected-work" className="rounded-md bg-[#14284d] px-6 py-3.5 text-white hover:bg-[#23456b]">Explore work ↗</Link>
-              <Link href="/research" className="border-b border-[#0ba7bf] pb-1 text-[#123f5b]">Research direction ↗</Link>
-            </div>
+      <section className="folio-hero">
+        <div className="folio-hero-inner">
+          <div className="folio-intro">
+            <p className="folio-kicker"><span className="folio-kicker-dot" /> Engineer · researcher · founder</p>
+            <h1>Building intelligence<br />that understands<br /><em>its uncertainty.</em></h1>
+            <p className="folio-lead">I’m Panagiota, an electrical and computer engineer working across human-motion prediction, robotic perception and safer autonomous systems.</p>
+            <p className="folio-degree">Electrical &amp; Computer Engineering <span>·</span> Integrated MEng <span>·</span> Democritus University of Thrace</p>
+            <div className="folio-actions"><Link className="folio-button" href="#selected-work">Explore selected work <span aria-hidden="true">↗</span></Link><Link className="folio-text-link" href="/research">Research direction <span aria-hidden="true">↗</span></Link></div>
           </div>
-          <div className="relative mx-auto w-full max-w-[410px]">
-            <div className="absolute -bottom-4 -right-4 h-full w-full rounded-t-[210px] rounded-b-2xl border-2 border-[#33c3d6]" aria-hidden="true"/>
-            <Image src={base + "/profile.png"} alt="Portrait of Panagiota Grosdouli" width={720} height={900} priority sizes="(max-width: 1024px) 85vw, 410px" className="relative aspect-[4/5] w-full rounded-t-[210px] rounded-b-2xl object-cover shadow-[0_24px_70px_rgba(27,65,91,.12)]"/>
-          </div>
+          <figure className="folio-portrait">
+            <div className="folio-portrait-frame"><Image src={assetBase + "/profile.png"} alt="Portrait of Panagiota Grosdouli" width={1448} height={1086} priority sizes="(max-width: 760px) 90vw, 46vw" /></div>
+            <figcaption><span>THE PERSON BEHIND THE SYSTEMS</span><span>ENGINEERING · STORYTELLING</span></figcaption>
+            <span className="folio-portrait-note">Ideas need<br />room to grow.</span>
+          </figure>
         </div>
+        <div className="folio-hero-rule"><span>01</span><span className="folio-rule-line"/><span>Selected work, research &amp; life beyond the lab</span><span>↓</span></div>
       </section>
 
-      <section id="selected-work" className="mx-auto max-w-7xl scroll-mt-24 px-6 py-20 md:px-10 md:py-28">
-        <div className="mb-12 flex flex-wrap items-end justify-between gap-6">
-          <div><p className="text-xs font-semibold uppercase tracking-[.18em] text-[#078da8]">Selected work</p><h2 className="mt-3 font-serif text-5xl font-semibold tracking-[-.045em] md:text-6xl">Research into practice.</h2></div>
-          <Link href="/projects" className="text-sm font-semibold text-[#087e99] hover:underline">All projects ↗</Link>
+      <section id="selected-work" className="folio-section folio-work">
+        <div className="folio-section-heading"><div><p className="folio-kicker">A few questions in motion · 2024—26</p><h2>Research that leaves<br /><em>the page.</em></h2></div><Link href="/projects" className="folio-text-link">All projects <span aria-hidden="true">↗</span></Link></div>
+        <div className="folio-project-grid">
+          {projects.map((project, index) => <Link className={`folio-project folio-project-${index + 1}`} href={project.href} key={project.title}>
+            <div className={`folio-project-image folio-image-${project.kind}`}><Image src={assetBase + project.image} alt={project.alt} fill sizes="(max-width: 760px) 100vw, (max-width: 1100px) 50vw, 44vw" className="folio-project-img" /></div>
+            <div className="folio-project-caption"><div className="folio-project-meta"><span>{project.eyebrow}</span><span aria-hidden="true">↗</span></div><h3>{project.title}</h3><p>{project.description}</p><small>{project.note}</small></div>
+          </Link>)}
         </div>
-        <FeaturedStudyGrid />
+        <div className="folio-more-work"><p>Also exploring</p><Link href="/projects/ros2-risk-aware-navigation">ROS 2 risk-aware navigation <span>↗</span></Link><Link href="/projects/adaptive-multimodal-slam">Adaptive multi-modal SLAM <span>↗</span></Link><Link href="/projects">Urban scene understanding &amp; more <span>↗</span></Link></div>
       </section>
 
-      <section className="border-t border-[#e1ebf2] bg-[#f0f7fa]">
-        <div className="mx-auto flex max-w-7xl flex-col gap-5 px-6 py-14 md:flex-row md:items-center md:justify-between md:px-10">
-          <div>
-            <p className="text-xs font-semibold uppercase tracking-[.18em] text-[#078da8]">Research &amp; collaboration</p>
-            <h2 className="mt-3 font-serif text-3xl font-semibold tracking-[-.035em] md:text-4xl">Interested in reliable autonomous intelligence.</h2>
-          </div>
-          <Link href="/contact" className="self-start border-b border-[#087e99] pb-1 text-sm font-semibold text-[#123f5b]">Get in touch ↗</Link>
-        </div>
-      </section>
+      <section className="folio-interlude"><div className="folio-interlude-index">02 / RESEARCH</div><div><h2>Perception <span>→</span> prediction <span>→</span><br />safer decisions.</h2><p>How can autonomous systems act well when their view of the world is incomplete? I’m interested in robotics, computer vision, human-motion prediction, uncertainty-aware navigation and autonomous systems.</p><Link href="/research" className="folio-text-link">A closer look at the questions <span aria-hidden="true">↗</span></Link></div><div className="folio-interlude-diagram"><Image src={assetBase + "/project-media/uncertainty-nav-pipeline.svg"} alt="Conceptual process diagram connecting uncertainty to navigation decisions" width={1000} height={520} /><small>Research architecture · conceptual diagram</small></div></section>
+
+      <section className="folio-life"><div><p className="folio-kicker">03 / Outside the lab</p><h2>Curiosity takes<br />different forms.</h2></div><div className="folio-life-copy"><p>Fiction and storytelling, songwriting and radio, photography, running, aviation and film are part of how I look at people, movement and the worlds we imagine.</p><Link href="/about" className="folio-text-link">Meet the person behind the work <span aria-hidden="true">↗</span></Link></div><div className="folio-life-words" aria-label="Creative interests"><span>STORIES</span><span>SOUND</span><span>MOVEMENT</span></div></section>
+      <section className="folio-contact-band"><span className="folio-kicker">04 / Conversation</span><h2>Good work starts<br />with a good question.</h2><p>Open to research collaboration, doctoral opportunities and AI or robotics engineering roles.</p><div><a href="mailto:p.g2a15@gmail.com">Email ↗</a><a href="https://github.com/panagiotagrosdouli" target="_blank" rel="noreferrer">GitHub ↗</a><a href="https://www.linkedin.com/in/panagiota-g-b468b0201/" target="_blank" rel="noreferrer">LinkedIn ↗</a><Link href="/cv">Curriculum vitae ↓</Link></div></section>
       <Footer />
     </main>
   );

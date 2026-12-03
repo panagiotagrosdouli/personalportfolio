@@ -22,9 +22,9 @@ export type RoboticsEvidence = {
 const base = process.env.GITHUB_ACTIONS === "true" ? "/personalportfolio" : "";
 export function RoboticsEvidencePage({ item }: { item: RoboticsEvidence }) {
   return (
-    <main className="min-h-screen bg-[#fbfcfe] text-[#132546]">
+    <main className="folio">
       <SiteNav />
-      <article className="mx-auto max-w-6xl px-6 pb-20 pt-10 md:px-10 md:pb-28 md:pt-16">
+      <article className="folio-page folio-project-detail">
         <Link href="/projects" className="text-sm font-semibold text-[#087e99] hover:underline">← All projects</Link>
         <header className="mt-10">
           <p className="text-xs font-semibold uppercase tracking-[.18em] text-[#078da8]">{item.maturity}</p>

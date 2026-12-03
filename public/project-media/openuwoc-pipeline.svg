@@ -17,7 +17,7 @@
 
   <g filter="url(#shadow)">
     <rect class="box" x="70" y="205" width="250" height="220"/>
-    <text x="95" y="240" class="label">01 · SOURCE & MODULATION</text>
+    <text x="95" y="240" class="label">01 · SOURCE &amp; MODULATION</text>
     <text x="95" y="285" class="boxt">Information Bits</text>
     <text x="95" y="320" class="small">Deterministic bit generation</text>
     <text x="95" y="350" class="small">OOK optical modulation</text>
@@ -41,7 +41,7 @@
     <rect class="pill" x="820" y="385" width="220" height="36"/><text x="930" y="409" text-anchor="middle" class="pillt">Bit decisions</text>
 
     <rect class="box" x="1170" y="205" width="350" height="220"/>
-    <text x="1200" y="243" class="label">04 · EVALUATION & ADAPTATION</text>
+    <text x="1200" y="243" class="label">04 · EVALUATION &amp; ADAPTATION</text>
     <text x="1200" y="288" class="boxt">Link Evidence</text>
     <text x="1200" y="325" class="small">BER · SER · approximate SNR</text>
     <text x="1200" y="357" class="small">Wilson confidence intervals</text>
