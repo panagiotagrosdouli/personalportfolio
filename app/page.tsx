@@ -20,7 +20,7 @@ export default function Home() {
         <div className="mx-auto grid max-w-7xl items-center gap-12 px-6 py-16 md:px-10 md:py-24 lg:grid-cols-[1.13fr_.87fr] lg:gap-20">
           <div>
             <p className="text-xs font-semibold uppercase tracking-[.18em] text-[#078da8]">AI · Computer vision · Robotics</p>
-            <h1 className="mt-7 font-serif text-[clamp(4rem,8vw,7.7rem)] font-semibold leading-[.85] tracking-[-.065em]">Panagiota<br/>Grosdouli<span className="text-[#0eb2ce]">.</span></h1>
+            <h1 className="mt-7 font-serif text-[clamp(3.2rem,7.9vw,7.7rem)] font-semibold leading-[.85] tracking-[-.065em]">Panagiota<br/>Grosdouli<span className="text-[#0eb2ce]">.</span></h1>
             <p className="mt-8 max-w-xl text-xl font-medium leading-8 text-[#294764]">Electrical &amp; Computer Engineer (Integrated MEng)</p>
             <p className="mt-4 max-w-xl text-base leading-8 text-[#526780]">I work at the intersection of machine learning, human-motion forecasting and autonomous systems — where reliable decisions matter as much as prediction.</p>
             <div className="mt-8 flex flex-wrap items-center gap-6 text-sm font-semibold">
