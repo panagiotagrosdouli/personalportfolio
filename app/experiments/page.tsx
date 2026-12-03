@@ -41,7 +41,7 @@ const experiments = [
   },
   {
     id: "exp-dynnav-risk",
-    status: "In Progress",
+    status: "Planned",
     date: "2025",
     tags: ["ROS2", "risk", "navigation"],
     title: "Risk-aware navigation evaluation plan",
