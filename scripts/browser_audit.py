@@ -21,22 +21,6 @@ ROOT = Path(__file__).resolve().parents[1]
 OUT = ROOT / "out"
 TARGET = ROOT / "docs" / "screenshots"
 SIZES = {"small-mobile": 320, "mobile": 390, "tablet": 768, "laptop": 1280, "desktop": 1440}
-CAPTURE = {
-    "/": "home",
-    "/projects/": "projects",
-    "/research/": "research",
-    "/about/": "about",
-    "/cv/": "cv",
-    "/contact/": "contact",
-    "/projects/predictive-ros2-delivery-robot/": "predictive-delivery",
-    "/projects/ros2-risk-aware-navigation/": "risk-aware-navigation",
-    "/projects/safecrossai/": "safecrossai",
-    "/projects/dynnav/": "dynnav",
-    "/projects/aegis-vio/": "aegis-vio",
-    "/projects/eylo-ai/": "eylo-ai",
-}
-
-
 class LocalHandler(SimpleHTTPRequestHandler):
     def translate_path(self, path: str) -> str:
         parsed = urlparse(path).path
@@ -113,8 +97,9 @@ def main() -> int:
                         if scroll_width > viewport_width + 3: failures.append(f"{route} [{width}] horizontal overflow: {scroll_width} > {viewport_width}")
                         if broken_images: failures.append(f"{route} [{width}] image load failures: {broken_images[:3]}")
                         if errors: failures.append(f"{route} [{width}] JavaScript errors: {errors[:2]}")
-                        if route in CAPTURE and name in ("mobile", "desktop"):
-                            page.screenshot(path=str(TARGET / f"{CAPTURE[route]}-{name}.png"), full_page=True, animations="disabled")
+                        if name in ("mobile", "desktop"):
+                            capture_name = "home" if route == "/" else route.strip("/").replace("/", "--")
+                            page.screenshot(path=str(TARGET / f"{capture_name}-{name}.png"), full_page=True, animations="disabled")
                         if route == "/":
                             page.keyboard.press("Tab")
                             if not page.evaluate("Boolean(document.activeElement && (document.activeElement.matches('a,button,input')))"):
