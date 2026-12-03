@@ -58,7 +58,7 @@ export function RoboticsEvidencePage({ item }: { item: RoboticsEvidence }) {
 
         <section className="grid gap-5 border-t border-[var(--line)] py-10 md:grid-cols-[200px_1fr]">
           <h2 className="text-xs font-semibold uppercase tracking-[.15em] text-[var(--accent)]">Verified evidence</h2>
-          <div><ul className="space-y-4">{item.evidence.map(line=><li className="border-l border-[var(--accent)] pl-4 text-sm leading-8 text-[var(--muted)]" key={line}>{line}</li>)}</ul><p className="mt-6 text-sm leading-6 text-[var(--muted)]">Source: linked GitHub Actions run. Statements refer to the tested configuration only, not a population-wide performance guarantee.</p></div>
+          <div><ul className="space-y-4">{item.evidence.map(line=><li className="[overflow-wrap:anywhere] border-l border-[var(--accent)] pl-4 text-sm leading-8 text-[var(--muted)]" key={line}>{line}</li>)}</ul><p className="mt-6 text-sm leading-6 text-[var(--muted)]">Source: linked GitHub Actions run. Statements refer to the tested configuration only, not a population-wide performance guarantee.</p></div>
         </section>
 
         <section className="grid gap-5 border-t border-[var(--line)] py-10 md:grid-cols-[200px_1fr]">

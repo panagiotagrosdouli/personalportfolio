@@ -101,10 +101,10 @@ export default function Home() {
           <div className="grid gap-10 md:grid-cols-[1fr_260px]">
             <div className="space-y-6 text-base leading-8 text-stone-700">
               <p>
-                The current thesis work focuses on forecasting pedestrian and vulnerable road-user motion in traffic scenes where autonomous systems must make decisions before the future trajectory is fully observable.
+                My completed 2026 diploma thesis evaluates whether scene context—motion, distance, traffic-light state, and spatial grids—improves future-trajectory prediction for pedestrians, cyclists, scooter riders, and motorcyclists.
               </p>
               <p>
-                The scientific focus is not only prediction accuracy, but also uncertainty-aware evaluation: when predictions are ambiguous, the downstream planner should understand that ambiguity instead of treating one forecast as certain.
+                It compares recurrent, Transformer, Mamba/SSM, graph-based, and probabilistic models, including context ablations, temporal sampling analysis, and uncertainty evaluation.
               </p>
               <Link href="/projects" className="inline-flex text-sm font-semibold text-[#245c49] underline-offset-4 hover:underline">
                 Read more about the research
@@ -112,9 +112,9 @@ export default function Home() {
             </div>
             <div className="border-t border-stone-300 pt-5 text-sm leading-7 text-stone-600 md:border-l md:border-t-0 md:pl-6 md:pt-0">
               <p className="font-semibold text-stone-950">Focus</p>
-              <p className="mt-2">Trajectory prediction, uncertainty, smart intersections, human-aware autonomy.</p>
+              <p className="mt-2">VRU trajectory prediction, multimodal context, and forecast uncertainty.</p>
               <p className="mt-6 font-semibold text-stone-950">Methods</p>
-              <p className="mt-2">Motion forecasting, calibrated evaluation, sequence modeling, perception-to-planning interfaces.</p>
+              <p className="mt-2">GRU/LSTM, Transformer, Mamba/SSM, GCN, and Mixture Density Networks.</p>
             </div>
           </div>
         </Section>
