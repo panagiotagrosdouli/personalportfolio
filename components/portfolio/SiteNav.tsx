@@ -1,7 +1,7 @@
 "use client";
 import Link from "next/link";
 import { useState } from "react";
-const links=[{label:"Projects",href:"/projects"},{label:"Research",href:"/research"},{label:"PhD",href:"/phd-fit"},{label:"About",href:"/about"},{label:"CV",href:"/cv"}];
+const links=[{label:"Projects",href:"/projects"},{label:"Research",href:"/research"},{label:"About",href:"/about"},{label:"CV",href:"/cv"}];
 export function SiteNav({theme}:{theme?:"light"|"dark"}){
  void theme;
  const [open,setOpen]=useState(false);
