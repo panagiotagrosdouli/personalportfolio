@@ -1,26 +1,48 @@
 import type { Metadata } from "next";
-import Image from "next/image";
 import Link from "next/link";
 import { SiteNav } from "@/components/portfolio/SiteNav";
 import { Footer } from "@/components/portfolio/Footer";
+import { ProjectExplorer } from "@/components/portfolio/ProjectExplorer";
 import { projects } from "@/data/projects";
-export const metadata: Metadata = { title: "Research & Engineering Projects", description: "Project evidence and case studies in human-motion prediction, computer vision, robotics, AI and autonomous navigation." };
-const base = process.env.GITHUB_ACTIONS === "true" ? "/personalportfolio" : "";
-const studies = [
-  { title: "SafeCrossAI", eyebrow: "Completed diploma thesis · 2026", text: "Trajectory prediction of vulnerable road users at smart intersections, evaluated across deterministic and probabilistic model families.", src: "/datasets/imptc/sample_01_overview.jpg", alt: "Example frame from the smart-intersection dataset used in the thesis", label: "Dataset example · not a performance result", href: "/projects/safecrossai", style: "thesis" },
-  { title: "DynNav", eyebrow: "Independent research · public repository", text: "Planning that asks whether a robot can still retreat, recover or replan when the environment changes.", src: "/project-media/dynnav-routes.png", alt: "Actual grid-world software simulation comparing DynNav routes", label: "Simulation output · no physical-robot claim", href: "/projects/dynnav", style: "measured" },
-  { title: "Predictive ROS 2 delivery robot", eyebrow: "Gazebo + Nav2 · one CI run verified", text: "Pedestrian tracking and motion prediction linked to a predictive costmap and an independent velocity supervisor.", src: "/project-media/concept-predictive-delivery.svg", alt: "Original concept art of a delivery robot sharing a crossing with pedestrians", label: "Conceptual illustration · one simulator run · ground-truth detection", href: "/projects/predictive-ros2-delivery-robot", style: "concept" },
-  { title: "AEGIS-VIO", eyebrow: "Research prototype · synthetic validation", text: "Estimator health diagnostics for visual–inertial odometry and a protective navigation policy scaffold.", src: "/project-media/concept-aegis-vio.svg", alt: "Conceptual visualisation of estimator reliability in a VIO system", label: "Conceptual diagram · no public-dataset or hardware validation", href: "/projects/aegis-vio", style: "concept" },
+
+export const metadata: Metadata = {
+  title: "Research Projects",
+  description: "Selected academic and engineering projects by Panagiota Grosdouli in robotics, computer vision and autonomous systems.",
+};
+
+const additionalCases = [
+  { href: "/projects/predictive-ros2-delivery-robot", number: "01", name: "Predictive ROS 2 Delivery Robot", description: "A verified Gazebo and Nav2 integration study of pedestrian-aware delivery navigation." },
+  { href: "/projects/eylo-ai", number: "02", name: "EYLO AI", description: "An AI-powered research and innovation initiative founded by Panagiota, focused on scholarly discovery and connecting people with research, collaborators and funding opportunities." },
 ];
-const featured = new Set(["safecrossai", "dynnav", "aegis-vio", "urban-segmentation-delivery-robot"]);
-const further = projects.filter(project => !featured.has(project.slug));
+
 export default function ProjectsPage() {
-  return <main className="folio"><SiteNav /><div className="folio-page">
-    <header className="folio-page-hero"><div><p className="folio-kicker">Research · systems · software</p><h1>Selected work.</h1><p>Each project connects a question with the work done so far. The visual notes distinguish dataset examples, software simulations, conceptual diagrams and the limits of each claim.</p></div><aside className="folio-page-aside"><strong>A note on evidence</strong>Research prototypes, completed studies and validated system runs are identified separately. A figure caption tells you what an image can—and cannot—show.</aside></header>
-    <section className="folio-project-grid" aria-label="Selected projects" style={{ paddingTop: 34 }}>
-      {studies.map((study, index) => <Link className={`folio-project folio-project-${index + 1}`} href={study.href} key={study.title}><div className={`folio-project-image folio-image-${study.style}`}><Image src={base + study.src} alt={study.alt} fill sizes="(max-width:680px) 100vw, 45vw" className="folio-project-img" /></div><div className="folio-project-caption"><div className="folio-project-meta"><span>{study.eyebrow}</span><span aria-hidden="true">↗</span></div><h3>{study.title}</h3><p>{study.text}</p><small>{study.label}</small></div></Link>)}
-    </section>
-    <section className="folio-eylo"><div><span className="folio-kicker">Founder initiative · AI &amp; research</span><h2>EYLO AI</h2><p>An AI-powered research and innovation platform connecting people with trusted research, collaborators and funding opportunities.</p><Link className="folio-text-link" href="/projects/eylo-ai">Read the initiative overview <span>↗</span></Link></div><div className="folio-eylo-art"><span>IDEA</span><i>→</i><span>PEOPLE</span><i>→</i><span>EVIDENCE</span><small>Research infrastructure · conceptual framing</small></div></section>
-    <section className="folio-further"><p className="folio-kicker">Other academic &amp; engineering work</p><h2>Additional investigations.</h2><div className="folio-project-list">{further.map((project, i) => <Link href={`/projects/${project.slug}`} key={project.slug}><span className="folio-project-list-index">{String(i + 1).padStart(2, "0")}</span><span><b>{project.shortTitle}</b><small>{project.domain}</small></span><span className="folio-project-status">{project.status}</span><span className="folio-project-arrow">↗</span></Link>)}</div><nav className="folio-page-links"><Link href="/open-source">Open-source repositories ↗</Link><Link href="/system-architecture">Systems architecture ↗</Link></nav></section>
-  </div><Footer /></main>;
+  return (
+    <main className="min-h-screen">
+      <SiteNav />
+      <section className="bg-[#142521] text-white">
+        <div className="mx-auto max-w-6xl px-6 py-16 md:px-10 md:py-24">
+          <p className="text-[11px] font-semibold uppercase tracking-[.23em] text-[#efb09d]">Selected research / 2026</p>
+          <h1 className="mt-6 font-serif text-5xl leading-[.9] tracking-tight min-[360px]:text-6xl sm:text-7xl md:text-8xl">Ideas into <span className="italic text-[#efb09d]">experiments.</span></h1>
+          <p className="mt-6 max-w-2xl text-lg leading-8 text-[#c5d2ca]">Research and engineering projects with their questions, methods and available evidence.</p>
+        </div>
+      </section>
+      <div className="academic-page">
+        <ProjectExplorer projects={projects} />
+        <section className="mt-16 border-t border-[var(--line)] pt-12" aria-labelledby="engineering-cases">
+          <p className="academic-kicker">Engineering case studies</p>
+          <h2 id="engineering-cases" className="mt-4 font-serif text-4xl font-semibold">Additional project records.</h2>
+          <div className="mt-7 space-y-4">
+            {additionalCases.map((item) => (
+              <Link key={item.href} href={item.href} className="academic-card grid gap-4 p-6 md:grid-cols-[72px_1fr_auto] md:items-center md:p-8">
+                <span className="font-serif text-5xl italic text-[#b9c3b8]">{item.number}</span>
+                <span><span className="academic-kicker">Project case study</span><span className="mt-2 block font-serif text-3xl font-semibold">{item.name}</span><span className="mt-2 block max-w-2xl text-sm leading-7 text-[var(--muted)]">{item.description}</span></span>
+                <span className="text-sm font-semibold text-[var(--accent)]">Explore ↗</span>
+              </Link>
+            ))}
+          </div>
+        </section>
+      </div>
+      <Footer />
+    </main>
+  );
 }

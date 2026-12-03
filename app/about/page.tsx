@@ -3,18 +3,26 @@ import Image from "next/image";
 import Link from "next/link";
 import { SiteNav } from "@/components/portfolio/SiteNav";
 import { Footer } from "@/components/portfolio/Footer";
-import { Leadership } from "@/components/portfolio/Leadership";
-
-export const metadata: Metadata = { title: "About", description: "Academic background, creative practice and research motivation of Panagiota Grosdouli." };
-const base = process.env.GITHUB_ACTIONS === "true" ? "/personalportfolio" : "";
-const interests = ["Writing fiction and stories", "Songwriting and radio", "Photography and film", "Running and aviation"];
-export default function AboutPage() {
-  return <main className="folio"><SiteNav />
-    <div className="folio-page">
-      <header className="folio-page-hero"><div><p className="folio-kicker">A little about the person</p><h1>Engineer by training.<br /><em>Curious by nature.</em></h1><p>I’m Panagiota Grosdouli, an Electrical and Computer Engineer interested in how intelligent systems perceive, anticipate and move through a changing world.</p></div><aside className="folio-page-aside"><strong>Grounded in</strong>Integrated MEng · Democritus University of Thrace<br />Diploma thesis on vulnerable road-user trajectory prediction</aside></header>
-      <section className="folio-about-layout" style={{ paddingTop: 34 }}><figure className="folio-about-photo"><Image src={base + "/profile.png"} alt="Portrait of Panagiota Grosdouli" width={1448} height={1086} sizes="(max-width:680px) 90vw, 35vw" /><figcaption className="folio-project-caption"><small>Panagiota Grosdouli · Electrical &amp; Computer Engineering</small></figcaption></figure><div className="folio-about-copy">
-        <section className="folio-about-block"><h2>Learning to ask better questions.</h2><p>My integrated MEng at Democritus University of Thrace brought together engineering, computing and applied research. In my diploma thesis I studied trajectory prediction for pedestrians and other vulnerable road users at smart intersections. I’m interested in making those forecasts useful to an autonomous system while being honest about their uncertainty.</p><p>During an internship at OZZIE Robotics, I curated and annotated a task-specific dataset, trained and evaluated a YOLO-based semantic-segmentation model, and contributed to scene understanding for an autonomous delivery robot.</p><div className="folio-about-links"><Link href="/cv">Education &amp; experience ↗</Link><Link href="/projects/safecrossai">Read the thesis case study ↗</Link></div></section>
-        <section className="folio-about-block"><h3>Creative practice</h3><p>Fiction, songwriting, broadcasting, photography and film leave room for observation and for stories that do not resolve into a single metric. Running and aviation keep me attentive to movement, place and perspective.</p><div className="folio-about-links"><Link href="/writing">Writing &amp; notes ↗</Link><a href="https://panagiotagrosdouli.github.io/radio/" target="_blank" rel="noreferrer">Radio ↗</a></div></section>
-      </div></section>
-    </div><Leadership /><Footer /></main>;
+export const metadata:Metadata={title:"About",description:"About Panagiota Grosdouli, electrical and computer engineer, researcher and creative person."};
+const interests=[
+{number:"01",title:"Stories & writing",text:"Books, characters and imagined worlds.",url:"https://www.wattpad.com/user/user34912981",link:"Wattpad ↗"},
+{number:"02",title:"Music & radio",text:"Songwriting, DJing, radio and podcasts.",url:"https://suno.com/@panagiotagrosdouli",link:"My music ↗"},
+{number:"03",title:"Photography & running",text:"Motion, observation and new perspectives."},
+{number:"04",title:"Film & side projects",text:"Visual stories and making ideas real."},
+{number:"05",title:"Aviation",text:"Learning to fly is a personal ambition."}
+];
+export default function AboutPage(){
+ return <main className="min-h-screen"><SiteNav/>
+  <section className="bg-[#142521] text-white"><div className="mx-auto max-w-6xl px-6 py-16 md:px-10 md:py-24"><p className="text-[11px] font-semibold uppercase tracking-[.23em] text-[#efb09d]">The person behind the work</p><h1 className="mt-6 font-serif text-7xl leading-[.9] tracking-tight md:text-8xl">More than <span className="italic text-[#efb09d]">code.</span></h1><p className="mt-7 max-w-xl text-lg leading-8 text-[#c5d2ca]">Engineer by training. Curious by nature.</p></div></section>
+  <section className="academic-page"><div className="grid gap-12 md:grid-cols-[.66fr_1.34fr] md:items-start">
+   <div className="relative max-w-[330px]"><div className="absolute -right-3 -bottom-3 h-full w-full border border-[var(--accent)]"/><Image src={`${process.env.GITHUB_ACTIONS==="true"?"/personalportfolio":""}/profile.png`} alt="Portrait of Panagiota Grosdouli" width={720} height={900} sizes="(max-width:768px) 85vw,330px" className="relative aspect-[4/5] w-full object-cover"/></div>
+   <div><p className="academic-kicker">01 / Background</p><h2 className="mt-5 font-serif text-5xl font-semibold leading-tight">Hello, I&apos;m Panagiota.</h2><div className="mt-7 space-y-5 text-base leading-8 text-[var(--muted)]"><p>I completed a five-year Diploma in Electrical & Computer Engineering (Integrated Master’s level) at Democritus University of Thrace in 2026.</p><p>My diploma thesis (10/10) evaluated vulnerable road-user trajectory prediction at smart intersections. During my OZZIE Robotics internship, I trained and evaluated a YOLO-based semantic segmentation model for an autonomous delivery robot.</p><p>My research interests include machine learning, computer vision, human-motion prediction, robotics and autonomous systems.</p></div>
+   <div className="mt-8 flex flex-wrap gap-4"><Link className="bg-[#142521] px-6 py-3 text-sm font-semibold text-white" href="/cv">View CV ↗</Link><Link className="border border-[var(--foreground)] px-6 py-3 text-sm font-semibold" href="/contact">Contact</Link></div></div>
+  </div></section>
+  <section className="border-y border-[var(--line)] bg-[#e7e9e1]"><div className="mx-auto max-w-6xl px-6 py-16 md:px-10 md:py-20"><p className="academic-kicker">02 / Toolkit</p><h2 className="mt-4 font-serif text-5xl font-semibold">What I work with.</h2><div className="mt-9 flex flex-wrap gap-3">{["Deep Learning","Computer Vision","Trajectory Prediction","YOLO","Python","PyTorch","OpenCV","ROS 2","Robotics"].map(x=><span key={x} className="border border-[#bfcbc1] bg-[#f8faf5] px-4 py-2.5 text-sm">{x}</span>)}</div></div></section>
+  <section className="academic-page"><p className="academic-kicker">03 / Beyond engineering</p><h2 className="mt-4 font-serif text-6xl font-semibold leading-tight">The creative <span className="italic text-[var(--accent)]">side.</span></h2><p className="mt-4 max-w-xl text-base leading-8 text-[var(--muted)]">Technology is one part of who I am. Here&apos;s what else I enjoy.</p>
+   <div className="mt-11 grid gap-4 md:grid-cols-2">{interests.map(x=><article key={x.number} className="academic-card flex min-h-[180px] flex-col justify-between p-7"><div><p className="academic-kicker">{x.number}</p><h3 className="mt-3 font-serif text-3xl font-semibold">{x.title}</h3><p className="mt-2 text-sm leading-7 text-[var(--muted)]">{x.text}</p></div>{"url" in x&&x.url?<a href={x.url} target="_blank" rel="noreferrer" className="mt-5 text-sm font-semibold text-[var(--accent)]">{x.link}</a>:null}</article>)}</div>
+   <p className="mt-8 text-sm text-[var(--muted)]">Also: <a className="font-semibold underline underline-offset-4" href="https://stream.zeno.fm/0eptqs75m5zuv" target="_blank" rel="noreferrer">listen to my radio stream ↗</a></p>
+  </section><Footer/>
+ </main>;
 }

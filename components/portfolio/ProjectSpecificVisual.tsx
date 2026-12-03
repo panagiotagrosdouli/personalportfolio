@@ -1,4 +1,6 @@
 import Image from "next/image";
+import Link from "next/link";
+import { FiArrowUpRight, FiCheckCircle, FiLayers } from "react-icons/fi";
 
 type Figure = {
   src: string;
@@ -19,6 +21,14 @@ type ProjectVisual = {
 };
 
 const registry: Record<string, ProjectVisual> = {
+  "shield-vio": {
+    eyebrow: "Estimator health and protective autonomy",
+    heading: "From sensor degradation to protective action.",
+    narrative: "The project connects visual-inertial estimation with consistency checks, failure prediction, domain-shift monitoring, and a supervisory navigation policy.",
+    stages: ["Visual + inertial input", "Estimator diagnostics", "Failure / shift detection", "Protective response"],
+    question: "Can degradation be detected early enough to trigger meaningful recovery?",
+    figures: [{src:"/project-media/shield-vio-pipeline.svg",alt:"Original SHIELD-VIO architecture diagram showing visual-inertial estimation, health monitoring and protective policy",title:"SHIELD-VIO research architecture",caption:"SHIELD-VIO system architecture for estimation, health monitoring and protective navigation.",type:"Architecture diagram",source:"https://github.com/panagiotagrosdouli/SHIELD-VIO"}],
+  },
   "aegis-vio": {
     eyebrow:"Visual-inertial estimator prototype",
     heading:"Track estimation confidence, not only pose.",
@@ -113,25 +123,65 @@ const registry: Record<string, ProjectVisual> = {
   },
 };
 
-const assetBase = process.env.GITHUB_ACTIONS === "true" ? "/personalportfolio" : "";
-
 export function ProjectSpecificVisual({ slug }: { slug: string }) {
   const item = registry[slug];
   if (!item) return null;
+  const figureCount = item.figures?.length ?? 0;
   return (
-    <section className="grid gap-5 border-t border-[#dce8f0] py-10 md:grid-cols-[195px_minmax(0,1fr)] md:gap-9" aria-label="Project architecture and figures">
-      <h2 className="pt-1 text-xs font-semibold uppercase tracking-[.15em] text-[#078da8]">System architecture</h2>
-      <div className="min-w-0">
-        <p className="max-w-3xl text-sm leading-8 text-[#526780]">{item.narrative}</p>
-        <ol className="mt-7 grid gap-5 border-y border-[#dce8f0] py-5 sm:grid-cols-2 lg:grid-cols-4">
-          {item.stages.map((stage, i) => <li key={stage}><span className="text-xs font-semibold text-[#078da8]">0{i+1}</span><p className="mt-2 text-sm leading-6 text-[#294764]">{stage}</p></li>)}
-        </ol>
-        {item.figures?.length ? <div className={"mt-9 grid gap-7 " + (item.figures.length > 1 ? "md:grid-cols-2" : "")}>
-          {item.figures.map(fig=><figure key={fig.src} className="min-w-0">
-            <div className="overflow-hidden rounded-xl border border-[#dbe8f0] bg-white"><Image src={assetBase + fig.src} alt={fig.alt} width={1200} height={780} className="max-h-[380px] w-full object-contain"/></div>
-            <figcaption className="mt-3"><p className="text-xs font-semibold uppercase tracking-[.12em] text-[#078da8]">{fig.type}</p><p className="mt-2 font-serif text-2xl font-semibold">{fig.title}</p><p className="mt-1 text-xs leading-6 text-[#526780]">{fig.caption}</p>{fig.source ? <a href={fig.source} target="_blank" rel="noreferrer" className="mt-2 inline-block text-xs font-semibold text-[#078da8] hover:underline">Source repository ↗</a>:null}</figcaption>
-          </figure>)}
-        </div>:null}
+    <section aria-label={"Project-specific research materials for " + slug} className="border-t border-[var(--line)] py-12 md:py-16">
+      <div className="grid gap-7 lg:grid-cols-[220px_1fr]">
+        <div>
+          <p className="font-mono text-xs font-semibold uppercase tracking-[.22em] text-[var(--accent)]">Project-specific research</p>
+          <p className="mt-3 text-xs leading-6 text-[var(--muted)]">
+             {slug === "safecrossai" ? "Forecasting methods and research questions" : figureCount > 0 ? "Research workflow and selected project figures" : "Research workflow and scientific approach"}
+          </p>
+        </div>
+        <div>
+          <h2 className="max-w-3xl font-serif text-3xl leading-tight tracking-[-.045em] md:text-5xl">{item.heading}</h2>
+          <p className="mt-5 max-w-3xl text-base leading-8 text-[var(--muted)]">{item.narrative}</p>
+
+          {item.figures?.length ? (
+            <div className={"mt-8 grid gap-5 " + (item.figures.length > 1 ? "md:grid-cols-2" : "")}>
+              {item.figures.map((fig) => (
+                <figure key={fig.src} className="overflow-hidden rounded-[1.5rem] border border-[var(--line)] bg-[var(--panel)]">
+                  <div className="flex min-h-56 items-center justify-center bg-[#eaf0ec] p-3 md:min-h-80">
+                    <Image src={fig.src} alt={fig.alt} width={1600} height={1000} unoptimized className="block h-auto max-h-[32rem] w-full object-contain" />
+                  </div>
+                  <figcaption className="border-t border-[var(--line)] p-5">
+                    <p className="font-mono text-[10px] font-semibold uppercase tracking-[.14em] text-[var(--accent)]">{fig.type}</p>
+                    <h3 className="mt-2 font-serif text-2xl tracking-[-.035em]">{fig.title}</h3>
+                    <p className="mt-2 text-sm leading-7 text-[var(--muted)]">{fig.caption}</p>
+                    {fig.source && <a href={fig.source} target="_blank" rel="noopener noreferrer" className="focus-ring mt-3 inline-flex items-center gap-1 text-xs font-semibold text-[var(--accent)] hover:underline">Source repository <FiArrowUpRight aria-hidden="true" /></a>}
+                  </figcaption>
+                </figure>
+              ))}
+            </div>
+          ) : null}
+
+
+          <div className="mt-8 rounded-[1.5rem] border border-[var(--line)] bg-[var(--panel)] p-5 md:p-7">
+            <div className="flex items-center gap-2">
+              <FiLayers className="text-[var(--accent)]" aria-hidden="true" />
+              <span className="font-mono text-[11px] font-semibold uppercase tracking-[.17em] text-[var(--accent)]">{item.eyebrow}</span>
+            </div>
+            <ol className="mt-6 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+              {item.stages.map((stage, i) => (
+                <li key={stage} className="relative min-h-32 rounded-2xl border border-[var(--line)] bg-[var(--background)] p-4">
+                  <p className="font-mono text-[10px] tracking-[.16em] text-[var(--accent)]">{String(i + 1).padStart(2, "0")} / 04</p>
+                  <p className="mt-4 text-sm font-medium leading-6 text-[var(--foreground)]">{stage}</p>
+                </li>
+              ))}
+            </ol>
+            <div className="mt-5 flex items-start gap-3 border-t border-[var(--line)] pt-5">
+              <FiCheckCircle className="mt-1 shrink-0 text-[var(--accent)]" aria-hidden="true" />
+              <p className="text-sm leading-7 text-[var(--muted)]"><strong className="text-[var(--foreground)]">Research question:</strong> {item.question}</p>
+            </div>
+          </div>
+
+
+
+          <Link href="/projects" className="focus-ring mt-6 inline-flex items-center gap-1.5 text-sm font-semibold text-[var(--accent)] hover:underline">Explore other project case studies <FiArrowUpRight aria-hidden="true"/></Link>
+        </div>
       </div>
     </section>
   );

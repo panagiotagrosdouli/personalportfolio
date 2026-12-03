@@ -1,20 +1,5 @@
-import type { Metadata } from "next";
-import { SiteNav } from "@/components/portfolio/SiteNav";
-import { Footer } from "@/components/portfolio/Footer";
-export const metadata: Metadata = { title:"Contact", description:"Contact Panagiota Grosdouli about robotics research, AI engineering and collaboration." };
-const channels = [
-  {title:"Email",label:"p.g2a15@gmail.com",href:"mailto:p.g2a15@gmail.com",detail:"Research and engineering enquiries"},
-  {title:"LinkedIn",label:"Professional profile",href:"https://www.linkedin.com/in/panagiota-g-b468b0201/",detail:"Experience and professional network"},
-  {title:"GitHub",label:"Open-source work",href:"https://github.com/panagiotagrosdouli",detail:"Code and project repositories"},
-];
-export default function ContactPage(){
- return <main className="min-h-screen bg-[#fbfcfe] text-[#132546]"><SiteNav/>
- <div className="mx-auto max-w-5xl px-6 pb-24 pt-16 md:px-10 md:pt-24">
-  <p className="text-xs font-semibold uppercase tracking-[.17em] text-[#078da8]">Contact</p>
-  <h1 className="mt-5 font-serif text-6xl font-semibold tracking-[-.05em] md:text-7xl">Get in <span className="italic text-[#0ba7c0]">touch.</span></h1>
-  <p className="mt-6 max-w-xl text-base leading-8 text-[#526780]">Open to research collaboration, doctoral opportunities and AI or robotics engineering roles.</p>
-  <div className="mt-12 divide-y divide-[#dce8f0] border-y border-[#dce8f0]">
-   {channels.map(ch=><a href={ch.href} key={ch.title} target={ch.title==="Email"?undefined:"_blank"} rel={ch.title==="Email"?undefined:"noreferrer"} className="grid gap-3 py-7 transition hover:pl-2 sm:grid-cols-[160px_1fr] sm:items-center"><h2 className="font-serif text-2xl font-semibold">{ch.title}</h2><div><p className="text-sm font-semibold text-[#087e99]">{ch.label} ↗</p><p className="mt-1 text-xs text-[#647b90]">{ch.detail}</p></div></a>)}
-  </div>
- </div><Footer/></main>;
-}
+import type {Metadata} from "next";
+import {SiteNav} from "@/components/portfolio/SiteNav";
+import {Footer} from "@/components/portfolio/Footer";
+export const metadata:Metadata={title:"Contact",description:"Get in touch with Panagiota Grosdouli."};
+export default function ContactPage(){return <main className="min-h-screen"><SiteNav/><section className="min-h-[65vh] bg-[#142521] text-white"><div className="mx-auto max-w-6xl px-6 py-20 md:px-10 md:py-32"><p className="text-[11px] font-semibold uppercase tracking-[.23em] text-[#efb09d]">Contact / Collaboration</p><h1 className="mt-8 font-serif text-7xl leading-[.88] tracking-tight md:text-[7rem]">Let&apos;s make<br/><span className="italic text-[#efb09d]">things happen.</span></h1><p className="mt-8 max-w-xl text-lg leading-8 text-[#c5d2ca]">Open to junior AI, Computer Vision, Robotics, research and relevant PhD opportunities.</p><div className="mt-12 flex flex-wrap gap-4 text-sm font-semibold"><a href="mailto:p.g2a15@gmail.com" className="bg-[#efb09d] px-6 py-3.5 text-[#142521]">Send an email ↗</a><a href="https://www.linkedin.com/in/panagiota-g-b468b0201/" target="_blank" rel="noreferrer" className="border border-white/50 px-6 py-3.5">LinkedIn ↗</a><a href="https://github.com/panagiotagrosdouli" target="_blank" rel="noreferrer" className="border border-white/50 px-6 py-3.5">GitHub ↗</a></div></div></section><Footer/></main>}
