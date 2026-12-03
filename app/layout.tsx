@@ -15,8 +15,7 @@ export const metadata: Metadata = {
   authors: [{ name: "Panagiota Grosdouli" }],
   creator: "Panagiota Grosdouli",
   keywords: ["Panagiota Grosdouli", "robotics", "SLAM", "visual-inertial odometry", "sensor fusion", "risk-aware robotics", "UAV autonomy", "computer vision", "AI for robotics", "autonomous systems"],
-  alternates: { canonical: "/" },
-  openGraph: { title: "Panagiota Grosdouli — Robotics Research Portfolio", description: "Portfolio in machine learning, computer vision, robotic perception, trajectory prediction and autonomous systems.", url: "/", siteName: "Panagiota Grosdouli Academic Homepage", images: [{ url: "/opengraph-image", width: 1200, height: 630, alt: "Panagiota Grosdouli robotics research portfolio" }], type: "website" },
+  openGraph: { title: "Panagiota Grosdouli — Robotics Research Portfolio", description: "Portfolio in machine learning, computer vision, robotic perception, trajectory prediction and autonomous systems.", siteName: "Panagiota Grosdouli Academic Homepage", images: [{ url: "/opengraph-image", width: 1200, height: 630, alt: "Panagiota Grosdouli robotics research portfolio" }], type: "website" },
   twitter: { card: "summary_large_image", title: "Panagiota Grosdouli — Robotics Research Portfolio", description: "Machine learning, computer vision, YOLO semantic segmentation, trajectory forecasting, robotics and autonomous systems.", images: ["/opengraph-image"] },
   robots: { index: true, follow: true },
 };
