@@ -9,7 +9,6 @@ from __future__ import annotations
 import json
 import os
 import threading
-import time
 from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -40,6 +39,9 @@ class LocalHandler(SimpleHTTPRequestHandler):
         prefix = "/personalportfolio"
         if parsed == prefix or parsed.startswith(prefix + "/"):
             parsed = parsed[len(prefix):] or "/"
+        # The static Next.js export writes routes as directory/index.html.
+        if parsed.endswith("/"):
+            parsed += "index.html"
         return super().translate_path(parsed)
     def log_message(self, fmt: str, *args: object) -> None:
         return
@@ -89,6 +91,7 @@ def main() -> int:
                     try:
                         response = page.goto(origin + route, wait_until="domcontentloaded", timeout=25000)
                         page.wait_for_timeout(170)
+                        page.locator("img").evaluate_all("(imgs) => Promise.all(imgs.map(img => img.decode().catch(() => undefined)))")
                         status = response.status if response else 0
                         h1 = page.locator("h1").count()
                         title = page.title()
