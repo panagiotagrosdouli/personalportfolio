@@ -24,7 +24,7 @@ export default function Home() {
             <h1 className="mt-9 max-w-[700px] font-serif text-[4.1rem] font-semibold leading-[.94] tracking-[-.065em] text-[#101b3b] sm:text-[5.8rem] lg:text-[6.6rem]">Panagiota<br />Grosdouli<span className="text-[#08b9d7]">.</span></h1>
             <p className="mt-7 max-w-lg text-xl font-semibold leading-8 text-[#243b60]">Electrical &amp; Computer Engineer (MEng)</p>
             <p className="mt-3 max-w-lg text-base leading-7 text-[#4b607b]">My work connects machine learning, human motion forecasting, robotic perception and risk-aware navigation through research and engineering.</p>
-            <div className="mt-6 inline-flex max-w-lg items-start gap-3 rounded-xl border border-[#b5dfe8] bg-white/85 px-4 py-3 shadow-sm backdrop-blur"><span aria-hidden="true" className="mt-[6px] h-2.5 w-2.5 shrink-0 rounded-full bg-[#0bb9c4] shadow-[0_0_0_4px_#d9f6f7]"/><div><p className="text-sm font-bold text-[#17395c]">Research & engineering opportunities</p><p className="mt-1 text-xs leading-5 text-[#56738c]">Open to doctoral research, AI/ML and robotics engineering roles, and scientific collaboration.</p></div></div>
+            <p className="mt-5 text-sm font-medium text-[#17395c]">Open to doctoral research and engineering opportunities.</p>
             <div className="mt-9 flex flex-wrap gap-4">
               <Link href="#research" className="rounded-md bg-[#14254a] px-7 py-3.5 text-sm font-semibold text-white shadow-sm transition hover:bg-[#254777]">Explore research ↗</Link>
               <Link href="/cv" className="rounded-md border border-[#14254a] px-7 py-3.5 text-sm font-semibold text-[#14254a] transition hover:bg-white">Academic & professional CV ↗</Link>
@@ -35,10 +35,7 @@ export default function Home() {
             <div className="relative w-full max-w-[420px]">
               <div className="absolute -bottom-4 -right-4 h-full w-full rounded-t-[210px] rounded-b-[32px] border-2 border-[#36c5da]" aria-hidden="true" />
               <Image src={`${base}/profile.png`} alt="Panagiota Grosdouli — Electrical and Computer Engineer" width={720} height={900} priority sizes="(max-width: 1024px) 85vw, 420px" className="relative aspect-[4/5] w-full rounded-t-[210px] rounded-b-[32px] object-cover shadow-[0_30px_65px_rgba(20,50,90,.18)]" />
-              <div className="absolute -bottom-3 left-4 rounded-lg border border-white/80 bg-white/90 px-5 py-3 shadow-lg backdrop-blur sm:left-6">
-                <p className="text-sm font-bold text-[#17395c]">Panagiota Grosdouli</p>
-                <p className="mt-1 text-xs text-[#56738c]">AI · Computer Vision · Robotics</p>
-              </div>
+              
             </div>
           </div>
         </div>
@@ -47,7 +44,7 @@ export default function Home() {
 
       <section id="research" className="mx-auto max-w-7xl scroll-mt-24 px-6 py-20 md:px-10 lg:py-28">
         <div className="mb-10 flex flex-wrap items-end justify-between gap-5">
-          <div><p className="text-[11px] font-bold uppercase tracking-[.25em] text-[#05aeca]">01 / Selected work</p><h2 className="mt-3 font-serif text-6xl font-semibold tracking-[-.06em] md:text-7xl">Research, <span className="italic text-[#08b9d7]">seen.</span></h2></div>
+          <div><p className="text-[11px] font-bold uppercase tracking-[.25em] text-[#05aeca]">01 / Selected work</p><h2 className="mt-3 font-serif text-6xl font-semibold tracking-[-.06em] md:text-7xl">Selected <span className="italic text-[#08b9d7]">work.</span></h2></div>
           <Link href="/projects" className="border-b border-[#08aeca] pb-2 text-sm font-semibold text-[#17355a]">All projects ↗</Link>
         </div>
         <div className="grid gap-5 lg:grid-cols-2">
@@ -58,18 +55,7 @@ export default function Home() {
         </div>
       </section>
 
-      <section className="border-y border-[#dce6ee] bg-[#edf5f9]"><div className="mx-auto max-w-7xl px-6 py-20 md:px-10">
-        <div className="mb-8 flex flex-wrap items-end justify-between gap-5"><div><p className="text-[11px] font-bold uppercase tracking-[.25em] text-[#0baac4]">02 / Inside the research</p><h2 className="mt-3 font-serif text-5xl font-semibold tracking-[-.05em] md:text-6xl">A visual research journal.</h2></div><p className="max-w-xs text-xs leading-6 text-[#63758b]">Selected dataset examples and project visualizations. See individual case studies for methods and limitations.</p></div>
-        <div className="grid gap-4 md:grid-cols-12">
-          <Link href="/projects/safecrossai" className="group relative overflow-hidden rounded-xl bg-white md:col-span-7"><div className="relative h-64 sm:h-80"><Image src={`${base}/datasets/imptc/sample_01_overview.jpg`} alt="Example smart-intersection scene from the thesis dataset" fill sizes="(max-width:768px) 100vw, 58vw" className="object-contain p-3 transition duration-500 group-hover:scale-105"/></div><div className="flex items-center justify-between px-5 pb-5 text-sm font-semibold text-[#294565]">Smart intersection scene <span>↗</span></div></Link>
-          <Link href="/projects/safecrossai" className="group relative overflow-hidden rounded-xl bg-white md:col-span-5"><div className="relative h-56 sm:h-64"><Image src={`${base}/datasets/imptc/sample_02_vru_tracks.jpg`} alt="Sample vulnerable road-user trajectories" fill sizes="(max-width:768px) 100vw, 42vw" className="object-contain p-3 transition duration-500 group-hover:scale-105"/></div><div className="flex items-center justify-between px-5 pb-5 text-sm font-semibold text-[#294565]">Vulnerable road-user tracks <span>↗</span></div></Link>
-        </div>
-      </div></section>
-
-      <section className="mx-auto grid max-w-7xl gap-10 px-6 py-20 md:px-10 lg:grid-cols-[.85fr_1.15fr] lg:items-center lg:py-24">
-        <div><p className="text-[11px] font-bold uppercase tracking-[.25em] text-[#08aeca]">03 / Experience</p><h2 className="mt-4 font-serif text-5xl font-semibold leading-none tracking-[-.04em] md:text-6xl">From the lab<br/>to the world.</h2><p className="mt-5 text-sm font-semibold text-[#3c5471]">OZZIE Robotics · Computer Vision Intern · 2025</p><p className="mt-3 max-w-md text-sm leading-7 text-[#64768c]">YOLO-based road and sidewalk segmentation for an autonomous delivery robot.</p><Link href="/about" className="mt-5 inline-block border-b border-[#10afc9] pb-2 text-sm font-semibold text-[#117e9e]">About my experience ↗</Link></div>
-        <div className="grid grid-cols-2 gap-4"><div className="relative col-span-2 h-64 overflow-hidden rounded-2xl bg-[#e7f1f7] sm:h-80"><Image src={`${base}/profile.png`} alt="Portrait of Panagiota Grosdouli" fill sizes="(max-width:1024px) 100vw, 55vw" className="object-contain"/></div><div className="rounded-xl border border-[#dce6ef] bg-[#f4f9fc] px-5 py-6"><p className="text-xs uppercase tracking-widest text-[#6b829a]">Research</p><p className="mt-3 font-serif text-3xl font-semibold">AI & Robotics</p></div><div className="rounded-xl border border-[#dce6ef] bg-[#f4f9fc] px-5 py-6"><p className="text-xs uppercase tracking-widest text-[#6b829a]">Training</p><p className="mt-3 font-serif text-3xl font-semibold">Integrated MEng</p></div></div>
-      </section>
+      <section className="border-t border-[#dce6ee]"><div className="mx-auto grid max-w-7xl gap-6 px-6 py-12 sm:grid-cols-2 md:px-10 lg:grid-cols-4">{[{title:"Research",href:"/research",description:"Scientific questions and methods."},{title:"Engineering",href:"/projects",description:"Systems, implementation and evidence."},{title:"Doctoral research",href:"/phd-fit",description:"Research direction and academic fit."},{title:"About & CV",href:"/cv",description:"Training and professional experience."}].map(item=><Link key={item.href} href={item.href} className="border-l border-[#dce6ee] pl-5"><h2 className="font-serif text-3xl font-semibold">{item.title} ↗</h2><p className="mt-2 text-sm text-[#4b607b]">{item.description}</p></Link>)}</div></section>
 
       <section className="bg-[#13254c] text-white"><div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-8 px-6 py-16 md:px-10"><div><p className="text-[11px] font-bold uppercase tracking-[.22em] text-[#6be2f0]">Let&apos;s connect</p><h2 className="mt-4 font-serif text-5xl md:text-6xl">Curious about what&apos;s next?</h2><p className="mt-4 text-sm text-[#c8d7eb]">Actively seeking PhD positions, AI/ML research opportunities and engineering roles.</p></div><Link href="/contact" className="rounded-md bg-[#10c0dc] px-7 py-3.5 text-sm font-semibold text-[#10234a] transition hover:bg-white">Contact me ↗</Link></div></section>
       <Footer />
