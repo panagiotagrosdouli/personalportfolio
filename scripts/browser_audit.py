@@ -95,7 +95,10 @@ def main() -> int:
                     try:
                         response = page.goto(origin + route, wait_until="domcontentloaded", timeout=25000)
                         page.wait_for_timeout(170)
-                        page.locator("img").evaluate_all("(imgs) => Promise.all(imgs.map(img => img.decode().catch(() => undefined)))")
+                        # Do not let an offscreen lazy image hold up the whole route matrix.
+                        # Loaded images are decoded before capture; incomplete images are
+                        # checked below and remain visible as browser-rendered placeholders.
+                        page.locator("img").evaluate_all("(imgs) => Promise.all(imgs.filter(img => img.complete && img.naturalWidth > 0).map(img => img.decode().catch(() => undefined)))")
                         status = response.status if response else 0
                         h1 = page.locator("h1").count()
                         title = page.title()
@@ -130,7 +133,7 @@ def main() -> int:
                 page = browser.new_page(viewport={"width": 1440, "height": 1100}, device_scale_factor=1, reduced_motion="reduce")
                 try:
                     page.goto(preview.as_uri() + f"?v={variant}", wait_until="domcontentloaded", timeout=25000)
-                    page.locator("img").evaluate_all("(imgs) => Promise.all(imgs.map(img => img.decode().catch(() => undefined)))")
+                    page.locator("img").evaluate_all("(imgs) => Promise.all(imgs.filter(img => img.complete && img.naturalWidth > 0).map(img => img.decode().catch(() => undefined)))")
                     page.screenshot(path=str(TARGET / f"preview-{variant}.png"), full_page=True, animations="disabled")
                 finally:
                     page.close()
