@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { SiteNav } from "@/components/portfolio/SiteNav";
 
 export const metadata: Metadata = {
   title: "Research Agenda",
@@ -124,9 +125,9 @@ function Section({
   children: React.ReactNode;
 }) {
   return (
-    <section id={id} className="border-b border-[#dbd6c9] py-16 md:py-20">
-      <p className="mb-4 font-mono text-xs uppercase tracking-[0.12em] text-[#1f5a44]">{label}</p>
-      <h2 className="mb-8 max-w-[68ch] font-serif text-3xl font-medium leading-snug tracking-[-0.02em] text-[#232220]">
+    <section id={id} className="border-b border-[#dae5ef] py-16 md:py-20">
+      <p className="mb-4 font-mono text-xs uppercase tracking-[0.12em] text-[#087e99]">{label}</p>
+      <h2 className="mb-8 max-w-[68ch] font-serif text-3xl font-medium leading-snug tracking-[-0.02em] text-[#132546]">
         {title}
       </h2>
       {children}
@@ -136,66 +137,67 @@ function Section({
 
 export default function ResearchAgendaPage() {
   return (
-    <main className="min-h-screen bg-[#faf8f4] text-[#232220] selection:bg-[#d7ede4] selection:text-[#12372a]">
-      <header className="sticky top-0 z-20 border-b border-[#dbd6c9] bg-[#faf8f4]/95 backdrop-blur-sm">
+    <main className="min-h-screen bg-[#faf8f4] text-[#132546] selection:bg-[#d7ede4] selection:text-[#12372a]">
+      <SiteNav />
+      <header className="sticky top-0 z-20 border-b border-[#dae5ef] bg-[#faf8f4]/95 backdrop-blur-sm">
         <div className="mx-auto flex max-w-[760px] flex-wrap items-baseline justify-between gap-x-7 gap-y-2 px-7 py-5">
-          <Link href="/" className="font-serif text-xl font-medium tracking-tight text-[#232220] hover:text-[#1f5a44]">
+          <Link href="/" className="font-serif text-xl font-medium tracking-tight text-[#132546] hover:text-[#087e99]">
             Panagiota Grosdouli
           </Link>
-          <nav className="flex flex-wrap gap-5 text-sm font-medium text-[#54524d]">
-            <a href="#research" className="hover:text-[#1f5a44]">Research</a>
-            <a href="#projects" className="hover:text-[#1f5a44]">Projects</a>
-            <Link href="/cv" className="hover:text-[#1f5a44]">CV</Link>
-            <a href="#publications" className="hover:text-[#1f5a44]">Publications</a>
-            <a href="#contact" className="hover:text-[#1f5a44]">Contact</a>
+          <nav className="flex flex-wrap gap-5 text-sm font-medium text-[#526780]">
+            <a href="#research" className="hover:text-[#087e99]">Research</a>
+            <a href="#projects" className="hover:text-[#087e99]">Projects</a>
+            <Link href="/cv" className="hover:text-[#087e99]">CV</Link>
+            <a href="#publications" className="hover:text-[#087e99]">Publications</a>
+            <a href="#contact" className="hover:text-[#087e99]">Contact</a>
           </nav>
         </div>
       </header>
 
       <div className="mx-auto max-w-[760px] px-7">
-        <section className="border-b border-[#dbd6c9] py-16 md:py-20">
-          <p className="mb-5 font-mono text-xs uppercase tracking-[0.12em] text-[#1f5a44]">Academic homepage</p>
-          <h1 className="font-serif text-5xl font-medium leading-tight tracking-[-0.03em] text-[#232220]">
+        <section className="border-b border-[#dae5ef] py-16 md:py-20">
+          <p className="mb-5 font-mono text-xs uppercase tracking-[0.12em] text-[#087e99]">Academic homepage</p>
+          <h1 className="font-serif text-5xl font-medium leading-tight tracking-[-0.03em] text-[#132546]">
             Panagiota Grosdouli
           </h1>
-          <p className="mt-5 max-w-[68ch] font-serif text-2xl italic leading-snug text-[#232220]">
+          <p className="mt-5 max-w-[68ch] font-serif text-2xl italic leading-snug text-[#132546]">
             I study how autonomous systems can perceive, predict, and act safely around people under uncertainty.
           </p>
-          <p className="mt-5 max-w-[68ch] text-[15px] leading-7 text-[#54524d]">
+          <p className="mt-5 max-w-[68ch] text-[15px] leading-7 text-[#526780]">
             Diploma candidate in Electrical & Computer Engineering, Democritus University of Thrace — preparing for doctoral study in robotics and autonomous systems.
           </p>
           <ul className="mt-8 flex flex-wrap gap-2">
             {interests.map((item) => (
-              <li key={item} className="border border-[#c8c2b2] px-3 py-1 font-mono text-xs tracking-wide text-[#54524d]">
+              <li key={item} className="border border-[#c8c2b2] px-3 py-1 font-mono text-xs tracking-wide text-[#526780]">
                 {item}
               </li>
             ))}
           </ul>
-          <p className="mt-8 max-w-[68ch] text-base leading-8 text-[#54524d]">
+          <p className="mt-8 max-w-[68ch] text-base leading-8 text-[#526780]">
             My work treats autonomy as a coupled problem of perception, prediction, planning, and safety, rather than a single engineering pipeline. I am interested in how a system can represent what it does not yet know and how that representation should shape what it does next.
           </p>
           <div className="mt-8 flex gap-6 text-sm font-medium">
-            <a href="#research" className="text-[#1f5a44] hover:underline">Research agenda</a>
-            <a href="#projects" className="text-[#1f5a44] hover:underline">Selected projects</a>
-            <a href="https://github.com/panagiotagrosdouli" className="text-[#1f5a44] hover:underline">GitHub</a>
+            <a href="#research" className="text-[#087e99] hover:underline">Research agenda</a>
+            <a href="#projects" className="text-[#087e99] hover:underline">Selected projects</a>
+            <a href="https://github.com/panagiotagrosdouli" className="text-[#087e99] hover:underline">GitHub</a>
           </div>
         </section>
 
         <Section id="research" label="Research agenda" title="Questions I want to spend the next years answering">
           <ul className="space-y-8">
             {agenda.map((item) => (
-              <li key={item.question} className="border-l-2 border-[#1f5a44] pl-5">
-                <p className="font-serif text-xl italic leading-8 text-[#232220]">{item.question}</p>
-                <p className="mt-2 text-[15px] leading-7 text-[#54524d]">{item.answer}</p>
+              <li key={item.question} className="border-l-2 border-[#087e99] pl-5">
+                <p className="font-serif text-xl italic leading-8 text-[#132546]">{item.question}</p>
+                <p className="mt-2 text-[15px] leading-7 text-[#526780]">{item.answer}</p>
               </li>
             ))}
           </ul>
         </Section>
 
         <Section label="Current research" title="Trajectory prediction and uncertainty-aware autonomy for vulnerable road users">
-          <div className="space-y-5 text-base leading-8 text-[#54524d]">
+          <div className="space-y-5 text-base leading-8 text-[#526780]">
             <p>
-              My diploma thesis is the primary line of research I am pursuing at present. It addresses the forecasting of pedestrian and vulnerable-road-user motion in traffic scenes where an autonomous system must commit to a decision before the future trajectory is fully observable.
+              My diploma thesis provides the foundation for this research direction. It addresses the forecasting of pedestrian and vulnerable-road-user motion in traffic scenes where an autonomous system must commit to a decision before the future trajectory is fully observable.
             </p>
             <p>
               This direction connects to Self-Healing VIO, which studies how perception degrades and recovers under adverse sensing conditions, and DynNav, which extends the same robustness perspective to planning and navigation in unknown environments.
@@ -204,10 +206,10 @@ export default function ResearchAgendaPage() {
         </Section>
 
         <Section label="Research themes" title="Areas my work is organized around">
-          <ul className="grid border-t border-[#dbd6c9] md:grid-cols-2">
+          <ul className="grid border-t border-[#dae5ef] md:grid-cols-2">
             {themes.map((theme) => (
-              <li key={theme} className="border-b border-[#dbd6c9] py-3 pr-4 font-serif text-lg text-[#232220]">
-                <span className="text-[#1f5a44]">—</span> {theme}
+              <li key={theme} className="border-b border-[#dae5ef] py-3 pr-4 font-serif text-lg text-[#132546]">
+                <span className="text-[#087e99]">—</span> {theme}
               </li>
             ))}
           </ul>
@@ -216,10 +218,10 @@ export default function ResearchAgendaPage() {
         <Section id="projects" label="Selected research projects" title="Five research directions">
           <div>
             {projects.map((project) => (
-              <article key={project.title} className="border-t border-[#dbd6c9] py-9 first:border-t-0 first:pt-0">
+              <article key={project.title} className="border-t border-[#dae5ef] py-9 first:border-t-0 first:pt-0">
                 <div className="mb-4 flex flex-wrap items-baseline justify-between gap-3">
-                  <h3 className="font-serif text-2xl font-medium text-[#232220]">{project.title}</h3>
-                  <span className="font-mono text-xs uppercase tracking-[0.08em] text-[#1f5a44]">{project.status}</span>
+                  <h3 className="font-serif text-2xl font-medium text-[#132546]">{project.title}</h3>
+                  <span className="font-mono text-xs uppercase tracking-[0.08em] text-[#087e99]">{project.status}</span>
                 </div>
                 <div className="space-y-4">
                   <Field label="Research question" value={project.question} />
@@ -227,7 +229,7 @@ export default function ResearchAgendaPage() {
                   <Field label="Technical contribution" value={project.contribution} />
                 </div>
                 {project.href && (
-                  <a href={project.href} target="_blank" rel="noreferrer" className="mt-5 inline-block text-sm font-medium text-[#1f5a44] hover:underline">
+                  <a href={project.href} target="_blank" rel="noreferrer" className="mt-5 inline-block text-sm font-medium text-[#087e99] hover:underline">
                     Repository →
                   </a>
                 )}
@@ -239,14 +241,14 @@ export default function ResearchAgendaPage() {
         <Section label="Research vision" title="Where I want this work to be in five years">
           <div className="grid gap-8 md:grid-cols-2">
             <div>
-              <h3 className="mb-3 text-base font-semibold text-[#232220]">Scientific challenges</h3>
-              <p className="text-[15px] leading-7 text-[#54524d]">
+              <h3 className="mb-3 text-base font-semibold text-[#132546]">Scientific challenges</h3>
+              <p className="text-[15px] leading-7 text-[#526780]">
                 Building prediction models whose confidence is calibrated enough to support safety-critical decisions; developing perception systems that can recognize their own degradation; and planning under incomplete maps and unobserved agents.
               </p>
             </div>
             <div>
-              <h3 className="mb-3 text-base font-semibold text-[#232220]">Longer-term direction</h3>
-              <p className="text-[15px] leading-7 text-[#54524d]">
+              <h3 className="mb-3 text-base font-semibold text-[#132546]">Longer-term direction</h3>
+              <p className="text-[15px] leading-7 text-[#526780]">
                 I hope to contribute to research connecting human-motion forecasting, robust multi-modal perception, and safe decision-making, narrowing the gap between benchmark performance and systems that can share space with people.
               </p>
             </div>
@@ -255,7 +257,7 @@ export default function ResearchAgendaPage() {
 
         <Section id="publications" label="Publications" title="Publications">
           <div className="border border-dashed border-[#c8c2b2] p-6">
-            <p className="text-[15px] leading-7 text-[#54524d]">
+            <p className="text-[15px] leading-7 text-[#526780]">
               Research manuscripts, technical reports and publications will be shared here as they become available, with links to the corresponding papers and code.
             </p>
           </div>
@@ -264,9 +266,9 @@ export default function ResearchAgendaPage() {
         <Section label="News" title="News">
           <ul>
             {news.map(([date, text]) => (
-              <li key={`${date}-${text}`} className="flex gap-5 border-t border-[#dbd6c9] py-3 text-[15px] leading-7 last:border-b">
-                <span className="min-w-16 font-mono text-sm text-[#1f5a44]">{date}</span>
-                <span className="text-[#54524d]">{text}</span>
+              <li key={`${date}-${text}`} className="flex gap-5 border-t border-[#dae5ef] py-3 text-[15px] leading-7 last:border-b">
+                <span className="min-w-16 font-mono text-sm text-[#087e99]">{date}</span>
+                <span className="text-[#526780]">{text}</span>
               </li>
             ))}
           </ul>
@@ -274,13 +276,13 @@ export default function ResearchAgendaPage() {
 
         <Section id="contact" label="Contact" title="Contact">
           <div className="flex flex-col gap-2 text-base">
-            <a href="mailto:panagros1@ee.duth.gr" className="text-[#1f5a44] hover:underline">panagros1@ee.duth.gr</a>
-            <a href="https://github.com/panagiotagrosdouli" className="text-[#1f5a44] hover:underline">github.com/panagiotagrosdouli</a>
+            <a href="mailto:panagros1@ee.duth.gr" className="text-[#087e99] hover:underline">panagros1@ee.duth.gr</a>
+            <a href="https://github.com/panagiotagrosdouli" className="text-[#087e99] hover:underline">github.com/panagiotagrosdouli</a>
           </div>
         </Section>
       </div>
 
-      <footer className="mx-auto flex max-w-[760px] flex-wrap justify-between gap-2 px-7 pb-12 pt-6 font-mono text-xs text-[#54524d]">
+      <footer className="mx-auto flex max-w-[760px] flex-wrap justify-between gap-2 px-7 pb-12 pt-6 font-mono text-xs text-[#526780]">
         <span>© 2026 Panagiota Grosdouli</span>
         <span>Last updated July 2026</span>
       </footer>
@@ -291,8 +293,8 @@ export default function ResearchAgendaPage() {
 function Field({ label, value }: { label: string; value: string }) {
   return (
     <div>
-      <span className="mb-1 block font-mono text-[11px] uppercase tracking-[0.12em] text-[#54524d]">{label}</span>
-      <p className="text-[15px] leading-7 text-[#232220]">{value}</p>
+      <span className="mb-1 block font-mono text-[11px] uppercase tracking-[0.12em] text-[#526780]">{label}</span>
+      <p className="text-[15px] leading-7 text-[#132546]">{value}</p>
     </div>
   );
 }

@@ -61,12 +61,12 @@ export default function ExperimentsPage() {
   const filtered = filter === "All" ? experiments : experiments.filter((experiment) => experiment.status === filter);
 
   return (
-    <main className="min-h-screen bg-stone-950 text-stone-100">
-      <SiteNav theme="dark" />
+    <main className="min-h-screen bg-[var(--background)] text-[var(--foreground)]">
+      <SiteNav />
       <div className="mx-auto max-w-5xl px-6 py-16 md:px-10 lg:px-12">
-        <p className="mb-4 text-xs font-bold uppercase tracking-[0.26em] text-emerald-400">Lab Notebook</p>
-        <h1 className="font-serif text-6xl font-semibold leading-[0.9] tracking-[-0.055em] text-white md:text-7xl">Experiments</h1>
-        <p className="mb-10 mt-6 max-w-2xl text-base leading-8 text-stone-400">
+        <p className="mb-4 text-xs font-bold uppercase tracking-[0.26em] text-[#087e99]">Lab Notebook</p>
+        <h1 className="font-serif text-6xl font-semibold leading-[0.9] tracking-[-0.055em] text-[var(--foreground)] md:text-7xl">Experiments</h1>
+        <p className="mb-10 mt-6 max-w-2xl text-base leading-8 text-[#526780]">
           A structured record of experimental investigations. Each entry documents hypotheses, methods, results, failure cases, and next steps.
         </p>
 
@@ -76,7 +76,7 @@ export default function ExperimentsPage() {
               key={status}
               onClick={() => setFilter(status)}
               className={`border px-3 py-1.5 font-mono text-[11px] transition-colors ${
-                filter === status ? "border-emerald-400 bg-emerald-400 text-stone-950" : "border-stone-800 text-stone-400 hover:border-stone-500"
+                filter === status ? "border-[#0a9eb6] bg-[#b9edf5] text-[#132546]" : "border-[var(--line)] text-[#526780] hover:border-[#a7c3d5]"
               }`}
             >
               {status}
@@ -84,65 +84,65 @@ export default function ExperimentsPage() {
           ))}
         </div>
 
-        <div className="divide-y divide-stone-800 border-y border-stone-800">
+        <div className="divide-y divide-[var(--line)] border-y border-[var(--line)]">
           {filtered.map((experiment) => (
             <div key={experiment.id}>
-              <button onClick={() => setOpen(open === experiment.id ? null : experiment.id)} className="w-full px-0 py-6 text-left transition-colors hover:bg-stone-900/60 md:px-6">
+              <button onClick={() => setOpen(open === experiment.id ? null : experiment.id)} className="w-full px-0 py-6 text-left transition-colors hover:bg-[var(--panel)]/60 md:px-6">
                 <div className="flex items-start justify-between gap-6">
                   <div className="flex-1">
                     <div className="mb-2 flex flex-wrap items-center gap-2">
-                      <span className={`border px-2 py-0.5 font-mono text-[10px] uppercase ${experiment.status === "In Progress" ? "border-amber-400 text-amber-300" : "border-emerald-400 text-emerald-400"}`}>
+                      <span className={`border px-2 py-0.5 font-mono text-[10px] uppercase ${experiment.status === "In Progress" ? "border-amber-400 text-amber-300" : "border-[#0a9eb6] text-[#087e99]"}`}>
                         {experiment.status}
                       </span>
-                      <span className="font-mono text-[10px] text-stone-500">{experiment.date}</span>
+                      <span className="font-mono text-[10px] text-[#526780]">{experiment.date}</span>
                       {experiment.tags.map((tag) => (
-                        <span key={tag} className="border border-stone-800 px-1.5 py-0.5 font-mono text-[10px] text-stone-500">{tag}</span>
+                        <span key={tag} className="border border-[var(--line)] px-1.5 py-0.5 font-mono text-[10px] text-[#526780]">{tag}</span>
                       ))}
                     </div>
-                    <h3 className="text-sm font-semibold leading-snug text-white">{experiment.title}</h3>
-                    <p className="mt-1.5 text-xs italic leading-relaxed text-stone-500">{experiment.hypothesis}</p>
+                    <h3 className="text-sm font-semibold leading-snug text-[var(--foreground)]">{experiment.title}</h3>
+                    <p className="mt-1.5 text-xs italic leading-relaxed text-[#526780]">{experiment.hypothesis}</p>
                   </div>
-                  <span className="mt-1 shrink-0 text-xl font-light text-stone-500">{open === experiment.id ? "-" : "+"}</span>
+                  <span className="mt-1 shrink-0 text-xl font-light text-[#526780]">{open === experiment.id ? "-" : "+"}</span>
                 </div>
               </button>
 
               {open === experiment.id && (
-                <div className="space-y-8 border-t border-stone-800 px-0 pb-8 pt-6 md:px-6">
+                <div className="space-y-8 border-t border-[var(--line)] px-0 pb-8 pt-6 md:px-6">
                   <div className="grid gap-8 sm:grid-cols-2">
                     <div>
-                      <p className="mb-2 text-[10px] font-semibold uppercase tracking-[0.22em] text-emerald-400">Method</p>
-                      <p className="text-sm leading-7 text-stone-400">{experiment.method}</p>
+                      <p className="mb-2 text-[10px] font-semibold uppercase tracking-[0.22em] text-[#087e99]">Method</p>
+                      <p className="text-sm leading-7 text-[#526780]">{experiment.method}</p>
                     </div>
                     <div>
-                      <p className="mb-2 text-[10px] font-semibold uppercase tracking-[0.22em] text-emerald-400">Dataset</p>
-                      <p className="text-sm text-stone-400">{experiment.dataset}</p>
-                      <p className="mb-2 mt-4 text-[10px] font-semibold uppercase tracking-[0.22em] text-stone-500">Metrics</p>
+                      <p className="mb-2 text-[10px] font-semibold uppercase tracking-[0.22em] text-[#087e99]">Dataset</p>
+                      <p className="text-sm text-[#526780]">{experiment.dataset}</p>
+                      <p className="mb-2 mt-4 text-[10px] font-semibold uppercase tracking-[0.22em] text-[#526780]">Metrics</p>
                       <div className="flex flex-wrap gap-1.5">
                         {experiment.metrics.map((metric) => (
-                          <span key={metric} className="border border-stone-800 bg-stone-900 px-2 py-0.5 font-mono text-[10px] text-stone-400">{metric}</span>
+                          <span key={metric} className="border border-[var(--line)] bg-[var(--panel)] px-2 py-0.5 font-mono text-[10px] text-[#526780]">{metric}</span>
                         ))}
                       </div>
                     </div>
                   </div>
 
-                  <div className="border border-stone-800 bg-stone-900 px-5 py-4">
-                    <p className="mb-2 text-[10px] font-semibold uppercase tracking-[0.22em] text-emerald-400">Results</p>
-                    <p className="font-mono text-sm font-medium text-stone-200">{experiment.results}</p>
+                  <div className="border border-[var(--line)] bg-[var(--panel)] px-5 py-4">
+                    <p className="mb-2 text-[10px] font-semibold uppercase tracking-[0.22em] text-[#087e99]">Results</p>
+                    <p className="font-mono text-sm font-medium text-[#243b60]">{experiment.results}</p>
                   </div>
 
                   <div>
-                    <p className="mb-2 text-[10px] font-semibold uppercase tracking-[0.22em] text-emerald-400">Observations</p>
-                    <p className="text-sm leading-7 text-stone-400">{experiment.observations}</p>
+                    <p className="mb-2 text-[10px] font-semibold uppercase tracking-[0.22em] text-[#087e99]">Observations</p>
+                    <p className="text-sm leading-7 text-[#526780]">{experiment.observations}</p>
                   </div>
 
                   <div className="grid gap-8 sm:grid-cols-2">
                     <div>
-                      <p className="mb-2 text-[10px] font-semibold uppercase tracking-[0.22em] text-stone-500">Failure Cases</p>
-                      <p className="text-sm leading-7 text-stone-400">{experiment.failures}</p>
+                      <p className="mb-2 text-[10px] font-semibold uppercase tracking-[0.22em] text-[#526780]">Failure Cases</p>
+                      <p className="text-sm leading-7 text-[#526780]">{experiment.failures}</p>
                     </div>
                     <div>
-                      <p className="mb-2 text-[10px] font-semibold uppercase tracking-[0.22em] text-stone-500">Next Steps</p>
-                      <p className="text-sm leading-7 text-stone-400">{experiment.improvements}</p>
+                      <p className="mb-2 text-[10px] font-semibold uppercase tracking-[0.22em] text-[#526780]">Next Steps</p>
+                      <p className="text-sm leading-7 text-[#526780]">{experiment.improvements}</p>
                     </div>
                   </div>
                 </div>
@@ -151,7 +151,7 @@ export default function ExperimentsPage() {
           ))}
         </div>
       </div>
-      <Footer theme="dark" />
+      <Footer />
     </main>
   );
 }

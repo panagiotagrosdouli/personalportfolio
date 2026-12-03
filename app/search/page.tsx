@@ -1,3 +1,6 @@
+"use client";
+import { useState } from "react";
+import { projects } from "@/data/projects";
 import Link from "next/link";
 import { Footer } from "@/components/portfolio/Footer";
 import { SiteNav } from "@/components/portfolio/SiteNav";
@@ -11,28 +14,31 @@ const searchAreas = [
 ];
 
 export default function SearchPage() {
+  const [query, setQuery] = useState("");
+  const entries = [...searchAreas, ...projects.map(p => [p.title, `/projects/${p.slug}`, `${p.domain} — ${p.objective}`])];
+  const results = entries.filter(entry => entry.join(" ").toLowerCase().includes(query.trim().toLowerCase()));
   return (
-    <main className="min-h-screen bg-stone-950 text-stone-100">
-      <SiteNav theme="dark" />
+    <main className="min-h-screen bg-[var(--background)] text-[var(--foreground)]">
+      <SiteNav />
       <section className="mx-auto max-w-5xl px-6 py-16 md:px-10 lg:px-12">
-        <p className="mb-4 text-xs font-bold uppercase tracking-[0.26em] text-emerald-400">Search</p>
-        <h1 className="font-serif text-6xl font-semibold leading-[0.9] tracking-[-0.055em] text-white md:text-7xl">
+        <p className="mb-4 text-xs font-bold uppercase tracking-[0.26em] text-[#087e99]">Search</p>
+        <h1 className="font-serif text-6xl font-semibold leading-[0.9] tracking-[-0.055em] text-[var(--foreground)] md:text-7xl">
           Find research material.
         </h1>
-        <p className="mt-6 max-w-2xl text-base leading-8 text-stone-400">
-          A lightweight guide to the main research sections of this website. Full-text search can be added later as the research archive grows.
+        <p className="mt-6 max-w-2xl text-base leading-8 text-[#526780]">
+          Search project titles, research areas and descriptions.
         </p>
 
-        <div className="mt-12 divide-y divide-stone-800 border-y border-stone-800">
-          {searchAreas.map(([title, href, desc]) => (
-            <Link key={href} href={href} className="group grid gap-3 py-6 transition hover:bg-stone-900/60 md:grid-cols-[180px_1fr] md:px-6">
-              <h2 className="text-sm font-semibold text-white group-hover:text-emerald-400">{title}</h2>
-              <p className="text-sm leading-7 text-stone-400">{desc}</p>
+        <label className="mt-8 block text-sm font-semibold" htmlFor="portfolio-search">Search the portfolio</label><input id="portfolio-search" type="search" value={query} onChange={event => setQuery(event.target.value)} className="mt-2 w-full rounded-lg border border-[var(--line)] bg-white p-3" /><p className="mt-3 text-sm" role="status">{results.length} results</p><div className="mt-12 divide-y divide-[var(--line)] border-y border-[var(--line)]">
+          {results.map(([title, href, desc]) => (
+            <Link key={href} href={href} className="group grid gap-3 py-6 transition hover:bg-[var(--panel)]/60 md:grid-cols-[180px_1fr] md:px-6">
+              <h2 className="text-sm font-semibold text-[var(--foreground)] group-hover:text-[#087e99]">{title}</h2>
+              <p className="text-sm leading-7 text-[#526780]">{desc}</p>
             </Link>
           ))}
         </div>
       </section>
-      <Footer theme="dark" />
+      <Footer />
     </main>
   );
 }
