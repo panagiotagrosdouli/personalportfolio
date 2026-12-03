@@ -6,19 +6,10 @@ import { Footer } from "@/components/portfolio/Footer";
 const base = process.env.GITHUB_ACTIONS === "true" ? "/personalportfolio" : "";
 
 const studies = [
-  {
-    number: "01",
-    type: "MEng diploma thesis",
-    title: "Predicting human motion.",
-    subtitle: "Trajectory forecasting for vulnerable road users",
-    description: "Deep learning for safer smart intersections.",
-    href: "/projects/safecrossai",
-    image: "/datasets/imptc/sample_01_vru_tracks.jpg",
-    alt: "Sample vulnerable road-user tracks from the thesis dataset",
-    tags: ["Deep learning", "Motion forecasting", "Intelligent transport"],
-    color: "bg-[#eaf0f3]",
-  },
-
+  { number: "01", type: "MEng diploma thesis", title: "Predicting human motion.", description: "Trajectory forecasting for vulnerable road users at smart intersections.", href: "/projects/safecrossai", image: "/datasets/imptc/sample_01_vru_tracks.jpg", alt: "Sample vulnerable road-user tracks from the thesis dataset", color: "bg-[#eaf0f3]" },
+  { number: "02", type: "Software simulation · DynNav", title: "Preserving escape options.", description: "Risk-aware online replanning and recoverability in autonomous navigation.", href: "/projects/dynnav", image: "/project-media/dynnav-routes.png", alt: "DynNav grid-world simulation route comparison", color: "bg-[#eaf0f3]" },
+  { number: "03", type: "Research scaffold · Architecture", title: "Adaptive sensor fusion.", description: "Uncertainty-aware SLAM under perceptual degradation; synthetic validation.", href: "/projects/adaptive-multimodal-slam", image: "/project-media/adaptive-slam-pipeline.svg", alt: "Conceptual adaptive multi-modal SLAM architecture", color: "bg-[#eaf0f3]" },
+  { number: "04", type: "Research design · Architecture", title: "Uncertainty-aware navigation.", description: "Research on planning under uncertainty; see the case study for validation scope.", href: "/projects/uncertainty-aware-navigation", image: "/project-media/uncertainty-nav-pipeline.svg", alt: "Conceptual uncertainty-aware navigation pipeline", color: "bg-[#eaf0f3]" },
 ];
 
 export default function Home() {
@@ -32,11 +23,11 @@ export default function Home() {
             <p className="flex items-center gap-4 text-[11px] font-bold uppercase tracking-[.27em] text-[#203459]"><span className="h-[2px] w-11 bg-[#13bdda]" />AI · Computer Vision · Robotics</p>
             <h1 className="mt-9 max-w-[700px] font-serif text-[4.1rem] font-semibold leading-[.94] tracking-[-.065em] text-[#101b3b] sm:text-[5.8rem] lg:text-[6.6rem]">Panagiota<br />Grosdouli<span className="text-[#08b9d7]">.</span></h1>
             <p className="mt-7 max-w-lg text-xl font-semibold leading-8 text-[#243b60]">Electrical &amp; Computer Engineer (MEng)</p>
-            <p className="mt-3 max-w-lg text-base leading-7 text-[#4b607b]">I work at the intersection of artificial intelligence, computer vision, and robotics—exploring how intelligent systems perceive, predict, and navigate the world.</p>
-            <div className="mt-6 inline-flex max-w-lg items-start gap-3 rounded-xl border border-[#b5dfe8] bg-white/85 px-4 py-3 shadow-sm backdrop-blur"><span aria-hidden="true" className="mt-[6px] h-2.5 w-2.5 shrink-0 rounded-full bg-[#0bb9c4] shadow-[0_0_0_4px_#d9f6f7]"/><div><p className="text-sm font-bold text-[#17395c]">Open to PhD & Research Opportunities</p><p className="mt-1 text-xs leading-5 text-[#56738c]">Also seeking AI / Machine Learning, Computer Vision & Robotics engineering roles.</p></div></div>
+            <p className="mt-3 max-w-lg text-base leading-7 text-[#4b607b]">My work connects machine learning, human motion forecasting, robotic perception and risk-aware navigation through research and engineering.</p>
+            <div className="mt-6 inline-flex max-w-lg items-start gap-3 rounded-xl border border-[#b5dfe8] bg-white/85 px-4 py-3 shadow-sm backdrop-blur"><span aria-hidden="true" className="mt-[6px] h-2.5 w-2.5 shrink-0 rounded-full bg-[#0bb9c4] shadow-[0_0_0_4px_#d9f6f7]"/><div><p className="text-sm font-bold text-[#17395c]">Research & engineering opportunities</p><p className="mt-1 text-xs leading-5 text-[#56738c]">Open to doctoral research, AI/ML and robotics engineering roles, and scientific collaboration.</p></div></div>
             <div className="mt-9 flex flex-wrap gap-4">
               <Link href="#research" className="rounded-md bg-[#14254a] px-7 py-3.5 text-sm font-semibold text-white shadow-sm transition hover:bg-[#254777]">Explore research ↗</Link>
-              <Link href="/about" className="rounded-md border border-[#14254a] px-7 py-3.5 text-sm font-semibold text-[#14254a] transition hover:bg-white">About me ↗</Link>
+              <Link href="/cv" className="rounded-md border border-[#14254a] px-7 py-3.5 text-sm font-semibold text-[#14254a] transition hover:bg-white">Academic & professional CV ↗</Link>
             </div>
           </div>
           <div className="relative mx-auto flex min-h-[370px] w-full max-w-[540px] items-center justify-center py-5 lg:min-h-[510px]">
