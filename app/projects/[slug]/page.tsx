@@ -1,239 +1,65 @@
 import type { Metadata } from "next";
-import type { ReactNode } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { FiArrowLeft, FiArrowUpRight, FiCheck, FiCode, FiTarget } from "react-icons/fi";
 import { SiteNav } from "@/components/portfolio/SiteNav";
+import { Footer } from "@/components/portfolio/Footer";
 import { ProjectSpecificVisual } from "@/components/portfolio/ProjectSpecificVisual";
 import { projectMap, projects } from "@/data/projects";
+import { projectMedia } from "@/data/projectMedia";
 
-export function generateStaticParams() {
-  return projects.map((project) => ({ slug: project.slug }));
-}
-
-export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }): Promise<Metadata> {
-  const { slug } = await params;
+const base = process.env.GITHUB_ACTIONS === "true" ? "/personalportfolio" : "";
+const siteUrl = (process.env.NEXT_PUBLIC_SITE_URL ?? "https://panagiotagrosdouli.github.io/personalportfolio").replace(/\/$/, "");
+export function generateStaticParams() { return projects.map(project => ({ slug: project.slug })); }
+export async function generateMetadata({params}:{params:Promise<{slug:string}>}):Promise<Metadata> {
+  const {slug} = await params;
   const project = projectMap[slug];
-  return {
-    title: project?.title ?? "Project",
-    description: project?.scientificQuestion ?? "Research project report.",
-    openGraph: {
-      title: project?.title ?? "Research project",
-      description: project?.scientificQuestion ?? "Research project report.",
-      type: "article",
-    },
-  };
+  return { title: project?.shortTitle ?? "Project", description: project?.scientificQuestion ?? "Research project", alternates: { canonical: siteUrl + "/projects/" + slug + "/" } };
 }
-
-function Section({ label, children }: { label: string; children: ReactNode }) {
-  return (
-    <section className="border-t border-[var(--line)] py-12 md:py-16">
-      <div className="grid gap-7 lg:grid-cols-[220px_1fr]">
-        <p className="font-mono text-xs font-semibold uppercase tracking-[0.22em] text-[var(--accent)]">{label}</p>
-        <div>{children}</div>
-      </div>
-    </section>
-  );
+function Section({label,children}:{label:string;children:React.ReactNode}) {
+  return <section className="grid gap-4 border-t border-[#dce8f0] py-9 md:grid-cols-[195px_minmax(0,1fr)] md:gap-9"><h2 className="pt-1 text-xs font-semibold uppercase tracking-[.15em] text-[#078da8]">{label}</h2><div className="min-w-0">{children}</div></section>;
 }
+function SimpleList({items}:{items:string[]}) {return <ul className="space-y-3">{items.map(item=><li key={item} className="border-l border-[#adcede] pl-4 text-sm leading-7 text-[#526780]">{item}</li>)}</ul>;}
 
-function EvidenceColumn({ label, items, tone }: { label: string; items: string[]; tone: "verified" | "prototype" | "planned" }) {
-  const styles = {
-    verified: "border-[var(--accent)] bg-[var(--accent-soft)]",
-    prototype: "border-[var(--warning)] bg-[var(--panel)]",
-    planned: "border-[var(--line)] bg-[var(--background)]/45",
-  };
+export default async function ProjectDetailPage({params}:{params:Promise<{slug:string}>}) {
+  const {slug} = await params;
+  const project = projectMap[slug];
+  if(!project) notFound();
+  const media = projectMedia[slug];
 
-  return (
-    <article className={`rounded-[1.5rem] border p-5 ${styles[tone]}`}>
-      <div className="flex items-center justify-between gap-3">
-        <h3 className="font-serif text-2xl tracking-[-0.04em]">{label}</h3>
-        <span className="font-mono text-xs text-[var(--muted)]">{items.length.toString().padStart(2, "0")}</span>
+  return <main className="folio">
+    <SiteNav/>
+    <article className="folio-page folio-project-detail">
+      <Link href="/projects" className="text-sm font-semibold text-[#087e99] hover:underline">← All projects</Link>
+      <header className="mt-10">
+        <p className="text-xs font-semibold uppercase tracking-[.16em] text-[#078da8]">{project.status} · {project.year}</p>
+        <h1 className="mt-5 max-w-5xl font-serif text-5xl font-semibold leading-[.98] tracking-[-.05em] md:text-7xl">{project.title}</h1>
+        <p className="mt-6 max-w-3xl text-lg leading-9 text-[#526780]">{project.scientificQuestion}</p>
+        {project.repositoryUrl ? <a href={project.repositoryUrl} target="_blank" rel="noreferrer" className="mt-6 inline-block border-b border-[#0b9cbb] pb-1 text-sm font-semibold text-[#087e99]">Source repository ↗</a>:<p className="mt-5 text-xs text-[#647b90]">Public repository link not available for this project.</p>}
+      </header>
+
+      {media ? <figure className="mt-12"><div className="overflow-hidden rounded-xl border border-[#dce8f0] bg-[#edf6fa]"><Image src={base + media.src} alt={media.alt} width={1200} height={720} className="max-h-[550px] w-full object-contain"/></div><figcaption className="mt-2 text-xs text-[#647b90]">{media.label}</figcaption></figure>:null}
+
+      <div className="mt-12">
+        <Section label="Research motivation"><p className="font-serif text-3xl leading-tight tracking-[-.025em]">{project.objective}</p><p className="mt-5 text-sm leading-8 text-[#526780]">{project.overview}</p></Section>
+        <Section label="Technical approach"><p className="mb-6 text-sm leading-8 text-[#526780]">{project.technicalContribution}</p><SimpleList items={project.methodology}/></Section>
+        <Section label="Implementation status">
+          <h3 className="font-serif text-2xl font-semibold">Documented implementation</h3>
+          <p className="mt-1 mb-5 text-xs leading-6 text-[#647b90]">Features reported in the project record. Inclusion does not independently establish a passed runtime or benchmark.</p>
+          <SimpleList items={project.implemented}/>
+          {project.prototype.length ? <div className="mt-8"><h3 className="font-serif text-2xl font-semibold">Research prototypes</h3><div className="mt-4"><SimpleList items={project.prototype}/></div></div>:null}
+        </Section>
       </div>
-      <ul className="mt-5 space-y-3">
-        {items.map((item) => (
-          <li key={item} className="flex gap-3 text-sm leading-6 text-[var(--muted)]">
-            <FiCheck className="mt-1 shrink-0 text-[var(--accent)]" aria-hidden="true" />
-            <span>{item}</span>
-          </li>
-        ))}
-      </ul>
+      <ProjectSpecificVisual slug={project.slug}/>
+      {project.evidence?.length ? <Section label="Project figures"><div className="grid gap-6 md:grid-cols-2">{project.evidence.map(item=><figure key={item.src}><div className="overflow-hidden rounded-xl border border-[#dce8f0] bg-white"><Image src={base+item.src} alt={item.title} width={900} height={650} className="h-auto max-h-80 w-full object-contain"/></div><figcaption className="mt-3"><strong className="text-sm">{item.title}</strong><p className="mt-1 text-xs leading-6 text-[#526780]">{item.caption}</p></figcaption></figure>)}</div></Section>:null}
+      <Section label="Evaluation">
+        <p className="mb-5 text-xs leading-6 text-[#647b90]">Metrics listed below describe the evaluation protocol or project record. They are not scores unless an underlying measured result is provided.</p>
+        <div className="grid gap-10 md:grid-cols-2"><div><h3 className="mb-5 font-serif text-2xl font-semibold">Experiments</h3><SimpleList items={project.experiments}/></div><div><h3 className="mb-5 font-serif text-2xl font-semibold">Evaluation dimensions</h3><SimpleList items={project.metrics}/></div></div>
+      </Section>
+      <Section label="Limitations"><SimpleList items={project.limitations}/></Section>
+      <Section label="Next steps"><SimpleList items={project.planned.slice(0,5)}/></Section>
+      <details className="border-y border-[#dce8f0] py-6"><summary className="cursor-pointer text-sm font-semibold text-[#087e99]">Further research context and questions</summary><div className="grid gap-8 pt-7 md:grid-cols-2"><div><h3 className="font-serif text-2xl">Research questions</h3><div className="mt-4"><SimpleList items={project.questions}/></div></div><div><h3 className="font-serif text-2xl">Relevant topics</h3><div className="mt-4"><SimpleList items={project.literature}/></div></div></div></details>
     </article>
-  );
-}
-
-function CompactList({ items }: { items: string[] }) {
-  return (
-    <ul className="space-y-3">
-      {items.map((item) => (
-        <li key={item} className="border-l border-[var(--accent)] pl-4 text-sm leading-7 text-[var(--muted)]">{item}</li>
-      ))}
-    </ul>
-  );
-}
-
-export default async function ProjectDetailPage({ params }: { params: Promise<{ slug: string }> }) {
-  const { slug } = await params;
-  const project = projectMap[slug];
-  if (!project) notFound();
-
-  const isThesis = project.slug === "safecrossai";
-  const evidenceTotal = project.implemented.length + project.prototype.length;
-
-  return (
-    <main className="min-h-screen bg-[var(--background)] text-[var(--foreground)]">
-      <SiteNav />
-      <article className="mx-auto max-w-7xl px-5 py-12 md:px-8 md:py-20">
-        <Link href="/projects" className="focus-ring inline-flex items-center gap-2 text-sm text-[var(--muted)] transition hover:text-[var(--accent)]">
-          <FiArrowLeft aria-hidden="true" /> All research
-        </Link>
-
-        <header className="mt-10 grid gap-12 lg:grid-cols-[1fr_340px] lg:items-start">
-          <div>
-            <div className="flex flex-wrap gap-2 font-mono text-[0.62rem] font-semibold uppercase tracking-[0.2em]">
-              <span className="rounded-full border border-[var(--accent)] bg-[var(--accent-soft)] px-3 py-1.5 text-[var(--accent)]">
-                {isThesis ? "Diploma thesis research" : project.badge}
-              </span>
-              <span className="rounded-full border border-[var(--line)] px-3 py-1.5 text-[var(--muted)]">{project.status}</span>
-            </div>
-            <h1 className="mt-6 max-w-5xl font-serif text-5xl leading-[0.93] tracking-[-0.06em] md:text-7xl">{project.title}</h1>
-            <p className="mt-7 max-w-3xl text-xl leading-8 text-[var(--muted)]">{project.scientificQuestion}</p>
-            <div className="mt-8 flex flex-wrap gap-3">
-              {project.repositoryUrl ? (
-                <a href={project.repositoryUrl} target="_blank" rel="noreferrer" className="focus-ring inline-flex items-center gap-2 rounded-full bg-[var(--foreground)] px-5 py-3 text-sm font-semibold text-[var(--background)] transition hover:bg-[var(--accent)]">
-                  <FiCode aria-hidden="true" /> View repository
-                </a>
-              ) : (
-                <span className="rounded-full border border-[var(--line)] px-5 py-3 text-sm text-[var(--muted)]">{isThesis ? "Private thesis repository" : "Project overview"}</span>
-              )}
-              <Link href="/contact" className="focus-ring rounded-full border border-[var(--line)] px-5 py-3 text-sm font-semibold transition hover:border-[var(--accent)]">
-                Discuss this work
-              </Link>
-            </div>
-          </div>
-
-          <aside className="command-panel rounded-[2rem] p-6" aria-label="Project summary">
-            <p className="font-mono text-xs font-semibold uppercase tracking-[0.22em] text-[var(--accent)]">Project at a glance</p>
-            <div className="mt-6 grid grid-cols-2 gap-3">
-              <div className="rounded-2xl border border-[var(--line)] bg-[var(--background)]/45 p-4">
-                <p className="font-serif text-4xl tracking-[-0.05em]">{evidenceTotal}</p>
-                <p className="mt-2 text-xs text-[var(--muted)]">technical components</p>
-              </div>
-              <div className="rounded-2xl border border-[var(--line)] bg-[var(--background)]/45 p-4">
-                <p className="font-serif text-4xl tracking-[-0.05em]">{project.metrics.length}</p>
-                <p className="mt-2 text-xs text-[var(--muted)]">evaluation dimensions</p>
-              </div>
-            </div>
-            <dl className="mt-5 divide-y divide-[var(--line)] text-sm">
-              <div className="flex justify-between gap-4 py-3"><dt className="text-[var(--muted)]">Period</dt><dd>{project.year}</dd></div>
-              {project.repositoryUrl ? <div className="flex justify-between gap-4 py-3"><dt className="text-[var(--muted)]">Repository</dt><dd>Open source</dd></div> : null}
-              <div className="flex justify-between gap-4 py-3"><dt className="text-[var(--muted)]">Maturity</dt><dd>{project.status}</dd></div>
-            </dl>
-          </aside>
-        </header>
-
-        <ProjectSpecificVisual slug={project.slug} />
-
-        <section className="mt-16 grid gap-5 md:grid-cols-2">
-          <article className="rounded-[1.75rem] border border-[var(--line)] bg-[var(--panel)] p-7">
-            <FiTarget className="text-xl text-[var(--accent)]" aria-hidden="true" />
-            <p className="mt-7 font-mono text-xs font-semibold uppercase tracking-[0.2em] text-[var(--muted)]">Research objective</p>
-            <p className="mt-4 text-lg leading-8">{project.objective}</p>
-          </article>
-          <article className="rounded-[1.75rem] border border-[var(--accent)] bg-[var(--accent-soft)] p-7">
-            <FiArrowUpRight className="text-xl text-[var(--accent)]" aria-hidden="true" />
-            <p className="mt-7 font-mono text-xs font-semibold uppercase tracking-[0.2em] text-[var(--muted)]">Technical contribution</p>
-            <p className="mt-4 text-lg leading-8">{project.technicalContribution}</p>
-          </article>
-        </section>
-
-        <Section label="Research highlights">
-          <div className="grid gap-5 lg:grid-cols-3">
-            <EvidenceColumn label="Implemented" items={project.implemented.slice(0, 6)} tone="verified" />
-            <EvidenceColumn label="Research prototypes" items={project.prototype.slice(0, 3)} tone="prototype" />
-            <EvidenceColumn label="Next steps" items={project.planned.slice(0, 3)} tone="planned" />
-          </div>
-        </Section>
-
-        {project.evidence?.length ? (
-          <Section label="Project figures">
-            <div className="grid gap-5 lg:grid-cols-3">
-              {project.evidence.map((artifact) => (
-                <figure key={artifact.src} className="overflow-hidden rounded-[1.5rem] border border-[var(--line)] bg-[var(--panel)]">
-                  <div className="flex min-h-48 items-center justify-center bg-white p-3">
-                    <Image
-                      src={artifact.src}
-                      alt={artifact.title}
-                      width={900}
-                      height={650}
-                      unoptimized
-                      className="block h-auto max-h-72 w-full object-contain"
-                    />
-                  </div>
-                  <figcaption className="border-t border-[var(--line)] p-5">
-                    <h2 className="font-serif text-2xl tracking-[-0.04em]">{artifact.title}</h2>
-                    <p className="mt-3 text-sm leading-7 text-[var(--muted)]">{artifact.caption}</p>
-                  </figcaption>
-                </figure>
-              ))}
-            </div>
-          </Section>
-        ) : null}
-
-        <Section label="Technical approach">
-          <div className="flex flex-wrap gap-2">
-            {project.methodology.map((item) => (
-              <span key={item} className="rounded-full border border-[var(--line)] bg-[var(--panel)] px-4 py-2 text-sm text-[var(--muted)]">{item}</span>
-            ))}
-          </div>
-          <div className="mt-8 grid gap-4 md:grid-cols-3">
-            {project.questions.slice(0, 3).map((question, index) => (
-              <article key={question} className="rounded-[1.4rem] border border-[var(--line)] p-5">
-                <span className="font-mono text-xs text-[var(--accent)]">Q{index + 1}</span>
-                <p className="mt-4 text-sm leading-7 text-[var(--muted)]">{question}</p>
-              </article>
-            ))}
-          </div>
-        </Section>
-
-        <Section label="Research evaluation">
-          <div className="grid gap-5 md:grid-cols-2">
-            <article className="rounded-[1.5rem] border border-[var(--line)] bg-[var(--panel)] p-6">
-              <h2 className="font-serif text-3xl tracking-[-0.04em]">Experiments</h2>
-              <div className="mt-5"><CompactList items={project.experiments} /></div>
-            </article>
-            <article className="rounded-[1.5rem] border border-[var(--line)] bg-[var(--panel)] p-6">
-              <h2 className="font-serif text-3xl tracking-[-0.04em]">Metrics</h2>
-              <div className="mt-5"><CompactList items={project.metrics} /></div>
-            </article>
-          </div>
-        </Section>
-
-        <Section label="Next research direction">
-          <article className="rounded-[1.5rem] border border-[var(--accent)] bg-[var(--accent-soft)] p-7">
-            <h2 className="font-serif text-3xl tracking-[-0.04em]">Where this research goes next</h2>
-            <p className="mt-4 max-w-3xl text-base leading-8 text-[var(--muted)]">{project.future[0]}</p>
-          </article>
-        </Section>
-
-        <Section label="Research context">
-          <div className="flex flex-wrap gap-2">
-            {project.literature.map((item) => (
-              <span key={item} className="rounded-full border border-[var(--line)] px-4 py-2 text-sm text-[var(--muted)]">{item}</span>
-            ))}
-          </div>
-        </Section>
-
-        <div className="research-grid rounded-[2rem] border border-[var(--line)] bg-[var(--accent-soft)] p-8 md:flex md:items-center md:justify-between md:p-10">
-          <div>
-            <p className="font-mono text-xs font-semibold uppercase tracking-[0.22em] text-[var(--accent)]">Collaboration</p>
-            <h2 className="mt-3 font-serif text-4xl tracking-[-0.05em]">Interested in this research? Let’s connect.</h2>
-          </div>
-          <Link href="/contact" className="focus-ring mt-6 inline-flex shrink-0 items-center gap-2 rounded-full bg-[var(--foreground)] px-6 py-3 text-sm font-semibold text-[var(--background)] md:ml-8 md:mt-0">
-            Contact me <FiArrowUpRight aria-hidden="true" />
-          </Link>
-        </div>
-      </article>
-    </main>
-  );
+    <Footer/>
+  </main>;
 }

@@ -41,19 +41,19 @@ export function ProjectExplorer({ projects }: { projects: Project[] }) {
         ))}
       </div>
 
-      <div className="mt-10 min-w-0 space-y-5">
+      <div className="mt-10 space-y-5">
         {visible.map((project, index) => {
           const isThesis = project.slug === "safecrossai";
           const evidenceCount = project.implemented.length + project.prototype.length;
           const cover = projectCovers[project.slug];
 
           return (
-            <article key={project.slug} className={`group grid min-w-0 max-w-full gap-7 overflow-hidden rounded-[1.75rem] border p-6 transition hover:-translate-y-0.5 hover:border-[var(--accent)] md:grid-cols-[64px_minmax(0,1fr)_270px] md:items-center md:p-8 ${isThesis ? "border-[var(--accent)] bg-[var(--accent-soft)]" : "border-[var(--line)] bg-[var(--panel)]"}`}>
+            <article key={project.slug} className={`group grid gap-7 rounded-[1.75rem] border p-6 transition hover:-translate-y-0.5 hover:border-[var(--accent)] md:grid-cols-[64px_minmax(0,1fr)_270px] md:items-center md:p-8 ${isThesis ? "border-[var(--accent)] bg-[var(--accent-soft)]" : "border-[var(--line)] bg-[var(--panel)]"}`}>
               <div>
                 <span className="font-serif text-5xl tracking-[-0.06em] text-[var(--muted)]">{(index + 1).toString().padStart(2, "0")}</span>
               </div>
 
-              <div className="min-w-0">
+              <div>
                 <div className="flex flex-wrap gap-2 font-mono text-[0.6rem] font-semibold uppercase tracking-[0.16em]">
                   <span className="rounded-full border border-[var(--line)] px-3 py-1 text-[var(--accent)]">{isThesis ? "Diploma thesis" : project.status}</span>
                   {project.repositoryUrl ? <span className="inline-flex items-center gap-1 rounded-full border border-[var(--line)] px-3 py-1 text-[var(--muted)]"><FiCode aria-hidden="true" /> Public repo</span> : null}
@@ -88,14 +88,14 @@ export function ProjectExplorer({ projects }: { projects: Project[] }) {
                       </div>
                     </div>
                   ) : cover ? (
-                    <div className="flex h-40 min-w-0 w-full max-w-full items-center justify-center overflow-hidden bg-[#eaf0ec] p-2">
+                    <div className="flex h-40 items-center justify-center bg-[#eaf0ec] p-2">
                       <Image
                         src={cover.src}
                         alt={cover.alt}
                         width={900}
                         height={550}
                         unoptimized
-                        className="block h-auto max-h-full w-full max-w-full object-contain"
+                        className="block h-auto max-h-full w-full object-contain"
                       />
                     </div>
                   ) : (

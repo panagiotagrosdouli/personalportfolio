@@ -1,39 +1,22 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { SiteNav } from "@/components/portfolio/SiteNav";
+import { Footer } from "@/components/portfolio/Footer";
 import { ResearchMapClient } from "@/components/portfolio/ResearchMapClient";
-import { researchEdges, researchNodes } from "@/data/researchGraph";
-
 export const metadata: Metadata = {
-  title: "Research Map",
-  description: "Interactive robotics research map connecting perception, state estimation, uncertainty, risk, planning, navigation, safety and simulation projects.",
+  title:"Research Map",
+  description:"An interactive conceptual map relating perception, estimation, uncertainty and planning.",
 };
-
-export default function ResearchMapPage() {
-  return (
-    <main className="min-h-screen bg-[var(--background)] text-[var(--foreground)]">
-      <SiteNav />
-      <div className="mx-auto max-w-7xl px-5 py-16 md:px-8 md:py-24">
-        <p className="font-mono text-xs font-semibold uppercase tracking-[0.28em] text-[var(--accent)]">Research graph</p>
-        <h1 className="mt-5 max-w-5xl font-serif text-5xl leading-[0.95] tracking-[-0.06em] md:text-7xl">A connected research ecosystem, not isolated project cards.</h1>
-        <p className="mt-8 max-w-3xl text-lg leading-8 text-[var(--muted)]">This map organizes projects around the central theme of robust autonomy under uncertainty. Nodes represent research pillars, methods, and repositories. Edges explain how perception, state estimation, uncertainty, risk, planning, navigation, safety, and simulation support one coherent agenda.</p>
-
-        <section className="mt-10 grid gap-4 border-y border-[var(--line)] py-6 md:grid-cols-3">
-          <div><p className="font-serif text-4xl tracking-[-0.05em]">{researchNodes.length}</p><p className="mt-1 font-mono text-xs uppercase tracking-[0.18em] text-[var(--muted)]">Research nodes</p></div>
-          <div><p className="font-serif text-4xl tracking-[-0.05em]">{researchEdges.length}</p><p className="mt-1 font-mono text-xs uppercase tracking-[0.18em] text-[var(--muted)]">Conceptual links</p></div>
-          <div><p className="font-serif text-4xl tracking-[-0.05em]">Connected</p><p className="mt-1 font-mono text-xs uppercase tracking-[0.18em] text-[var(--muted)]">Research themes</p></div>
-        </section>
-
-        <div className="mt-10">
-          <ResearchMapClient />
-        </div>
-
-        <section className="mt-10 rounded-[2rem] border border-[var(--line)] bg-[var(--panel)] p-6">
-          <p className="font-mono text-xs font-semibold uppercase tracking-[0.22em] text-[var(--accent)]">Explore the research map</p>
-          <p className="mt-4 max-w-3xl text-sm leading-7 text-[var(--muted)]">Follow the connections between perception, estimation, uncertainty and planning. Open a node to explore the methods and projects behind each research direction.</p>
-          <Link href="/mission-logs" className="mt-5 inline-flex text-sm font-semibold text-[var(--accent)] underline-offset-4 hover:underline">Explore research updates</Link>
-        </section>
-      </div>
-    </main>
-  );
+export default function ResearchMapPage(){
+  return <main className="min-h-screen bg-[#fbfcfe] text-[#132546]">
+    <SiteNav/>
+    <div className="mx-auto max-w-6xl px-6 pb-20 pt-16 md:px-10 md:pt-24">
+      <Link href="/research" className="text-sm font-semibold text-[#087e99] hover:underline">← Research</Link>
+      <p className="mt-10 text-xs font-semibold uppercase tracking-[.17em] text-[#078da8]">Conceptual relationships</p>
+      <h1 className="mt-4 font-serif text-5xl font-semibold tracking-[-.05em] md:text-6xl">Research map.</h1>
+      <p className="mt-5 max-w-2xl text-sm leading-8 text-[#526780]">An interactive map of questions and project relationships. Connections illustrate a research direction, not experimental validation.</p>
+      <div className="mt-10 border-y border-[#dce8f0] py-8"><ResearchMapClient/></div>
+      <Link href="/research-agenda" className="mt-8 inline-block text-sm font-semibold text-[#087e99] hover:underline">Explore the research questions ↗</Link>
+    </div><Footer/>
+  </main>;
 }
