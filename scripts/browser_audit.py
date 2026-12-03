@@ -125,18 +125,6 @@ def main() -> int:
                         failures.append(f"{route} [{width}] browser exception: {exc}")
                     finally:
                         page.close()
-            # Compare the three genuine homepage directions in the same Chromium run.
-            # The preview uses the repository's original portrait and real project assets;
-            # all project artwork retains its explicit provenance caption.
-            preview = ROOT / "docs" / "design-previews" / "homepage-previews.html"
-            for variant in ("editorial", "scientific", "hybrid"):
-                page = browser.new_page(viewport={"width": 1440, "height": 1100}, device_scale_factor=1, reduced_motion="reduce")
-                try:
-                    page.goto(preview.as_uri() + f"?v={variant}", wait_until="domcontentloaded", timeout=25000)
-                    page.locator("img").evaluate_all("(imgs) => Promise.all(imgs.filter(img => img.complete && img.naturalWidth > 0).map(img => img.decode().catch(() => undefined)))")
-                    page.screenshot(path=str(TARGET / f"preview-{variant}.png"), full_page=True, animations="disabled")
-                finally:
-                    page.close()
             browser.close()
     finally:
         server.shutdown()
