@@ -4,10 +4,26 @@ import { useState } from "react";
 import { Footer } from "@/components/portfolio/Footer";
 import { SiteNav } from "@/components/portfolio/SiteNav";
 
-const statuses = ["All", "In Progress", "Complete"] as const;
+const statuses = ["All", "Complete", "In Progress", "Planned"] as const;
 type Status = (typeof statuses)[number];
 
 const experiments = [
+  {
+    id: "exp-ros2-predictive-integration",
+    status: "Complete",
+    date: "2026",
+    tags: ["ROS 2", "Gazebo", "Nav2"],
+    title: "Predictive delivery robot — one verified integration run",
+    hypothesis: "A composed perception-to-safety ROS stack can complete one controlled simulator navigation mission with an active supervisor.",
+    method: "ROS 2 Jazzy / Gazebo Harmonic hosted headless smoke test with real topic subscriptions, navigation action, controller checks and output telemetry.",
+    dataset: "One deterministic Gazebo crossing scenario using simulator ground-truth pedestrian detection",
+    metrics: ["Nav2 action status", "Odometry displacement", "Sensor and prediction messages", "Safety supervisor assertions"],
+    results: "Run 47061640849: one Nav2 goal SUCCEEDED; odometry endpoint ≈ 6.90 m from origin; 329 prediction messages; 13 assertions passed.",
+    observations: "This is a runtime integration check for one configuration, not a navigation success-rate or learned-perception benchmark.",
+    failures: "Ground-truth perception, uncalibrated covariance and a spatially aggregated costmap limit ecological validity.",
+    improvements: "Run independent scenarios/seeds, compare reactive and predictive baselines, record contacts and calibrate uncertainty.",
+    source: "https://github.com/panagiotagrosdouli/Predictive-ROS2-Delivery-Robot/actions/runs/47061640849",
+  },
   {
     id: "exp-trajectory-baseline",
     status: "In Progress",
@@ -28,27 +44,27 @@ const experiments = [
     status: "In Progress",
     date: "2025",
     tags: ["ROS2", "risk", "navigation"],
-    title: "Risk-aware navigation under dynamic agent behaviour",
+    title: "Risk-aware navigation evaluation plan",
     hypothesis: "Navigation policies that reason about unsafe outcomes can behave more conservatively around unpredictable agents than policies optimized only for expected performance.",
     method: "Use ROS2-based simulation scenarios with moving agents, compare nominal navigation behaviour with risk-aware decision logic, and inspect unsafe interaction cases.",
     dataset: "Synthetic dynamic navigation scenarios",
     metrics: ["Collision Rate", "Near Misses", "Path Efficiency", "Risk Cost"],
-    results: "Prototype design in progress",
+    results: "Planned comparison; no verified paired ROS/Gazebo benchmark for this entry.",
     observations: "The most informative scenarios are not average cases, but edge cases where nearby agents change speed or direction unexpectedly.",
     failures: "Overly conservative risk settings may reduce progress or create frozen-robot behaviour in dense scenes.",
     improvements: "Tune risk sensitivity, introduce scenario diversity, and test multi-agent interaction settings.",
   },
   {
     id: "exp-f1-forecasting",
-    status: "Complete",
+    status: "In Progress",
     date: "2025",
     tags: ["forecasting", "probability", "simulation"],
-    title: "Probabilistic forecasting with Monte Carlo race simulation",
+    title: "Synthetic Monte Carlo race-strategy exploration",
     hypothesis: "Combining historical performance features with probabilistic simulation can provide more informative forecasts than deterministic ranking alone.",
     method: "Build feature pipelines, estimate uncertainty, run Monte Carlo simulations, and summarize outcome distributions through interactive visualizations.",
     dataset: "Formula 1 historical race and telemetry-derived data",
     metrics: ["Prediction Accuracy", "Rank Error", "Simulation Spread"],
-    results: "Interactive forecasting platform completed",
+    results: "Project-generated simulation scenarios; no verified predictive superiority claim.",
     observations: "Distributional outputs are more useful than single-point predictions when the outcome depends on uncertain race dynamics.",
     failures: "Forecasts remain sensitive to missing contextual variables such as strategy, incidents, weather, and mechanical reliability.",
     improvements: "Add richer contextual features and evaluate calibration across multiple race weekends.",
@@ -91,7 +107,7 @@ export default function ExperimentsPage() {
                 <div className="flex items-start justify-between gap-6">
                   <div className="flex-1">
                     <div className="mb-2 flex flex-wrap items-center gap-2">
-                      <span className={`border px-2 py-0.5 font-mono text-[10px] uppercase ${experiment.status === "In Progress" ? "border-amber-400 text-amber-300" : "border-[#0a9eb6] text-[#087e99]"}`}>
+                      <span className={`border px-2 py-0.5 font-mono text-[10px] uppercase ${experiment.status === "In Progress" ? "border-amber-600 text-amber-800" : "border-[#0a9eb6] text-[#087e99]"}`}>
                         {experiment.status}
                       </span>
                       <span className="font-mono text-[10px] text-[#526780]">{experiment.date}</span>
@@ -127,7 +143,7 @@ export default function ExperimentsPage() {
 
                   <div className="border border-[var(--line)] bg-[var(--panel)] px-5 py-4">
                     <p className="mb-2 text-[10px] font-semibold uppercase tracking-[0.22em] text-[#087e99]">Results</p>
-                    <p className="font-mono text-sm font-medium text-[#243b60]">{experiment.results}</p>
+                    <p className="font-mono text-sm font-medium text-[#243b60]">{experiment.results}</p>{"source" in experiment && experiment.source ? <a href={experiment.source} target="_blank" rel="noreferrer" className="mt-4 inline-block text-xs font-semibold text-[#087e99] hover:underline">Primary CI evidence ↗</a>:null}
                   </div>
 
                   <div>
