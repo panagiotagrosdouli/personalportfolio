@@ -7,6 +7,7 @@ import { SiteNav } from "@/components/portfolio/SiteNav";
 const paperNotes = [
   {
     id: "social-gan",
+    url: "https://openaccess.thecvf.com/content_cvpr_2018/html/Gupta_Social_GAN_Socially_CVPR_2018_paper.html",
     venue: "CVPR",
     year: "2018",
     tags: ["trajectory", "social interaction", "GAN"],
@@ -21,11 +22,11 @@ const paperNotes = [
   },
   {
     id: "trajnet",
-    venue: "ECCV",
-    year: "2020",
+    venue: "Research synthesis",
+    year: "Undated",
     tags: ["forecasting", "benchmarks", "evaluation"],
-    title: "Trajectory Forecasting Benchmarking and Evaluation Notes",
-    authors: "Trajectory prediction literature",
+    title: "Trajectory forecasting evaluation — thematic notes",
+    authors: "Thematic synthesis; no specific cited paper",
     summary: "Notes on how trajectory forecasting models are compared and where common metrics can hide important failure modes.",
     mainIdea: "Prediction accuracy alone is not enough when models are used inside autonomous systems.",
     method: "Compare ADE/FDE-style metrics with qualitative failure-case inspection and uncertainty-aware evaluation.",
@@ -35,11 +36,11 @@ const paperNotes = [
   },
   {
     id: "risk-aware-navigation",
-    venue: "ICRA",
-    year: "2021",
+    venue: "Research synthesis",
+    year: "Undated",
     tags: ["risk", "navigation", "uncertainty"],
-    title: "Risk-Aware Robot Navigation Under Uncertainty",
-    authors: "Robotics literature notes",
+    title: "Risk-aware navigation under uncertainty — thematic notes",
+    authors: "Thematic synthesis; no specific cited paper",
     summary: "A reading thread around navigation methods that reason about unsafe outcomes rather than only expected cost.",
     mainIdea: "Robots should reason about tail-risk events in dynamic environments.",
     method: "Risk-sensitive objectives, scenario analysis, and conservative planning criteria.",
@@ -78,7 +79,7 @@ export default function ReadingNotesPage() {
           Reading Notes
         </h1>
         <p className="mb-10 mt-6 max-w-2xl text-base leading-8 text-[#526780]">
-          Structured notes on papers and research ideas shaping my thinking in trajectory prediction, autonomy, uncertainty, and risk-aware navigation.
+          One referenced paper and thematic research syntheses. Thematic notes are not presented as identifiable publications or conference proceedings.
         </p>
 
         <div className="mb-10 flex flex-col gap-4 sm:flex-row">
@@ -175,6 +176,7 @@ export default function ReadingNotesPage() {
           ))}
         </div>
       </div>
+      <div className="mx-auto max-w-5xl px-6 pb-10 text-sm text-[#526780]"><a href="https://openaccess.thecvf.com/content_cvpr_2018/html/Gupta_Social_GAN_Socially_CVPR_2018_paper.html" target="_blank" rel="noreferrer" className="font-semibold text-[#087e99] hover:underline">Verified source: Gupta et al., Social GAN, CVPR 2018 ↗</a></div>
       <Footer />
     </main>
   );
