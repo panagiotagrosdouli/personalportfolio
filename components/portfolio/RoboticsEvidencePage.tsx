@@ -27,8 +27,8 @@ export function RoboticsEvidencePage({ item }: { item: RoboticsEvidence }) {
       <article className="mx-auto max-w-6xl px-5 py-14 md:px-8 md:py-20">
         <Link href="/projects" className="text-sm font-semibold text-[var(--accent)] hover:underline">← All projects</Link>
         <header className="mt-10">
-          <p className="text-xs font-semibold uppercase tracking-[.18em] text-[var(--accent)]">{item.maturity}</p>
-          <h1 className="mt-4 max-w-4xl font-serif text-5xl leading-tight tracking-[-.04em] md:text-6xl">{item.title}</h1>
+          <p className="max-w-full break-words text-[10px] font-semibold uppercase leading-5 tracking-[.08em] text-[var(--accent)] sm:text-xs sm:tracking-[.18em]">{item.maturity}</p>
+          <h1 className="mt-4 max-w-4xl font-serif text-4xl leading-tight tracking-[-.04em] sm:text-5xl md:text-6xl">{item.title}</h1>
           <p className="mt-6 max-w-3xl text-lg leading-8 text-[var(--muted)]">{item.subtitle}</p>
           <div className="mt-6 flex flex-wrap gap-6 text-sm font-semibold text-[var(--accent)]">
             <a href={item.source} rel="noreferrer" target="_blank" className="hover:underline">Source repository ↗</a>

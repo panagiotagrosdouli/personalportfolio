@@ -98,9 +98,9 @@ export default function CVPage() {
           <Section label="Selected Research Projects">
             <div className="divide-y divide-[var(--line)] overflow-hidden rounded-2xl border border-[var(--line)]">
               {["safecrossai", "aegis-vio", "dynnav", "adaptive-multimodal-slam", "urban-segmentation-delivery-robot"].map((slug) => projects.find((project) => project.slug === slug)).filter((project): project is (typeof projects)[number] => Boolean(project)).map((project) => (
-                <div key={project.slug} className="flex items-start gap-6 p-5">
-                  <span className="mt-0.5 w-28 shrink-0 font-mono text-xs text-[var(--muted)]">{project.year}</span>
-                  <div>
+                <div key={project.slug} className="grid min-w-0 gap-2 p-4 sm:grid-cols-[7rem_minmax(0,1fr)] sm:gap-6 sm:p-5">
+                  <span className="mt-0.5 font-mono text-xs text-[var(--muted)] sm:w-28">{project.year}</span>
+                  <div className="min-w-0 [overflow-wrap:anywhere]">
                     <p className="text-sm font-semibold text-[var(--foreground)]">{project.title}</p>
                     <p className="mt-0.5 text-xs text-[var(--muted)]">{project.badge}</p>
                     <p className="mt-2 max-w-2xl text-sm leading-6 text-[var(--muted)]">{project.objective}</p>
