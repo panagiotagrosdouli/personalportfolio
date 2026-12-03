@@ -1,155 +1,72 @@
 import Image from "next/image";
 import Link from "next/link";
-import { projects } from "@/data/projects";
+import { SiteNav } from "@/components/portfolio/SiteNav";
+import { Footer } from "@/components/portfolio/Footer";
 
-const accent = "text-[#245c49]";
-const base = process.env.GITHUB_ACTIONS === "true" ? "/personalportfolio" : "";
+export default function Home(){
+ return <main className="min-h-screen">
+ <SiteNav/>
+ <section className="relative isolate overflow-hidden bg-[#132521] text-[#f8f6ef]">
+  <div className="editorial-grid absolute inset-0 opacity-80" aria-hidden="true"/>
+  <div className="absolute -right-36 top-0 h-[570px] w-[570px] rounded-full border border-white/10" aria-hidden="true"/>
+  <div className="absolute -right-16 top-28 h-[440px] w-[440px] rounded-full border border-white/10" aria-hidden="true"/>
+  <div className="relative mx-auto grid min-h-[690px] max-w-6xl items-center gap-14 px-6 pb-20 pt-20 md:grid-cols-[1.18fr_.82fr] md:px-10 md:py-28">
+   <div className="relative z-10">
+    <p className="text-[11px] font-semibold uppercase tracking-[.24em] text-[#b7c8be]">Panagiota Grosdouli / Research & Engineering</p>
+    <div className="mt-8 h-[2px] w-16 bg-[#f2a68e]"/>
+    <h1 className="mt-9 max-w-2xl font-serif text-[5.3rem] font-medium leading-[.81] tracking-[-.065em] sm:text-[7rem] lg:text-[8.15rem]">Curiosity<br/>in <span className="italic text-[#f3ad97]">motion.</span></h1>
+    <p className="mt-9 max-w-xl text-xl leading-8 text-[#edf0e7]">Machine Learning · Computer Vision · Robotics</p>
+    <p className="mt-4 max-w-lg text-[15px] leading-7 text-[#b8c9bf]">Electrical and Computer Engineer with a five-year Diploma (Integrated Master’s level), awarded in 2026. I work on human-motion prediction, robotic perception and autonomous systems.</p>
+    <div className="mt-10 flex flex-wrap items-center gap-4">
+     <Link href="/projects" className="focus-ring bg-[#f3ad97] px-7 py-3.5 text-sm font-semibold text-[#132521] transition hover:bg-white">Explore research <span aria-hidden="true">↗</span></Link>
+     <Link href="/about" className="focus-ring border-b border-[#c1d0c8] py-2 text-sm font-semibold text-[#f8f6ef] transition hover:text-[#f3ad97]">Meet Panagiota <span aria-hidden="true">↗</span></Link>
+    </div>
+   </div>
+   <div className="relative mx-auto w-full max-w-[360px]">
+     <div className="absolute -right-4 -top-4 h-full w-full rounded-t-[185px] border border-[#f3ad97]/80"/>
+     <Image src={`${process.env.GITHUB_ACTIONS==="true"?"/personalportfolio":""}/profile.png`} alt="Portrait of Panagiota Grosdouli" width={720} height={900} priority sizes="(max-width: 768px) 82vw, 360px" className="relative aspect-[4/5] w-full rounded-t-[185px] object-cover"/>
+     <div className="absolute -bottom-7 -left-7 max-w-[210px] bg-[#f6f5f0] px-5 py-4 text-[#132521] shadow-xl"><p className="text-[10px] font-bold uppercase tracking-[.2em] text-[#aa583e]">Currently exploring</p><p className="mt-2 font-serif text-2xl italic leading-6">AI for the physical world.</p></div>
+   </div>
+  </div>
+  <div className="relative border-t border-white/15"><div className="mx-auto flex max-w-6xl flex-wrap gap-5 px-6 py-5 text-[10px] font-semibold uppercase tracking-[.23em] text-[#a7c0b4] md:justify-between md:px-10"><span>Diploma · Democritus University of Thrace</span><span>Deep Learning / Autonomous Systems</span></div></div>
+ </section>
 
-const selectedResearch = ["safecrossai", "aegis-vio", "dynnav", "predictive-ros2-delivery-robot"]
-  .map((slug) => projects.find((project) => project.slug === slug))
-  .filter((project): project is (typeof projects)[number] => Boolean(project))
-  .map((project) => ({
-    title: project.shortTitle,
-    question: project.scientificQuestion,
-    contribution: project.technicalContribution,
-    status: `${project.status} · ${project.year}`,
-    href: `/projects/${project.slug}`,
-  }));
-
-function Section({
-  id,
-  label,
-  title,
-  children,
-}: {
-  id: string;
-  label: string;
-  title: string;
-  children: React.ReactNode;
-}) {
-  return (
-    <section id={id} className="scroll-mt-24 py-20 md:py-28">
-      <div className="grid gap-10 border-t border-stone-300 pt-10 md:grid-cols-[220px_1fr]">
-        <div>
-          <p className={`text-[11px] font-semibold uppercase tracking-[0.28em] ${accent}`}>{label}</p>
-        </div>
-        <div>
-          <h2 className="font-serif text-4xl leading-tight tracking-[-0.04em] text-stone-950 md:text-5xl">{title}</h2>
-          <div className="mt-8">{children}</div>
-        </div>
-      </div>
-    </section>
-  );
-}
-
-export default function Home() {
-  return (
-    <main className="min-h-screen bg-[#fbfaf7] text-stone-950 selection:bg-[#d7ede4] selection:text-[#12372a]">
-      <nav className="sticky top-0 z-40 border-b border-stone-200 bg-[#fbfaf7]/92 px-5 py-4 backdrop-blur-md md:px-8" aria-label="Main navigation">
-        <div className="mx-auto flex max-w-6xl items-center justify-between gap-8">
-          <Link href="/" className="font-serif text-lg font-semibold tracking-tight text-stone-950 transition hover:text-[#245c49]">
-            Panagiota Grosdouli
-          </Link>
-          <div className="hidden items-center gap-7 text-sm text-stone-600 md:flex">
-            <Link href="#research" className="transition hover:text-stone-950">Research</Link>
-            <Link href="#current" className="transition hover:text-stone-950">Current Work</Link>
-            <Link href="#selected" className="transition hover:text-stone-950">Selected Research</Link>
-            <Link href="/cv" className="transition hover:text-stone-950">CV</Link>
-          </div>
-        </div>
-      </nav>
-
-      <div className="mx-auto max-w-6xl px-5 md:px-8">
-        <header className="grid min-h-[82vh] gap-14 py-20 md:grid-cols-[1fr_340px] md:items-center lg:py-28">
-          <div>
-            <p className={`text-[11px] font-semibold uppercase tracking-[0.3em] ${accent}`}>Robotics · Human Motion · Safe Autonomy</p>
-            <h1 className="mt-8 max-w-4xl font-serif text-6xl leading-[0.95] tracking-[-0.06em] text-stone-950 md:text-8xl">
-              Panagiota Grosdouli
-            </h1>
-            <p className="mt-8 max-w-3xl text-3xl leading-tight tracking-[-0.035em] text-stone-950 md:text-4xl">
-              Human-aware prediction for autonomous systems.
-            </p>
-            <p className="mt-7 max-w-2xl text-lg leading-8 text-stone-600">
-              Electrical and Computer Engineer with an Integrated MEng from Democritus University of Thrace. I study trajectory prediction, perception and uncertainty-aware decision making for autonomous systems.
-            </p>
-            <div className="mt-10 flex flex-wrap gap-4 text-sm font-medium">
-              <Link href="#research" className="border border-stone-950 px-5 py-3 text-stone-950 transition hover:bg-stone-950 hover:text-white">Research</Link>
-              <Link href="#selected" className="border border-stone-300 px-5 py-3 text-stone-700 transition hover:border-stone-950 hover:text-stone-950">Projects</Link>
-              <Link href="/cv" className="border border-stone-300 px-5 py-3 text-stone-700 transition hover:border-stone-950 hover:text-stone-950">CV</Link>
-            </div>
-          </div>
-          <div>
-            <Image src={`${base}/profile.png`} alt="Portrait of Panagiota Grosdouli" width={720} height={900} priority sizes="(max-width: 768px) 100vw, 340px" className="aspect-[4/5] w-full object-cover grayscale" />
-            <p className="mt-5 border-l border-stone-400 pl-4 text-sm leading-6 text-stone-600">
-              Five-year Electrical &amp; Computer Engineering Diploma · Democritus University of Thrace · 2026.
-            </p>
-          </div>
-        </header>
-
-        <Section id="research" label="Research Direction" title="Autonomy should reason about people before acting around them.">
-          <div className="max-w-3xl space-y-6 text-lg leading-9 text-stone-700">
-            <p>
-              My research motivation is to study autonomous systems as coupled perception, prediction, and planning problems. In human-centered environments, a robot cannot only detect what is visible now; it must estimate what may happen next, quantify uncertainty, and adapt its behavior before committing to an action.
-            </p>
-            <p>
-              I am especially interested in trajectory prediction of vulnerable road users, robotic perception, risk-aware navigation, and decision making for dynamic environments such as smart intersections and shared human-robot spaces.
-            </p>
-          </div>
-        </Section>
-
-        <Section id="current" label="Current Research" title="Trajectory prediction of vulnerable road users at smart intersections.">
-          <div className="grid gap-10 md:grid-cols-[1fr_260px]">
-            <div className="space-y-6 text-base leading-8 text-stone-700">
-              <p>
-                My completed 2026 diploma thesis evaluates whether scene context—motion, distance, traffic-light state, and spatial grids—improves future-trajectory prediction for pedestrians, cyclists, scooter riders, and motorcyclists.
-              </p>
-              <p>
-                It compares recurrent, Transformer, Mamba/SSM, graph-based, and probabilistic models, including context ablations, temporal sampling analysis, and uncertainty evaluation.
-              </p>
-              <Link href="/projects" className="inline-flex text-sm font-semibold text-[#245c49] underline-offset-4 hover:underline">
-                Read more about the research
-              </Link>
-            </div>
-            <div className="border-t border-stone-300 pt-5 text-sm leading-7 text-stone-600 md:border-l md:border-t-0 md:pl-6 md:pt-0">
-              <p className="font-semibold text-stone-950">Focus</p>
-              <p className="mt-2">VRU trajectory prediction, multimodal context, and forecast uncertainty.</p>
-              <p className="mt-6 font-semibold text-stone-950">Methods</p>
-              <p className="mt-2">GRU/LSTM, Transformer, Mamba/SSM, GCN, and Mixture Density Networks.</p>
-            </div>
-          </div>
-        </Section>
-
-        <Section id="selected" label="Selected Research" title="Work organized around research questions, not portfolio items.">
-          <div className="divide-y divide-stone-300">
-            {selectedResearch.map((item) => (
-              <article key={item.title} className="grid gap-6 py-8 md:grid-cols-[170px_1fr]">
-                <div>
-                  <h3 className="font-serif text-2xl tracking-[-0.03em] text-stone-950"><Link href={item.href}>{item.title}</Link></h3>
-                  <p className={`mt-2 text-xs font-semibold uppercase tracking-[0.2em] ${accent}`}>{item.status}</p>
-                </div>
-                <div className="max-w-3xl">
-                  <p className="text-sm font-semibold uppercase tracking-[0.18em] text-stone-500">Research question</p>
-                  <p className="mt-2 text-lg leading-8 text-stone-800">{item.question}</p>
-                  <p className="mt-5 text-sm font-semibold uppercase tracking-[0.18em] text-stone-500">Technical contribution</p>
-                  <p className="mt-2 text-base leading-8 text-stone-700">{item.contribution}</p>
-                </div>
-              </article>
-            ))}
-          </div>
-        </Section>
-
-        <footer className="border-t border-stone-300 py-10 text-sm text-stone-500">
-          <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
-            <p>© Panagiota Grosdouli</p>
-            <div className="flex gap-5">
-              <a href="mailto:p.g2a15@gmail.com" className="transition hover:text-stone-950">Email</a>
-              <a href="https://github.com/panagiotagrosdouli" target="_blank" rel="noreferrer" className="transition hover:text-stone-950">GitHub</a>
-              <a href="https://www.linkedin.com/in/panagiota-g-b468b0201/" target="_blank" rel="noreferrer" className="transition hover:text-stone-950">LinkedIn</a>
-              <Link href="/cv" className="transition hover:text-stone-950">CV</Link>
-            </div>
-          </div>
-        </footer>
-      </div>
-    </main>
-  );
+ <section className="academic-page">
+  <div className="mb-12 grid gap-7 md:grid-cols-[.85fr_1.15fr] md:items-end">
+   <div><p className="academic-kicker">01 — Selected research</p><h2 className="mt-4 font-serif text-6xl font-semibold tracking-[-.05em] md:text-7xl">Research<br/><span className="italic text-[var(--accent)]">in focus.</span></h2></div>
+   <p className="max-w-md text-base leading-8 text-[var(--muted)]">Selected work on human-motion prediction, visual-inertial estimation and autonomous systems.</p>
+  </div>
+  <div className="grid gap-6 md:grid-cols-2">
+   <Link href="/projects/safecrossai" className="academic-card group block overflow-hidden">
+    <div className="project-visual flex h-48 items-center justify-center md:h-56">
+     <svg viewBox="0 0 480 220" className="h-full w-full" role="img" aria-label="Illustration of predicted trajectories">
+      <path d="M25 180 Q140 80 245 135 T455 37" fill="none" stroke="#667f74" strokeWidth="2" strokeDasharray="6 8"/>
+      <path d="M25 180 Q140 80 245 135 T455 37" fill="none" stroke="#c74d31" strokeWidth="4"/>
+      <path d="M25 180 Q145 120 260 60 T455 150" fill="none" stroke="#6b9280" strokeWidth="2" strokeDasharray="6 7"/>
+      <path d="M25 180 Q100 185 230 190 T455 176" fill="none" stroke="#6b9280" strokeWidth="2" strokeDasharray="6 7"/>
+      <circle cx="25" cy="180" r="7" fill="#c74d31"/><circle cx="455" cy="37" r="7" fill="#c74d31"/>
+      <circle cx="245" cy="135" r="5" fill="#fff" stroke="#c74d31" strokeWidth="3"/>
+     </svg>
+    </div>
+    <div className="p-7 md:p-9"><div className="flex items-center justify-between"><p className="academic-kicker">01 / Diploma thesis</p><span className="text-xs text-[var(--muted)]">2026 · 10/10</span></div><h3 className="mt-6 font-serif text-4xl font-semibold leading-[1.05]">Predicting human motion.</h3><p className="mt-4 text-sm leading-7 text-[var(--muted)]">Deep learning for vulnerable road-user trajectory forecasting at smart intersections.</p><p className="mt-8 text-sm font-semibold text-[var(--accent)]">View research <span aria-hidden="true">↗</span></p></div>
+   </Link>
+   <Link href="/projects/aegis-vio" className="academic-card group block overflow-hidden">
+    <div className="project-visual flex h-48 items-center justify-center bg-[#dfe5e5] md:h-56">
+     <svg viewBox="0 0 480 220" className="h-full w-full" role="img" aria-label="Illustration of visual-inertial localization">
+      <g fill="none" stroke="#829c9b" strokeWidth="1.5"><circle cx="240" cy="110" r="86"/><circle cx="240" cy="110" r="58"/><circle cx="240" cy="110" r="24"/><path d="M30 110H450M240 10V210"/></g>
+      <path d="M85 158L145 132 206 157 258 77 337 92 392 53" fill="none" stroke="#c74d31" strokeWidth="4"/><g fill="#c74d31"><circle cx="85" cy="158" r="5"/><circle cx="206" cy="157" r="5"/><circle cx="258" cy="77" r="5"/><circle cx="392" cy="53" r="5"/></g>
+     </svg>
+    </div>
+    <div className="p-7 md:p-9"><div className="flex items-center justify-between"><p className="academic-kicker">02 / Research prototype</p><span className="text-xs text-[var(--muted)]">2026</span></div><h3 className="mt-6 font-serif text-4xl font-semibold leading-[1.05]">AEGIS-VIO.</h3><p className="mt-4 text-sm leading-7 text-[var(--muted)]">A 15-state visual-inertial estimation prototype with consistency diagnostics and protective navigation policies.</p><p className="mt-8 text-sm font-semibold text-[var(--accent)]">View research <span aria-hidden="true">↗</span></p></div>
+   </Link>
+  </div>
+ </section>
+ <section className="bg-[#e7e9e1]"><div className="mx-auto grid max-w-6xl gap-10 px-6 py-20 md:grid-cols-[.8fr_1.2fr] md:px-10">
+  <div><p className="academic-kicker">02 — Experience</p><h2 className="mt-5 font-serif text-5xl font-semibold leading-[1.05]">Built beyond<br/><span className="italic">the classroom.</span></h2></div>
+  <div className="border-l-2 border-[#c74d31] pl-7"><p className="text-xs font-semibold uppercase tracking-[.2em] text-[var(--muted)]">2025 · OZZIE Robotics</p><h3 className="mt-4 text-xl font-semibold">Computer Vision Intern</h3><p className="mt-4 max-w-xl text-base leading-8 text-[var(--muted)]">Developed and trained a YOLO-based semantic segmentation model for roads and sidewalks on an autonomous delivery robot.</p><p className="mt-5 text-sm text-[var(--muted)]">Model evaluation · Video analysis · Ground-truth annotation</p></div>
+ </div></section>
+ <section className="mx-auto flex max-w-6xl flex-wrap items-end justify-between gap-8 px-6 py-20 md:px-10 md:py-28"><div><p className="academic-kicker">03 — Beyond the work</p><h2 className="mt-4 max-w-2xl font-serif text-5xl font-semibold leading-[1.05]">An engineer with<br/><span className="italic text-[var(--accent)]">a creative side.</span></h2><p className="mt-4 max-w-xl text-base leading-7 text-[var(--muted)]">Writing, music, photography and a love of learning new things.</p></div><Link href="/about" className="border-b-2 border-[var(--accent)] pb-2 text-sm font-semibold">Get to know me ↗</Link></section>
+ <section className="bg-[#142521] text-white"><div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-7 px-6 py-16 md:px-10"><div><p className="text-[11px] font-semibold uppercase tracking-[.2em] text-[#e3aa95]">Let's connect</p><h2 className="mt-4 font-serif text-5xl">Curious about what's next?</h2><p className="mt-3 text-sm text-[#c4d1c8]">Open to junior engineering, research and relevant PhD opportunities.</p></div><Link href="/contact" className="bg-[#f3ad97] px-7 py-3.5 text-sm font-semibold text-[#142521]">Contact me ↗</Link></div></section>
+ <Footer/>
+ </main>
 }

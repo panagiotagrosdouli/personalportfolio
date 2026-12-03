@@ -2,153 +2,27 @@ import type { Metadata } from "next";
 import Image from "next/image";
 import Link from "next/link";
 import { SiteNav } from "@/components/portfolio/SiteNav";
-import { Reveal } from "@/components/portfolio/Reveal";
-
-export const metadata: Metadata = {
-  title: "About",
-  description: "Research profile, academic background, technical interests, and research direction of Panagiota Grosdouli.",
-};
-
-const groups = [
-  ["Robotics systems", ["Visual-inertial localization", "SLAM", "sensor fusion", "motion planning", "ROS 2", "simulation"]],
-  ["Learning and perception", ["computer vision", "trajectory prediction", "uncertainty-aware evaluation", "PyTorch", "OpenCV", "data analysis"]],
-  ["Research engineering", ["Python", "C/C++", "TypeScript", "Linux", "Git", "Docker", "technical writing"]],
-  ["Scientific practice", ["failure-case analysis", "reproducible experiments", "metric design", "ablation planning", "limitations reporting"]],
+import { Footer } from "@/components/portfolio/Footer";
+export const metadata:Metadata={title:"About",description:"About Panagiota Grosdouli, electrical and computer engineer, researcher and creative person."};
+const interests=[
+{number:"01",title:"Stories & writing",text:"Books, characters and imagined worlds.",url:"https://www.wattpad.com/user/user34912981",link:"Wattpad ↗"},
+{number:"02",title:"Music & radio",text:"Songwriting, DJing, radio and podcasts.",url:"https://suno.com/@panagiotagrosdouli",link:"My music ↗"},
+{number:"03",title:"Photography & running",text:"Motion, observation and new perspectives."},
+{number:"04",title:"Film & side projects",text:"Visual stories and making ideas real."},
+{number:"05",title:"Aviation",text:"Learning to fly is a personal ambition."}
 ];
-
-const directions = [
-  ["Robust localization", "How can VIO and SLAM systems expose degradation early enough for downstream safety decisions?"],
-  ["Uncertainty-aware navigation", "How should robots adapt plans when localization, perception, or map information becomes unreliable?"],
-  ["Intelligent mobility", "How can trajectory prediction and interaction reasoning improve safety for vulnerable road users?"],
-];
-
-const principles = [
-  "Claims should be traceable to implementation status, data, or clearly marked future work.",
-  "A robotics system should report uncertainty in a form that a planner or safety layer can actually use.",
-  "Research software is strongest when assumptions, limitations, and failure modes are visible to the reader.",
-];
-
-export default function AboutPage() {
-  return (
-    <main className="min-h-screen bg-[var(--background)] text-[var(--foreground)]">
-      <SiteNav />
-      <div className="mx-auto max-w-7xl px-5 py-16 md:px-8 md:py-24">
-        <header className="grid gap-10 lg:grid-cols-[0.82fr_1.18fr] lg:items-start">
-          <Reveal>
-            <div className="command-panel overflow-hidden rounded-[2rem] p-3">
-              <Image src={`${process.env.GITHUB_ACTIONS === "true" ? "/personalportfolio" : ""}/profile.png`} alt="Panagiota Grosdouli" width={720} height={900} sizes="(max-width: 1024px) 100vw, 500px" className="aspect-[4/5] w-full rounded-[1.55rem] object-cover grayscale-[15%] saturate-[0.88]" />
-            </div>
-          </Reveal>
-          <Reveal>
-            <p className="font-mono text-xs font-semibold uppercase tracking-[0.26em] text-[var(--accent)]">About</p>
-            <h1 className="mt-5 max-w-4xl font-serif text-5xl leading-[0.95] tracking-[-0.06em] md:text-7xl">Building a research path in robust autonomous systems.</h1>
-            <div className="mt-8 max-w-3xl space-y-5 text-lg leading-8 text-[var(--muted)]">
-              <p>I am an Electrical and Computer Engineer with an Integrated MEng from Democritus University of Thrace. My academic work brought together engineering, computing and applied research.</p>
-              <p>My diploma thesis, completed in 2026, studied trajectory prediction for pedestrians and other vulnerable road users at smart intersections. I am interested in how forecasts can inform autonomous decisions while representing uncertainty honestly.</p>
-              <p>During an internship at OZZIE Robotics, I curated and annotated a task-specific dataset, trained and evaluated a YOLO-based semantic-segmentation model, and contributed to scene understanding for an autonomous delivery robot.</p>
-            </div>
-            <div className="mt-8 flex flex-wrap gap-3">
-              <Link href="/research-map" className="focus-ring rounded-full border border-[var(--accent)] bg-[var(--accent)] px-5 py-3 text-sm font-semibold text-[var(--background)]">Research map</Link>
-              <Link href="/cv" className="focus-ring rounded-full border border-[var(--line)] px-5 py-3 text-sm font-semibold transition hover:border-[var(--accent)]">Academic CV</Link>
-            </div>
-          </Reveal>
-        </header>
-
-        <section className="mt-20 grid gap-10 border-t border-[var(--line)] pt-12 lg:grid-cols-[300px_1fr]">
-          <div><p className="font-mono text-xs font-semibold uppercase tracking-[0.22em] text-[var(--accent)]">Education</p><h2 className="mt-3 font-serif text-3xl tracking-[-0.04em]">Academic background</h2></div>
-          <Reveal><article className="command-panel rounded-[1.5rem] p-6"><div className="flex flex-wrap justify-between gap-4"><h3 className="text-lg font-semibold">MEng Electrical & Computer Engineering</h3><span className="font-mono text-xs text-[var(--muted)]">2020–2026</span></div><p className="mt-2 text-sm text-[var(--muted)]">Democritus University of Thrace, Xanthi, Greece</p><p className="mt-4 text-sm leading-7 text-[var(--muted)]">Thesis direction: trajectory prediction of vulnerable road users at smart intersections, with emphasis on intelligent mobility, uncertainty, and safety-critical decision support.</p></article></Reveal>
-        </section>
-
-        <section className="mt-20 grid gap-10 border-t border-[var(--line)] pt-12 lg:grid-cols-[300px_1fr]">
-          <div><p className="font-mono text-xs font-semibold uppercase tracking-[0.22em] text-[var(--accent)]">Research directions</p><h2 className="mt-3 font-serif text-3xl tracking-[-0.04em]">Questions guiding the work.</h2></div>
-          <div className="grid gap-5 md:grid-cols-3">
-            {directions.map(([title, text]) => <Reveal key={title}><article className="command-panel h-full rounded-[1.5rem] p-6"><h3 className="font-serif text-2xl tracking-[-0.035em]">{title}</h3><p className="mt-4 text-sm leading-7 text-[var(--muted)]">{text}</p></article></Reveal>)}
-          </div>
-        </section>
-
-        <section className="mt-20 grid gap-10 border-t border-[var(--line)] pt-12 lg:grid-cols-[300px_1fr]">
-          <div><p className="font-mono text-xs font-semibold uppercase tracking-[0.22em] text-[var(--accent)]">Technical profile</p><h2 className="mt-3 font-serif text-3xl tracking-[-0.04em]">Tools for research software.</h2></div>
-          <div className="grid gap-5 md:grid-cols-2">
-            {groups.map(([title, items]) => <Reveal key={title as string}><article className="rounded-[1.5rem] border border-[var(--line)] bg-[var(--panel)] p-6"><h3 className="font-semibold">{title as string}</h3><div className="mt-4 flex flex-wrap gap-2">{(items as string[]).map((item) => <span key={item} className="rounded-full border border-[var(--line)] px-3 py-1 text-xs text-[var(--muted)]">{item}</span>)}</div></article></Reveal>)}
-          </div>
-        </section>
-
-
-        <section className="mt-20 grid gap-10 border-t border-[var(--line)] pt-12 lg:grid-cols-[300px_1fr]">
-          <div><p className="font-mono text-xs font-semibold uppercase tracking-[0.22em] text-[var(--accent)]">Research principles</p><h2 className="mt-3 font-serif text-3xl tracking-[-0.04em]">How the site presents work.</h2></div>
-          <Reveal><div className="command-panel rounded-[1.5rem] p-6"><ul className="space-y-4 text-sm leading-7 text-[var(--muted)]">{principles.map((item) => <li key={item} className="border-l border-[var(--accent)] pl-4">{item}</li>)}</ul></div></Reveal>
-        </section>
- 
-
-        <section className="mt-20 grid gap-10 border-t border-[var(--line)] pt-12 lg:grid-cols-[300px_1fr]">
-          <div>
-            <p className="font-mono text-xs font-semibold uppercase tracking-[0.22em] text-[var(--accent)]">Beyond the lab</p>
-            <h2 className="mt-3 font-serif text-3xl tracking-[-0.04em]">The interests behind the researcher.</h2>
-          </div>
-          <div className="grid gap-5 md:grid-cols-2">
-            <Reveal>
-              <article className="h-full rounded-[1.5rem] border border-[var(--accent)] bg-[var(--accent-soft)] p-6">
-                <div className="flex items-center justify-between gap-4">
-                  <Image src={`${process.env.GITHUB_ACTIONS === "true" ? "/personalportfolio" : ""}/brands/wattpad.png`} alt="Wattpad" width={52} height={52} className="rounded-2xl" />
-                  <span className="rounded-full border border-[var(--line)] px-3 py-1 font-mono text-[0.65rem] text-[var(--muted)]">Since 2023</span>
-                </div>
-                <p className="mt-6 font-mono text-xs font-semibold uppercase tracking-[0.2em] text-[var(--accent)]">Books & Wattpad</p>
-                <h3 className="mt-3 font-serif text-3xl tracking-[-0.04em]">Stories, characters, and worlds.</h3>
-                <p className="mt-4 text-sm leading-7 text-[var(--muted)]">I write books and develop fictional worlds that also inspire my music and lyrics.</p>
-                <div className="mt-6 flex flex-wrap gap-3">
-                  <a href="https://ta-vivlia-mou.p-g2a15.chatgpt.site/" target="_blank" rel="noreferrer" className="focus-ring rounded-full border border-[var(--accent)] px-4 py-2 text-sm font-semibold">My books ↗</a>
-                  <a href="https://www.wattpad.com/user/user34912981" target="_blank" rel="noreferrer" className="focus-ring rounded-full border border-[var(--line)] px-4 py-2 text-sm font-semibold transition hover:border-[var(--accent)]">My stories on Wattpad ↗</a>
-                </div>
-              </article>
-            </Reveal>
-            <Reveal>
-              <article className="h-full rounded-[1.5rem] border border-[var(--line)] bg-[var(--panel)] p-6">
-                <div className="flex items-center justify-between gap-4">
-                  <Image src={`${process.env.GITHUB_ACTIONS === "true" ? "/personalportfolio" : ""}/brands/suno.jpeg`} alt="Suno" width={52} height={52} className="rounded-2xl" />
-                  <span className="rounded-full border border-[var(--line)] px-3 py-1 font-mono text-[0.65rem] text-[var(--muted)]">2.8K+ plays</span>
-                </div>
-                <p className="mt-6 font-mono text-xs font-semibold uppercase tracking-[0.2em] text-[var(--accent)]">Suno · Songwriter & producer</p>
-                <h3 className="mt-3 font-serif text-3xl tracking-[-0.04em]">Songs for imagined lives.</h3>
-                <p className="mt-4 text-sm leading-7 text-[var(--muted)]">Original songs and lyrics inspired by the characters, relationships, and emotional worlds of my books.</p>
-                <a href="https://suno.com/@panagiotagrosdouli" target="_blank" rel="noreferrer" className="focus-ring mt-6 inline-flex rounded-full border border-[var(--accent)] px-4 py-2 text-sm font-semibold transition hover:bg-[var(--accent)] hover:text-[var(--background)]">Listen on Suno ↗</a>
-              </article>
-            </Reveal>
-            <Reveal>
-              <article className="h-full rounded-[1.5rem] border border-[var(--line)] bg-[var(--panel)] p-6">
-                <div className="flex items-center justify-between gap-4">
-                  <Image src={`${process.env.GITHUB_ACTIONS === "true" ? "/personalportfolio" : ""}/brands/zeno-media.png`} alt="Zeno Media" width={52} height={52} className="rounded-2xl" />
-                  <span className="rounded-full border border-[var(--line)] px-3 py-1 font-mono text-[0.65rem] text-[var(--muted)]">2019–Present</span>
-                </div>
-                <p className="mt-6 font-mono text-xs font-semibold uppercase tracking-[0.2em] text-[var(--accent)]">Zeno Media</p>
-                <h3 className="mt-3 font-serif text-3xl tracking-[-0.04em]">DJ, radio producer & podcaster.</h3>
-                <p className="mt-4 text-sm leading-7 text-[var(--muted)]">I curate music, produce radio programming, and create spoken-audio and podcast content.</p>
-                <a href="https://stream.zeno.fm/0eptqs75m5zuv" target="_blank" rel="noreferrer" className="focus-ring mt-6 inline-flex rounded-full border border-[var(--accent)] px-4 py-2 text-sm font-semibold transition hover:bg-[var(--accent)] hover:text-[var(--background)]">Listen live ↗</a>
-              </article>
-            </Reveal>
-            <Reveal>
-              <article className="h-full rounded-[1.5rem] border border-[var(--line)] bg-[var(--panel)] p-6">
-                <p className="font-mono text-xs font-semibold uppercase tracking-[0.2em] text-[var(--accent)]">Movement & observation</p>
-                <h3 className="mt-4 font-serif text-3xl tracking-[-0.04em]">Running and photography.</h3>
-                <p className="mt-4 text-sm leading-7 text-[var(--muted)]">Running creates space to think; photography trains me to notice structure, light, motion, and small details.</p>
-              </article>
-            </Reveal>
-            <Reveal>
-              <article className="h-full rounded-[1.5rem] border border-[var(--line)] bg-[var(--panel)] p-6">
-                <p className="font-mono text-xs font-semibold uppercase tracking-[0.2em] text-[var(--accent)]">Stories & making</p>
-                <h3 className="mt-4 font-serif text-3xl tracking-[-0.04em]">Film, series, and side projects.</h3>
-                <p className="mt-4 text-sm leading-7 text-[var(--muted)]">I enjoy ambitious films and series, and I am usually building a personal project that lets a new idea become tangible.</p>
-              </article>
-            </Reveal>
-            <Reveal>
-              <article className="h-full rounded-[1.5rem] border border-[var(--line)] bg-[var(--background)] p-6">
-                <p className="font-mono text-xs font-semibold uppercase tracking-[0.2em] text-[var(--accent)]">Someday</p>
-                <h3 className="mt-4 font-serif text-3xl tracking-[-0.04em]">Aspiring pilot.</h3>
-                <p className="mt-4 text-sm leading-7 text-[var(--muted)]">Aviation brings together systems thinking, responsibility, navigation, and freedom. Becoming a pilot is a long-term personal goal.</p>
-              </article>
-            </Reveal>
-          </div>
-        </section>
-      </div>
-    </main>
-  );
+export default function AboutPage(){
+ return <main className="min-h-screen"><SiteNav/>
+  <section className="bg-[#142521] text-white"><div className="mx-auto max-w-6xl px-6 py-16 md:px-10 md:py-24"><p className="text-[11px] font-semibold uppercase tracking-[.23em] text-[#efb09d]">The person behind the work</p><h1 className="mt-6 font-serif text-7xl leading-[.9] tracking-tight md:text-8xl">More than <span className="italic text-[#efb09d]">code.</span></h1><p className="mt-7 max-w-xl text-lg leading-8 text-[#c5d2ca]">Engineer by training. Curious by nature.</p></div></section>
+  <section className="academic-page"><div className="grid gap-12 md:grid-cols-[.66fr_1.34fr] md:items-start">
+   <div className="relative max-w-[330px]"><div className="absolute -right-3 -bottom-3 h-full w-full border border-[var(--accent)]"/><Image src={`${process.env.GITHUB_ACTIONS==="true"?"/personalportfolio":""}/profile.png`} alt="Portrait of Panagiota Grosdouli" width={720} height={900} sizes="(max-width:768px) 85vw,330px" className="relative aspect-[4/5] w-full object-cover"/></div>
+   <div><p className="academic-kicker">01 / Background</p><h2 className="mt-5 font-serif text-5xl font-semibold leading-tight">Hello, I'm Panagiota.</h2><div className="mt-7 space-y-5 text-base leading-8 text-[var(--muted)]"><p>I completed a five-year Diploma in Electrical & Computer Engineering (Integrated Master’s level) at Democritus University of Thrace in 2026.</p><p>My diploma thesis (10/10) evaluated vulnerable road-user trajectory prediction at smart intersections. During my OZZIE Robotics internship, I trained and evaluated a YOLO-based semantic segmentation model for an autonomous delivery robot.</p><p>My research interests include machine learning, computer vision, human-motion prediction, robotics and autonomous systems.</p></div>
+   <div className="mt-8 flex flex-wrap gap-4"><Link className="bg-[#142521] px-6 py-3 text-sm font-semibold text-white" href="/cv">View CV ↗</Link><Link className="border border-[var(--foreground)] px-6 py-3 text-sm font-semibold" href="/contact">Contact</Link></div></div>
+  </div></section>
+  <section className="border-y border-[var(--line)] bg-[#e7e9e1]"><div className="mx-auto max-w-6xl px-6 py-16 md:px-10 md:py-20"><p className="academic-kicker">02 / Toolkit</p><h2 className="mt-4 font-serif text-5xl font-semibold">What I work with.</h2><div className="mt-9 flex flex-wrap gap-3">{["Deep Learning","Computer Vision","Trajectory Prediction","YOLO","Python","PyTorch","OpenCV","ROS 2","Robotics"].map(x=><span key={x} className="border border-[#bfcbc1] bg-[#f8faf5] px-4 py-2.5 text-sm">{x}</span>)}</div></div></section>
+  <section className="academic-page"><p className="academic-kicker">03 / Beyond engineering</p><h2 className="mt-4 font-serif text-6xl font-semibold leading-tight">The creative <span className="italic text-[var(--accent)]">side.</span></h2><p className="mt-4 max-w-xl text-base leading-8 text-[var(--muted)]">Technology is one part of who I am. Here's what else I enjoy.</p>
+   <div className="mt-11 grid gap-4 md:grid-cols-2">{interests.map(x=><article key={x.number} className="academic-card flex min-h-[180px] flex-col justify-between p-7"><div><p className="academic-kicker">{x.number}</p><h3 className="mt-3 font-serif text-3xl font-semibold">{x.title}</h3><p className="mt-2 text-sm leading-7 text-[var(--muted)]">{x.text}</p></div>{"url" in x&&x.url?<a href={x.url} target="_blank" rel="noreferrer" className="mt-5 text-sm font-semibold text-[var(--accent)]">{x.link}</a>:null}</article>)}</div>
+   <p className="mt-8 text-sm text-[var(--muted)]">Also: <a className="font-semibold underline underline-offset-4" href="https://stream.zeno.fm/0eptqs75m5zuv" target="_blank" rel="noreferrer">listen to my radio stream ↗</a></p>
+  </section><Footer/>
+ </main>;
 }

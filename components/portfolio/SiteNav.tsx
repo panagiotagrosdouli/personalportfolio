@@ -1,61 +1,15 @@
 "use client";
-
-import { useState } from "react";
 import Link from "next/link";
-
-const primaryLinks = [
-  { label: "Research", href: "/research" },
-  { label: "Projects", href: "/projects" },
-  { label: "Agenda", href: "/research-agenda" },
-  { label: "CV", href: "/cv" },
-  { label: "Contact", href: "/contact" },
-];
-
-const mobileLinks = [
-  ...primaryLinks,
-  { label: "PhD", href: "/phd-fit" },
-  { label: "Publications", href: "/publications" },
-  { label: "Experiments", href: "/experiments" },
-  { label: "Reading Notes", href: "/reading-notes" },
-  { label: "Search", href: "/search" },
-];
-
-export function SiteNav({ theme = "light" }: { theme?: "light" | "dark" }) {
-  const [isOpen, setIsOpen] = useState(false);
-  const isDark = theme === "dark";
-
-  return (
-    <nav className={isDark ? "sticky top-0 z-30 border-b border-white/10 bg-[#0b0f0d]/85 px-6 py-4 text-sm font-medium text-stone-400 backdrop-blur-xl md:px-10 lg:px-12" : "sticky top-0 z-30 border-b border-stone-300 bg-[#f7f3ea]/95 px-6 py-4 text-sm font-medium text-stone-600 backdrop-blur-xl md:px-10 lg:px-12"}>
-      <div className="mx-auto flex max-w-7xl items-center justify-between gap-8">
-        <Link href="/" className={`shrink-0 font-serif text-[1.35rem] font-semibold tracking-tight ${isDark ? "text-stone-50" : "text-stone-950"}`}>
-          Panagiota Grosdouli
-        </Link>
-
-        <div className="hidden items-center gap-7 lg:flex">
-          {primaryLinks.map((link) => (
-            <Link key={link.label} href={link.href} className={`whitespace-nowrap transition ${isDark ? "hover:text-white" : "hover:text-stone-950"}`}>
-              {link.label}
-            </Link>
-          ))}
-          <Link href="/phd-fit" className={isDark ? "rounded-full border border-emerald-400/40 px-3 py-1.5 text-xs font-semibold uppercase tracking-[0.14em] text-emerald-300 transition hover:border-emerald-300 hover:text-emerald-200" : "rounded-full border border-emerald-700/30 px-3 py-1.5 text-xs font-semibold uppercase tracking-[0.14em] text-emerald-800 transition hover:border-emerald-800 hover:text-emerald-950"}>
-            PhD
-          </Link>
-        </div>
-
-        <button type="button" aria-expanded={isOpen} aria-controls="mobile-navigation" className={isDark ? "inline-flex items-center rounded-full border border-white/15 px-4 py-2 text-[0.68rem] font-semibold uppercase tracking-[0.18em] text-stone-300 transition hover:border-emerald-400 hover:text-white lg:hidden" : "inline-flex items-center rounded-full border border-stone-300 px-4 py-2 text-[0.68rem] font-semibold uppercase tracking-[0.18em] text-stone-800 transition hover:border-stone-950 hover:text-stone-950 lg:hidden"} onClick={() => setIsOpen((current) => !current)}>
-          {isOpen ? "Close" : "Menu"}
-        </button>
-      </div>
-
-      {isOpen && (
-        <div id="mobile-navigation" className={`mx-auto mt-5 grid max-w-7xl gap-3 border-t pt-5 lg:hidden ${isDark ? "border-white/10" : "border-stone-300"}`}>
-          {mobileLinks.map((link) => (
-            <Link key={link.label} href={link.href} className={isDark ? "rounded-2xl border border-white/10 bg-white/[0.03] px-4 py-3 text-stone-300 transition hover:border-emerald-400 hover:text-white" : "rounded-2xl border border-stone-300 bg-white/50 px-4 py-3 text-stone-800 transition hover:border-stone-950 hover:text-stone-950"} onClick={() => setIsOpen(false)}>
-              {link.label}
-            </Link>
-          ))}
-        </div>
-      )}
-    </nav>
-  );
+import { useState } from "react";
+const links=[{label:"Research",href:"/projects"},{label:"About",href:"/about"},{label:"CV",href:"/cv"},{label:"Contact",href:"/contact"}];
+export function SiteNav({theme:_theme}:{theme?:"light"|"dark"}){
+ const [open,setOpen]=useState(false);
+ return <header className="sticky top-0 z-40 border-b border-[#d9ded8] bg-[#f6f5f0]/95 backdrop-blur-xl">
+  <nav className="mx-auto flex max-w-6xl items-center justify-between gap-5 px-6 py-4 md:px-10" aria-label="Main navigation">
+   <Link href="/" className="flex items-center gap-3"><span className="grid h-11 w-11 place-items-center bg-[#142521] font-serif text-xl font-semibold text-[#f6f5f0]">PG<span className="text-[#eead99]">.</span></span><span className="leading-tight"><span className="block text-sm font-semibold text-[#142521]">Panagiota Grosdouli</span><span className="mt-1 block text-[10px] uppercase tracking-[.14em] text-[#61706b]">AI / Robotics / Research</span></span></Link>
+   <div className="hidden items-center gap-8 md:flex">{links.map(x=><Link href={x.href} key={x.href} className="text-xs font-semibold uppercase tracking-[.13em] text-[#142521] transition hover:text-[#c74d31]">{x.label}</Link>)}</div>
+   <button type="button" className="text-sm font-semibold md:hidden" aria-expanded={open} aria-controls="mobile-nav" onClick={()=>setOpen(!open)}>{open?"Close":"Menu"}</button>
+  </nav>
+  {open?<div id="mobile-nav" className="grid gap-4 border-t border-[#d9ded8] px-6 py-5 text-sm font-semibold md:hidden">{links.map(x=><Link href={x.href} key={x.href} onClick={()=>setOpen(false)}>{x.label}</Link>)}</div>:null}
+ </header>;
 }
