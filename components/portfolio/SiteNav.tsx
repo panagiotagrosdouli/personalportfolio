@@ -2,7 +2,8 @@
 import Link from "next/link";
 import { useState } from "react";
 const links=[{label:"Research",href:"/projects"},{label:"Research vision",href:"/research"},{label:"About",href:"/about"},{label:"CV",href:"/cv"}];
-export function SiteNav({theme:_theme}:{theme?:"light"|"dark"}){
+export function SiteNav({theme}:{theme?:"light"|"dark"}){
+ void theme;
  const [open,setOpen]=useState(false);
  return <header className="sticky top-0 z-50 border-b border-[#dbe5f0] bg-[#fbfcfe]/95 backdrop-blur-xl">
   <nav className="mx-auto flex max-w-7xl items-center justify-between gap-6 px-6 py-4 md:px-10" aria-label="Main navigation">
