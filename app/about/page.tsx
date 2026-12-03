@@ -3,15 +3,32 @@ import Image from "next/image";
 import Link from "next/link";
 import { SiteNav } from "@/components/portfolio/SiteNav";
 import { Footer } from "@/components/portfolio/Footer";
-export const metadata:Metadata={title:"About",description:"About Panagiota Grosdouli, electrical and computer engineer working in AI and robotics."};
-const interests=[
-  {title:"Books & storytelling",description:"Creative writing, books, characters and worlds beyond engineering.",links:[{label:"Visit my books website",url:"https://panagiotagrosdouli.github.io/books/"},{label:"Wattpad",url:"https://www.wattpad.com/user/user34912981"}]},
-  {title:"Music & songwriting",description:"Songwriting and musical exploration under Velvet Blue.",links:[{label:"Listen on Suno",url:"https://suno.com/@velvet_blue"}]},
-  {title:"Radio & DJing",description:"Radio, music selection and creative broadcasting.",links:[{label:"Visit my radio website",url:"https://panagiotagrosdouli.github.io/radio/"}]},
-  {title:"Photography & running",description:"Observation, movement and a different sense of perspective.",links:[]},
-  {title:"Aviation & film",description:"Learning, visual narratives and looking at the world from above.",links:[]},
+export const metadata: Metadata = { title:"About", description:"Background and interests of Panagiota Grosdouli, electrical and computer engineer working in AI and robotics." };
+const base = process.env.GITHUB_ACTIONS === "true" ? "/personalportfolio" : "";
+const interests = [
+  { title:"Writing & storytelling", text:"Long-form fiction and the relationship between technology, autonomy and human choice.", url:"/writing", external:false },
+  { title:"Music & radio", text:"Songwriting and creative broadcasting.", url:"https://panagiotagrosdouli.github.io/radio/", external:true },
+  { title:"Photography & movement", text:"Visual observation, running, aviation and film.", url:"", external:false },
 ];
-export default function AboutPage(){return <main className="min-h-screen"><SiteNav/>
-<section className="bg-[radial-gradient(ellipse_at_72%_24%,#dceff8,#fbfcfe_60%,#fff)]"><div className="mx-auto grid max-w-7xl gap-12 px-6 py-20 md:px-10 lg:grid-cols-[1.2fr_.8fr] lg:items-center lg:py-28"><div><p className="text-[11px] font-bold uppercase tracking-[.25em] text-[#04abc6]">The person behind the work</p><h1 className="mt-7 font-serif text-7xl leading-[.88] tracking-[-.06em] text-[#13264a] md:text-7xl">About <span className="italic text-[#08adca]">me.</span></h1><p className="mt-8 max-w-xl text-lg leading-8 text-[#60758d]">Engineer. Researcher. Curious about intelligent machines.</p><div className="mt-9 flex flex-wrap gap-3"><Link href="/cv" className="rounded-md bg-[#14284c] px-7 py-3.5 text-sm font-semibold text-white">View CV ↗</Link><Link href="/contact" className="rounded-md border border-[#14284c] px-7 py-3.5 text-sm font-semibold text-[#14284c]">Get in touch ↗</Link></div></div><div className="relative mx-auto w-full max-w-[350px]"><div className="absolute -right-4 -bottom-4 h-full w-full rounded-t-[190px] border-2 border-[#36c5da]"/><Image src={`${process.env.GITHUB_ACTIONS==="true"?"/personalportfolio":""}/profile.png`} alt="Portrait of Panagiota Grosdouli" width={720} height={900} sizes="(max-width:1024px) 85vw,350px" className="relative aspect-[4/5] w-full rounded-t-[190px] object-cover shadow-[0_30px_55px_#15375822]"/></div></div></section>
-<section className="mx-auto grid max-w-7xl gap-12 px-6 py-20 md:px-10 lg:grid-cols-[.43fr_.57fr] lg:py-28"><div><p className="text-[11px] font-bold uppercase tracking-[.25em] text-[#06a8c4]">01 / Background</p><h2 className="mt-5 font-serif text-6xl font-semibold leading-none tracking-[-.05em] text-[#14274c]">Background.</h2></div><div className="space-y-6 border-l-2 border-[#20c0d7] pl-7 text-base leading-8 text-[#60748b]"><p>Integrated MEng · Democritus University of Thrace · 2026.</p><p>Thesis: vulnerable road-user trajectory prediction (10/10). OZZIE Robotics: YOLO-based road and sidewalk segmentation.</p><Link href="/projects" className="inline-block text-sm font-semibold text-[#079cb7]">Explore my research ↗</Link></div></section>
-<section className="mx-auto max-w-7xl px-6 py-20 md:px-10 lg:py-28"><p className="text-[11px] font-bold uppercase tracking-[.25em] text-[#04abc6]">02 / Beyond engineering</p><h2 className="mt-5 font-serif text-6xl font-semibold leading-none tracking-[-.05em]">The creative <span className="italic text-[#08adca]">side.</span></h2><div className="mt-10 grid gap-5 md:grid-cols-2">{interests.map((x,i)=><article key={x.title} className="flex  flex-col rounded-2xl border border-[#dae7ee] bg-white p-8 shadow-[0_8px_35px_#12386008]"><p className="text-xs font-bold tracking-[.2em] text-[#08b2cd]">0{i+1}</p><h3 className="mt-5 font-serif text-3xl font-semibold">{x.title}</h3><p className="mt-3 text-sm leading-7 text-[#667991]">{x.description}</p>{x.links.length>0?<div className="mt-auto flex flex-wrap gap-x-5 gap-y-2 pt-5">{x.links.map(link=><a key={link.url} href={link.url} target="_blank" rel="noopener noreferrer" className="text-sm font-semibold text-[#078ba8] hover:underline">{link.label} ↗</a>)}</div>:null}</article>)}</div></section><nav aria-label="Related material" className="mx-auto flex max-w-7xl flex-wrap gap-x-6 gap-y-3 px-6 pb-10 text-sm font-medium text-[#35506d] md:px-10"><Link href="/writing" className="hover:underline">Creative writing ↗</Link></nav><Footer/></main>}
+export default function AboutPage() {
+  return <main className="min-h-screen bg-[#fbfcfe] text-[#132546]"><SiteNav/>
+    <header className="mx-auto grid max-w-6xl items-center gap-10 px-6 pb-16 pt-16 md:px-10 md:pt-24 lg:grid-cols-[1.15fr_.85fr]">
+      <div>
+        <p className="text-xs font-semibold uppercase tracking-[.17em] text-[#078da8]">The person behind the work</p>
+        <h1 className="mt-5 font-serif text-6xl font-semibold leading-[.94] tracking-[-.05em] md:text-7xl">About <span className="italic text-[#0ba7c0]">me.</span></h1>
+        <p className="mt-7 max-w-xl text-lg leading-9 text-[#526780]">I am an Electrical and Computer Engineer interested in the intersection of artificial intelligence, perception and reliable autonomous systems.</p>
+        <p className="mt-5 max-w-xl text-sm leading-8 text-[#526780]">My integrated MEng at Democritus University of Thrace included a diploma thesis on predicting vulnerable road-user trajectories. During an internship at OZZIE Robotics, I worked on computer-vision components for an autonomous delivery robot.</p>
+        <Link href="/cv" className="mt-7 inline-block border-b border-[#0b9cbb] pb-1 text-sm font-semibold text-[#087e99]">Education &amp; experience ↗</Link>
+      </div>
+      <figure className="relative mx-auto w-full max-w-[330px]"><div aria-hidden="true" className="absolute -bottom-4 -right-4 h-full w-full rounded-t-[190px] rounded-b-2xl border-2 border-[#33c3d6]"/><Image src={base + "/profile.png"} alt="Portrait of Panagiota Grosdouli" width={720} height={900} sizes="(max-width:1024px)85vw,330px" className="relative aspect-[4/5] w-full rounded-t-[190px] rounded-b-2xl object-cover"/></figure>
+    </header>
+    <section className="border-t border-[#e1ebf2] bg-[#f5f9fb]">
+      <div className="mx-auto max-w-6xl px-6 py-16 md:px-10 md:py-20">
+        <p className="text-xs font-semibold uppercase tracking-[.17em] text-[#078da8]">Beyond engineering</p>
+        <h2 className="mt-4 font-serif text-4xl font-semibold tracking-[-.035em]">The creative side.</h2>
+        <div className="mt-9 grid gap-8 md:grid-cols-3">{interests.map(interest=><div key={interest.title} className="border-t border-[#cadce7] pt-5"><h3 className="font-serif text-2xl font-semibold">{interest.title}</h3><p className="mt-3 text-sm leading-7 text-[#526780]">{interest.text}</p>{interest.url?(interest.external?<a className="mt-4 inline-block text-sm font-semibold text-[#087e99] hover:underline" href={interest.url} target="_blank" rel="noreferrer">Explore ↗</a>:<Link className="mt-4 inline-block text-sm font-semibold text-[#087e99] hover:underline" href={interest.url}>Explore ↗</Link>):null}</div>)}</div>
+      </div>
+    </section>
+    <Footer/>
+  </main>;
+}

@@ -5,18 +5,18 @@ import "./globals.css";
 const inter = Inter({ variable: "--font-inter", subsets: ["latin"], display: "swap" });
 const cormorant = Cormorant_Garamond({ variable: "--font-cormorant", subsets: ["latin"], weight: ["400", "500", "600", "700"], display: "swap" });
 
-const siteUrl = process.env.NEXT_PUBLIC_SITE_URL ?? "https://panagiota-research-portfolio.vercel.app";
+const siteUrl = process.env.NEXT_PUBLIC_SITE_URL ?? "https://panagiotagrosdouli.github.io/personalportfolio";
 
 export const metadata: Metadata = {
-  metadataBase: new URL(siteUrl),
+  metadataBase: new URL(siteUrl + "/"),
   title: { default: "Panagiota Grosdouli — AI, Computer Vision & Robotics Portfolio", template: "%s | Panagiota Grosdouli" },
-  description: "Engineering and research portfolio of Panagiota Grosdouli (Integrated MEng): machine learning, computer vision, YOLO semantic segmentation, trajectory prediction, robotics and autonomous systems.",
-  applicationName: "Panagiota Grosdouli Engineering Portfolio",
+  description: "Research and engineering in human-motion prediction, robotic perception, ROS 2 navigation and reliable autonomous systems.",
+  applicationName: "Panagiota Grosdouli Research Portfolio",
   authors: [{ name: "Panagiota Grosdouli" }],
   creator: "Panagiota Grosdouli",
   keywords: ["Panagiota Grosdouli", "robotics", "SLAM", "visual-inertial odometry", "sensor fusion", "risk-aware robotics", "UAV autonomy", "computer vision", "AI for robotics", "autonomous systems"],
-  openGraph: { title: "Panagiota Grosdouli — Robotics Research Portfolio", description: "Portfolio in machine learning, computer vision, robotic perception, trajectory prediction and autonomous systems.", siteName: "Panagiota Grosdouli Academic Homepage", images: [{ url: "/opengraph-image", width: 1200, height: 630, alt: "Panagiota Grosdouli robotics research portfolio" }], type: "website" },
-  twitter: { card: "summary_large_image", title: "Panagiota Grosdouli — Robotics Research Portfolio", description: "Machine learning, computer vision, YOLO semantic segmentation, trajectory forecasting, robotics and autonomous systems.", images: ["/opengraph-image"] },
+  openGraph: { title: "Panagiota Grosdouli — Robotics Research Portfolio", description: "Portfolio in machine learning, computer vision, robotic perception, trajectory prediction and autonomous systems.", siteName: "Panagiota Grosdouli Academic Homepage", images: [{ url: siteUrl + "/opengraph-image", width: 1200, height: 630, alt: "Panagiota Grosdouli robotics research portfolio" }], type: "website" },
+  twitter: { card: "summary_large_image", title: "Panagiota Grosdouli — Robotics Research Portfolio", description: "Machine learning, computer vision, YOLO semantic segmentation, trajectory forecasting, robotics and autonomous systems.", images: [siteUrl + "/opengraph-image"] },
   robots: { index: true, follow: true },
 };
 

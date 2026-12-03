@@ -16,3 +16,25 @@ Every project page distinguishes **research schematics** from **simulated experi
 Source repositories belong to the portfolio owner. Some source repositories are private; **do not** add direct source links to those on the website. No source code, personal data, proprietary datasets, or credentials were copied. These select figures are shown only as scoped visual research examples. Public-source figures provide clickable links to their repositories.
 
 When original experiment results are not available in the public website, the case study displays an architecture/methodology map based on that individual project's documented pipeline, with an explicit notice that no numerical evidence has been published. Figures here do not imply measured accuracy, benchmark superiority, physical deployment, or published peer-reviewed research.
+
+## Final editorial figures (2026-12-03)
+
+All files in this section were drawn as **original conceptual SVG artwork** for the website. They are **not generated from ROS bags, Gazebo, RViz2, physical robot cameras or numerical experiment outputs**. They must never be cited as scientific measurements.
+
+| Portfolio file | Intended context | Status |
+|---|---|---|
+| `concept-predictive-delivery.svg` | Predictive delivery robotics crossing illustration | Artistic concept only |
+| `concept-ros2-risk-navigation.svg` | Risk-aware Nav2 route illustration | Artistic concept only |
+| `concept-adaptive-slam.svg` | SLAM and uncertainty geometry | Artistic concept only |
+| `concept-aegis-vio.svg` | VIO estimator-health visualization | Artistic concept only |
+
+## New independently checked ROS 2 evidence
+
+- **Predictive ROS 2 Delivery Robot:** [headless Gazebo/Nav2 run 47061640849](https://github.com/panagiotagrosdouli/Predictive-ROS2-Delivery-Robot/actions/runs/47061640849), tested SHA `d663efdefa7b92923641407493553eeb04ecc5a8`. Job `gazebo-headless-integration` succeeded. The job output asserted successful Nav2 action, active prediction/track/sensors, robot displacement and safety control. Recorded 329 prediction messages, endpoint near (6.90, −0.10) m, minimum LiDAR range near 1.30 m and 50.46 seconds elapsed in **one simulator run using ground-truth pedestrian detection**. There is no multi-seed success probability, collision improvement or real-world validation.
+- **ROS 2 Risk-Aware Navigation:** [partial runtime run 46977527181](https://github.com/panagiotagrosdouli/ROS2-Risk-Aware-Navigation/actions/runs/46977527181) verified Gazebo robot spawn, sensors, populated SLAM map, TF/clock and planner plugin instantiation, but did **not** finish Nav2 lifecycle / autonomous NavigateToPose. A separate [fix PR #1](https://github.com/panagiotagrosdouli/ROS2-Risk-Aware-Navigation/pull/1) remains subject to newer runtime verification; it is not assumed to be passing.
+
+At audit time the checked-in source trees of both ROS 2 repositories contained **no actual Gazebo/RViz screenshots or demonstration video files** suitable for redistribution. Do not synthesize simulator screenshots. A recorded CI run is not equivalent to a filmed UI demonstration.
+
+## Browser capture evidence policy
+
+The `scripts/browser_audit.py` Playwright harness produces real page screenshots, records the commit SHA, and checks routes at 320/390/768/1280/1440 CSS pixels. Its CI artifact is evidence **only when the workflow actually completes**. The `docs/screenshots/README.md` is a manifest, not proof that images already exist.

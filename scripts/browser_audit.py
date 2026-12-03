@@ -1,0 +1,142 @@
+#!/usr/bin/env python3
+"""Real Chromium smoke audit of Next.js static export; no fake screenshots.
+
+The script serves out/ through a local HTTP server and checks all sitemap URLs at
+320, 390, 768, 1280 and 1440 CSS pixels. It only records the build actually tested.
+"""
+from __future__ import annotations
+
+import json
+import os
+import threading
+from functools import partial
+from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from urllib.parse import urlparse
+import xml.etree.ElementTree as ET
+
+from playwright.sync_api import sync_playwright
+
+ROOT = Path(__file__).resolve().parents[1]
+OUT = ROOT / "out"
+TARGET = ROOT / "docs" / "screenshots"
+SIZES = {"small-mobile": 320, "mobile": 390, "tablet": 768, "laptop": 1280, "desktop": 1440}
+CAPTURE = {
+    "/": "home",
+    "/projects/": "projects",
+    "/research/": "research",
+    "/about/": "about",
+    "/cv/": "cv",
+    "/contact/": "contact",
+    "/projects/predictive-ros2-delivery-robot/": "predictive-delivery",
+    "/projects/ros2-risk-aware-navigation/": "risk-aware-navigation",
+}
+
+
+class LocalHandler(SimpleHTTPRequestHandler):
+    def translate_path(self, path: str) -> str:
+        parsed = urlparse(path).path
+        prefix = "/personalportfolio"
+        if parsed == prefix or parsed.startswith(prefix + "/"):
+            parsed = parsed[len(prefix):] or "/"
+        # The static Next.js export writes routes as directory/index.html.
+        if parsed.endswith("/"):
+            parsed += "index.html"
+        return super().translate_path(parsed)
+    def log_message(self, fmt: str, *args: object) -> None:
+        return
+
+
+def routes_from_sitemap() -> list[str]:
+    sitemap = OUT / "sitemap.xml"
+    if not sitemap.exists():
+        raise FileNotFoundError("out/sitemap.xml is required before browser auditing")
+    tree = ET.parse(sitemap)
+    locs = [x.text for x in tree.findall(".//{*}loc") if x.text]
+    routes: set[str] = {"/"}
+    for url in locs:
+        parsed = urlparse(url)
+        path = parsed.path
+        if path.startswith("/personalportfolio/"):
+            path = path[len("/personalportfolio"):]
+        routes.add(path if path.endswith("/") else path + "/")
+    # Include the deprecated PhD URL to verify compatibility and noindex behavior.
+    routes.add("/phd-fit/")
+    return sorted(routes)
+
+
+def main() -> int:
+    if not OUT.exists():
+        raise FileNotFoundError("Static build missing; run npm run build first")
+    TARGET.mkdir(parents=True, exist_ok=True)
+    tested_commit = os.environ.get("TESTED_COMMIT", "local-unverified-commit")
+    handler = partial(LocalHandler, directory=str(OUT))
+    server = ThreadingHTTPServer(("127.0.0.1", 0), handler)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    origin = f"http://127.0.0.1:{server.server_port}/personalportfolio"
+    routes = routes_from_sitemap()
+    failures: list[str] = []
+    summary: list[dict[str, object]] = []
+    page_count = 0
+
+    try:
+        with sync_playwright() as pw:
+            browser = pw.chromium.launch(headless=True, args=["--no-sandbox", "--disable-dev-shm-usage"])
+            for route in routes:
+                for name, width in SIZES.items():
+                    page = browser.new_page(viewport={"width": width, "height": 860}, device_scale_factor=1, reduced_motion="reduce")
+                    errors: list[str] = []
+                    page.on("pageerror", lambda exc: errors.append(str(exc)))
+                    response = None
+                    try:
+                        response = page.goto(origin + route, wait_until="domcontentloaded", timeout=25000)
+                        page.wait_for_timeout(170)
+                        page.locator("img").evaluate_all("(imgs) => Promise.all(imgs.map(img => img.decode().catch(() => undefined)))")
+                        status = response.status if response else 0
+                        h1 = page.locator("h1").count()
+                        title = page.title()
+                        scroll_width = page.evaluate("document.documentElement.scrollWidth")
+                        viewport_width = page.evaluate("window.innerWidth")
+                        broken_images = page.locator("img").evaluate_all(
+                            "(els) => els.filter(img => img.complete && img.naturalWidth === 0).map(img => img.currentSrc || img.src)"
+                        )
+                        if status != 200: failures.append(f"{route} [{width}] HTTP {status}")
+                        if h1 != 1: failures.append(f"{route} [{width}] expected one h1, got {h1}")
+                        if not title: failures.append(f"{route} [{width}] missing document title")
+                        if scroll_width > viewport_width + 3: failures.append(f"{route} [{width}] horizontal overflow: {scroll_width} > {viewport_width}")
+                        if broken_images: failures.append(f"{route} [{width}] image load failures: {broken_images[:3]}")
+                        if errors: failures.append(f"{route} [{width}] JavaScript errors: {errors[:2]}")
+                        if route in CAPTURE and name in ("mobile", "desktop"):
+                            page.screenshot(path=str(TARGET / f"{CAPTURE[route]}-{name}.png"), full_page=True, animations="disabled")
+                        if route == "/":
+                            page.keyboard.press("Tab")
+                            if not page.evaluate("Boolean(document.activeElement && (document.activeElement.matches('a,button,input')))"):
+                                failures.append(f"{route} [{width}] first keyboard focus is not interactive")
+                        summary.append({"route": route, "viewport": width, "http": status, "h1": h1, "overflow_px": max(scroll_width-viewport_width,0), "page_errors": len(errors), "broken_images": len(broken_images)})
+                        page_count += 1
+                    except Exception as exc:
+                        failures.append(f"{route} [{width}] browser exception: {exc}")
+                    finally:
+                        page.close()
+            browser.close()
+    finally:
+        server.shutdown()
+        server.server_close()
+    record = {
+        "tested_commit": tested_commit,
+        "routes": len(routes),
+        "viewport_count": len(SIZES),
+        "page_loads": page_count,
+        "screenshots": sorted(x.name for x in TARGET.glob("*.png")),
+        "failures": failures,
+        "checks": summary,
+        "scope": "chromium static export smoke; not a Lighthouse audit or external link availability guarantee",
+    }
+    (TARGET / "audit.json").write_text(json.dumps(record, indent=2), encoding="utf-8")
+    (TARGET / "TESTED_COMMIT.txt").write_text(tested_commit + "\n", encoding="utf-8")
+    print(json.dumps({key: record[key] for key in ["tested_commit","routes","viewport_count","page_loads","screenshots","failures"]}, indent=2))
+    return 1 if failures else 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

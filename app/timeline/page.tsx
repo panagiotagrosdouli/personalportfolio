@@ -1,28 +1,20 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { SiteNav } from "@/components/portfolio/SiteNav";
-import { Reveal } from "@/components/portfolio/Reveal";
-
-export const metadata: Metadata = { title: "Timeline", description: "Research timeline of education, projects, milestones and future milestones." };
-
-const timeline = [
-  ["2020", "Education", "Started MEng Electrical & Computer Engineering at Democritus University of Thrace."],
-  ["2025", "Research milestone", "Focused portfolio direction around robust autonomy, trajectory prediction, and risk-aware robotics."],
-  ["2025–2026", "Thesis", "Trajectory prediction of vulnerable road users at smart intersections."],
-  ["2026", "Major projects", "Adaptive Multi-Modal SLAM, DynNav, SafeCrossAI, and uncertainty-aware navigation organized as research repositories."],
-  ["Future", "Future milestone", "Submit research outputs only when experiments, reports, or publications are mature and verifiable."],
+import { Footer } from "@/components/portfolio/Footer";
+export const metadata: Metadata = {title:"Timeline",description:"Academic and research milestones for Panagiota Grosdouli."};
+const milestones=[
+  {date:"2020",title:"Engineering studies",detail:"Started the five-year Electrical and Computer Engineering degree at Democritus University of Thrace."},
+  {date:"2025",title:"Computer vision in robotics",detail:"OZZIE Robotics internship, contributing to vision for an autonomous delivery robot."},
+  {date:"2026",title:"Integrated MEng & diploma thesis",detail:"Completed the thesis on trajectory prediction for vulnerable road users at smart intersections."},
+  {date:"2026",title:"ROS 2 research engineering",detail:"Independent projects in predictive mobile-robot navigation and risk-aware autonomy, with documented CI evidence and outstanding research limitations."},
 ];
-
-export default function TimelinePage() {
-  return (
-    <main className="min-h-screen bg-[var(--background)] text-[var(--foreground)]">
-      <SiteNav />
-      <div className="mx-auto max-w-5xl px-5 py-16 md:px-8 md:py-24">
-        <p className="text-xs font-semibold uppercase tracking-[0.26em] text-[var(--accent)]">Timeline</p>
-        <h1 className="mt-5 font-serif text-5xl leading-[0.95] tracking-[-0.06em] md:text-7xl">Research development over time.</h1>
-        <div className="mt-14 space-y-0 border-l border-[var(--line)]">
-          {timeline.map(([year, type, text], index) => <Reveal key={`${year}-${type}`} delay={index * 0.04}><article className="relative border-b border-[var(--line)] py-8 pl-8"><span className="absolute -left-2 top-9 h-4 w-4 rounded-full border border-[var(--accent)] bg-[var(--background)]" /><p className="font-mono text-xs text-[var(--accent)]">{year}</p><h2 className="mt-2 font-serif text-3xl tracking-[-0.04em]">{type}</h2><p className="mt-3 text-sm leading-7 text-[var(--muted)]">{text}</p></article></Reveal>)}
-        </div>
-      </div>
-    </main>
-  );
+export default function TimelinePage(){
+ return <main className="min-h-screen bg-[#fbfcfe] text-[#132546]"><SiteNav/>
+ <div className="mx-auto max-w-5xl px-6 pb-20 pt-16 md:px-10 md:pt-24">
+  <Link href="/about" className="text-sm font-semibold text-[#087e99] hover:underline">← About</Link>
+  <p className="mt-10 text-xs font-semibold uppercase tracking-[.17em] text-[#078da8]">Selected milestones</p>
+  <h1 className="mt-4 font-serif text-5xl font-semibold tracking-[-.05em] md:text-6xl">Timeline.</h1>
+  <ol className="mt-12 divide-y divide-[#dce8f0] border-y border-[#dce8f0]">{milestones.map(m=><li key={m.title} className="grid gap-3 py-7 sm:grid-cols-[130px_1fr]"><span className="text-xs font-semibold text-[#078da8]">{m.date}</span><div><h2 className="font-serif text-2xl font-semibold">{m.title}</h2><p className="mt-2 text-sm leading-8 text-[#526780]">{m.detail}</p></div></li>)}</ol>
+ </div><Footer/></main>;
 }

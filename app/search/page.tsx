@@ -11,6 +11,10 @@ const searchAreas = [
   ["Research Agenda", "/research-agenda", "A focused path toward prediction, uncertainty, and safer autonomy."],
   ["Reading Notes", "/reading-notes", "Paper notes and literature reflections."],
   ["CV", "/cv", "Academic background, skills, and contact information."],
+  ["Predictive ROS 2 Delivery Robot", "/projects/predictive-ros2-delivery-robot", "Verified Gazebo/Nav2 integration test and technical limitations."],
+  ["ROS 2 Risk-Aware Navigation", "/projects/ros2-risk-aware-navigation", "Nav2 planner implementation and incomplete full-navigation verification."],
+  ["About", "/about", "Background and creative interests."],
+  ["Contact", "/contact", "Research and engineering enquiries."],
 ];
 
 export default function SearchPage() {

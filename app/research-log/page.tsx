@@ -26,34 +26,18 @@ const entries = [
 ];
 
 export default function ResearchLogPage() {
-  return (
-    <main className="min-h-screen bg-[var(--background)] text-[#132546]">
-      <SiteNav />
-      <section className="mx-auto max-w-5xl px-6 py-16 md:px-10 lg:px-12">
-        <p className="section-kicker mb-4">Research Log</p>
-        <h1 className="font-serif text-6xl font-semibold leading-[0.9] tracking-[-0.055em] md:text-7xl">
-          A record of research progress.
-        </h1>
-        <p className="mt-6 max-w-2xl text-base leading-8 text-[#526780]">
-          Short notes on questions, experiments, observations, and next steps. The goal is to make the research process visible, not only the final outputs.
-        </p>
-
-        <div className="mt-12 space-y-8 border-l border-[var(--line)] pl-6">
-          {entries.map((entry) => (
-            <article key={entry.week} className="relative">
-              <span className="absolute -left-[31px] top-1 h-3 w-3 rounded-full border border-[var(--line)] bg-[var(--background)] ring-4 ring-[#fbfaf7]" />
-              <div className="mb-2 flex flex-wrap items-center gap-2">
-                <span className="font-mono text-xs text-[#526780]">{entry.week}</span>
-                <span className="border border-[var(--line)] px-2 py-0.5 font-mono text-[10px] uppercase tracking-[0.18em] text-[#526780]">{entry.date}</span>
-              </div>
-              <h2 className="text-lg font-semibold tracking-tight text-[#132546]">{entry.title}</h2>
-              <p className="mt-2 max-w-3xl text-sm leading-7 text-[#526780]">{entry.summary}</p>
-              <p className="mt-3 text-xs italic text-[#526780]">Next: {entry.next}</p>
-            </article>
-          ))}
-        </div>
-      </section>
-      <Footer />
-    </main>
-  );
+  return <main className="min-h-screen bg-[#fbfcfe] text-[#132546]">
+    <SiteNav/>
+    <article className="mx-auto max-w-5xl px-6 pb-20 pt-16 md:px-10 md:pt-24">
+      <p className="text-xs font-semibold uppercase tracking-[.17em] text-[#078da8]">Research notebook</p>
+      <h1 className="mt-4 font-serif text-5xl font-semibold tracking-[-.05em] md:text-6xl">Research log.</h1>
+      <p className="mt-5 max-w-3xl text-sm leading-8 text-[#526780]">Early problem-framing and experimental-planning notes, preserved as historical records. They are not claims of completed experiments.</p>
+      <div className="mt-12 divide-y divide-[#dce8f0] border-y border-[#dce8f0]">
+        {entries.map(entry=><section key={entry.week} className="grid gap-4 py-8 md:grid-cols-[150px_minmax(0,1fr)]">
+          <p className="text-xs font-semibold text-[#078da8]">{entry.date} · {entry.week}</p>
+          <div><h2 className="font-serif text-2xl font-semibold">{entry.title}</h2><p className="mt-3 text-sm leading-8 text-[#526780]">{entry.summary}</p><p className="mt-2 text-xs leading-7 text-[#647b90]">At the time, the proposed next step was: {entry.next}</p></div>
+        </section>)}
+      </div>
+    </article><Footer/>
+  </main>;
 }
