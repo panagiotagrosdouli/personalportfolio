@@ -108,6 +108,18 @@ def main() -> int:
                         if errors: failures.append(f"{route} [{width}] JavaScript errors: {errors[:2]}")
                         if route in CAPTURE and name in ("mobile", "desktop"):
                             page.screenshot(path=str(TARGET / f"{CAPTURE[route]}-{name}.png"), full_page=True, animations="disabled")
+                        toggle = page.get_by_role("button", name="Dark mode")
+                        if toggle.count() != 1:
+                            failures.append(f"{route} [{width}] missing theme toggle")
+                        else:
+                            original = page.evaluate("document.documentElement.dataset.theme")
+                            toggle.click()
+                            expected = "light" if original == "dark" else "dark"
+                            if page.evaluate("document.documentElement.dataset.theme") != expected:
+                                failures.append(f"{route} [{width}] theme toggle failed")
+                            page.reload(wait_until="domcontentloaded")
+                            if page.evaluate("document.documentElement.dataset.theme") != expected:
+                                failures.append(f"{route} [{width}] theme persistence failed")
                         if route == "/":
                             page.keyboard.press("Tab")
                             if not page.evaluate("Boolean(document.activeElement && (document.activeElement.matches('a,button,input')))"):

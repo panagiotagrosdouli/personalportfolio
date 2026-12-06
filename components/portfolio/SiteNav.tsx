@@ -6,8 +6,9 @@ import { useState, useSyncExternalStore } from "react";
 const themeEvent = "portfolio-theme-change";
 function subscribeTheme(callback: () => void) {
   window.addEventListener(themeEvent, callback);
-  window.addEventListener("storage", callback);
-  return () => { window.removeEventListener(themeEvent, callback); window.removeEventListener("storage", callback); };
+  function syncStorage(event: StorageEvent) { if (event.key === "portfolio-theme" && (event.newValue === "light" || event.newValue === "dark")) { document.documentElement.dataset.theme = event.newValue; callback(); } }
+  window.addEventListener("storage", syncStorage);
+  return () => { window.removeEventListener(themeEvent, callback); window.removeEventListener("storage", syncStorage); };
 }
 function readTheme() { return document.documentElement.dataset.theme === "dark" ? "dark" : "light"; }
 function ThemeToggle() {

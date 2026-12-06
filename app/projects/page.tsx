@@ -26,7 +26,7 @@ export default function ProjectsPage() {
             </div>
             <div className="clean-thesis-copy">
               <p className="clean-label">Diploma thesis · 2026</p>
-              <h3>{thesis.title}</h3>
+              <h2 className="thesis-card-title">{thesis.title}</h2>
               <p>Comparison of deterministic and probabilistic trajectory prediction models for vulnerable road users.</p>
               <span className="clean-link">Thesis overview ↗</span>
             </div>

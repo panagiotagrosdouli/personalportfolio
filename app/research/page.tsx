@@ -14,7 +14,7 @@ export default function ResearchPage() {
       <section className="clean-section">
         <h2 className="font-serif text-3xl font-semibold">Diploma thesis</h2>
         <p className="mt-4 max-w-3xl text-lg font-medium">{thesis.title}</p>
-        <p className="mt-4 max-w-3xl text-sm leading-7 text-[var(--clean-muted)]">{thesis.overview}</p>
+        <p className="mt-4 max-w-3xl text-sm leading-7 text-[var(--clean-muted)]">{thesis.scientificQuestion}</p>
         <Link className="clean-link mt-5 inline-block" href="/projects/safecrossai">Thesis details ↗</Link>
       </section>
       <section className="clean-section">

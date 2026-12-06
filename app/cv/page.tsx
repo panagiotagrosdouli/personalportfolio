@@ -1,6 +1,9 @@
+import type { Metadata } from "next";
 import { PrintCvButton } from "@/components/portfolio/PrintCvButton";
 import { Footer } from "@/components/portfolio/Footer";
 import { SiteNav } from "@/components/portfolio/SiteNav";
+
+export const metadata: Metadata = { title: "Curriculum vitae" };
 
 const accent = "text-[var(--accent)]";
 const link = "text-[var(--accent)] underline-offset-4 transition hover:underline";
@@ -9,7 +12,7 @@ function Section({ label, children }: { label: string; children: React.ReactNode
   return (
     <section className="border-t border-[var(--line)] py-10">
       <div className="grid gap-6 sm:grid-cols-[210px_1fr]">
-        <p className={`pt-0.5 font-mono text-[11px] font-semibold uppercase tracking-[0.24em] ${accent}`}>{label}</p>
+        <h2 className={`pt-0.5 font-mono text-[11px] font-semibold uppercase tracking-[0.24em] ${accent}`}>{label}</h2>
         <div>{children}</div>
       </div>
     </section>
@@ -31,7 +34,7 @@ export default function CVPage() {
           <div className="flex flex-wrap items-start justify-between gap-6 pb-10">
             <div>
               <p className={`mb-4 font-mono text-xs font-bold uppercase tracking-[0.26em] ${accent}`}>Curriculum Vitae</p>
-              <h1 className="font-serif text-6xl leading-[0.9] tracking-[-0.055em] text-[var(--foreground)] md:text-7xl">Panagiota Grosdouli</h1>
+              <h1 className="font-serif text-4xl leading-tight tracking-tight text-[var(--foreground)] md:text-5xl">Panagiota Grosdouli</h1>
               <p className="mt-3 text-[var(--muted)]">Electrical &amp; Computer Engineer · Integrated MEng</p>
             </div>
             <a href="https://www.linkedin.com/in/panagiota-g-b468b0201" target="_blank" rel="noopener noreferrer" className="focus-ring mt-2 inline-flex items-center rounded-full border border-[var(--accent)] px-5 py-3 text-xs font-semibold uppercase tracking-[0.16em] text-[var(--accent)] transition hover:bg-[var(--accent)] hover:text-[var(--background)]">
