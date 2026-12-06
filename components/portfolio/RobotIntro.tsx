@@ -1,20 +1,7 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
+import { scan, integrate, match, canMove, route, W, H, CELL, NX, NY, type Pose } from "@/lib/portfolioSlam";
 
-type Point = { x: number; y: number };
-const walls = [
-  [65,65,835,65],[835,65,835,435],[835,435,65,435],[65,435,65,65],
-  [310,65,310,175],[310,245,310,435],[610,65,610,175],[610,245,610,435],
-  [65,330,210,330],[410,330,510,330],[710,330,835,330],
-  [405,110,485,110],[485,110,485,160],[485,160,405,160],[405,160,405,110],
-  [710,120,770,120],[770,120,770,180],[770,180,710,180],[710,180,710,120],
-];
-const route = [{x:110,y:390},{x:175,y:250},{x:270,y:210},{x:385,y:210},{x:520,y:235},{x:660,y:210},{x:790,y:250}];
-function position(t:number):Point {
-  const d=Math.min(.99999,Math.max(0,t))*(route.length-1);
-  const a=route[Math.floor(d)],b=route[Math.floor(d)+1],f=d-Math.floor(d);
-  return {x:a.x+(b.x-a.x)*f,y:a.y+(b.y-a.y)*f};
-}
 function Rover({className=""}:{className?:string}) {
   return <svg className={className} viewBox="0 0 100 76" aria-hidden="true">
     <defs><linearGradient id={"robot-metal-"+className} x2="0" y2="1"><stop stopColor="#edf7fa"/><stop offset="1" stopColor="#839fab"/></linearGradient></defs>
@@ -34,6 +21,10 @@ export function RobotIntro(){
   const [stage,setStage]=useState(0);
   const [guide,setGuide]=useState(false);
   const [message,setMessage]=useState(0);
+  const [manual,setManual]=useState(false);
+  const [stats,setStats]=useState({scans:0,cells:0});
+  const keys=useRef(new Set<string>());
+  const manualRef=useRef(false);
   const replay=useRef<HTMLButtonElement>(null);
   const skip=useRef<HTMLButtonElement>(null);
   const shouldFocus=useRef(false);
@@ -43,31 +34,38 @@ export function RobotIntro(){
   useEffect(()=>{
     if(!active)return;
     const c=canvas.current,ctx=c?.getContext("2d");if(!c||!ctx)return;
-    let id=0;let start=0;let lastStage=-1;let lastPoint:Point={x:110,y:390};
-    const discovered=new Map<string,Point>();
+    const map=new Float32Array(NX*NY);let truth:Pose={x:100,y:380,a:-1.2},estimate={...truth},odom={...truth};
+    let waypoint=1,frames=0,id=0,start=0,last=0,scanAt=0,doneAt=0;
+    let beams=scan(truth);const trail:Pose[]=[{...estimate}];let scans=0;
+    integrate(map,estimate,beams);
+    const down=(e:KeyboardEvent)=>{if(["ArrowUp","ArrowDown","ArrowLeft","ArrowRight","w","a","s","d"].includes(e.key)){e.preventDefault();manualRef.current=true;setManual(true);keys.current.add(e.key);}};
+    const up=(e:KeyboardEvent)=>keys.current.delete(e.key);
+    window.addEventListener("keydown",down);window.addEventListener("keyup",up);
     const draw=(now:number)=>{
-      if(!start)start=now;
-      const elapsed=now-start;const t=Math.min(1,elapsed/6200);const p=position(Math.min(1,t/0.82));const phase=t<.18?0:t<.48?1:t<.82?2:3;
-      if(phase!==lastStage){lastStage=phase;setStage(phase);}
-      ctx.clearRect(0,0,900,500);ctx.fillStyle="#091a2b";ctx.fillRect(0,0,900,500);
-      ctx.strokeStyle="#16394a";ctx.lineWidth=.6;for(let x=0;x<900;x+=25){ctx.beginPath();ctx.moveTo(x,0);ctx.lineTo(x,500);ctx.stroke();}for(let y=0;y<500;y+=25){ctx.beginPath();ctx.moveTo(0,y);ctx.lineTo(900,y);ctx.stroke();}
-      for(const [x1,y1,x2,y2] of walls){const n=Math.ceil(Math.hypot(x2-x1,y2-y1)/6);for(let i=0;i<=n;i++){const x=x1+(x2-x1)*i/n,y=y1+(y2-y1)*i/n;if(Math.hypot(x-p.x,y-p.y)<210)discovered.set(x.toFixed(1)+","+y.toFixed(1),{x,y});}}
-      ctx.fillStyle="#47b4c8";ctx.globalAlpha=.13;for(const q of discovered.values())ctx.fillRect(q.x-9,q.y-9,18,18);ctx.globalAlpha=1;
-      ctx.fillStyle="#85e5e9";for(const q of discovered.values())ctx.fillRect(q.x-1.1,q.y-1.1,2.2,2.2);
-      ctx.beginPath();ctx.strokeStyle="#2ea5b6";ctx.lineWidth=2;ctx.setLineDash([5,6]);ctx.moveTo(route[0].x,route[0].y);for(let i=0;i<Math.floor(Math.min(.9999,t/.82)*(route.length-1))+1;i++)ctx.lineTo(route[i].x,route[i].y);ctx.lineTo(p.x,p.y);ctx.stroke();ctx.setLineDash([]);
-      const angle=Math.atan2(p.y-lastPoint.y,p.x-lastPoint.x);const heading=Number.isFinite(angle)?angle:0;
-      const scan=ctx.createRadialGradient(p.x,p.y,5,p.x,p.y,210);scan.addColorStop(0,"#49dbe655");scan.addColorStop(1,"#49dbe600");ctx.fillStyle=scan;ctx.beginPath();ctx.moveTo(p.x,p.y);ctx.arc(p.x,p.y,210,heading-1.2,heading+1.2);ctx.closePath();ctx.fill();
-      ctx.strokeStyle="#60d9e755";ctx.lineWidth=.7;for(let i=0;i<15;i++){const a=heading-1.2+i*2.4/14;ctx.beginPath();ctx.moveTo(p.x,p.y);ctx.lineTo(p.x+210*Math.cos(a),p.y+210*Math.sin(a));ctx.stroke();}
-      ctx.strokeStyle="#55dce8";ctx.beginPath();ctx.arc(p.x,p.y,18+(elapsed%1000)/100,0,Math.PI*2);ctx.stroke();
-      ctx.save();ctx.translate(p.x,p.y);ctx.rotate(heading);ctx.fillStyle="#a5dce3";ctx.beginPath();ctx.roundRect(-20,-14,40,28,8);ctx.fill();ctx.fillStyle="#142e42";ctx.fillRect(-18,-19,12,7);ctx.fillRect(6,-19,12,7);ctx.fillRect(-18,12,12,7);ctx.fillRect(6,12,12,7);ctx.fillStyle="#142e42";ctx.beginPath();ctx.arc(0,0,8,0,Math.PI*2);ctx.fill();ctx.fillStyle="#73eff4";ctx.beginPath();ctx.arc(0,0,4,0,Math.PI*2);ctx.fill();ctx.restore();lastPoint=p;
-      if(t<1)id=requestAnimationFrame(draw);else {setActive(false);setGuide(true);}
+      if(!start)start=now;const dt=Math.min(.05,(now-(last||now))/1000);last=now;
+      let speed=0,turn=0;
+      if(manualRef.current){speed=(keys.current.has("ArrowUp")||keys.current.has("w")?105:0)-(keys.current.has("ArrowDown")||keys.current.has("s")?75:0);turn=(keys.current.has("ArrowRight")||keys.current.has("d")?2.3:0)-(keys.current.has("ArrowLeft")||keys.current.has("a")?2.3:0);}
+      else if(waypoint<route.length){const goal=route[waypoint],dist=Math.hypot(goal.x-truth.x,goal.y-truth.y);if(dist<12)waypoint++;else{const target=Math.atan2(goal.y-truth.y,goal.x-truth.x);const err=Math.atan2(Math.sin(target-truth.a),Math.cos(target-truth.a));turn=Math.max(-4,Math.min(4,err*7));speed=Math.abs(err)<.45?165:0;}}
+      const a=truth.a+turn*dt;const next={x:truth.x+Math.cos(a)*speed*dt,y:truth.y+Math.sin(a)*speed*dt,a};const moved=canMove(next);truth=moved?next:{...truth,a};
+      const delta=moved?speed*dt:0;odom={x:odom.x+Math.cos(odom.a+turn*dt)*delta*1.012,y:odom.y+Math.sin(odom.a+turn*dt)*delta*1.012,a:odom.a+turn*dt*1.018};
+      if(now-scanAt>125){scanAt=now;beams=scan(truth);estimate=match(map,odom,beams);odom={...estimate};integrate(map,estimate,beams);trail.push({...estimate});if(trail.length>180)trail.shift();scans++;setStats({scans,cells:map.reduce((n,v)=>n+(Math.abs(v)>.2?1:0),0)});}
+      if(waypoint>=route.length&&!manualRef.current&&!doneAt){doneAt=now;setStage(3);}else if(!doneAt&&frames++%60===0)setStage(scans<8?1:2);
+      ctx.fillStyle="#091a2b";ctx.fillRect(0,0,W,H);
+      for(let y=0;y<NY;y++)for(let x=0;x<NX;x++){const v=map[y*NX+x];if(Math.abs(v)<.2)continue;ctx.fillStyle=v>0?"rgba(111,225,230,"+Math.min(.94,.22+v*.19)+")":"rgba(42,112,137,"+Math.min(.38,-v*.085)+")";ctx.fillRect(x*CELL+1,y*CELL+1,CELL-2,CELL-2);}
+      ctx.strokeStyle="#4bc7d7";ctx.lineWidth=2;ctx.beginPath();trail.forEach((q,i)=>i?ctx.lineTo(q.x,q.y):ctx.moveTo(q.x,q.y));ctx.stroke();
+      for(let i=0;i<beams.length;i+=2){const b=beams[i],a=estimate.a+b.a,x=estimate.x+b.r*Math.cos(a),y=estimate.y+b.r*Math.sin(a);ctx.strokeStyle="#79d9e524";ctx.lineWidth=1;ctx.beginPath();ctx.moveTo(estimate.x,estimate.y);ctx.lineTo(x,y);ctx.stroke();if(b.hit){ctx.fillStyle="#b6ffff";ctx.fillRect(x-1,y-1,2,2);}}
+      ctx.save();ctx.translate(estimate.x,estimate.y);ctx.rotate(estimate.a);ctx.fillStyle="#92c8d3";ctx.beginPath();ctx.roundRect(-20,-14,40,28,7);ctx.fill();ctx.fillStyle="#17384b";for(const x of [-18,6])for(const y of [-19,12])ctx.fillRect(x,y,12,7);ctx.fillStyle="#102d3e";ctx.beginPath();ctx.arc(0,0,8,0,Math.PI*2);ctx.fill();ctx.fillStyle="#7af6f3";ctx.beginPath();ctx.arc(0,0,4,0,Math.PI*2);ctx.fill();ctx.fillRect(14,-7,4,14);ctx.restore();
+      // A forward range-image panel, computed from the same lidar measurements (not a camera).
+      ctx.fillStyle="#071421ed";ctx.fillRect(690,350,195,135);ctx.strokeStyle="#366074";ctx.strokeRect(690,350,195,135);ctx.font="10px monospace";ctx.fillStyle="#a9d8e2";ctx.fillText("FORWARD DEPTH / LiDAR",702,368);
+      for(let i=-15;i<=15;i++){const b=beams[(i+90)%90],h=Math.min(94,4500/Math.max(20,b.r));ctx.fillStyle="hsl(190 65% "+Math.max(17,70-b.r*.19)+"%)";ctx.fillRect(702+(i+15)*5.5,425-h/2,5,h);}
+      if(doneAt&&now-doneAt>1100){setActive(false);setGuide(true);return;}id=requestAnimationFrame(draw);
     };
-    id=requestAnimationFrame(draw);return()=>cancelAnimationFrame(id);
+    id=requestAnimationFrame(draw);return()=>{cancelAnimationFrame(id);window.removeEventListener("keydown",down);window.removeEventListener("keyup",up);keys.current.clear();};
   },[active,run]);
   useEffect(()=>{if(!active&&shouldFocus.current){replay.current?.focus();shouldFocus.current=false;}},[active]);
   function finish(){shouldFocus.current=true;setActive(false);setGuide(true);}
-  function restart(){setStage(0);setRun(n=>n+1);setActive(true);setGuide(false);requestAnimationFrame(()=>skip.current?.focus());}
-  const phases=["Robot online","Scanning the environment","Building a spatial map","Map complete · opening portfolio"];
+  function restart(){manualRef.current=false;setManual(false);setStats({scans:0,cells:0});setStage(0);setRun(n=>n+1);setActive(true);setGuide(false);requestAnimationFrame(()=>skip.current?.focus());}
+  const phases=["Robot online","Ray-cast LiDAR / odometry","Online occupancy mapping / scan matching","Opening portfolio"];
   const messages=[
     {title:"Meet Panagiota",body:"Panagiota is an Electrical & Computer Engineer. She completed her five-year Integrated MEng at Democritus University of Thrace in 2026."},
     {title:"What she does",body:"Her background combines artificial intelligence, machine learning, computer vision and hands-on robotic perception."},
@@ -78,7 +76,7 @@ export function RobotIntro(){
     {active&&<div className="pg-intro-overlay" role="dialog" aria-label="Portfolio introduction" aria-modal="false">
       <div className="pg-intro-top"><span>PG / PORTFOLIO</span><button ref={skip} onClick={finish} type="button">Skip intro ↗</button></div>
       <div className="pg-intro-scene"><canvas ref={canvas} width={900} height={500} aria-hidden="true"/><div className="pg-intro-scan-label"><i/>{phases[stage]}</div>{stage===3&&<div className="pg-intro-reveal"><Rover className="intro-rover"/><strong>Panagiota Grosdouli</strong><span>Electrical &amp; Computer Engineer</span></div>}</div>
-      <div className="pg-intro-bottom"><span>Conceptual mapping animation</span><div className="pg-intro-progress"><i key={run}/></div></div>
+      <div className="pg-intro-bottom"><span>SIMULATED 2D SLAM · {stats.scans} scans · {stats.cells} observed cells</span><button type="button" onClick={()=>{manualRef.current=!manualRef.current;setManual(manualRef.current);keys.current.clear();}}>{manual?"Autopilot":"Drive robot"}</button></div><div className="pg-drive-controls"><span>{manual?"Manual mode":"Autonomous demo"} · WASD / arrows</span>{[["ArrowLeft","←"],["ArrowUp","↑"],["ArrowDown","↓"],["ArrowRight","→"]].map(([key,label])=><button key={key} type="button" aria-label={"Drive "+key} onPointerDown={e=>{e.currentTarget.setPointerCapture(e.pointerId);manualRef.current=true;setManual(true);keys.current.add(key);}} onPointerUp={()=>keys.current.delete(key)} onPointerCancel={()=>keys.current.delete(key)}>{label}</button>)}</div>
     </div>}
     <div className="pg-guide" aria-label="Portfolio robot guide">
       {guide&&<div className="pg-guide-panel"><div className="pg-guide-head"><span>PG / ROBOT GUIDE</span><button type="button" onClick={()=>setGuide(false)} aria-label="Close guide">×</button></div><strong>{messages[message].title}</strong><p aria-live="polite">{messages[message].body}</p><div className="pg-guide-actions"><button type="button" onClick={()=>setMessage(n=>(n+1)%messages.length)}>Next ↗</button><button type="button" onClick={restart}>Replay intro</button></div></div>}

@@ -1,0 +1,14 @@
+// Educational 2-D lidar SLAM: noisy odometry, scan-to-map matching and log-odds occupancy mapping.
+export type Pose={x:number;y:number;a:number};
+export type Segment=readonly [number,number,number,number];
+export type Beam={a:number;r:number;hit:boolean};
+export const W=900,H=500,CELL=10,NX=90,NY=50,RANGE=230;
+export const walls:Segment[]=[[40,40,860,40],[860,40,860,460],[860,460,40,460],[40,460,40,40],[310,40,310,170],[310,270,310,460],[610,40,610,170],[610,270,610,460],[410,90,490,90],[490,90,490,150],[490,150,410,150],[410,150,410,90],[710,330,780,330],[780,330,780,400],[780,400,710,400],[710,400,710,330]];
+const cross=(ax:number,ay:number,bx:number,by:number)=>ax*by-ay*bx;
+export function ray(p:Pose,a:number):Beam{const dx=Math.cos(p.a+a),dy=Math.sin(p.a+a);let r=RANGE;for(const [x,y,X,Y] of walls){const sx=X-x,sy=Y-y,d=cross(dx,dy,sx,sy);if(Math.abs(d)<1e-8)continue;const t=cross(x-p.x,y-p.y,sx,sy)/d,u=cross(x-p.x,y-p.y,dx,dy)/d;if(t>=0&&u>=0&&u<=1&&t<r)r=t;}return {a,r,hit:r<RANGE};}
+export function scan(p:Pose){return Array.from({length:90},(_,i)=>ray(p,i*Math.PI*2/90));}
+export function index(x:number,y:number){const i=Math.floor(x/CELL),j=Math.floor(y/CELL);return i>=0&&i<NX&&j>=0&&j<NY?j*NX+i:-1;}
+export function integrate(map:Float32Array,p:Pose,beams:Beam[]){for(const b of beams){const dx=Math.cos(p.a+b.a),dy=Math.sin(p.a+b.a);let prev=-1;for(let r=0;r<b.r-8;r+=5){const k=index(p.x+r*dx,p.y+r*dy);if(k>=0&&k!==prev){map[k]=Math.max(-4,map[k]-.35);prev=k;}}if(b.hit){const k=index(p.x+b.r*dx,p.y+b.r*dy);if(k>=0)map[k]=Math.min(4,map[k]+.85);}}}
+export function match(map:Float32Array,odom:Pose,beams:Beam[]):Pose{let best=odom,bestScore=-Infinity;for(const da of [-.08,-.04,0,.04,.08])for(const dx of [-12,-6,0,6,12])for(const dy of [-12,-6,0,6,12]){const p={x:odom.x+dx,y:odom.y+dy,a:odom.a+da};let s=-.025*(dx*dx+dy*dy)-15*da*da;for(let i=0;i<beams.length;i+=3){const b=beams[i];if(!b.hit)continue;const x=p.x+b.r*Math.cos(p.a+b.a),y=p.y+b.r*Math.sin(p.a+b.a);let v=0;for(const [ox,oy] of [[0,0],[CELL,0],[-CELL,0],[0,CELL],[0,-CELL]]){const k=index(x+ox,y+oy);if(k>=0)v=Math.max(v,map[k]*((ox||oy)?0.65:1));}s+=v;}if(s>bestScore){bestScore=s;best=p;}}return best;}
+export function canMove(p:Pose){return walls.every(([x,y,X,Y])=>{const dx=X-x,dy=Y-y,t=Math.max(0,Math.min(1,((p.x-x)*dx+(p.y-y)*dy)/(dx*dx+dy*dy)));return Math.hypot(p.x-x-t*dx,p.y-y-t*dy)>19;});}
+export const route=[{x:100,y:380},{x:160,y:220},{x:270,y:220},{x:370,y:220},{x:530,y:220},{x:660,y:220},{x:790,y:220}];
