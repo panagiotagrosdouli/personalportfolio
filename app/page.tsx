@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Image from "next/image";
 import Link from "next/link";
 import { SiteNav } from "@/components/portfolio/SiteNav";
+import { RoboticsVignette } from "@/components/portfolio/RoboticsVignette";
 import { Footer } from "@/components/portfolio/Footer";
 import { projectMap } from "@/data/projects";
 
@@ -32,6 +33,7 @@ export default function Home() {
             <Image src={base + "/profile.png"} alt="Portrait of Panagiota Grosdouli" width={1448} height={1086} priority sizes="(max-width: 760px) 90vw, 380px" />
           </figure>
         </section>
+        <RoboticsVignette />
 
         <section className="clean-section" aria-labelledby="thesis-heading">
           <div className="clean-section-title"><h2 id="thesis-heading">Diploma thesis</h2></div>

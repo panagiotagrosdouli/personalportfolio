@@ -175,3 +175,21 @@ html,body{background:var(--mode-paper);color:var(--mode-ink)}
 /* Academic reading and navigation refinements across both themes. */
 .clean-portfolio .thesis-card-title{font-family:var(--font-inter),Arial,sans-serif;font-size:clamp(22px,2.4vw,29px);font-weight:650;line-height:1.3;letter-spacing:-.025em;margin:13px 0 16px;color:var(--ink)}
 .thesis-jump{display:flex;flex-wrap:wrap;gap:20px;margin-top:24px;padding-top:16px;border-top:1px solid var(--rule);font-size:13px;color:var(--teal)}.thesis-jump a:hover{text-decoration:underline}.clean-portfolio section[id]{scroll-margin-top:100px}.clean-portfolio .folio-mobile-nav a{color:var(--soft-ink)}.clean-portfolio .folio-mobile-nav a[aria-current="page"]{color:var(--teal)}.clean-portfolio .folio-nav-menu{color:var(--ink);border-color:var(--rule)}.clean-portfolio .clean-projects-body{width:calc(100% - 80px)}@media(max-width:680px){.clean-portfolio .clean-projects-body{width:calc(100% - 40px)}}
+
+/* A restrained robotics vignette, not a benchmark or research result. */
+.robot-vignette{margin:0 0 32px;border-block:1px solid var(--rule);color:var(--teal);background:var(--panel);overflow:hidden}
+.robot-vignette svg{display:block;width:100%;height:auto;max-height:164px}
+.robot-vignette figcaption{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:8px 14px;border-top:1px solid var(--rule);color:var(--quiet);font-size:11px}
+.robot-vignette button{border:1px solid var(--rule);border-radius:4px;padding:5px 12px;color:var(--ink);background:var(--paper);font:inherit;cursor:pointer}
+.robot-travel{animation:robot-travel 9s ease-in-out infinite alternate}
+.robot-trace{animation:robot-trace 2s linear infinite}
+.robot-scan{transform-origin:269px 55px;animation:robot-scan 3.2s ease-in-out infinite alternate}
+.robot-light{animation:robot-light 2s ease-in-out infinite alternate}
+@keyframes robot-travel{0%{transform:translate(-72px,0)}100%{transform:translate(78px,0)}}
+@keyframes robot-trace{to{stroke-dashoffset:-40}}
+@keyframes robot-scan{from{transform:rotate(-12deg)}to{transform:rotate(15deg)}}
+@keyframes robot-light{from{opacity:.55}to{opacity:1}}
+.robot-vignette[data-paused="true"] *{animation-play-state:paused!important}
+@media(prefers-reduced-motion:reduce){.robot-vignette *{animation:none!important}}
+@media(max-width:680px){.robot-vignette{margin-bottom:20px}.robot-vignette svg{min-height:90px}.robot-vignette figcaption{font-size:10px;padding:6px 10px}}
+@media print{.robot-vignette{display:none}}
