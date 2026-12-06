@@ -10,9 +10,14 @@ function humanoid(){
  function box(parent:THREE.Object3D,w:number,h:number,d:number,x:number,y:number,z:number,mat=white){const m=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),mat);m.position.set(x,y,z);parent.add(m);return m;}
  function ball(parent:THREE.Object3D,r:number,x:number,y:number,z:number,mat=black){const m=new THREE.Mesh(new THREE.SphereGeometry(r,20,12),mat);m.position.set(x,y,z);parent.add(m);return m;}
  box(g,.45,.58,.24,0,1.29,0);box(g,.32,.18,.23,0,.91,0,black);box(g,.24,.08,.03,0,1.37,.132,cyan);
- ball(g,.19,0,1.81,0,white);box(g,.31,.095,.15,0,1.83,.12,black);box(g,.21,.023,.02,0,1.83,.2,cyan);box(g,.11,.13,.11,0,1.62,0,black);
+ const head=new THREE.Group();head.position.set(0,1.81,0);g.add(head);
+ const shell=ball(head,.19,0,0,0,white);shell.scale.set(1,1.16,.94);
+ box(head,.31,.095,.15,0,.02,.12,black);box(head,.21,.023,.02,0,.02,.2,cyan);box(g,.11,.13,.11,0,1.62,0,black);
+ for(const side of [-1,1]){ball(head,.048,side*.174,0,0,black);box(head,.025,.054,.025,side*.115,.02,.205,cyan);}
+ const chest=new THREE.Mesh(new THREE.CylinderGeometry(.13,.13,.025,40),black);chest.rotation.x=Math.PI/2;chest.position.set(0,1.29,.135);g.add(chest);
+ const core=new THREE.Mesh(new THREE.TorusGeometry(.087,.009,10,40),cyan);core.position.set(0,1.29,.153);g.add(core);
  const arms:THREE.Group[]=[];for(const s of [-1,1]){const a=new THREE.Group();a.position.set(s*.31,1.49,0);g.add(a);arms.push(a);ball(a,.09,0,0,0);box(a,.13,.31,.14,0,-.18,0);ball(a,.07,0,-.36,0);box(a,.11,.28,.13,0,-.51,0);ball(a,.07,0,-.67,0,white);ball(g,.1,s*.14,.83,0);box(g,.17,.34,.19,s*.14,.62,0);ball(g,.09,s*.14,.41,0);box(g,.15,.28,.17,s*.14,.23,0);box(g,.19,.09,.32,s*.14,.065,.06,black);}
- return {g,arms};
+ return {g,arms,head,core};
 }
 function release(scene:THREE.Scene){const mats=new Set<THREE.Material>();scene.traverse(o=>{if(o instanceof THREE.Mesh||o instanceof THREE.LineSegments||o instanceof THREE.Points){o.geometry.dispose();const ms=Array.isArray(o.material)?o.material:[o.material];ms.forEach(m=>mats.add(m));}});mats.forEach(m=>m.dispose());}
 export function RobotWorld({state}:{state:RefObject<WorldState>}){
@@ -48,4 +53,28 @@ export function HumanoidGuide({speaking}:{speaking:boolean}){
  useEffect(()=>{speakingRef.current=speaking;},[speaking]);
  useEffect(()=>{const el=host.current;if(!el)return;let renderer:THREE.WebGLRenderer;try{renderer=new THREE.WebGLRenderer({antialias:true,alpha:true});}catch{return;}renderer.setPixelRatio(Math.min(devicePixelRatio,1.5));renderer.setClearColor(0x000000,0);renderer.setSize(150,210,false);el.appendChild(renderer.domElement);const scene=new THREE.Scene();const camera=new THREE.PerspectiveCamera(34,150/210,.1,30);camera.position.set(2.4,1.6,5.5);camera.lookAt(0,1,0);scene.add(new THREE.HemisphereLight(0xe4f4ff,0x2d4860,3));const l=new THREE.DirectionalLight(0xe1ffff,4);l.position.set(3,5,4);scene.add(l);const {g,arms}=humanoid();scene.add(g);let id=0;const reduce=matchMedia("(prefers-reduced-motion: reduce)").matches;const draw=(t:number)=>{g.rotation.y=reduce?0:Math.sin(t*.00065)*.22;g.position.y=reduce?0:Math.sin(t*.0016)*.025;arms[0].rotation.z=.12+(reduce?0:Math.sin(t*.002)*.045);arms[1].rotation.z=-.12-(reduce?0:Math.sin(t*.002)*.045);arms[1].rotation.x= speakingRef.current&&!reduce?-.5+Math.sin(t*.004)*.35:0;renderer.render(scene,camera);id=requestAnimationFrame(draw);};id=requestAnimationFrame(draw);return()=>{cancelAnimationFrame(id);release(scene);renderer.dispose();renderer.domElement.remove();};},[]);
  return <div ref={host} className="pg-humanoid" aria-hidden="true"/>;
+}
+
+export function HeroHumanoid(){
+ const host=useRef<HTMLDivElement>(null);
+ useEffect(()=>{
+  const el=host.current;if(!el)return;let renderer:THREE.WebGLRenderer;
+  try{renderer=new THREE.WebGLRenderer({antialias:true,alpha:true});}catch{return;}
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio,1.5));renderer.setClearColor(0x000000,0);renderer.outputColorSpace=THREE.SRGBColorSpace;el.appendChild(renderer.domElement);
+  const scene=new THREE.Scene(),camera=new THREE.PerspectiveCamera(34,1,.1,30);
+  camera.position.set(.65,1.69,4.4);camera.lookAt(0,1.44,0);
+  scene.add(new THREE.HemisphereLight(0xe4f6ff,0x263645,2.4));
+  const key=new THREE.DirectionalLight(0xffffff,3.8);key.position.set(-3,4,5);scene.add(key);
+  const rim=new THREE.DirectionalLight(0x53d9f5,3.2);rim.position.set(3,2,-3);scene.add(rim);
+  const {g,arms,head,core}=humanoid();scene.add(g);g.rotation.y=-.12;
+  const rings=new THREE.Group();const ringMaterial=new THREE.MeshBasicMaterial({color:0x56c2d5,transparent:true,opacity:.18});
+  for(const [radius,y] of [[.72,1.54],[.84,1.54],[.98,1.54]]){const ring=new THREE.Mesh(new THREE.TorusGeometry(radius,.003,6,96),ringMaterial);ring.position.set(0,y,-.55);rings.add(ring);}scene.add(rings);
+  const pointer={x:0,y:0};const move=(e:PointerEvent)=>{pointer.x=(e.clientX/window.innerWidth-.5)*2;pointer.y=(e.clientY/window.innerHeight-.5)*2;};const reset=()=>{pointer.x=0;pointer.y=0;};
+  const resize=()=>{if(!el.clientWidth||!el.clientHeight)return;renderer.setSize(el.clientWidth,el.clientHeight,false);camera.aspect=el.clientWidth/el.clientHeight;camera.updateProjectionMatrix();};const ro=new ResizeObserver(resize);ro.observe(el);resize();
+  const reduced=matchMedia("(prefers-reduced-motion: reduce)");let id=0,visible=true;const io=new IntersectionObserver(entries=>{visible=entries[0]?.isIntersecting??false;});io.observe(el);
+  window.addEventListener("pointermove",move,{passive:true});window.addEventListener("blur",reset);
+  const draw=(t:number)=>{id=requestAnimationFrame(draw);if(!visible||document.hidden)return;const motion=reduced.matches?0:1;head.rotation.y+=(pointer.x*.45*motion-head.rotation.y)*.055;head.rotation.x+=(pointer.y*.16*motion-head.rotation.x)*.055;g.position.y=Math.sin(t*.0014)*.012*motion;arms[0].rotation.z=.16+Math.sin(t*.0012)*.025*motion;arms[1].rotation.z=-.16-Math.sin(t*.0012)*.025*motion;core.scale.setScalar(1+Math.sin(t*.002)*.07*motion);rings.rotation.z=t*.00007*motion;renderer.render(scene,camera);};id=requestAnimationFrame(draw);
+  return()=>{cancelAnimationFrame(id);ro.disconnect();io.disconnect();window.removeEventListener("pointermove",move);window.removeEventListener("blur",reset);release(scene);renderer.dispose();renderer.domElement.remove();};
+ },[]);
+ return <div ref={host} className="pg-hero-humanoid" aria-hidden="true"/>;
 }
