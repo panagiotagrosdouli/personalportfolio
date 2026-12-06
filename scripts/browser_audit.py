@@ -78,7 +78,11 @@ def main() -> int:
 
     try:
         with sync_playwright() as pw:
-            browser = pw.chromium.launch(headless=True, args=["--no-sandbox", "--disable-dev-shm-usage"])
+            browser = pw.chromium.launch(
+                headless=True,
+                executable_path=os.environ.get("CHROMIUM_EXECUTABLE_PATH"),
+                args=["--no-sandbox", "--disable-dev-shm-usage"],
+            )
             for route in routes:
                 for name, width in SIZES.items():
                     page = browser.new_page(viewport={"width": width, "height": 860}, device_scale_factor=1, reduced_motion="reduce")
@@ -95,6 +99,8 @@ def main() -> int:
                         status = response.status if response else 0
                         h1 = page.locator("h1").count()
                         title = page.title()
+                        if "the magic of panagiota" in page.locator("html").inner_html().lower():
+                            failures.append(f"{route} [{width}] retired branding remains in page text or metadata")
                         scroll_width = page.evaluate("document.documentElement.scrollWidth")
                         viewport_width = page.evaluate("window.innerWidth")
                         broken_images = page.locator("img").evaluate_all(
@@ -161,6 +167,42 @@ def main() -> int:
                     page.goto(preview.as_uri() + f"?v={variant}", wait_until="domcontentloaded", timeout=25000)
                     page.locator("img").evaluate_all("(imgs) => Promise.all(imgs.filter(img => img.complete && img.naturalWidth > 0).map(img => img.decode().catch(() => undefined)))")
                     page.screenshot(path=str(TARGET / f"preview-{variant}.png"), full_page=True, animations="disabled")
+                finally:
+                    page.close()
+
+            # Exercise the actual robotics controls in Chromium with normal motion.
+            # Capture the accessible optional SLAM experience at desktop and mobile
+            # widths, then verify both its manual controls and the Rosie playback.
+            for name, width in (("desktop", 1440), ("mobile", 390)):
+                page = browser.new_page(viewport={"width": width, "height": 860}, device_scale_factor=1, reduced_motion="no-preference")
+                errors: list[str] = []
+                page.on("pageerror", lambda exc: errors.append(str(exc)))
+                try:
+                    response = page.goto(origin + "/", wait_until="domcontentloaded", timeout=25000)
+                    if not response or response.status != 200:
+                        failures.append(f"robotics [{name}] homepage did not return HTTP 200")
+                    page.get_by_role("button", name="Explore robotics simulation").click()
+                    page.get_by_role("heading", name="Beyond the Map").wait_for(state="visible")
+                    page.wait_for_timeout(1200)
+                    if not page.get_by_text("SYNTHETIC 2D SLAM", exact=False).is_visible():
+                        failures.append(f"robotics [{name}] SLAM diagnostics are not visible")
+                    page.screenshot(path=str(TARGET / f"robotics-slam-{name}.png"), full_page=False, animations="disabled")
+                    page.get_by_role("button", name="Drive simulation", exact=True).click()
+                    if not page.get_by_role("button", name="Autonomous demo").is_visible():
+                        failures.append(f"robotics [{name}] manual driving toggle failed")
+                    page.get_by_role("button", name="Open portfolio", exact=True).click()
+                    page.get_by_role("button", name="Open SLAM simulator").wait_for(state="visible")
+                    mission = page.get_by_role("heading", name="Engineering, in motion.")
+                    mission.scroll_into_view_if_needed()
+                    play = page.get_by_role("button", name="Pause motion")
+                    play.wait_for(state="visible", timeout=15000)
+                    page.locator(".pg-model-status").wait_for(state="hidden", timeout=15000)
+                    page.wait_for_timeout(1200)
+                    page.screenshot(path=str(TARGET / f"robotics-arm-{name}.png"), full_page=False, animations="disabled")
+                    if errors:
+                        failures.append(f"robotics [{name}] JavaScript errors: {errors[:2]}")
+                except Exception as exc:
+                    failures.append(f"robotics [{name}] interaction exception: {exc}")
                 finally:
                     page.close()
             browser.close()

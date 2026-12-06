@@ -6,12 +6,11 @@ import { Footer } from "@/components/portfolio/Footer";
 import { RobotIntro } from "@/components/portfolio/RobotIntro";
 import { PortfolioMission } from "@/components/portfolio/PortfolioMission";
 import { WorldLaunch } from "@/components/portfolio/WorldLaunch";
-import { HeroHumanoid } from "@/components/portfolio/RobotWorld";
 import { projectMap } from "@/data/projects";
 
 export const metadata: Metadata = {
-  title: "Panagiota Grosdouli — Electrical & Computer Engineer",
-  description: "Personal website of Panagiota Grosdouli, electrical and computer engineer and founder of EYLO AI.",
+  title: "Panagiota Grosdouli | Electrical & Computer Engineer",
+  description: "Electrical and Computer Engineer, Integrated MEng 2026. Seeking PhD, research and AI engineering opportunities in robotics, machine learning and computer vision.",
 };
 const base = process.env.GITHUB_ACTIONS === "true" ? "/personalportfolio" : "";
 const thesis = projectMap["safecrossai"];
@@ -22,17 +21,16 @@ export default function Home() {
       <SiteNav />
       <div className="clean-wrap">
         <section className="clean-intro cinematic-hero pg-narrative-hero">
-          <HeroHumanoid />
           <div className="pg-hero-copy">
             <WorldLaunch />
             <p className="clean-label">Hello, I’m</p>
             <h1>Panagiota Grosdouli</h1>
             <p className="clean-lead">Electrical &amp; Computer Engineer</p>
-            <p className="pg-narrative-line">I am fascinated by how machines perceive the world, and how engineering can turn that perception into something meaningful.</p>
+            <p className="pg-narrative-line">I am fascinated by how machines perceive the world, and by the ideas people build from what they see.</p>
             
             <p className="research-intro">I completed my five-year Integrated MEng in Electrical and Computer Engineering at Democritus University of Thrace in 2026. My background combines artificial intelligence, machine learning and computer vision, with hands-on experience in robotic perception.</p>
             <div className="pg-opportunities"><p className="clean-label"><span aria-hidden="true" className="pg-availability-dot"/>Open to opportunities</p><p>I am seeking PhD opportunities, research positions and AI engineering roles in artificial intelligence, machine learning and computer vision. </p></div>
-            <div className="pg-sensor-strip" aria-label="Engineering fields"><span><i/> Robotics</span><span><i/> AI</span><span><i/> Computer vision</span></div>
+            <div className="pg-sensor-strip" aria-label="Engineering fields"><span>Robotics</span><span>AI</span><span>Computer vision</span></div>
             <div className="clean-actions">
               <Link className="clean-primary" href="/cv">Curriculum vitae <span aria-hidden="true">↗</span></Link>
               <Link className="clean-link" href="/creative">Creative work ↗</Link>
