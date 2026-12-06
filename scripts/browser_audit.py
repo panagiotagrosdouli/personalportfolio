@@ -187,7 +187,7 @@ def main() -> int:
                     if not page.get_by_text("SYNTHETIC 2D SLAM", exact=False).is_visible():
                         failures.append(f"robotics [{name}] SLAM diagnostics are not visible")
                     page.screenshot(path=str(TARGET / f"robotics-slam-{name}.png"), full_page=False, animations="disabled")
-                    page.get_by_role("button", name="Drive simulation").click()
+                    page.get_by_role("button", name="Drive simulation", exact=True).click()
                     if not page.get_by_role("button", name="Autonomous demo").is_visible():
                         failures.append(f"robotics [{name}] manual driving toggle failed")
                     page.get_by_role("button", name="Open portfolio").click()
