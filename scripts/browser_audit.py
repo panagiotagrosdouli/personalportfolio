@@ -120,6 +120,27 @@ def main() -> int:
                             page.reload(wait_until="domcontentloaded")
                             if page.evaluate("document.documentElement.dataset.theme") != expected:
                                 failures.append(f"{route} [{width}] theme persistence failed")
+                        search = page.get_by_role("button", name="Search portfolio")
+                        search.click()
+                        dialog = page.get_by_role("dialog")
+                        dialog.wait_for(state="visible")
+                        dialog.get_by_role("textbox", name="Find a page").fill("thesis")
+                        if not dialog.get_by_role("link", name="Diploma thesis").is_visible():
+                            failures.append(f"{route} [{width}] portfolio search failed")
+                        page.keyboard.press("Escape")
+                        dialog.wait_for(state="hidden")
+                        page.get_by_role("button", name="Ask my portfolio", exact=True).click()
+                        dialog.wait_for(state="visible")
+                        dialog.get_by_role("textbox", name="Ask a question").fill("thesis grade")
+                        dialog.get_by_role("button", name="Ask", exact=True).click()
+                        if not dialog.get_by_text("The diploma thesis was graded 10/10.", exact=True).is_visible():
+                            failures.append(f"{route} [{width}] documented answer missing")
+                        page.keyboard.press("Escape")
+                        dialog.wait_for(state="hidden")
+                        page.keyboard.press("Control+k")
+                        dialog.wait_for(state="visible")
+                        page.keyboard.press("Escape")
+                        dialog.wait_for(state="hidden")
                         if route == "/":
                             page.keyboard.press("Tab")
                             if not page.evaluate("Boolean(document.activeElement && (document.activeElement.matches('a,button,input')))"):
