@@ -24,7 +24,8 @@ export default function Home() {
             <h1>Panagiota Grosdouli</h1>
             <p className="clean-lead">Electrical &amp; Computer Engineer</p>
             
-            <p className="research-intro">I am an Integrated MEng graduate from Democritus University of Thrace. I work with software, machine learning and computer vision, and have hands-on experience developing perception components for autonomous robots.</p>
+            <p className="research-intro">I completed my five-year Integrated MEng in Electrical and Computer Engineering at Democritus University of Thrace in 2026. My background combines artificial intelligence, machine learning and computer vision, with hands-on experience in robotic perception.</p>
+            <div className="pg-opportunities"><p className="clean-label"><span aria-hidden="true" className="pg-availability-dot"/>Open to opportunities</p><p>I am seeking PhD opportunities, research positions and AI engineering roles in artificial intelligence, machine learning and computer vision. I welcome the opportunity to contribute to research teams and develop intelligent systems.</p></div>
             <div className="clean-actions">
               <Link className="clean-primary" href="/cv">Curriculum vitae <span aria-hidden="true">↗</span></Link>
               <Link className="clean-link" href="/creative">Creative work ↗</Link>

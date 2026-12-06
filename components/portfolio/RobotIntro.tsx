@@ -69,8 +69,9 @@ export function RobotIntro(){
   function restart(){setStage(0);setRun(n=>n+1);setActive(true);setGuide(false);requestAnimationFrame(()=>skip.current?.focus());}
   const phases=["Robot online","Scanning the environment","Building a spatial map","Map complete · opening portfolio"];
   const messages=[
-    {title:"Meet Panagiota",body:"Panagiota is an Electrical & Computer Engineer and an Integrated MEng graduate of Democritus University of Thrace."},
-    {title:"What she does",body:"Her background includes software development, machine learning, computer vision and hands-on robotic perception."},
+    {title:"Meet Panagiota",body:"Panagiota is an Electrical & Computer Engineer. She completed her five-year Integrated MEng at Democritus University of Thrace in 2026."},
+    {title:"What she does",body:"Her background combines artificial intelligence, machine learning, computer vision and hands-on robotic perception."},
+    {title:"What she is looking for",body:"Panagiota is seeking PhD opportunities, research positions and AI engineering roles in artificial intelligence, machine learning and computer vision. Get in touch through the Contact page."},
     {title:"Beyond engineering",body:"She founded EYLO AI, writes fiction and creates music. Explore the Creative page to discover her work."},
   ];
   return <>
