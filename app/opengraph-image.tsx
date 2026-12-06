@@ -29,11 +29,8 @@ export default function Image() {
           Panagiota Grosdouli
         </div>
         <div style={{ display: "flex", flexDirection: "column", gap: 28 }}>
-          <div style={{ fontSize: 86, lineHeight: 0.95, letterSpacing: -4, maxWidth: 940 }}>
-            Robotics research for safer autonomous systems.
-          </div>
-          <div style={{ fontSize: 30, lineHeight: 1.45, maxWidth: 880, color: "#57534e" }}>
-            Trajectory prediction · uncertainty-aware navigation · intelligent systems
+          <div style={{ fontSize: 72, lineHeight: 1.05, letterSpacing: -3, maxWidth: 940 }}>
+            Electrical &amp; Computer Engineer
           </div>
         </div>
         <div style={{ height: 1, width: "100%", background: "#d6d3d1" }} />
