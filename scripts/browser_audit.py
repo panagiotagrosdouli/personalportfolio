@@ -190,7 +190,7 @@ def main() -> int:
                     page.get_by_role("button", name="Drive simulation", exact=True).click()
                     if not page.get_by_role("button", name="Autonomous demo").is_visible():
                         failures.append(f"robotics [{name}] manual driving toggle failed")
-                    page.get_by_role("button", name="Open portfolio").click()
+                    page.get_by_role("button", name="Open portfolio", exact=True).click()
                     page.get_by_role("button", name="Open SLAM simulator").wait_for(state="visible")
                     mission = page.get_by_role("heading", name="Engineering, in motion.")
                     mission.scroll_into_view_if_needed()
