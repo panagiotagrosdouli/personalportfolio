@@ -111,3 +111,41 @@ body{font-family:var(--font-inter),Arial,sans-serif;letter-spacing:-.012em}
 .clean-portfolio .folio-nav-links a{font-size:11px}.clean-portfolio .folio-footer{background:var(--paper)}
 @media(max-width:900px){.clean-wrap{width:calc(100% - 52px)}.clean-intro{gap:36px}}
 @media(max-width:680px){.clean-wrap{width:calc(100% - 40px)}.clean-intro{grid-template-columns:1fr;gap:26px;min-height:0;padding:39px 0 28px}.clean-intro h1{font-size:47px;margin:15px 0 12px}.clean-portrait{grid-row:1;justify-self:center;max-width:500px;aspect-ratio:auto}.clean-lead{font-size:14px;line-height:1.75}.clean-thesis{grid-template-columns:1fr}.clean-thesis-image{min-height:0;aspect-ratio:16/10}.clean-thesis-copy{padding:20px}.clean-page-title{font-size:48px}.clean-section-title h2{font-size:40px}}
+
+/* Original portfolio visual identity, based on Initial portfolio (20 May 2026).
+   Only presentation changes: current academic content and routes remain intact. */
+.folio.clean-portfolio{
+  --paper:#050816;--ink:#f8fafc;--soft-ink:#cbd5e1;--quiet:#94a3b8;--rule:#ffffff1a;--teal:#67e8f9;--panel:#ffffff0a;
+  --clean-ink:var(--ink);--clean-muted:var(--soft-ink);--clean-accent:var(--teal);--clean-rule:var(--rule);
+  --background:var(--paper);--foreground:var(--ink);--muted:var(--soft-ink);--line:var(--rule);--accent:var(--teal);--accent-soft:#164e63;
+  background:var(--paper);color:var(--ink);color-scheme:dark;
+}
+.clean-portfolio .folio-nav-wrap{background:#050816ee;border-color:var(--rule)}
+.clean-portfolio .folio-brand-name{color:var(--ink)}
+.clean-portfolio .folio-nav-links a,.clean-portfolio .folio-nav-contact{color:var(--soft-ink)}
+.clean-portfolio .folio-nav-links a:hover,.clean-portfolio .folio-nav-links .active{color:var(--teal)}
+.clean-portfolio .folio-mobile-nav{background:var(--paper)}
+.clean-portfolio .folio-brand>span:first-child,.clean-portfolio .clean-intro h1,.clean-portfolio .clean-page-title,.clean-portfolio .clean-section-title h2,.clean-portfolio .clean-thesis-copy h3,.clean-portfolio .font-serif{font-family:var(--font-inter),Arial,sans-serif}
+.clean-portfolio .clean-intro h1{font-size:clamp(43px,5.6vw,76px);font-weight:750;line-height:1.04;letter-spacing:-.045em}
+.clean-portfolio .clean-page-title{font-size:clamp(40px,5vw,60px);font-weight:700;letter-spacing:-.04em}
+.clean-portfolio .clean-label{color:#67e8f9;font-size:11px;letter-spacing:.18em}
+.clean-portfolio .clean-lead{color:#cbd5e1;font-size:16px;line-height:1.85}
+.clean-portfolio .clean-primary{background:#22d3ee;color:#020617;border-radius:9999px;font-weight:650;font-size:13px;padding:12px 22px;gap:12px}
+.clean-portfolio .clean-primary:hover{background:#67e8f9}
+.clean-portfolio .clean-link{color:#67e8f9;border-color:#67e8f94d;font-size:13px}
+.clean-portfolio .clean-portrait{background:#10182b;border:1px solid #ffffff26;border-radius:24px}
+.clean-portfolio .clean-portrait:before{display:none}
+.clean-portfolio .clean-section-title h2{font-size:clamp(26px,3vw,34px);font-weight:700;letter-spacing:-.03em}
+.clean-portfolio .clean-thesis{border-radius:24px;background:#ffffff0a;border-color:#ffffff1a;box-shadow:0 20px 50px #08334433}
+.clean-portfolio .clean-thesis:hover{border-color:#67e8f980;box-shadow:0 20px 50px #08334455}
+.clean-portfolio .clean-thesis-image{background:#10182b}
+.clean-portfolio .clean-thesis-copy h3{font-size:clamp(22px,2.4vw,31px);font-weight:650;line-height:1.3;letter-spacing:-.025em;color:#a5f3fc}
+.clean-portfolio .clean-thesis-copy>p:not(.clean-label){color:#cbd5e1}
+.clean-portfolio .folio-footer{background:var(--paper);border-color:var(--rule)}
+.clean-portfolio .folio-footer-bottom{color:#94a3b8}
+.clean-portfolio .folio-footer-bottom a:hover{color:#67e8f9}
+.clean-portfolio.clean-document [class*="text-[#087e99]"],.clean-portfolio.clean-document [class*="text-[#078da8]"],.clean-portfolio.clean-document [class*="text-[#0ba7c0]"]{color:#67e8f9}
+.clean-portfolio.clean-document [class*="text-[#526780]"],.clean-portfolio.clean-document [class*="text-[#647b90]"]{color:#cbd5e1}
+.clean-portfolio.clean-document [class*="divide-[#dce8f0]"]>*+*,.clean-portfolio.clean-document [class*="border-[#dce8f0]"]{border-color:#ffffff1a}
+.clean-portfolio.clean-document .rounded-2xl{background:#ffffff0a;border-radius:16px}
+@media(max-width:680px){.clean-portfolio .clean-intro h1{font-size:clamp(39px,10vw,52px)}.clean-portfolio .clean-label{font-size:10px;letter-spacing:.12em}.clean-portfolio .clean-portrait,.clean-portfolio .clean-thesis{border-radius:18px}}
