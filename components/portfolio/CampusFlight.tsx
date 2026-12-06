@@ -4,7 +4,8 @@ import * as THREE from "three";
 import {GLTFLoader} from "three/addons/loaders/GLTFLoader.js";
 export function CampusFlight({onComplete,onSkip}:{onComplete:()=>void;onSkip:()=>void}){
  const host=useRef<HTMLDivElement>(null), finish=useRef(onComplete), skipButton=useRef<HTMLButtonElement>(null);
- useEffect(()=>{finish.current=onComplete;},[onComplete]);\n useEffect(()=>{skipButton.current?.focus();},[]);
+ useEffect(()=>{finish.current=onComplete;},[onComplete]);
+ useEffect(()=>{skipButton.current?.focus();},[]);
  useEffect(()=>{
   const el=host.current;if(!el)return;let renderer:THREE.WebGLRenderer;
   try{renderer=new THREE.WebGLRenderer({antialias:true});}catch{const id=requestAnimationFrame(()=>finish.current());return()=>cancelAnimationFrame(id);}
