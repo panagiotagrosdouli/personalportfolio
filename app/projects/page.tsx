@@ -4,10 +4,9 @@ import Link from "next/link";
 import { SiteNav } from "@/components/portfolio/SiteNav";
 import { Footer } from "@/components/portfolio/Footer";
 import { projectMap } from "@/data/projects";
-import { SelectedResearch } from "@/components/portfolio/SelectedResearch";
 
 const thesis = projectMap["safecrossai"];
-export const metadata: Metadata = { title: "Projects", description: "Diploma thesis and selected independent robotics research projects." };
+export const metadata: Metadata = { title: "Projects", description: "Completed diploma thesis." };
 const base = process.env.GITHUB_ACTIONS === "true" ? "/personalportfolio" : "";
 
 export default function ProjectsPage() {
@@ -33,7 +32,6 @@ export default function ProjectsPage() {
             </div>
           </Link>
         </section>
-        <SelectedResearch />
       </div>
       <Footer />
     </main>

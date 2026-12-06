@@ -6,11 +6,10 @@ import { SiteNav } from "@/components/portfolio/SiteNav";
 import { Footer } from "@/components/portfolio/Footer";
 import { projectMap } from "@/data/projects";
 import { projectMedia } from "@/data/projectMedia";
-import { selectedProjectSlugs } from "@/data/selectedResearch";
 
 const base = process.env.GITHUB_ACTIONS === "true" ? "/personalportfolio" : "";
 const siteUrl = (process.env.NEXT_PUBLIC_SITE_URL ?? "https://panagiotagrosdouli.github.io/personalportfolio").replace(/\/$/, "");
-export function generateStaticParams() { return selectedProjectSlugs.map(slug => ({slug})); }
+export function generateStaticParams() { return [{slug:"safecrossai"}]; }
 export async function generateMetadata({params}:{params:Promise<{slug:string}>}):Promise<Metadata> {
   const {slug} = await params;
   const project = projectMap[slug];
@@ -19,7 +18,7 @@ export async function generateMetadata({params}:{params:Promise<{slug:string}>})
 export default async function ProjectDetailPage({params}:{params:Promise<{slug:string}>}) {
   const {slug} = await params;
   const project = projectMap[slug];
-  if(!project || !selectedProjectSlugs.some(s => s === slug)) notFound();
+  if(!project || slug !== "safecrossai") notFound();
   const isThesis = slug === "safecrossai";
   const media = projectMedia[slug];
   return <main className="folio clean-portfolio"><SiteNav />

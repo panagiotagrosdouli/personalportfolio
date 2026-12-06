@@ -9,6 +9,7 @@ const destinations=[
   {label:"Diploma thesis",href:"/projects/safecrossai",keywords:"thesis trajectory prediction methodology experiments models road safety"},
   {label:"Research",href:"/research",keywords:"research interests AI machine learning computer vision robotics"},
   {label:"Projects",href:"/projects",keywords:"projects work thesis"},
+  {label:"Creative",href:"/creative",keywords:"eylo founder books writing music dj creative"},
   {label:"About",href:"/about",keywords:"about biography background"},
   {label:"Curriculum vitae",href:"/cv",keywords:"cv resume skills education degree experience"},
   {label:"Contact",href:"/contact",keywords:"contact email linkedin github"},
