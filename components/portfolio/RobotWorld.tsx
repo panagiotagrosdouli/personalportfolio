@@ -26,20 +26,20 @@ export function RobotWorld({state}:{state:RefObject<WorldState>}){
  useEffect(()=>{
   const el=host.current;if(!el)return;let renderer:THREE.WebGLRenderer;
   try{renderer=new THREE.WebGLRenderer({antialias:true,alpha:false});}catch{return;}
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio,1.6));renderer.setClearColor(0x07121f);renderer.outputColorSpace=THREE.SRGBColorSpace;el.appendChild(renderer.domElement);
-  const scene=new THREE.Scene();scene.fog=new THREE.FogExp2(0x07121f,.045);
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio,1.6));renderer.setClearColor(0x26343e);renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.2;renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;renderer.outputColorSpace=THREE.SRGBColorSpace;el.appendChild(renderer.domElement);
+  const scene=new THREE.Scene();scene.fog=new THREE.FogExp2(0x26343e,.025);
   const camera=new THREE.PerspectiveCamera(67,1,.05,80);
-  scene.add(new THREE.HemisphereLight(0xc8ecff,0x243546,2));const light=new THREE.DirectionalLight(0xc0eaff,3);light.position.set(-5,12,8);scene.add(light);
-  const floor=new THREE.Mesh(new THREE.PlaneGeometry(25,15),new THREE.MeshStandardMaterial({color:0x102436,roughness:.7,metalness:.2}));floor.rotation.x=-Math.PI/2;floor.position.set(11.25,-.025,6.25);scene.add(floor);
-  const grid=new THREE.GridHelper(25,50,0x28586c,0x173749);grid.position.set(11.25,.01,6.25);scene.add(grid);
-  const wallMat=new THREE.MeshStandardMaterial({color:0x263e50,metalness:.45,roughness:.38});
-  const edgeMat=new THREE.LineBasicMaterial({color:0x5d9bb4,transparent:true,opacity:.65});
-  for(const [x,y,X,Y] of walls){const len=Math.hypot(X-x,Y-y)*scale,geo=new THREE.BoxGeometry(len,2.4,.09),m=new THREE.Mesh(geo,wallMat);m.position.set((x+X)*scale/2,1.2,(y+Y)*scale/2);m.rotation.y=-Math.atan2(Y-y,X-x);m.add(new THREE.LineSegments(new THREE.EdgesGeometry(geo),edgeMat));scene.add(m);}
+  scene.add(new THREE.HemisphereLight(0xc8ecff,0x243546,2));const light=new THREE.DirectionalLight(0xc0eaff,3);light.position.set(8,12,7);light.castShadow=true;light.shadow.mapSize.set(1024,1024);light.shadow.camera.left=-16;light.shadow.camera.right=16;light.shadow.camera.top=16;light.shadow.camera.bottom=-16;light.shadow.bias=-.0002;scene.add(light);
+  const floor=new THREE.Mesh(new THREE.PlaneGeometry(25,15),new THREE.MeshStandardMaterial({color:0x707b7e,roughness:.86,metalness:.04}));floor.rotation.x=-Math.PI/2;floor.position.set(11.25,-.025,6.25);floor.receiveShadow=true;scene.add(floor);
+  const grid=new THREE.GridHelper(25,50,0x28586c,0x173749);grid.position.set(11.25,.01,6.25);grid.visible=false;scene.add(grid);
+  const wallMat=new THREE.MeshStandardMaterial({color:0xb4bdbe,metalness:.05,roughness:.82});
+  const edgeMat=new THREE.LineBasicMaterial({color:0x5d9bb4,transparent:true,opacity:.14});
+  for(const [x,y,X,Y] of walls){const len=Math.hypot(X-x,Y-y)*scale,geo=new THREE.BoxGeometry(len,2.4,.09),m=new THREE.Mesh(geo,wallMat);m.position.set((x+X)*scale/2,1.2,(y+Y)*scale/2);m.rotation.y=-Math.atan2(Y-y,X-x);m.add(new THREE.LineSegments(new THREE.EdgesGeometry(geo),edgeMat));m.castShadow=true;m.receiveShadow=true;scene.add(m);}
   const portal=new THREE.Group();portal.position.set(20.3,1.3,5.5);portal.rotation.y=Math.PI/2;
-  const ring=new THREE.Mesh(new THREE.TorusGeometry(1.05,.035,12,80),new THREE.MeshBasicMaterial({color:0x78edff}));portal.add(ring);scene.add(portal);
-  const robot=new THREE.Group();const metal=new THREE.MeshStandardMaterial({color:0xe4f0f3,metalness:.6,roughness:.3});const base=new THREE.Mesh(new THREE.BoxGeometry(.78,.28,.55),metal);base.position.y=.23;robot.add(base);
+  const ring=new THREE.Mesh(new THREE.TorusGeometry(1.05,.035,12,80),new THREE.MeshBasicMaterial({color:0x78edff}));portal.add(ring);portal.visible=false;scene.add(portal);
+  const robot=new THREE.Group();const metal=new THREE.MeshStandardMaterial({color:0xe4f0f3,metalness:.6,roughness:.3});const base=new THREE.Mesh(new RoundedBoxGeometry(.78,.28,.55,4,.06),metal);base.position.y=.23;base.castShadow=true;robot.add(base);const sensor=new THREE.Mesh(new RoundedBoxGeometry(.21,.12,.32,3,.025),new THREE.MeshStandardMaterial({color:0x18272b,roughness:.3}));sensor.position.set(.4,.26,0);robot.add(sensor);for(const z of [-.08,.08]){const lens=new THREE.Mesh(new THREE.SphereGeometry(.038,16,12),new THREE.MeshStandardMaterial({color:0x344c56,metalness:.5,roughness:.14}));lens.position.set(.51,.26,z);robot.add(lens);}
   const lidar=new THREE.Mesh(new THREE.CylinderGeometry(.13,.13,.12,24),new THREE.MeshStandardMaterial({color:0x3cdaf3,emissive:0x189ac5,emissiveIntensity:1.6}));lidar.position.y=.48;robot.add(lidar);const wheelMat=new THREE.MeshStandardMaterial({color:0x111b25});for(const x of [-.24,.24])for(const z of [-.31,.31]){const m=new THREE.Mesh(new THREE.CylinderGeometry(.15,.15,.12,18),wheelMat);m.rotation.x=Math.PI/2;m.position.set(x,.15,z);robot.add(m);}scene.add(robot);
-  const data=new Float32Array(90*6);const geom=new THREE.BufferGeometry();geom.setAttribute("position",new THREE.BufferAttribute(data,3));const rays=new THREE.LineSegments(geom,new THREE.LineBasicMaterial({color:0x5df4e9,transparent:true,opacity:.24}));rays.frustumCulled=false;scene.add(rays);
+  const data=new Float32Array(90*6);const geom=new THREE.BufferGeometry();geom.setAttribute("position",new THREE.BufferAttribute(data,3));const rays=new THREE.LineSegments(geom,new THREE.LineBasicMaterial({color:0x5df4e9,transparent:true,opacity:.09}));rays.frustumCulled=false;scene.add(rays);
   const pointsData=new Float32Array(90*3);const pg=new THREE.BufferGeometry();pg.setAttribute("position",new THREE.BufferAttribute(pointsData,3));const points=new THREE.Points(pg,new THREE.PointsMaterial({color:0xa0fff6,size:.065}));points.frustumCulled=false;scene.add(points);
   const resize=()=>{const w=el.clientWidth,h=el.clientHeight;if(!w||!h)return;renderer.setSize(w,h,false);camera.aspect=w/h;camera.updateProjectionMatrix();};const observer=new ResizeObserver(resize);observer.observe(el);resize();
   const target=new THREE.Vector3(),desired=new THREE.Vector3();let id=0;let first=true;
