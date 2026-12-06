@@ -20,12 +20,12 @@ export default function Home() {
         <section className="clean-intro">
           <div>
             <p className="clean-label">Electrical &amp; Computer Engineer · Integrated MEng</p>
-            <h1>Panagiota<br />Grosdouli</h1>
-            <p className="clean-lead">I completed my five-year diploma in Electrical and Computer Engineering at Democritus University of Thrace in 2026. My research interests include machine learning, computer vision and autonomous systems.</p>
+            <h1>Panagiota Grosdouli</h1>
+            <p className="clean-lead">I am an Electrical and Computer Engineer (Integrated MEng, 2026) from Democritus University of Thrace, with interests in machine learning, computer vision and autonomous systems.</p>
             
             <div className="clean-actions">
               <Link className="clean-primary" href="/cv">Curriculum vitae <span aria-hidden="true">↗</span></Link>
-              <Link className="clean-link" href="/about">About me <span aria-hidden="true">↗</span></Link>
+              <Link className="clean-link" href="/contact">Contact</Link>
             </div>
           </div>
           <figure className="clean-portrait">
@@ -45,8 +45,7 @@ export default function Home() {
             </div>
           </Link>
         </section>
-
-
+        <section className="clean-section clean-experience"><h2 className="font-serif text-3xl font-semibold">Experience</h2><div><h3 className="text-base font-semibold">OZZIE Robotics</h3><p className="mt-1 text-sm text-[var(--clean-muted)]">Robotics and Computer Vision Intern · July–August 2025</p><p className="mt-3 text-sm leading-7 text-[var(--clean-muted)]">Dataset preparation, annotation and evaluation of a YOLO-based semantic segmentation model for an autonomous delivery robot.</p></div></section>
       </div>
       <Footer />
     </main>
