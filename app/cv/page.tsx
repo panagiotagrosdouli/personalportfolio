@@ -17,14 +17,14 @@ function Section({ label, children }: { label: string; children: React.ReactNode
 }
 
 const skills = [
-  ["Robotics & Autonomy", ["Visual-Inertial Odometry", "SLAM", "Sensor Fusion", "Motion Planning", "ROS 2", "Navigation"]],
-  ["AI & Vision", ["Python", "PyTorch", "Computer Vision", "Trajectory Prediction", "Uncertainty-Aware Evaluation", "Data Analysis"]],
-  ["Research Engineering", ["NumPy", "Pandas", "OpenCV", "Matplotlib", "Git", "Linux", "Docker", "Reproducible Experiments"]],
+  ["Robotics & autonomy", ["Visual-Inertial Odometry", "SLAM", "Sensor Fusion", "Motion Planning", "ROS 2", "Navigation"]],
+  ["Machine learning & vision", ["Python", "PyTorch", "Computer Vision", "Trajectory Prediction", "Uncertainty-Aware Evaluation", "Data Analysis"]],
+  ["Programming & tools", ["NumPy", "Pandas", "OpenCV", "Matplotlib", "Git", "Linux", "Docker", "Reproducible Experiments"]],
 ];
 
 export default function CVPage() {
   return (
-    <main id="cv" className="min-h-screen bg-[var(--background)] text-[var(--foreground)] selection:bg-[var(--accent-soft)]">
+    <main id="cv" className="folio clean-portfolio clean-document">
       <SiteNav />
       <div className="mx-auto max-w-5xl px-6 py-16 md:px-10 lg:px-12">
         <div className="p-0">
@@ -68,7 +68,7 @@ export default function CVPage() {
 
 
 
-          <Section label="Technical Toolkit">
+          <Section label="Technical skills">
             <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
               {skills.map(([category, items]) => (
                 <div key={category as string} className="rounded-2xl border border-[var(--line)] bg-[var(--background)]/40 p-5">
