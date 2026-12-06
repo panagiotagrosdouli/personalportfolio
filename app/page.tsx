@@ -7,7 +7,7 @@ import { projectMap } from "@/data/projects";
 
 export const metadata: Metadata = {
   title: "Panagiota Grosdouli — Electrical & Computer Engineer",
-  description: "Academic research portfolio in robotics, reliable autonomy, trajectory prediction and uncertainty-aware estimation.",
+  description: "Personal website of Panagiota Grosdouli, electrical and computer engineer and founder of EYLO AI.",
 };
 const base = process.env.GITHUB_ACTIONS === "true" ? "/personalportfolio" : "";
 const thesis = projectMap["safecrossai"];
@@ -19,14 +19,14 @@ export default function Home() {
       <div className="clean-wrap">
         <section className="clean-intro cinematic-hero">
           <div>
-            <p className="clean-label">Electrical &amp; Computer Engineer · Integrated MEng</p>
+            <p className="clean-label">Hello, I’m</p>
             <h1>Panagiota Grosdouli</h1>
             <p className="clean-lead">Electrical &amp; Computer Engineer</p>
             
-            <p className="research-intro">I graduated from Democritus University of Thrace with an Integrated MEng in Electrical and Computer Engineering in 2026.</p>
+            <p className="research-intro">I graduated from Democritus University of Thrace in 2026. My background is in software, machine learning and computer vision, with hands-on experience in robotic perception. I also founded EYLO AI and enjoy writing fiction and making music.</p>
             <div className="clean-actions">
               <Link className="clean-primary" href="/cv">Curriculum vitae <span aria-hidden="true">↗</span></Link>
-              <Link className="clean-link" href="/research">Research ↗</Link>
+              <Link className="clean-link" href="/creative">Creative work ↗</Link>
               <Link className="clean-link" href="/contact">Contact</Link>
             </div>
           </div>
@@ -34,8 +34,8 @@ export default function Home() {
             <Image src={base + "/profile.png"} alt="Portrait of Panagiota Grosdouli" width={1448} height={1086} priority sizes="(max-width: 760px) 90vw, 340px" />
           </figure>
         </section>
+        <section className="personal-motion" aria-label="Decorative animated illustration"><img src={base + "/engineering-loop.svg"} alt="" width="840" height="180" /></section>
 
-        <section className="personal-facts" aria-label="Academic highlights"><div><strong>Integrated MEng</strong><span>Electrical &amp; Computer Engineering</span></div><div><strong>2026</strong><span>Democritus University of Thrace</span></div><div><strong>10/10</strong><span>Diploma thesis grade</span></div></section>
         <section className="clean-section" aria-labelledby="thesis-heading">
           <div className="clean-section-title"><h2 id="thesis-heading">Diploma thesis</h2></div>
           <Link className="clean-thesis" href="/projects/safecrossai">
@@ -43,7 +43,7 @@ export default function Home() {
             <div className="clean-thesis-copy">
               <p className="clean-label">2026 · Completed</p>
               <h3>{thesis.title}</h3>
-              <p>Comparison of deterministic and probabilistic trajectory forecasting models, multimodal context ablations and temporal sampling (3–20 Hz). Evaluation: ADE, FDE and NLL. Thesis grade: 10/10.</p>
+              <p>Comparison of deterministic and probabilistic trajectory forecasting models, multimodal context ablations and temporal sampling (3–20 Hz). Evaluation: ADE, FDE and NLL.</p>
               <span className="clean-link">Thesis overview ↗</span>
             </div>
           </Link>

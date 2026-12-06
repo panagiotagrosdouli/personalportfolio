@@ -17,6 +17,5 @@ export default function ResearchPage() {
         <p className="mt-4 max-w-3xl text-sm leading-7 text-[var(--clean-muted)]">{thesis.scientificQuestion}</p>
         <Link className="clean-link mt-5 inline-block" href="/projects/safecrossai">Thesis details ↗</Link>
       </section>
-      <section className="clean-section"><h2 className="font-serif text-3xl font-semibold">Milestones</h2><div className="research-timeline"><p><strong>2026</strong> · Completed Integrated MEng and diploma thesis (10/10).</p><p><strong>July–August 2025</strong> · Robotics and computer vision internship at OZZIE Robotics.</p></div></section>
     </article><Footer /></main>;
 }

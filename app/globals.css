@@ -242,3 +242,5 @@ html,body{background:var(--mode-paper);color:var(--mode-ink)}
 .personal-facts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));border-top:1px solid var(--world-border);border-bottom:1px solid var(--world-border);padding:24px 0;gap:22px}.personal-facts div{display:flex;flex-direction:column;gap:6px;border-left:2px solid var(--teal);padding-left:16px}.personal-facts strong{font-size:clamp(21px,2.6vw,32px);line-height:1.15;letter-spacing:-.04em}.personal-facts span{font-size:13px;color:var(--clean-muted)}
 @media(max-width:760px){.engineering-band{grid-template-columns:1fr;gap:18px}.personal-facts{grid-template-columns:1fr;gap:18px}.clean-portfolio .engineer-portrait{max-width:290px}}
 @media(prefers-reduced-motion:reduce){.eng-signal,.eng-pulse{animation:none!important}}
+
+.personal-motion{margin:0 0 24px;overflow:hidden;border-radius:14px}.personal-motion img{display:block;width:100%;height:auto}.personal-motion{display:none}@media(prefers-reduced-motion:no-preference){.personal-motion{display:block}}
