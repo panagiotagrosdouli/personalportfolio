@@ -2,6 +2,9 @@ import type { Metadata } from "next";
 import { PrintCvButton } from "@/components/portfolio/PrintCvButton";
 import { Footer } from "@/components/portfolio/Footer";
 import { SiteNav } from "@/components/portfolio/SiteNav";
+import { projectMap } from "@/data/projects";
+import { independentProjectSlugs } from "@/data/selectedResearch";
+import Link from "next/link";
 
 export const metadata: Metadata = { title: "Curriculum vitae" };
 
@@ -45,7 +48,7 @@ export default function CVPage() {
 
           <Section label="Profile">
             <p className="max-w-3xl text-base leading-8 text-[var(--muted)]">
-              Electrical and Computer Engineer (Integrated MEng, 2026), with experience in machine learning, computer vision and robotic perception.
+              Electrical and Computer Engineer (Integrated MEng, 2026), with experience in machine learning, computer vision and robotic perception, and research interests in reliable estimation and autonomous navigation.
             </p>
           </Section>
 
@@ -71,6 +74,9 @@ export default function CVPage() {
 
 
 
+          <Section label="Research projects">
+            <div className="space-y-5">{independentProjectSlugs.map(slug => { const p = projectMap[slug]; return <article key={slug} className="border-b border-[var(--line)] pb-4"><h3 className="font-semibold"><Link className={link} href={"/projects/"+slug}>{p.title}</Link></h3><p className="mt-1 text-xs text-[var(--muted)]">{p.subtitle}</p><p className="mt-2 text-sm leading-7 text-[var(--muted)]">{p.technicalContribution}</p></article>; })}</div>
+          </Section>
           <Section label="Technical skills">
             <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
               {skills.map(([category, items]) => (

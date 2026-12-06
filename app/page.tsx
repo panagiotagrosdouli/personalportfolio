@@ -4,10 +4,11 @@ import Link from "next/link";
 import { SiteNav } from "@/components/portfolio/SiteNav";
 import { Footer } from "@/components/portfolio/Footer";
 import { projectMap } from "@/data/projects";
+import { SelectedResearch, ResearchVision } from "@/components/portfolio/SelectedResearch";
 
 export const metadata: Metadata = {
   title: "Panagiota Grosdouli — Electrical & Computer Engineer",
-  description: "Academic portfolio in machine learning, computer vision and autonomous systems.",
+  description: "Academic research portfolio in robotics, reliable autonomy, trajectory prediction and uncertainty-aware estimation.",
 };
 const base = process.env.GITHUB_ACTIONS === "true" ? "/personalportfolio" : "";
 const thesis = projectMap["safecrossai"];
@@ -21,10 +22,12 @@ export default function Home() {
           <div>
             <p className="clean-label">Electrical &amp; Computer Engineer · Integrated MEng</p>
             <h1>Panagiota Grosdouli</h1>
-            <p className="clean-lead">I am an Electrical and Computer Engineer (Integrated MEng, 2026) from Democritus University of Thrace, with interests in machine learning, computer vision and autonomous systems.</p>
+            <p className="clean-lead">Robotics, reliable autonomy and uncertainty-aware perception.</p>
             
+            <p className="research-intro">I am an Integrated MEng graduate (2026) from Democritus University of Thrace. My interests connect human motion forecasting, reliable state estimation and recoverability-aware robot navigation.</p>
             <div className="clean-actions">
               <Link className="clean-primary" href="/cv">Curriculum vitae <span aria-hidden="true">↗</span></Link>
+              <Link className="clean-link" href="/research">Research ↗</Link>
               <Link className="clean-link" href="/contact">Contact</Link>
             </div>
           </div>
@@ -40,11 +43,13 @@ export default function Home() {
             <div className="clean-thesis-copy">
               <p className="clean-label">2026 · Completed</p>
               <h3>{thesis.title}</h3>
-              <p>Comparison of deterministic and probabilistic trajectory prediction models for vulnerable road users.</p>
+              <p>Comparison of deterministic and probabilistic trajectory forecasting models, multimodal context ablations and temporal sampling (3–20 Hz). Evaluation: ADE, FDE and NLL. Thesis grade: 10/10.</p>
               <span className="clean-link">Thesis overview ↗</span>
             </div>
           </Link>
         </section>
+        <SelectedResearch />
+        <ResearchVision />
         <section className="clean-section clean-experience"><h2 className="font-serif text-3xl font-semibold">Experience</h2><div><h3 className="text-base font-semibold">OZZIE Robotics</h3><p className="mt-1 text-sm text-[var(--clean-muted)]">Robotics and Computer Vision Intern · July–August 2025</p><p className="mt-3 text-sm leading-7 text-[var(--clean-muted)]">Dataset preparation, annotation and evaluation of a YOLO-based semantic segmentation model for an autonomous delivery robot.</p></div></section>
       </div>
       <Footer />
