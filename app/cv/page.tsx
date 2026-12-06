@@ -1,7 +1,6 @@
 import { PrintCvButton } from "@/components/portfolio/PrintCvButton";
 import { Footer } from "@/components/portfolio/Footer";
 import { SiteNav } from "@/components/portfolio/SiteNav";
-import { projects } from "@/data/projects";
 
 const accent = "text-[var(--accent)]";
 const link = "text-[var(--accent)] underline-offset-4 transition hover:underline";
@@ -33,7 +32,7 @@ export default function CVPage() {
             <div>
               <p className={`mb-4 font-mono text-xs font-bold uppercase tracking-[0.26em] ${accent}`}>Curriculum Vitae</p>
               <h1 className="font-serif text-6xl leading-[0.9] tracking-[-0.055em] text-[var(--foreground)] md:text-7xl">Panagiota Grosdouli</h1>
-              <p className="mt-3 text-[var(--muted)]">Robotics · Robust Autonomy · Uncertainty-Aware AI</p>
+              <p className="mt-3 text-[var(--muted)]">Electrical &amp; Computer Engineer · Integrated MEng</p>
             </div>
             <a href="https://www.linkedin.com/in/panagiota-g-b468b0201" target="_blank" rel="noopener noreferrer" className="focus-ring mt-2 inline-flex items-center rounded-full border border-[var(--accent)] px-5 py-3 text-xs font-semibold uppercase tracking-[0.16em] text-[var(--accent)] transition hover:bg-[var(--accent)] hover:text-[var(--background)]">
               LinkedIn profile
@@ -68,20 +67,6 @@ export default function CVPage() {
           </Section>
 
 
-          <Section label="Selected Research Projects">
-            <div className="divide-y divide-[var(--line)] overflow-hidden rounded-2xl border border-[var(--line)]">
-              {["safecrossai", "dynnav", "adaptive-multimodal-slam"].map((slug) => projects.find((project) => project.slug === slug)).filter((project): project is (typeof projects)[number] => Boolean(project)).map((project) => (
-                <div key={project.slug} className="flex items-start gap-6 p-5">
-                  <span className="mt-0.5 w-28 shrink-0 font-mono text-xs text-[var(--muted)]">{project.year}</span>
-                  <div>
-                    <p className="text-sm font-semibold text-[var(--foreground)]">{project.title}</p>
-                    <p className="mt-0.5 text-xs text-[var(--muted)]">{project.badge}</p>
-                    <p className="mt-2 max-w-2xl text-sm leading-6 text-[var(--muted)]">{project.objective}</p>
-                  </div>
-                </div>
-              ))}
-            </div>
-          </Section>
 
           <Section label="Technical Toolkit">
             <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
