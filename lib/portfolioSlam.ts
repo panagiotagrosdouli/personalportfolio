@@ -12,3 +12,27 @@ export function integrate(map:Float32Array,p:Pose,beams:Beam[]){for(const b of b
 export function match(map:Float32Array,odom:Pose,beams:Beam[]):Pose{let best=odom,bestScore=-Infinity;for(const da of [-.08,-.04,0,.04,.08])for(const dx of [-12,-6,0,6,12])for(const dy of [-12,-6,0,6,12]){const p={x:odom.x+dx,y:odom.y+dy,a:odom.a+da};let s=-.025*(dx*dx+dy*dy)-15*da*da;for(let i=0;i<beams.length;i+=3){const b=beams[i];if(!b.hit)continue;const x=p.x+b.r*Math.cos(p.a+b.a),y=p.y+b.r*Math.sin(p.a+b.a);let v=0;for(const [ox,oy] of [[0,0],[CELL,0],[-CELL,0],[0,CELL],[0,-CELL]]){const k=index(x+ox,y+oy);if(k>=0)v=Math.max(v,map[k]*((ox||oy)?0.65:1));}s+=v;}if(s>bestScore){bestScore=s;best=p;}}return best;}
 export function canMove(p:Pose){return walls.every(([x,y,X,Y])=>{const dx=X-x,dy=Y-y,t=Math.max(0,Math.min(1,((p.x-x)*dx+(p.y-y)*dy)/(dx*dx+dy*dy)));return Math.hypot(p.x-x-t*dx,p.y-y-t*dy)>19;});}
 export const route=[{x:100,y:380},{x:160,y:220},{x:270,y:220},{x:370,y:220},{x:530,y:220},{x:660,y:220},{x:790,y:220}];
+
+// Synthetic camera: project a textured planar scene into a forward pinhole view.
+// Pixel-domain Sobel gradient magnitude; independent of the occupancy estimator.
+export function cameraFrame(p:Pose,width=160,height=80){
+  const rgb=new Uint8ClampedArray(width*height*4), gray=new Float32Array(width*height);
+  for(let x=0;x<width;x++){
+    const angle=Math.atan((2*x/width-1)*Math.tan(Math.PI/4)), b=ray(p,angle);
+    const depth=b.r*Math.cos(angle), half=Math.min(height*2,2200/Math.max(8,depth));
+    const hx=p.x+b.r*Math.cos(p.a+angle),hy=p.y+b.r*Math.sin(p.a+angle);
+    for(let y=0;y<height;y++){
+      const wall=b.hit&&Math.abs(y-height/2)<half;
+      const stripe=(Math.floor(hx/18)+Math.floor(hy/18)+Math.floor((y-height/2)/10))%2===0;
+      const value=wall?Math.max(35,180-depth*.42)+(stripe?20:0):y<height/2?19:35+Math.floor(y/8)*3;
+      const k=y*width+x;gray[k]=value;rgb[k*4]=value*.65;rgb[k*4+1]=value*.95;rgb[k*4+2]=value;rgb[k*4+3]=255;
+    }
+  }
+  const edges=new Uint8ClampedArray(width*height*4);let features=0;
+  for(let y=0;y<height;y++)for(let x=0;x<width;x++){
+    const k=y*width+x;let m=0;
+    if(x>0&&x<width-1&&y>0&&y<height-1){const gx=-gray[k-width-1]+gray[k-width+1]-2*gray[k-1]+2*gray[k+1]-gray[k+width-1]+gray[k+width+1];const gy=-gray[k-width-1]-2*gray[k-width]-gray[k-width+1]+gray[k+width-1]+2*gray[k+width]+gray[k+width+1];m=Math.min(255,Math.hypot(gx,gy));}
+    if(m>100)features++;edges[k*4]=m*.35;edges[k*4+1]=m;edges[k*4+2]=m;edges[k*4+3]=255;
+  }
+  return {rgb,edges,features,width,height};
+}
