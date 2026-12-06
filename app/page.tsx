@@ -3,6 +3,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { SiteNav } from "@/components/portfolio/SiteNav";
 import { Footer } from "@/components/portfolio/Footer";
+import { RobotIntro } from "@/components/portfolio/RobotIntro";
 import { projectMap } from "@/data/projects";
 
 export const metadata: Metadata = {
@@ -54,6 +55,7 @@ export default function Home() {
 
       </div>
       <Footer />
+      <RobotIntro />
     </main>
   );
 }
