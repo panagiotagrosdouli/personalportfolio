@@ -244,3 +244,6 @@ html,body{background:var(--mode-paper);color:var(--mode-ink)}
 @media(prefers-reduced-motion:reduce){.eng-signal,.eng-pulse{animation:none!important}}
 
 .personal-motion{margin:0 0 24px;overflow:hidden;border-radius:14px}.personal-motion img{display:block;width:100%;height:auto}.personal-motion{display:none}@media(prefers-reduced-motion:no-preference){.personal-motion{display:block}}
+
+/* Compact capability overview, using existing typography and palette. */
+.practice-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:26px;margin-top:24px}.practice-grid article{border-top:1px solid var(--world-border);padding-top:18px}.practice-grid article>span{font-size:11px;letter-spacing:.14em;color:var(--teal)}.practice-grid h3{font-size:17px;font-weight:650;margin:10px 0}.practice-grid p{font-size:14px;line-height:1.75;color:var(--clean-muted)}@media(max-width:760px){.practice-grid{grid-template-columns:1fr;gap:18px}}

@@ -23,7 +23,7 @@ export default function Home() {
             <h1>Panagiota Grosdouli</h1>
             <p className="clean-lead">Electrical &amp; Computer Engineer</p>
             
-            <p className="research-intro">I graduated from Democritus University of Thrace in 2026. My background is in software, machine learning and computer vision, with hands-on experience in robotic perception. I also founded EYLO AI and enjoy writing fiction and making music.</p>
+            <p className="research-intro">I am an Integrated MEng graduate from Democritus University of Thrace. I work with software, machine learning and computer vision, and have hands-on experience developing perception components for autonomous robots.</p>
             <div className="clean-actions">
               <Link className="clean-primary" href="/cv">Curriculum vitae <span aria-hidden="true">↗</span></Link>
               <Link className="clean-link" href="/creative">Creative work ↗</Link>
@@ -34,8 +34,9 @@ export default function Home() {
             <Image src={base + "/profile.png"} alt="Portrait of Panagiota Grosdouli" width={1448} height={1086} priority sizes="(max-width: 760px) 90vw, 340px" />
           </figure>
         </section>
-        <section className="personal-motion" aria-label="Decorative animated illustration"><img src={base + "/engineering-loop.svg"} alt="" width="840" height="180" /></section>
+        
 
+        <section className="clean-section personal-practice" aria-labelledby="practice-heading"><div className="clean-section-title"><h2 id="practice-heading">What I do</h2></div><div className="practice-grid"><article><span aria-hidden="true">01</span><h3>Software engineering</h3><p>Python, C/C++, data processing and reproducible development workflows.</p></article><article><span aria-hidden="true">02</span><h3>Machine learning &amp; vision</h3><p>Model development, trajectory forecasting, image segmentation and evaluation.</p></article><article><span aria-hidden="true">03</span><h3>Robotic perception</h3><p>Applying computer vision to scene understanding for autonomous systems.</p></article></div></section>
         <section className="clean-section" aria-labelledby="thesis-heading">
           <div className="clean-section-title"><h2 id="thesis-heading">Diploma thesis</h2></div>
           <Link className="clean-thesis" href="/projects/safecrossai">
@@ -43,7 +44,7 @@ export default function Home() {
             <div className="clean-thesis-copy">
               <p className="clean-label">2026 · Completed</p>
               <h3>{thesis.title}</h3>
-              <p>Comparison of deterministic and probabilistic trajectory forecasting models, multimodal context ablations and temporal sampling (3–20 Hz). Evaluation: ADE, FDE and NLL.</p>
+              <p>Predicting how pedestrians and cyclists move through smart intersections to support safer autonomous driving.</p>
               <span className="clean-link">Thesis overview ↗</span>
             </div>
           </Link>

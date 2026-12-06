@@ -7,8 +7,6 @@ const thesis=projectMap["safecrossai"];
 const destinations=[
   {label:"Home",href:"/",keywords:"home panagiota grosdouli overview"},
   {label:"Diploma thesis",href:"/projects/safecrossai",keywords:"thesis trajectory prediction methodology experiments models road safety"},
-  {label:"Research",href:"/research",keywords:"diploma thesis academic work"},
-  {label:"Projects",href:"/projects",keywords:"projects work thesis"},
   {label:"Creative",href:"/creative",keywords:"eylo founder books writing music dj creative"},
   {label:"About",href:"/about",keywords:"about biography background"},
   {label:"Curriculum vitae",href:"/cv",keywords:"cv resume skills education degree experience"},
