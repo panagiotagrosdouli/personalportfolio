@@ -26,6 +26,25 @@ export default async function ProjectDetailPage({params}:{params:Promise<{slug:s
   const project = projectMap[slug];
   if(!project) notFound();
   const media = projectMedia[slug];
+  if (slug === "safecrossai") {
+    return <main className="folio clean-portfolio"><SiteNav />
+      <article className="clean-wrap clean-projects-body">
+        <header className="clean-projects-head">
+          <Link href="/projects" className="clean-link">← Projects</Link>
+          <p className="clean-label mt-8">Diploma thesis · 2026 · Democritus University of Thrace</p>
+          <h1 className="font-serif text-4xl font-semibold leading-tight tracking-tight md:text-5xl mt-4 max-w-4xl">{project.title}</h1>
+          <p className="mt-4">Integrated MEng · Thesis grade: 10/10</p>
+        </header>
+        <section className="clean-section grid gap-8 md:grid-cols-[1.25fr_1fr]">
+          <div><h2 className="font-serif text-3xl font-semibold">Abstract</h2><p className="mt-4 text-sm leading-7 text-[var(--clean-muted)]">{project.overview}</p></div>
+          {media && <figure><Image src={base + media.src} alt={media.alt} width={1200} height={720} className="w-full h-auto rounded-sm" /><figcaption className="mt-2 text-xs text-[var(--clean-muted)]">Example scene from the dataset used in the thesis.</figcaption></figure>}
+        </section>
+        <section className="clean-section"><h2 className="font-serif text-3xl font-semibold">Methodology</h2><p className="mt-4 max-w-3xl text-sm leading-7 text-[var(--clean-muted)]">{project.technicalContribution}</p><ul className="mt-4 list-disc pl-5 text-sm leading-7 text-[var(--clean-muted)]">{project.methodology.map(item => <li key={item}>{item}</li>)}</ul></section>
+        <section className="clean-section"><h2 className="font-serif text-3xl font-semibold">Experimental evaluation</h2><ul className="mt-4 list-disc pl-5 text-sm leading-7 text-[var(--clean-muted)]">{project.experiments.map(item => <li key={item}>{item}</li>)}</ul><p className="mt-4 text-sm leading-7 text-[var(--clean-muted)]">Evaluation metrics: {project.metrics.join(", ")}.</p></section>
+        <section className="clean-section"><h2 className="font-serif text-3xl font-semibold">Limitations</h2><p className="mt-4 max-w-3xl text-sm leading-7 text-[var(--clean-muted)]">Reproduction of the experiments may require access to the original dataset and computing environment. Cross-dataset generalization and probabilistic calibration remain directions for further study.</p></section>
+      </article><Footer /></main>;
+  }
+
 
   return <main className="folio">
     <SiteNav/>
