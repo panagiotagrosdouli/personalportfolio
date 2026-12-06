@@ -2,7 +2,7 @@ import Image from "next/image";
 const base = process.env.GITHUB_ACTIONS === "true" ? "/personalportfolio" : "";
 const items = [
   { title: "EYLO AI", category: "Founder · Technology initiative", image: "/brands/eylo.png", alt: "EYLO AI logo", href: "https://eyloai.vercel.app/", label: "Visit EYLO AI", media: "creative-brand" },
-  { title: "Books", category: "Writing", image: "/books/architecture-of-restraint.jpg", alt: "The Architecture of Restraint book cover", href: "https://github.com/panagiotagrosdouli/books", label: "Explore my books", media: "creative-book" },
+  { title: "Books", category: "Writing", image: "/books/architecture-of-restraint.jpg", alt: "The Architecture of Restraint book cover", href: "https://panagiotagrosdouli.github.io/books/", label: "Explore my books", media: "creative-book" },
   { title: "NUVEA", category: "Music", image: "/brands/suno.png", alt: "Suno", href: "https://suno.com/@nuvea", label: "Listen on Suno", media: "creative-brand" },
 ];
 export function CreativeWork() {
