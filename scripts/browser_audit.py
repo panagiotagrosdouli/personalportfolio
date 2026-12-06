@@ -28,12 +28,7 @@ CAPTURE = {
     "/about/": "about",
     "/cv/": "cv",
     "/contact/": "contact",
-    "/projects/predictive-ros2-delivery-robot/": "predictive-delivery",
-    "/projects/ros2-risk-aware-navigation/": "risk-aware-navigation",
     "/projects/safecrossai/": "safecrossai",
-    "/projects/dynnav/": "dynnav",
-    "/projects/aegis-vio/": "aegis-vio",
-    "/projects/eylo-ai/": "eylo-ai",
 }
 
 
@@ -64,8 +59,6 @@ def routes_from_sitemap() -> list[str]:
         if path.startswith("/personalportfolio/"):
             path = path[len("/personalportfolio"):]
         routes.add(path if path.endswith("/") else path + "/")
-    # Include the deprecated PhD URL to verify compatibility and noindex behavior.
-    routes.add("/phd-fit/")
     return sorted(routes)
 
 
