@@ -226,3 +226,6 @@ html,body{background:var(--mode-paper);color:var(--mode-ink)}
 .research-timeline p{border-bottom:1px solid var(--world-border);padding:14px 0;font-size:14px;color:var(--clean-muted)}
 @media(max-width:900px){.research-card-grid,.research-axis-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:620px){.research-card-grid,.research-axis-grid{grid-template-columns:1fr}}
+
+/* Creative work stays visually consistent with academic editorial cards. */
+.creative-media{height:220px;display:grid;place-items:center;overflow:hidden}.creative-grid .creative-media img{height:100%;width:100%;object-fit:contain;max-height:220px}.creative-grid .creative-brand img{padding:24px}.creative-grid .creative-book img{padding:12px}.creative-music{color:var(--teal);background:var(--mode-panel)}.creative-music svg{width:90%;max-height:200px}.creative-grid .research-card-body{min-height:210px}

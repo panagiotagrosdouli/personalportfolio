@@ -4,6 +4,7 @@ import Link from "next/link";
 import { SiteNav } from "@/components/portfolio/SiteNav";
 import { Footer } from "@/components/portfolio/Footer";
 import { projectMap } from "@/data/projects";
+import { CreativeWork } from "@/components/portfolio/CreativeWork";
 import { SelectedResearch, ResearchVision } from "@/components/portfolio/SelectedResearch";
 
 export const metadata: Metadata = {
@@ -51,6 +52,7 @@ export default function Home() {
         <SelectedResearch />
         <ResearchVision />
         <section className="clean-section clean-experience"><h2 className="font-serif text-3xl font-semibold">Experience</h2><div><h3 className="text-base font-semibold">OZZIE Robotics</h3><p className="mt-1 text-sm text-[var(--clean-muted)]">Robotics and Computer Vision Intern · July–August 2025</p><p className="mt-3 text-sm leading-7 text-[var(--clean-muted)]">Dataset preparation, annotation and evaluation of a YOLO-based semantic segmentation model for an autonomous delivery robot.</p></div></section>
+        <CreativeWork />
       </div>
       <Footer />
     </main>
