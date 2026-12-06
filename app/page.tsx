@@ -26,6 +26,7 @@ export default function Home() {
             
             <p className="research-intro">I completed my five-year Integrated MEng in Electrical and Computer Engineering at Democritus University of Thrace in 2026. My background combines artificial intelligence, machine learning and computer vision, with hands-on experience in robotic perception.</p>
             <div className="pg-opportunities"><p className="clean-label"><span aria-hidden="true" className="pg-availability-dot"/>Open to opportunities</p><p>I am seeking PhD opportunities, research positions and AI engineering roles in artificial intelligence, machine learning and computer vision. I welcome the opportunity to contribute to research teams and develop intelligent systems.</p></div>
+            <div className="pg-sensor-strip" aria-label="Engineering fields"><span><i/> Robotics</span><span><i/> AI</span><span><i/> Computer vision</span></div>
             <div className="clean-actions">
               <Link className="clean-primary" href="/cv">Curriculum vitae <span aria-hidden="true">↗</span></Link>
               <Link className="clean-link" href="/creative">Creative work ↗</Link>
@@ -34,6 +35,7 @@ export default function Home() {
           </div>
           <figure className="clean-portrait cinematic-portrait engineer-portrait">
             <Image src={base + "/profile.png"} alt="Portrait of Panagiota Grosdouli" width={1448} height={1086} priority sizes="(max-width: 760px) 90vw, 340px" />
+          <div className="pg-portrait-scan" aria-hidden="true"><i/><span className="pg-corner pg-tl"/><span className="pg-corner pg-tr"/><span className="pg-corner pg-bl"/><span className="pg-corner pg-br"/></div>
           </figure>
         </section>
         

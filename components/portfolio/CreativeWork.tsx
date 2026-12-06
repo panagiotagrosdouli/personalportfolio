@@ -3,7 +3,7 @@ const base = process.env.GITHUB_ACTIONS === "true" ? "/personalportfolio" : "";
 const items = [
   { title: "EYLO AI", category: "Founder · Technology initiative", image: "/brands/eylo.png", alt: "EYLO AI logo", href: "https://eyloai.vercel.app/", label: "Visit EYLO AI", media: "creative-brand" },
   { title: "Wattpad", category: "Writing · Books", image: "/brands/wattpad.png", alt: "Wattpad logo", href: "https://www.wattpad.com/story/389579020-book-i-the-architecture-of-restraint", label: "Read on Wattpad", media: "creative-brand" },
-  { title: "Suno · NUVEA", category: "Music", image: "/brands/suno.png", alt: "Suno logo", href: "https://suno.com/@nuvea", label: "Listen on Suno", media: "creative-brand" },
+  { title: "Suno · NUVEA", category: "Music", image: "/brands/suno.jpeg", alt: "Suno logo", href: "https://suno.com/@nuvea", label: "Listen on Suno", media: "creative-brand" },
   { title: "Radio Live", category: "Radio · Zeno", image: "/brands/zeno-media.png", alt: "Zeno Media logo", href: "https://panagiotagrosdouli.github.io/radio/", label: "Visit Radio Live", media: "creative-brand" },
 ];
 export function CreativeWork() {

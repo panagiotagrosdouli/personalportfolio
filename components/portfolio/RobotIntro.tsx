@@ -23,6 +23,7 @@ export function RobotIntro(){
   const [stage,setStage]=useState(0);
   const [guide,setGuide]=useState(false);
   const [message,setMessage]=useState(0);
+  const [voice,setVoice]=useState(false);
   const [manual,setManual]=useState(false);
   const [stats,setStats]=useState({scans:0,cells:0,error:0,drift:0,edges:0});
   const keys=useRef(new Set<string>());
@@ -69,6 +70,8 @@ export function RobotIntro(){
   },[active,run]);
   useEffect(()=>{if(!active&&shouldFocus.current){replay.current?.focus();shouldFocus.current=false;}},[active]);
   function finish(){shouldFocus.current=true;setActive(false);setGuide(true);}
+  function speak(){if(!("speechSynthesis" in window))return;window.speechSynthesis.cancel();if(voice){setVoice(false);return;}const utterance=new SpeechSynthesisUtterance(messages[message].body);utterance.lang="en-US";utterance.rate=.92;utterance.onend=()=>setVoice(false);utterance.onerror=()=>setVoice(false);setVoice(true);window.speechSynthesis.speak(utterance);}
+  useEffect(()=>()=>{if("speechSynthesis" in window)window.speechSynthesis.cancel();},[]);
   function restart(){manualRef.current=false;setManual(false);setStats({scans:0,cells:0,error:0,drift:0,edges:0});setStage(0);setRun(n=>n+1);setActive(true);setGuide(false);requestAnimationFrame(()=>skip.current?.focus());}
   const phases=["Robot online","Ray-cast LiDAR / odometry","Online occupancy mapping / scan matching","Opening portfolio"];
   const messages=[
@@ -84,8 +87,8 @@ export function RobotIntro(){
       <div className="pg-intro-bottom"><span>SIMULATED 2D SLAM · {stats.scans} scans · {stats.cells} observed cells</span><button type="button" onClick={()=>{manualRef.current=!manualRef.current;setManual(manualRef.current);keys.current.clear();}}>{manual?"Autopilot":"Drive robot"}</button></div><div className="pg-telemetry" aria-label="Live simulation diagnostics"><div><span>MAP OBSERVED</span><strong>{(stats.cells/(NX*NY)*100).toFixed(1)}%</strong></div><div><span>SLAM POSITION ERROR</span><strong>{stats.error.toFixed(1)} u</strong></div><div><span>ODOMETRY BASELINE ERROR</span><strong>{stats.drift.toFixed(1)} u</strong></div><div><span>SOBEL EDGE PIXELS</span><strong>{stats.edges}</strong></div></div><p className="pg-sim-legend">White: simulated ground truth · cyan: estimated path · amber: separate biased odometry baseline. Units are simulator units; camera imagery is synthetic.</p><div className="pg-drive-controls"><span>{manual?"Manual mode":"Autonomous demo"} · WASD / arrows</span>{[["ArrowLeft","←"],["ArrowUp","↑"],["ArrowDown","↓"],["ArrowRight","→"]].map(([key,label])=><button key={key} type="button" aria-label={"Drive "+key} onPointerDown={e=>{e.currentTarget.setPointerCapture(e.pointerId);manualRef.current=true;setManual(true);keys.current.add(key);}} onPointerUp={()=>keys.current.delete(key)} onPointerCancel={()=>keys.current.delete(key)}>{label}</button>)}</div>
     </div>}
     <div className="pg-guide" aria-label="Portfolio humanoid guide">
-      {guide&&<div className="pg-guide-panel"><div className="pg-guide-head"><span>PG / ROBOT GUIDE</span><button type="button" onClick={()=>setGuide(false)} aria-label="Close guide">×</button></div><strong>{messages[message].title}</strong><p aria-live="polite">{messages[message].body}</p><div className="pg-guide-actions"><button type="button" onClick={()=>setMessage(n=>(n+1)%messages.length)}>Next ↗</button><button type="button" onClick={restart}>Replay intro</button></div></div>}
-      <button ref={replay} className="pg-guide-button" type="button" onClick={()=>setGuide(v=>!v)} aria-expanded={guide} aria-label="Meet the portfolio robot"><HumanoidGuide speaking={guide}/><span>Meet me</span></button>
+      {guide&&<div className="pg-guide-panel"><div className="pg-guide-head"><span>PG / ROBOT GUIDE</span><button type="button" onClick={()=>{if("speechSynthesis" in window)window.speechSynthesis.cancel();setVoice(false);setGuide(false);}} aria-label="Close guide">×</button></div><strong>{messages[message].title}</strong><p aria-live="polite">{messages[message].body}</p><div className="pg-guide-actions"><button type="button" onClick={()=>setMessage(n=>(n+1)%messages.length)}>Next ↗</button><button type="button" onClick={speak}>{voice?"Stop voice":"Listen"}</button><button type="button" onClick={restart}>3D lab</button></div></div>}
+      <button ref={replay} className="pg-guide-button" type="button" onClick={()=>{if(guide&&"speechSynthesis" in window){window.speechSynthesis.cancel();setVoice(false);}setGuide(v=>!v);}} aria-expanded={guide} aria-label="Meet the portfolio robot"><HumanoidGuide speaking={voice||guide}/><span>Meet me</span></button>
     </div>
   </>;
 }
