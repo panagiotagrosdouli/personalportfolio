@@ -1,5 +1,6 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
+import { RobotWorld, HumanoidGuide, type WorldState } from "./RobotWorld";
 import { scan, integrate, match, canMove, route, cameraFrame, W, H, CELL, NX, NY, type Pose } from "@/lib/portfolioSlam";
 
 function Rover({className=""}:{className?:string}) {
@@ -16,6 +17,7 @@ function Rover({className=""}:{className?:string}) {
 }
 export function RobotIntro(){
   const canvas=useRef<HTMLCanvasElement>(null);
+  const world=useRef<WorldState>({pose:{x:100,y:380,a:-1.2},beams:[],finished:false});
   const [active,setActive]=useState(false);
   const [run,setRun]=useState(0);
   const [stage,setStage]=useState(0);
@@ -52,6 +54,7 @@ export function RobotIntro(){
       const delta=moved?speed*dt:0;raw={x:raw.x+Math.cos(raw.a+turn*dt)*delta*1.045,y:raw.y+Math.sin(raw.a+turn*dt)*delta*1.045,a:raw.a+turn*dt*1.06};odom={x:odom.x+Math.cos(odom.a+turn*dt)*delta*1.012,y:odom.y+Math.sin(odom.a+turn*dt)*delta*1.012,a:odom.a+turn*dt*1.018};
       if(now-scanAt>125){scanAt=now;beams=scan(truth);estimate=match(map,odom,beams);odom={...estimate};integrate(map,estimate,beams);trail.push({...estimate});if(trail.length>180)trail.shift();scans++;const frame=cameraFrame(truth);edgeCount=frame.features;if(camCtx){const img=camCtx.createImageData(frame.width,frame.height);img.data.set(frame.rgb);camCtx.putImageData(img,0,0);}if(edgeCtx){const img=edgeCtx.createImageData(frame.width,frame.height);img.data.set(frame.edges);edgeCtx.putImageData(img,0,0);}setStats({scans,cells:map.reduce((n,v)=>n+(Math.abs(v)>.2?1:0),0),error:Math.hypot(estimate.x-truth.x,estimate.y-truth.y),drift:Math.hypot(raw.x-truth.x,raw.y-truth.y),edges:edgeCount});}
       if((waypoint>=route.length||now-start>16000)&&!manualRef.current&&!doneAt){doneAt=now;setStage(3);}else if(!doneAt&&frames++%60===0)setStage(scans<8?1:2);
+      world.current={pose:truth,beams,finished:!!doneAt};
       ctx.fillStyle="#091a2b";ctx.fillRect(0,0,W,H);
       for(let y=0;y<NY;y++)for(let x=0;x<NX;x++){const v=map[y*NX+x];if(Math.abs(v)<.2)continue;ctx.fillStyle=v>0?"rgba(111,225,230,"+Math.min(.94,.22+v*.19)+")":"rgba(42,112,137,"+Math.min(.38,-v*.085)+")";ctx.fillRect(x*CELL+1,y*CELL+1,CELL-2,CELL-2);}
       ctx.strokeStyle="#4bc7d7";ctx.lineWidth=2;ctx.beginPath();trail.forEach((q,i)=>i?ctx.lineTo(q.x,q.y):ctx.moveTo(q.x,q.y));ctx.stroke();
@@ -76,13 +79,13 @@ export function RobotIntro(){
   ];
   return <>
     {active&&<div className="pg-intro-overlay" role="dialog" aria-label="Portfolio introduction" aria-modal="false">
-      <div className="pg-intro-top"><span>PG / PORTFOLIO</span><button ref={skip} onClick={finish} type="button">Skip intro ↗</button></div>
-      <div className="pg-intro-scene"><canvas ref={canvas} width={900} height={500} aria-hidden="true"/><div className="pg-intro-scan-label"><i/>{phases[stage]}</div>{stage===3&&<div className="pg-intro-reveal"><Rover className="intro-rover"/><strong>Panagiota Grosdouli</strong><span>Electrical &amp; Computer Engineer</span></div>}</div>
+      <div className="pg-intro-top"><span>PG / IMMERSIVE ENGINEERING LAB</span><button ref={skip} onClick={finish} type="button">Open portfolio ↗</button></div>
+      <div className="pg-intro-scene"><RobotWorld state={world}/><div className="pg-live-map"><canvas ref={canvas} width={900} height={500} aria-hidden="true"/></div><div className="pg-intro-scan-label"><i/>{phases[stage]}</div>{stage===3&&<div className="pg-intro-reveal"><Rover className="intro-rover"/><strong>Panagiota Grosdouli</strong><span>Electrical &amp; Computer Engineer</span></div>}</div>
       <div className="pg-intro-bottom"><span>SIMULATED 2D SLAM · {stats.scans} scans · {stats.cells} observed cells</span><button type="button" onClick={()=>{manualRef.current=!manualRef.current;setManual(manualRef.current);keys.current.clear();}}>{manual?"Autopilot":"Drive robot"}</button></div><div className="pg-telemetry" aria-label="Live simulation diagnostics"><div><span>MAP OBSERVED</span><strong>{(stats.cells/(NX*NY)*100).toFixed(1)}%</strong></div><div><span>SLAM POSITION ERROR</span><strong>{stats.error.toFixed(1)} u</strong></div><div><span>ODOMETRY BASELINE ERROR</span><strong>{stats.drift.toFixed(1)} u</strong></div><div><span>SOBEL EDGE PIXELS</span><strong>{stats.edges}</strong></div></div><p className="pg-sim-legend">White: simulated ground truth · cyan: estimated path · amber: separate biased odometry baseline. Units are simulator units; camera imagery is synthetic.</p><div className="pg-drive-controls"><span>{manual?"Manual mode":"Autonomous demo"} · WASD / arrows</span>{[["ArrowLeft","←"],["ArrowUp","↑"],["ArrowDown","↓"],["ArrowRight","→"]].map(([key,label])=><button key={key} type="button" aria-label={"Drive "+key} onPointerDown={e=>{e.currentTarget.setPointerCapture(e.pointerId);manualRef.current=true;setManual(true);keys.current.add(key);}} onPointerUp={()=>keys.current.delete(key)} onPointerCancel={()=>keys.current.delete(key)}>{label}</button>)}</div>
     </div>}
-    <div className="pg-guide" aria-label="Portfolio robot guide">
+    <div className="pg-guide" aria-label="Portfolio humanoid guide">
       {guide&&<div className="pg-guide-panel"><div className="pg-guide-head"><span>PG / ROBOT GUIDE</span><button type="button" onClick={()=>setGuide(false)} aria-label="Close guide">×</button></div><strong>{messages[message].title}</strong><p aria-live="polite">{messages[message].body}</p><div className="pg-guide-actions"><button type="button" onClick={()=>setMessage(n=>(n+1)%messages.length)}>Next ↗</button><button type="button" onClick={restart}>Replay intro</button></div></div>}
-      <button ref={replay} className="pg-guide-button" type="button" onClick={()=>setGuide(v=>!v)} aria-expanded={guide} aria-label="Meet the portfolio robot"><Rover className="guide-rover"/><span>Meet me</span></button>
+      <button ref={replay} className="pg-guide-button" type="button" onClick={()=>setGuide(v=>!v)} aria-expanded={guide} aria-label="Meet the portfolio robot"><HumanoidGuide speaking={guide}/><span>Meet me</span></button>
     </div>
   </>;
 }
