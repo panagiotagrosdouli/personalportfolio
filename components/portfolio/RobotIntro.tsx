@@ -1,10 +1,10 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
-import { scan, integrate, match, canMove, route, cameraFrame, W, H, CELL, NX, NY, type Pose } from "@/lib/portfolioSlam";
+import { scan, integrate, match, canMove, route, cameraFrame, W, H, CELL, NX, NY, type Pose } from "@/lib/portfolioSlam";\nimport { CampusFlight } from "./CampusFlight";
 
 export function RobotIntro(){
   const canvas=useRef<HTMLCanvasElement>(null);
-  const [active,setActive]=useState(false);
+  const [active,setActive]=useState(false);\n  const [flight,setFlight]=useState(false);
   const [run,setRun]=useState(0);
   const [stage,setStage]=useState(0);
   const [guide,setGuide]=useState(false);
@@ -17,6 +17,18 @@ export function RobotIntro(){
   const replay=useRef<HTMLButtonElement>(null);
   const skip=useRef<HTMLButtonElement>(null);
   const shouldFocus=useRef(false);
+  useEffect(()=>{
+    let timer=0;
+    try{
+      if(sessionStorage.getItem("pg-cinematic-intro-v1")==="done")return;
+      timer=window.setTimeout(()=>{
+        sessionStorage.setItem("pg-cinematic-intro-v1","done");
+        if(window.matchMedia("(prefers-reduced-motion: reduce)").matches)setGuide(true);
+        else setFlight(true);
+      },350);
+    }catch{ /* Storage may be disabled; the intro remains replayable. */ }
+    return()=>window.clearTimeout(timer);
+  },[]);
   useEffect(()=>{
     if(!active)return;
     const c=canvas.current,ctx=c?.getContext("2d");if(!c||!ctx)return;
@@ -54,7 +66,7 @@ export function RobotIntro(){
   function finish(){shouldFocus.current=true;setActive(false);setGuide(true);}
   function speak(){if(!("speechSynthesis" in window))return;window.speechSynthesis.cancel();if(voice){setVoice(false);return;}const utterance=new SpeechSynthesisUtterance(messages[message].body);utterance.lang="en-US";utterance.rate=.92;utterance.onend=()=>setVoice(false);utterance.onerror=()=>setVoice(false);setVoice(true);window.speechSynthesis.speak(utterance);}
   useEffect(()=>()=>{if("speechSynthesis" in window)window.speechSynthesis.cancel();},[]);
-  useEffect(()=>{const launch=()=>{manualRef.current=false;setManual(false);setStage(0);setStats({scans:0,cells:0,error:0,drift:0,edges:0});setRun(n=>n+1);setActive(true);setGuide(false);};window.addEventListener("pg-launch-world",launch);return()=>window.removeEventListener("pg-launch-world",launch);},[]);
+  useEffect(()=>{const launch=()=>{manualRef.current=false;setManual(false);setActive(false);setStage(0);setStats({scans:0,cells:0,error:0,drift:0,edges:0});setGuide(false);setFlight(true);};window.addEventListener("pg-launch-world",launch);window.addEventListener("pg-replay-intro",launch);return()=>{window.removeEventListener("pg-launch-world",launch);window.removeEventListener("pg-replay-intro",launch);};},[]);
   function restart(){manualRef.current=false;setManual(false);setStats({scans:0,cells:0,error:0,drift:0,edges:0});setStage(0);setRun(n=>n+1);setActive(true);setGuide(false);requestAnimationFrame(()=>skip.current?.focus());}
   const phases=["Simulation ready","Synthetic LiDAR / odometry","Occupancy mapping / scan matching","Simulation complete"];
   const messages=[
@@ -71,7 +83,7 @@ export function RobotIntro(){
     </div>}
     <div className="pg-guide" aria-label="Portfolio profile guide">
       {guide&&<div className="pg-guide-panel"><div className="pg-guide-head"><span>PG / PROFILE GUIDE</span><button type="button" onClick={()=>{if("speechSynthesis" in window)window.speechSynthesis.cancel();setVoice(false);setGuide(false);}} aria-label="Close guide">×</button></div><strong>{messages[message].title}</strong><p aria-live="polite">{messages[message].body}</p><div className="pg-guide-actions"><button type="button" onClick={()=>setMessage(n=>(n+1)%messages.length)}>Next ↗</button><button type="button" onClick={speak}>{voice?"Stop voice":"Listen"}</button><button type="button" onClick={restart}>SLAM demo</button></div></div>}
-      <button type="button" className="pg-world-replay" onClick={restart}>Open SLAM simulator ↗</button>
+      <button type="button" className="pg-world-replay" onClick={()=>window.dispatchEvent(new Event("pg-replay-intro"))}>Replay introduction ↗</button>
       <button ref={replay} className="pg-guide-button" type="button" onClick={()=>{if(guide&&"speechSynthesis" in window){window.speechSynthesis.cancel();setVoice(false);}setGuide(v=>!v);}} aria-expanded={guide} aria-label="Open portfolio profile guide"><span className="pg-guide-mark" aria-hidden="true">PG</span><span>Meet me</span></button>
     </div>
   </>;
