@@ -2,7 +2,6 @@ import type { Metadata } from "next";
 import Image from "next/image";
 import Link from "next/link";
 import { SiteNav } from "@/components/portfolio/SiteNav";
-import { RoboticsVignette } from "@/components/portfolio/RoboticsVignette";
 import { Footer } from "@/components/portfolio/Footer";
 import { projectMap } from "@/data/projects";
 
@@ -18,7 +17,7 @@ export default function Home() {
     <main className="folio clean-portfolio">
       <SiteNav />
       <div className="clean-wrap">
-        <section className="clean-intro">
+        <section className="clean-intro cinematic-hero">
           <div>
             <p className="clean-label">Electrical &amp; Computer Engineer · Integrated MEng</p>
             <h1>Panagiota Grosdouli</h1>
@@ -29,11 +28,10 @@ export default function Home() {
               <Link className="clean-link" href="/contact">Contact</Link>
             </div>
           </div>
-          <figure className="clean-portrait">
-            <Image src={base + "/profile.png"} alt="Portrait of Panagiota Grosdouli" width={1448} height={1086} priority sizes="(max-width: 760px) 90vw, 380px" />
+          <figure className="clean-portrait cinematic-portrait">
+            <Image src={base + "/profile.png"} alt="Portrait of Panagiota Grosdouli" width={1448} height={1086} priority sizes="(max-width: 760px) 90vw, 340px" />
           </figure>
         </section>
-        <RoboticsVignette />
 
         <section className="clean-section" aria-labelledby="thesis-heading">
           <div className="clean-section-title"><h2 id="thesis-heading">Diploma thesis</h2></div>

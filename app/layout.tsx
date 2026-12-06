@@ -11,6 +11,7 @@ export const metadata: Metadata = {
   metadataBase: new URL(siteUrl + "/"),
   title: { default: "Panagiota Grosdouli — AI, Computer Vision & Robotics Portfolio", template: "%s | Panagiota Grosdouli" },
   description: "Research and engineering in human-motion prediction, robotic perception, ROS 2 navigation and reliable autonomous systems.",
+  icons: { icon: (process.env.GITHUB_ACTIONS === "true" ? "/personalportfolio" : "") + "/pg-mark.svg" },
   applicationName: "Panagiota Grosdouli Research Portfolio",
   authors: [{ name: "Panagiota Grosdouli" }],
   creator: "Panagiota Grosdouli",
