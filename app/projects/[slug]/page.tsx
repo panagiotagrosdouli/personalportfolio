@@ -41,7 +41,7 @@ export default async function ProjectDetailPage({params}:{params:Promise<{slug:s
         </section>
         <section className="clean-section"><h2 className="font-serif text-3xl font-semibold">Methodology</h2><p className="mt-4 max-w-3xl text-sm leading-7 text-[var(--clean-muted)]">{project.technicalContribution}</p><ul className="mt-4 list-disc pl-5 text-sm leading-7 text-[var(--clean-muted)]">{project.methodology.map(item => <li key={item}>{item}</li>)}</ul></section>
         <section className="clean-section"><h2 className="font-serif text-3xl font-semibold">Experimental evaluation</h2><ul className="mt-4 list-disc pl-5 text-sm leading-7 text-[var(--clean-muted)]">{project.experiments.map(item => <li key={item}>{item}</li>)}</ul><p className="mt-4 text-sm leading-7 text-[var(--clean-muted)]">Evaluation metrics: {project.metrics.join(", ")}.</p></section>
-        <section className="clean-section"><h2 className="font-serif text-3xl font-semibold">Limitations</h2><p className="mt-4 max-w-3xl text-sm leading-7 text-[var(--clean-muted)]">Reproduction of the experiments may require access to the original dataset and computing environment. Cross-dataset generalization and probabilistic calibration remain directions for further study.</p></section>
+
       </article><Footer /></main>;
   }
 
