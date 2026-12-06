@@ -1,24 +1,14 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
 import { RobotWorld, HumanoidGuide, type WorldState } from "./RobotWorld";
+import { CampusFlight } from "./CampusFlight";
 import { scan, integrate, match, canMove, route, cameraFrame, W, H, CELL, NX, NY, type Pose } from "@/lib/portfolioSlam";
 
-function Rover({className=""}:{className?:string}) {
-  return <svg className={className} viewBox="0 0 100 76" aria-hidden="true">
-    <defs><linearGradient id={"robot-metal-"+className} x2="0" y2="1"><stop stopColor="#edf7fa"/><stop offset="1" stopColor="#839fab"/></linearGradient></defs>
-    <ellipse cx="50" cy="68" rx="35" ry="5" fill="#020b16" opacity=".3"/>
-    <rect x="14" y="37" width="72" height="28" rx="9" fill="#18374a"/>
-    <rect x="10" y="43" width="15" height="24" rx="7" fill="#10212f"/><rect x="75" y="43" width="15" height="24" rx="7" fill="#10212f"/>
-    <path d="M22 30h56l8 13-7 12H21l-7-12z" fill={"url(#robot-metal-"+className+")"} stroke="#638491" strokeWidth="1.3"/>
-    <rect x="27" y="37" width="46" height="12" rx="5" fill="#112d40"/><circle cx="40" cy="43" r="3" fill="#67e8ed"/><circle cx="60" cy="43" r="3" fill="#67e8ed"/>
-    <rect x="37" y="19" width="26" height="13" rx="5" fill="#1c4051"/><ellipse cx="50" cy="19" rx="14" ry="5" fill="#accbd4"/><ellipse cx="50" cy="18" rx="8" ry="2" fill="#56dfe6"/>
-    <path d="M72 30V15" stroke="#92b2be" strokeWidth="2"/><circle cx="72" cy="14" r="2" fill="#6de5e7"/>
-  </svg>;
-}
 export function RobotIntro(){
   const canvas=useRef<HTMLCanvasElement>(null);
   const world=useRef<WorldState>({pose:{x:100,y:380,a:-1.2},beams:[],finished:false});
   const [active,setActive]=useState(false);
+  const [flight,setFlight]=useState(false);
   const [run,setRun]=useState(0);
   const [stage,setStage]=useState(0);
   const [guide,setGuide]=useState(false);
@@ -32,7 +22,7 @@ export function RobotIntro(){
   const skip=useRef<HTMLButtonElement>(null);
   const shouldFocus=useRef(false);
   useEffect(()=>{
-    const id=requestAnimationFrame(()=>{try {if(!sessionStorage.getItem("pg-intro-seen")&&!matchMedia("(prefers-reduced-motion: reduce)").matches){setActive(true);sessionStorage.setItem("pg-intro-seen","1");}}catch{}});return()=>cancelAnimationFrame(id);
+    const id=requestAnimationFrame(()=>{try {if(!sessionStorage.getItem("pg-intro-seen")&&!matchMedia("(prefers-reduced-motion: reduce)").matches){setFlight(true);sessionStorage.setItem("pg-intro-seen","1");}}catch{}});return()=>cancelAnimationFrame(id);
   },[]);
   useEffect(()=>{
     if(!active)return;
@@ -69,21 +59,22 @@ export function RobotIntro(){
     id=requestAnimationFrame(draw);return()=>{cancelAnimationFrame(id);window.removeEventListener("keydown",down);window.removeEventListener("keyup",up);window.removeEventListener("blur",blur);pressed.clear();};
   },[active,run]);
   useEffect(()=>{if(!active&&shouldFocus.current){replay.current?.focus();shouldFocus.current=false;}},[active]);
-  function finish(){shouldFocus.current=true;setActive(false);setGuide(true);}
+  function finish(){shouldFocus.current=true;setFlight(false);setActive(false);setGuide(true);}
   function speak(){if(!("speechSynthesis" in window))return;window.speechSynthesis.cancel();if(voice){setVoice(false);return;}const utterance=new SpeechSynthesisUtterance(messages[message].body);utterance.lang="en-US";utterance.rate=.92;utterance.onend=()=>setVoice(false);utterance.onerror=()=>setVoice(false);setVoice(true);window.speechSynthesis.speak(utterance);}
   useEffect(()=>()=>{if("speechSynthesis" in window)window.speechSynthesis.cancel();},[]);
-  function restart(){manualRef.current=false;setManual(false);setStats({scans:0,cells:0,error:0,drift:0,edges:0});setStage(0);setRun(n=>n+1);setActive(true);setGuide(false);requestAnimationFrame(()=>skip.current?.focus());}
+  function restart(){manualRef.current=false;setManual(false);setStats({scans:0,cells:0,error:0,drift:0,edges:0});setStage(0);setRun(n=>n+1);setActive(false);setFlight(true);setGuide(false);requestAnimationFrame(()=>skip.current?.focus());}
   const phases=["Robot online","Ray-cast LiDAR / odometry","Online occupancy mapping / scan matching","Opening portfolio"];
   const messages=[
-    {title:"Meet Panagiota",body:"Panagiota is an Electrical & Computer Engineer. She completed her five-year Integrated MEng at Democritus University of Thrace in 2026."},
+    {title:"Meet Panagiota",body:"Welcome to my world. Meet Panagiota Grosdouli, an Electrical and Computer Engineer who completed her five-year Integrated MEng at Democritus University of Thrace in 2026. Her passion is robotics and intelligent systems."},
     {title:"What she does",body:"Her background combines artificial intelligence, machine learning, computer vision and hands-on robotic perception."},
     {title:"What she is looking for",body:"Panagiota is seeking PhD opportunities, research positions and AI engineering roles in artificial intelligence, machine learning and computer vision. Get in touch through the Contact page."},
     {title:"Beyond engineering",body:"She founded EYLO AI, writes fiction and creates music. Explore the Creative page to discover her work."},
   ];
   return <>
+    {flight&&<div className="pg-intro-overlay pg-flight-overlay" role="dialog" aria-label="Campus flight introduction"><div className="pg-intro-top"><span>PG / BEYOND THE MAP</span><button ref={skip} onClick={finish} type="button">Open portfolio ↗</button></div><CampusFlight onComplete={()=>{setFlight(false);setActive(true);}}/><div className="pg-flight-footer"><span>PERCEIVE · UNDERSTAND · NAVIGATE · CREATE</span><button type="button" onClick={()=>{setFlight(false);setActive(true);}}>Continue to robotics lab ↗</button></div></div>}
     {active&&<div className="pg-intro-overlay" role="dialog" aria-label="Portfolio introduction" aria-modal="false">
       <div className="pg-intro-top"><span>PG / IMMERSIVE ENGINEERING LAB</span><button ref={skip} onClick={finish} type="button">Open portfolio ↗</button></div>
-      <div className="pg-intro-scene"><RobotWorld state={world}/><div className="pg-live-map"><canvas ref={canvas} width={900} height={500} aria-hidden="true"/></div><div className="pg-intro-scan-label"><i/>{phases[stage]}</div>{stage===3&&<div className="pg-intro-reveal"><Rover className="intro-rover"/><strong>Panagiota Grosdouli</strong><span>Electrical &amp; Computer Engineer</span></div>}</div>
+      <div className="pg-intro-scene"><RobotWorld state={world}/><div className="pg-live-map"><canvas ref={canvas} width={900} height={500} aria-hidden="true"/></div><div className="pg-intro-scan-label"><i/>{phases[stage]}</div>{stage===3&&<div className="pg-intro-reveal"><HumanoidGuide speaking={true}/><strong>Panagiota Grosdouli</strong><span>Electrical &amp; Computer Engineer</span><p>Engineering intelligence. Exploring the unknown.</p></div>}</div>
       <div className="pg-intro-bottom"><span>SIMULATED 2D SLAM · {stats.scans} scans · {stats.cells} observed cells</span><button type="button" onClick={()=>{manualRef.current=!manualRef.current;setManual(manualRef.current);keys.current.clear();}}>{manual?"Autopilot":"Drive robot"}</button></div><div className="pg-telemetry" aria-label="Live simulation diagnostics"><div><span>MAP OBSERVED</span><strong>{(stats.cells/(NX*NY)*100).toFixed(1)}%</strong></div><div><span>SLAM POSITION ERROR</span><strong>{stats.error.toFixed(1)} u</strong></div><div><span>ODOMETRY BASELINE ERROR</span><strong>{stats.drift.toFixed(1)} u</strong></div><div><span>SOBEL EDGE PIXELS</span><strong>{stats.edges}</strong></div></div><p className="pg-sim-legend">White: simulated ground truth · cyan: estimated path · amber: separate biased odometry baseline. Units are simulator units; camera imagery is synthetic.</p><div className="pg-drive-controls"><span>{manual?"Manual mode":"Autonomous demo"} · WASD / arrows</span>{[["ArrowLeft","←"],["ArrowUp","↑"],["ArrowDown","↓"],["ArrowRight","→"]].map(([key,label])=><button key={key} type="button" aria-label={"Drive "+key} onPointerDown={e=>{e.currentTarget.setPointerCapture(e.pointerId);manualRef.current=true;setManual(true);keys.current.add(key);}} onPointerUp={()=>keys.current.delete(key)} onPointerCancel={()=>keys.current.delete(key)}>{label}</button>)}</div>
     </div>}
     <div className="pg-guide" aria-label="Portfolio humanoid guide">
