@@ -15,9 +15,9 @@ export default function ProjectsPage() {
       <SiteNav />
       <div className="clean-wrap clean-projects-body">
         <header className="clean-projects-head">
-          <p className="clean-label">Academic work</p>
+          
           <h1 className="clean-page-title">Projects</h1>
-          <p>Diploma thesis · Integrated MEng</p>
+          
         </header>
         <section className="clean-section" aria-label="Diploma thesis">
           <Link className="clean-thesis" href="/projects/safecrossai">
@@ -28,7 +28,7 @@ export default function ProjectsPage() {
               <p className="clean-label">Diploma thesis · 2026</p>
               <h3>{thesis.title}</h3>
               <p>Comparison of deterministic and probabilistic trajectory prediction models for vulnerable road users.</p>
-              <span className="clean-link">Read about the thesis ↗</span>
+              <span className="clean-link">Thesis overview ↗</span>
             </div>
           </Link>
         </section>
