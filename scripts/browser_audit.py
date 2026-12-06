@@ -196,6 +196,7 @@ def main() -> int:
                     mission.scroll_into_view_if_needed()
                     play = page.get_by_role("button", name="Pause motion")
                     play.wait_for(state="visible", timeout=15000)
+                    page.locator(".pg-model-status").wait_for(state="hidden", timeout=15000)
                     page.wait_for_timeout(1200)
                     page.screenshot(path=str(TARGET / f"robotics-arm-{name}.png"), full_page=False, animations="disabled")
                     if errors:
