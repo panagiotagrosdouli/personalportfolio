@@ -20,9 +20,9 @@ export default function Home() {
         <section className="clean-intro">
           <div>
             <p className="clean-label">Electrical &amp; Computer Engineer · Integrated MEng</p>
-            <h1>Panagiota<br />Grosdouli<span>.</span></h1>
-            <p className="clean-lead">My academic work focuses on trajectory prediction, machine learning and computer vision for autonomous systems.</p>
-            <p className="clean-affiliation">Democritus University of Thrace</p>
+            <h1>Panagiota<br />Grosdouli</h1>
+            <p className="clean-lead">I completed my five-year diploma in Electrical and Computer Engineering at Democritus University of Thrace in 2026. My research interests include machine learning, computer vision and autonomous systems.</p>
+            
             <div className="clean-actions">
               <Link className="clean-primary" href="/cv">Curriculum vitae <span aria-hidden="true">↗</span></Link>
               <Link className="clean-link" href="/about">About me <span aria-hidden="true">↗</span></Link>
@@ -41,7 +41,7 @@ export default function Home() {
               <p className="clean-label">2026 · Completed</p>
               <h3>{thesis.title}</h3>
               <p>Comparison of deterministic and probabilistic trajectory prediction models for vulnerable road users.</p>
-              <span className="clean-link">Read about the thesis ↗</span>
+              <span className="clean-link">Thesis overview ↗</span>
             </div>
           </Link>
         </section>
