@@ -21,7 +21,7 @@ export default function Home() {
           <div>
             <p className="clean-label">Electrical &amp; Computer Engineer · Integrated MEng</p>
             <h1>Panagiota<br />Grosdouli<span>.</span></h1>
-            <p className="clean-lead">My interests lie in machine learning, computer vision and autonomous systems, with a focus on human motion prediction and road safety.</p>
+            <p className="clean-lead">My academic work focuses on trajectory prediction, machine learning and computer vision for autonomous systems.</p>
             <p className="clean-affiliation">Democritus University of Thrace</p>
             <div className="clean-actions">
               <Link className="clean-primary" href="/cv">Curriculum vitae <span aria-hidden="true">↗</span></Link>
@@ -34,7 +34,7 @@ export default function Home() {
         </section>
 
         <section className="clean-section" aria-labelledby="thesis-heading">
-          <div className="clean-section-title"><p className="clean-label">Academic work</p><h2 id="thesis-heading">Diploma thesis</h2></div>
+          <div className="clean-section-title"><h2 id="thesis-heading">Diploma thesis</h2></div>
           <Link className="clean-thesis" href="/projects/safecrossai">
             <div className="clean-thesis-image"><Image src={base + "/datasets/imptc/sample_01_overview.jpg"} alt="Smart-intersection dataset sample used in the diploma thesis" fill sizes="(max-width: 760px) 90vw, 460px" /></div>
             <div className="clean-thesis-copy">
@@ -46,14 +46,7 @@ export default function Home() {
           </Link>
         </section>
 
-        <section className="clean-section clean-interests">
-          <div className="clean-section-title"><p className="clean-label">Interests</p><h2>Research directions</h2></div>
-          <div><p>I am interested in understanding how autonomous systems perceive their environment and predict the motion of people around them.</p><div className="clean-topics"><span>Machine learning</span><span>Computer vision</span><span>Robotics</span><span>Intelligent mobility</span></div></div>
-        </section>
-        <section className="clean-contact">
-          <h2>Get in touch</h2>
-          <div><Link href="/contact">Contact ↗</Link><a href="https://github.com/panagiotagrosdouli" target="_blank" rel="noreferrer">GitHub ↗</a><a href="https://www.linkedin.com/in/panagiota-g-b468b0201/" target="_blank" rel="noreferrer">LinkedIn ↗</a></div>
-        </section>
+
       </div>
       <Footer />
     </main>
