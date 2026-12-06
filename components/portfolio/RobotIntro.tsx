@@ -1,10 +1,12 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
-import { scan, integrate, match, canMove, route, cameraFrame, W, H, CELL, NX, NY, type Pose } from "@/lib/portfolioSlam";\nimport { CampusFlight } from "./CampusFlight";
+import { scan, integrate, match, canMove, route, cameraFrame, W, H, CELL, NX, NY, type Pose } from "@/lib/portfolioSlam";
+import { CampusFlight } from "./CampusFlight";
 
 export function RobotIntro(){
   const canvas=useRef<HTMLCanvasElement>(null);
-  const [active,setActive]=useState(false);\n  const [flight,setFlight]=useState(false);
+  const [active,setActive]=useState(false);
+  const [flight,setFlight]=useState(false);
   const [run,setRun]=useState(0);
   const [stage,setStage]=useState(0);
   const [guide,setGuide]=useState(false);
