@@ -1,18 +1,19 @@
 "use client";
 import {useEffect,useRef,type RefObject} from "react";
 import * as THREE from "three";
+import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
 import {walls,type Pose,type Beam} from "@/lib/portfolioSlam";
 
 export type WorldState={pose:Pose;beams:Beam[];finished:boolean};
 const scale=.025;
 function humanoid(){
- const g=new THREE.Group(), white=new THREE.MeshStandardMaterial({color:0xe1e9ee,metalness:.65,roughness:.27}), black=new THREE.MeshStandardMaterial({color:0x172b3b,metalness:.4,roughness:.35}), cyan=new THREE.MeshStandardMaterial({color:0x71e9f4,emissive:0x21b9df,emissiveIntensity:2});
- function box(parent:THREE.Object3D,w:number,h:number,d:number,x:number,y:number,z:number,mat=white){const m=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),mat);m.position.set(x,y,z);parent.add(m);return m;}
+ const g=new THREE.Group(), white=new THREE.MeshStandardMaterial({color:0xd9e4e6,metalness:.48,roughness:.28}), black=new THREE.MeshStandardMaterial({color:0x111c25,metalness:.52,roughness:.23}), cyan=new THREE.MeshStandardMaterial({color:0x71e9f4,emissive:0x21b9df,emissiveIntensity:2});
+ function box(parent:THREE.Object3D,w:number,h:number,d:number,x:number,y:number,z:number,mat=white){const m=new THREE.Mesh(new RoundedBoxGeometry(w,h,d,4,Math.min(w,h,d)*.22),mat);m.position.set(x,y,z);parent.add(m);return m;}
  function ball(parent:THREE.Object3D,r:number,x:number,y:number,z:number,mat=black){const m=new THREE.Mesh(new THREE.SphereGeometry(r,20,12),mat);m.position.set(x,y,z);parent.add(m);return m;}
- box(g,.45,.58,.24,0,1.29,0);box(g,.32,.18,.23,0,.91,0,black);box(g,.24,.08,.03,0,1.37,.132,cyan);
+ const torso=ball(g,.28,0,1.3,0,white);torso.scale.set(.94,1.12,.51);box(g,.30,.17,.22,0,.94,0,black);box(g,.31,.16,.22,0,.83,0,white);
  const head=new THREE.Group();head.position.set(0,1.81,0);g.add(head);
  const shell=ball(head,.19,0,0,0,white);shell.scale.set(1,1.16,.94);
- box(head,.31,.095,.15,0,.02,.12,black);box(head,.21,.023,.02,0,.02,.2,cyan);box(g,.11,.13,.11,0,1.62,0,black);
+ const visor=ball(head,.17,0,.025,.065,black);visor.scale.set(1,.68,.78);for(const s of [-1,1]){const eye=ball(head,.026,s*.074,.032,.18,cyan);eye.scale.set(1.7,.45,.48);}box(g,.11,.13,.11,0,1.62,0,black);
  for(const side of [-1,1]){ball(head,.048,side*.174,0,0,black);box(head,.025,.054,.025,side*.115,.02,.205,cyan);}
  const chest=new THREE.Mesh(new THREE.CylinderGeometry(.13,.13,.025,40),black);chest.rotation.x=Math.PI/2;chest.position.set(0,1.29,.135);g.add(chest);
  const core=new THREE.Mesh(new THREE.TorusGeometry(.087,.009,10,40),cyan);core.position.set(0,1.29,.153);g.add(core);
@@ -62,18 +63,18 @@ export function HeroHumanoid(){
   try{renderer=new THREE.WebGLRenderer({antialias:true,alpha:true});}catch{return;}
   renderer.setPixelRatio(Math.min(window.devicePixelRatio,1.5));renderer.setClearColor(0x000000,0);renderer.outputColorSpace=THREE.SRGBColorSpace;el.appendChild(renderer.domElement);
   const scene=new THREE.Scene(),camera=new THREE.PerspectiveCamera(34,1,.1,30);
-  camera.position.set(.65,1.69,4.4);camera.lookAt(0,1.44,0);
+  camera.position.set(.26,1.72,3.35);camera.lookAt(0,1.42,0);
   scene.add(new THREE.HemisphereLight(0xe4f6ff,0x263645,2.4));
   const key=new THREE.DirectionalLight(0xffffff,3.8);key.position.set(-3,4,5);scene.add(key);
   const rim=new THREE.DirectionalLight(0x53d9f5,3.2);rim.position.set(3,2,-3);scene.add(rim);
-  const {g,arms,head,core}=humanoid();scene.add(g);g.rotation.y=-.12;
+  const {g,arms,head,core}=humanoid();scene.add(g);g.rotation.y=-.08;
   const rings=new THREE.Group();const ringMaterial=new THREE.MeshBasicMaterial({color:0x56c2d5,transparent:true,opacity:.18});
   for(const [radius,y] of [[.72,1.54],[.84,1.54],[.98,1.54]]){const ring=new THREE.Mesh(new THREE.TorusGeometry(radius,.003,6,96),ringMaterial);ring.position.set(0,y,-.55);rings.add(ring);}scene.add(rings);
   const pointer={x:0,y:0};const move=(e:PointerEvent)=>{pointer.x=(e.clientX/window.innerWidth-.5)*2;pointer.y=(e.clientY/window.innerHeight-.5)*2;};const reset=()=>{pointer.x=0;pointer.y=0;};
   const resize=()=>{if(!el.clientWidth||!el.clientHeight)return;renderer.setSize(el.clientWidth,el.clientHeight,false);camera.aspect=el.clientWidth/el.clientHeight;camera.updateProjectionMatrix();};const ro=new ResizeObserver(resize);ro.observe(el);resize();
   const reduced=matchMedia("(prefers-reduced-motion: reduce)");let id=0,visible=true;const io=new IntersectionObserver(entries=>{visible=entries[0]?.isIntersecting??false;});io.observe(el);
   window.addEventListener("pointermove",move,{passive:true});window.addEventListener("blur",reset);
-  const draw=(t:number)=>{id=requestAnimationFrame(draw);if(!visible||document.hidden)return;const motion=reduced.matches?0:1;head.rotation.y+=(pointer.x*.45*motion-head.rotation.y)*.055;head.rotation.x+=(pointer.y*.16*motion-head.rotation.x)*.055;g.position.y=Math.sin(t*.0014)*.012*motion;arms[0].rotation.z=.16+Math.sin(t*.0012)*.025*motion;arms[1].rotation.z=-.16-Math.sin(t*.0012)*.025*motion;core.scale.setScalar(1+Math.sin(t*.002)*.07*motion);rings.rotation.z=t*.00007*motion;renderer.render(scene,camera);};id=requestAnimationFrame(draw);
+  const draw=(t:number)=>{id=requestAnimationFrame(draw);if(!visible||document.hidden)return;const motion=reduced.matches?0:1;head.rotation.y+=(pointer.x*.56*motion-head.rotation.y)*.055;head.rotation.x+=(pointer.y*.16*motion-head.rotation.x)*.055;g.position.y=Math.sin(t*.0014)*.012*motion;arms[0].rotation.z=.16+Math.sin(t*.0012)*.025*motion;arms[1].rotation.z=-.16-Math.sin(t*.0012)*.025*motion;core.scale.setScalar(1+Math.sin(t*.002)*.07*motion);rings.rotation.z=t*.00007*motion;renderer.render(scene,camera);};id=requestAnimationFrame(draw);
   return()=>{cancelAnimationFrame(id);ro.disconnect();io.disconnect();window.removeEventListener("pointermove",move);window.removeEventListener("blur",reset);release(scene);renderer.dispose();renderer.domElement.remove();};
  },[]);
  return <div ref={host} className="pg-hero-humanoid" aria-hidden="true"/>;

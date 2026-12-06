@@ -22,7 +22,7 @@ export function RobotIntro(){
   const skip=useRef<HTMLButtonElement>(null);
   const shouldFocus=useRef(false);
   useEffect(()=>{
-    const id=requestAnimationFrame(()=>{try {if(!sessionStorage.getItem("pg-intro-seen")&&!matchMedia("(prefers-reduced-motion: reduce)").matches){setFlight(true);sessionStorage.setItem("pg-intro-seen","1");}}catch{}});return()=>cancelAnimationFrame(id);
+    const id=requestAnimationFrame(()=>{try {if(!sessionStorage.getItem("pg-beyond-map-v2-seen")&&!matchMedia("(prefers-reduced-motion: reduce)").matches){setFlight(true);sessionStorage.setItem("pg-intro-seen","1");}}catch{}});return()=>cancelAnimationFrame(id);
   },[]);
   useEffect(()=>{
     if(!active)return;
@@ -62,6 +62,7 @@ export function RobotIntro(){
   function finish(){shouldFocus.current=true;setFlight(false);setActive(false);setGuide(true);}
   function speak(){if(!("speechSynthesis" in window))return;window.speechSynthesis.cancel();if(voice){setVoice(false);return;}const utterance=new SpeechSynthesisUtterance(messages[message].body);utterance.lang="en-US";utterance.rate=.92;utterance.onend=()=>setVoice(false);utterance.onerror=()=>setVoice(false);setVoice(true);window.speechSynthesis.speak(utterance);}
   useEffect(()=>()=>{if("speechSynthesis" in window)window.speechSynthesis.cancel();},[]);
+  useEffect(()=>{const launch=()=>{manualRef.current=false;setManual(false);setStage(0);setStats({scans:0,cells:0,error:0,drift:0,edges:0});setRun(n=>n+1);setActive(false);setFlight(true);setGuide(false);};window.addEventListener("pg-launch-world",launch);return()=>window.removeEventListener("pg-launch-world",launch);},[]);
   function restart(){manualRef.current=false;setManual(false);setStats({scans:0,cells:0,error:0,drift:0,edges:0});setStage(0);setRun(n=>n+1);setActive(false);setFlight(true);setGuide(false);requestAnimationFrame(()=>skip.current?.focus());}
   const phases=["Robot online","Ray-cast LiDAR / odometry","Online occupancy mapping / scan matching","Opening portfolio"];
   const messages=[
@@ -79,6 +80,7 @@ export function RobotIntro(){
     </div>}
     <div className="pg-guide" aria-label="Portfolio humanoid guide">
       {guide&&<div className="pg-guide-panel"><div className="pg-guide-head"><span>PG / ROBOT GUIDE</span><button type="button" onClick={()=>{if("speechSynthesis" in window)window.speechSynthesis.cancel();setVoice(false);setGuide(false);}} aria-label="Close guide">×</button></div><strong>{messages[message].title}</strong><p aria-live="polite">{messages[message].body}</p><div className="pg-guide-actions"><button type="button" onClick={()=>setMessage(n=>(n+1)%messages.length)}>Next ↗</button><button type="button" onClick={speak}>{voice?"Stop voice":"Listen"}</button><button type="button" onClick={restart}>3D lab</button></div></div>}
+      <button type="button" className="pg-world-replay" onClick={restart}>Replay 3D world ↗</button>
       <button ref={replay} className="pg-guide-button" type="button" onClick={()=>{if(guide&&"speechSynthesis" in window){window.speechSynthesis.cancel();setVoice(false);}setGuide(v=>!v);}} aria-expanded={guide} aria-label="Meet the portfolio robot"><HumanoidGuide speaking={voice||guide}/><span>Meet me</span></button>
     </div>
   </>;

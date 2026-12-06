@@ -4,6 +4,7 @@ import Link from "next/link";
 import { SiteNav } from "@/components/portfolio/SiteNav";
 import { Footer } from "@/components/portfolio/Footer";
 import { RobotIntro } from "@/components/portfolio/RobotIntro";
+import { WorldLaunch } from "@/components/portfolio/WorldLaunch";
 import { HeroHumanoid } from "@/components/portfolio/RobotWorld";
 import { projectMap } from "@/data/projects";
 
@@ -22,6 +23,7 @@ export default function Home() {
         <section className="clean-intro cinematic-hero pg-narrative-hero">
           <HeroHumanoid />
           <div className="pg-hero-copy">
+            <WorldLaunch />
             <p className="clean-label">Hello, I’m</p>
             <h1>Panagiota Grosdouli</h1>
             <p className="clean-lead">Electrical &amp; Computer Engineer</p>
