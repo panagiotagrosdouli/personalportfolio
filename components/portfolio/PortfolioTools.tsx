@@ -7,7 +7,7 @@ const thesis=projectMap["safecrossai"];
 const destinations=[
   {label:"Home",href:"/",keywords:"home panagiota grosdouli overview"},
   {label:"Diploma thesis",href:"/projects/safecrossai",keywords:"thesis trajectory prediction methodology experiments models road safety"},
-  {label:"Research",href:"/research",keywords:"research interests AI machine learning computer vision robotics"},
+  {label:"Research",href:"/research",keywords:"diploma thesis academic work"},
   {label:"Projects",href:"/projects",keywords:"projects work thesis"},
   {label:"Creative",href:"/creative",keywords:"eylo founder books writing music dj creative"},
   {label:"About",href:"/about",keywords:"about biography background"},
@@ -22,7 +22,6 @@ const knowledge=[
   {title:"Evaluation",href:"/projects/safecrossai#evaluation",terms:"experiments metrics results ade fde nll error evaluation ablation sampling benchmark performance",answer:"The portfolio documents "+thesis.experiments.join("; ")+". Metrics include "+thesis.metrics.join(", ")+". Numerical benchmark results are not provided on the site."},
   {title:"Industry experience",href:"/cv",terms:"internship ozzie robotics experience work yolo segmentation dataset annotation",answer:"Robotics and Computer Vision Intern at OZZIE Robotics, July–August 2025, in Thessaloniki. Work included dataset preparation, annotation, training and evaluation of a YOLO-based semantic segmentation model for an autonomous delivery robot."},
   {title:"Technical skills",href:"/cv",terms:"skills tools python pytorch opencv ros slam git linux docker programming",answer:"The CV lists Python, PyTorch, OpenCV, NumPy, Pandas, Matplotlib, Git, Linux, Docker, ROS 2, motion planning, SLAM, sensor fusion and trajectory prediction."},
-  {title:"Research interests",href:"/research",terms:"interest interests research focus future machine learning vision autonomous systems",answer:"Research interests include trajectory prediction, computer vision, machine learning, autonomous systems and road safety."},
   {title:"Contact",href:"/contact",terms:"email contact linkedin github reach",answer:"Contact information and links to LinkedIn and GitHub are available on the Contact page."}
 ];
 const stop=new Set(["what","is","the","her","your","does","about","tell","me","can","you","a","of","and","in","how","did","she","which","where","was","do","has"]);

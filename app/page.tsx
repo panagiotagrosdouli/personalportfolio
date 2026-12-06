@@ -5,7 +5,6 @@ import { SiteNav } from "@/components/portfolio/SiteNav";
 import { Footer } from "@/components/portfolio/Footer";
 import { projectMap } from "@/data/projects";
 import { CreativeWork } from "@/components/portfolio/CreativeWork";
-import { EngineeringMotion } from "@/components/portfolio/EngineeringMotion";
 
 export const metadata: Metadata = {
   title: "Panagiota Grosdouli — Electrical & Computer Engineer",
@@ -23,9 +22,9 @@ export default function Home() {
           <div>
             <p className="clean-label">Electrical &amp; Computer Engineer · Integrated MEng</p>
             <h1>Panagiota Grosdouli</h1>
-            <p className="clean-lead">Electrical & computer engineering.\nFrom ideas to intelligent systems.</p>
+            <p className="clean-lead">Electrical &amp; Computer Engineer</p>
             
-            <p className="research-intro">I am an Electrical and Computer Engineer (Integrated MEng, 2026) from Democritus University of Thrace, with a background in machine learning, computer vision and robotics. I enjoy turning complex ideas into meaningful technology.</p>
+            <p className="research-intro">I graduated from Democritus University of Thrace with an Integrated MEng in Electrical and Computer Engineering in 2026.</p>
             <div className="clean-actions">
               <Link className="clean-primary" href="/cv">Curriculum vitae <span aria-hidden="true">↗</span></Link>
               <Link className="clean-link" href="/research">Research ↗</Link>
@@ -37,7 +36,6 @@ export default function Home() {
           </figure>
         </section>
 
-        <div className="engineering-band"><div><p className="clean-label">Engineering mindset</p><h2>From signals<br />to systems.</h2><p>Curiosity, rigorous thinking and creative problem-solving.</p></div><EngineeringMotion /></div>
         <section className="personal-facts" aria-label="Academic highlights"><div><strong>Integrated MEng</strong><span>Electrical &amp; Computer Engineering</span></div><div><strong>2026</strong><span>Democritus University of Thrace</span></div><div><strong>10/10</strong><span>Diploma thesis grade</span></div></section>
         <section className="clean-section" aria-labelledby="thesis-heading">
           <div className="clean-section-title"><h2 id="thesis-heading">Diploma thesis</h2></div>
