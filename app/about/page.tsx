@@ -2,7 +2,6 @@ import type { Metadata } from "next";
 import Image from "next/image";
 import Link from "next/link";
 import { SiteNav } from "@/components/portfolio/SiteNav";
-import { CreativeWork } from "@/components/portfolio/CreativeWork";
 import { Footer } from "@/components/portfolio/Footer";
 
 export const metadata: Metadata = { title: "About", description: "Education and professional background of Panagiota Grosdouli." };
@@ -21,6 +20,6 @@ export default function AboutPage() {
           <Link href="/cv" className="clean-link mt-5 inline-block">Curriculum vitae ↗</Link>
         </div>
       </section>
-      <CreativeWork />
+
     </div><Footer /></main>;
 }
