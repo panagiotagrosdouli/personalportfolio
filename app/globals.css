@@ -369,3 +369,12 @@ html,body{background:var(--mode-paper);color:var(--mode-ink)}
 @media(max-width:760px){.clean-portfolio .cinematic-hero{grid-template-columns:1fr;padding:48px 0 50px;gap:26px}.clean-portfolio .pg-hero-media{grid-template-columns:minmax(116px,.7fr) minmax(0,1fr);gap:18px;width:min(100%,520px)}.clean-portfolio .pg-robot-slot{height:clamp(210px,52vw,280px)}.clean-portfolio .pg-profile-portrait{max-width:280px}}
 @media(max-width:400px){.clean-portfolio .pg-hero-media{grid-template-columns:minmax(100px,.68fr) minmax(0,1fr);gap:10px}.clean-portfolio .pg-robot-slot{height:205px}}
 @media(prefers-reduced-motion:reduce){.clean-portfolio .pg-robot-companion *{animation:none!important;scroll-behavior:auto!important}}
+
+/* Final interaction refinement: preserve existing layout and themes. */
+.clean-portfolio .pg-companion-guide .pg-guide-panel{max-height:min(65vh,480px);overflow:auto;border-color:var(--world-border);background:var(--mode-paper);box-shadow:0 12px 36px var(--world-shadow);animation:pg-guide-enter .2s ease-out}
+@keyframes pg-guide-enter{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:translateY(0)}}
+.clean-portfolio .pg-companion-guide button:focus-visible,.pg-robot-companion:focus-visible{outline:2px solid var(--teal);outline-offset:3px}
+.clean-portfolio .pg-guide-actions button{min-height:36px}
+.clean-portfolio .pg-companion-guide{right:max(12px,env(safe-area-inset-right));bottom:max(12px,env(safe-area-inset-bottom))}
+@media(max-width:600px){.clean-portfolio .pg-companion-guide .pg-guide-panel{width:min(310px,calc(100vw - 24px));max-height:55vh}.clean-portfolio .pg-guide-actions button{min-height:44px}}
+@media(prefers-reduced-motion:reduce){.clean-portfolio .pg-companion-guide .pg-guide-panel{animation:none}}

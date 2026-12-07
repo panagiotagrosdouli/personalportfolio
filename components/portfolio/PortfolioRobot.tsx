@@ -107,6 +107,10 @@ export function PortfolioRobot() {
   const host = useRef<HTMLDivElement>(null);
   const [unavailable, setUnavailable] = useState(false);
   const waveRequest = useRef(0);
+  const speaking = useRef(false);
+  const speechBeat = useRef(0);
+  const speechSession = useRef(0);
+  const guideOpen = useRef(false);
   const [guide, setGuide] = useState(false);
   const [message, setMessage] = useState(0);
   const [voice, setVoice] = useState(false);
@@ -118,15 +122,19 @@ export function PortfolioRobot() {
     { title: "What she is looking for", body: "Panagiota is seeking PhD opportunities, research positions and AI engineering roles. Get in touch through the Contact page." },
   ];
   function stopVoice() {
+    speechSession.current += 1;
+    speaking.current = false;
     if ("speechSynthesis" in window) window.speechSynthesis.cancel();
     setVoice(false);
   }
   function openGuide() {
     waveRequest.current += 1;
+    guideOpen.current = true;
     setGuide(true);
   }
   function closeGuide() {
     stopVoice();
+    guideOpen.current = false;
     setGuide(false);
     guideButton.current?.focus();
   }
@@ -137,13 +145,19 @@ export function PortfolioRobot() {
     const utterance = new SpeechSynthesisUtterance(messages[message].body);
     utterance.lang = "en-US";
     utterance.rate = 0.92;
-    utterance.onend = utterance.onerror = () => setVoice(false);
+    const voices = window.speechSynthesis.getVoices();
+    const preferred = voices.find(v => /^en[-_]US/i.test(v.lang) && /natural|premium|enhanced|neural/i.test(v.name)) ?? voices.find(v => /^en[-_]US/i.test(v.lang));
+    if (preferred) utterance.voice = preferred;
+    const session = ++speechSession.current;
+    utterance.onstart = () => { if (session === speechSession.current) speaking.current = true; };
+    utterance.onboundary = () => { if (session === speechSession.current) speechBeat.current += 1; };
+    utterance.onend = utterance.onerror = () => { if (session === speechSession.current) { speaking.current = false; setVoice(false); } };
     setVoice(true);
     window.speechSynthesis.speak(utterance);
   }
   useEffect(() => () => { if ("speechSynthesis" in window) window.speechSynthesis.cancel(); }, []);
   useEffect(() => {
-    const hide = () => { if ("speechSynthesis" in window) window.speechSynthesis.cancel(); setVoice(false); setGuide(false); };
+    const hide = () => { speechSession.current += 1; speaking.current = false; guideOpen.current = false; if ("speechSynthesis" in window) window.speechSynthesis.cancel(); setVoice(false); setGuide(false); };
     window.addEventListener("pg-launch-world", hide);
     window.addEventListener("pg-replay-intro", hide);
     return () => { window.removeEventListener("pg-launch-world", hide); window.removeEventListener("pg-replay-intro", hide); };
@@ -219,10 +233,14 @@ export function PortfolioRobot() {
     let elapsed = 0;
     let seenWave = waveRequest.current;
     let waveStart = -10;
+    let talking = 0;
+    let beat = 0;
+    let lastBeat = speechBeat.current;
+    let cinematic = false;
     const damp = THREE.MathUtils.damp;
     const draw = (milliseconds: number) => {
       frame = 0;
-      if (!visible || document.hidden) return;
+      if (!visible || document.hidden || cinematic) return;
       const dt = Math.min(0.05, previous ? (milliseconds - previous) / 1000 : 1 / 60);
       previous = milliseconds;
       elapsed += dt;
@@ -232,16 +250,21 @@ export function PortfolioRobot() {
       const waveTime = time - waveStart;
       const motion = reducedMotion.matches ? 0 : 1;
       const wave = waveTime >= 0 && waveTime < 2.4 ? Math.min(1, waveTime / 0.4, (2.4 - waveTime) / 0.4) * motion : 0;
-      robot.head.rotation.y = damp(robot.head.rotation.y, pointer.x * 0.43 * motion, 5, dt);
-      robot.head.rotation.x = damp(robot.head.rotation.x, pointer.y * 0.22 * motion, 5, dt);
+      talking = damp(talking, speaking.current ? motion : 0, 5, dt);
+      if (lastBeat !== speechBeat.current) { lastBeat = speechBeat.current; beat = 1; }
+      beat = damp(beat, 0, 7, dt);
+      const portrait = guideOpen.current && speaking.current && Math.sin(time * 0.65) > 0.7 ? 0.2 : 0;
+      robot.head.rotation.y = damp(robot.head.rotation.y, (pointer.x * 0.43 * (1 - 0.65 * talking) + portrait) * motion, 5, dt);
+      robot.head.rotation.x = damp(robot.head.rotation.x, (pointer.y * 0.22 + talking * (0.025 * Math.sin(time * 3) + 0.035 * beat)) * motion, 5, dt);
       robot.head.rotation.z = damp(robot.head.rotation.z, -pointer.x * 0.055 * motion, 4, dt);
       robot.root.position.y = Math.sin(time * 1.1) * 0.005 * motion;
       robot.root.rotation.z = Math.sin(time * 0.7) * 0.012 * motion;
       robot.shoulders[0].rotation.z = -0.13 - Math.sin(time * 0.72) * 0.018 * motion;
       robot.shoulders[1].rotation.z = 0.13 + Math.sin(time * 0.72) * 0.018 * motion + wave * 2.05;
-      robot.elbows[0].rotation.x = Math.sin(time * 0.6) * 0.018 * motion;
+      robot.elbows[0].rotation.x = Math.sin(time * 0.6) * 0.018 * motion - talking * (0.14 + 0.1 * Math.sin(time * 2.2));
       robot.elbows[1].rotation.x = -Math.sin(time * 0.6) * 0.018 * motion - wave * 0.25;
-      robot.elbows[1].rotation.z = wave * (0.45 + Math.sin(waveTime * 11) * 0.36);
+      robot.elbows[1].rotation.z = wave * (0.45 + Math.sin(waveTime * 11) * 0.36) + talking * (1 - wave) * (0.09 + 0.12 * beat);
+      (robot.core.material as THREE.MeshStandardMaterial).emissiveIntensity = 0.9 + talking * (0.22 + 0.38 * beat);
       const pulse = 1 + Math.sin(time * 1.4) * 0.035 * motion;
       robot.core.scale.set(pulse, pulse, 0.3);
 
@@ -264,7 +287,7 @@ export function PortfolioRobot() {
       schedule();
     };
     const schedule = () => {
-      if (visible && !document.hidden && !frame) frame = requestAnimationFrame(draw);
+      if (visible && !document.hidden && !cinematic && !frame) frame = requestAnimationFrame(draw);
     };
     const pause = () => {
       cancelAnimationFrame(frame);
@@ -281,12 +304,17 @@ export function PortfolioRobot() {
       else schedule();
     };
     observer.observe(element);
+    const checkCinematic = () => { cinematic = !!document.querySelector(".pg-intro-overlay, .pg-campus-flight--intro, .pg-reduced-summary"); if (cinematic) pause(); else schedule(); };
+    const sceneObserver = new MutationObserver(checkCinematic);
+    sceneObserver.observe(document.body, { childList: true, subtree: true });
+    checkCinematic();
     document.addEventListener("visibilitychange", onVisibilityChange);
 
     return () => {
       cancelAnimationFrame(frame);
       resizeObserver.disconnect();
       observer.disconnect();
+      sceneObserver.disconnect();
       document.removeEventListener("visibilitychange", onVisibilityChange);
       window.removeEventListener("pointermove", onPointerMove);
       window.removeEventListener("blur", onPointerLeave);

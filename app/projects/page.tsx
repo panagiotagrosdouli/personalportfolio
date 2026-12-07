@@ -6,7 +6,8 @@ import { Footer } from "@/components/portfolio/Footer";
 import { projectMap } from "@/data/projects";
 
 const thesis = projectMap["safecrossai"];
-export const metadata: Metadata = { title: "Projects", description: "Completed diploma thesis." };
+const dynnav = projectMap["dynnav"];
+export const metadata: Metadata = { title: "Projects", description: "Diploma thesis and DynNav — selected research in prediction and autonomous navigation." };
 const base = process.env.GITHUB_ACTIONS === "true" ? "/personalportfolio" : "";
 
 export default function ProjectsPage() {
@@ -31,6 +32,12 @@ export default function ProjectsPage() {
               <span className="clean-link">Thesis overview ↗</span>
             </div>
           </Link>
+        </section>
+        <section className="clean-section" aria-label="DynNav">
+          <p className="clean-label">Independent robotics research · 2025–present</p>
+          <h2 className="thesis-card-title">{dynnav.title}</h2>
+          <p className="mt-4 max-w-3xl text-sm leading-7 text-[var(--clean-muted)]">{dynnav.overview}</p>
+          <a className="clean-link mt-5 inline-block" href={dynnav.repositoryUrl} target="_blank" rel="noreferrer">DynNav repository ↗</a>
         </section>
       </div>
       <Footer />

@@ -141,9 +141,22 @@ export function RobotIntro() {
     let beams = scan(truth);
     const trail: Pose[] = [{ ...estimate }];
     let scans = 0;
+    let linearVelocity = 0;
+    let angularVelocity = 0;
+    let simulatedTime = 0;
+    let lastTelemetry = -250;
+    const occupancyCanvas = document.createElement("canvas");
+    occupancyCanvas.width = W;
+    occupancyCanvas.height = H;
+    const occupancyContext = occupancyCanvas.getContext("2d");
+    let mapDirty = true;
+    let observedCells = 0;
+    const cameraPixels = cameraContext?.createImageData(160, 80);
+    const edgePixels = edgeContext?.createImageData(160, 80);
     integrate(map, estimate, beams);
 
     const keyDown = (event: KeyboardEvent) => {
+      if (event.altKey || event.ctrlKey || event.metaKey || (event.target instanceof HTMLElement && event.target.closest("input,textarea,select,[contenteditable=true]"))) return;
       if (["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "w", "a", "s", "d"].includes(event.key)) {
         event.preventDefault();
         manualRef.current = true;
@@ -158,9 +171,11 @@ export function RobotIntro() {
     window.addEventListener("blur", clearKeys);
 
     const draw = (now: number) => {
+      if (document.hidden) { lastFrame = 0; animationFrame = requestAnimationFrame(draw); return; }
       if (!startedAt) startedAt = now;
       const deltaTime = Math.min(0.05, (now - (lastFrame || now)) / 1000);
       lastFrame = now;
+      simulatedTime += deltaTime * 1000;
       let speed = 0;
       let turn = 0;
       if (manualRef.current) {
@@ -174,10 +189,14 @@ export function RobotIntro() {
           const target = Math.atan2(goal.y - truth.y, goal.x - truth.x);
           const error = Math.atan2(Math.sin(target - truth.a), Math.cos(target - truth.a));
           turn = Math.max(-4, Math.min(4, error * 7));
-          speed = Math.abs(error) < 0.45 ? 165 : 0;
+          speed = 165 * Math.max(0, Math.cos(error)) * Math.min(1, distance / 35) * Math.max(0, 1 - Math.abs(error) / 0.8);
         }
       }
 
+      linearVelocity += Math.max(-440 * deltaTime, Math.min(440 * deltaTime, speed - linearVelocity));
+      angularVelocity += Math.max(-12 * deltaTime, Math.min(12 * deltaTime, turn - angularVelocity));
+      speed = linearVelocity;
+      turn = angularVelocity;
       const angle = truth.a + turn * deltaTime;
       const next = { x: truth.x + Math.cos(angle) * speed * deltaTime, y: truth.y + Math.sin(angle) * speed * deltaTime, a: angle };
       const moved = canMove(next);
@@ -186,8 +205,8 @@ export function RobotIntro() {
       biasedOdometry = { x: biasedOdometry.x + Math.cos(biasedOdometry.a + turn * deltaTime) * distance * 1.045, y: biasedOdometry.y + Math.sin(biasedOdometry.a + turn * deltaTime) * distance * 1.045, a: biasedOdometry.a + turn * deltaTime * 1.06 };
       odometry = { x: odometry.x + Math.cos(odometry.a + turn * deltaTime) * distance * 1.012, y: odometry.y + Math.sin(odometry.a + turn * deltaTime) * distance * 1.012, a: odometry.a + turn * deltaTime * 1.018 };
 
-      if (now - lastScan > 125) {
-        lastScan = now;
+      if (simulatedTime - lastScan >= 125) {
+        lastScan = simulatedTime;
         beams = scan(truth);
         estimate = match(map, odometry, beams);
         odometry = { ...estimate };
@@ -196,19 +215,18 @@ export function RobotIntro() {
         trail.push({ ...estimate });
         if (trail.length > 180) trail.shift();
         scans += 1;
-        const image = cameraFrame(truth);
-        edgeCount = image.features;
-        if (cameraContext) {
-          const pixels = cameraContext.createImageData(image.width, image.height);
-          pixels.data.set(image.rgb);
-          cameraContext.putImageData(pixels, 0, 0);
+        mapDirty = true;
+        observedCells = map.reduce((count, value) => count + (Math.abs(value) > 0.2 ? 1 : 0), 0);
+        if (engineeringRef.current) {
+          const image = cameraFrame(truth);
+          edgeCount = image.features;
+          if (cameraContext && cameraPixels) { cameraPixels.data.set(image.rgb); cameraContext.putImageData(cameraPixels, 0, 0); }
+          if (edgeContext && edgePixels) { edgePixels.data.set(image.edges); edgeContext.putImageData(edgePixels, 0, 0); }
         }
-        if (edgeContext) {
-          const pixels = edgeContext.createImageData(image.width, image.height);
-          pixels.data.set(image.edges);
-          edgeContext.putImageData(pixels, 0, 0);
+        if (simulatedTime - lastTelemetry >= 250) {
+          lastTelemetry = simulatedTime;
+          setStats({ scans, cells: observedCells, error: Math.hypot(estimate.x - truth.x, estimate.y - truth.y), drift: Math.hypot(biasedOdometry.x - truth.x, biasedOdometry.y - truth.y), edges: edgeCount });
         }
-        setStats({ scans, cells: map.reduce((count, value) => count + (Math.abs(value) > 0.2 ? 1 : 0), 0), error: Math.hypot(estimate.x - truth.x, estimate.y - truth.y), drift: Math.hypot(biasedOdometry.x - truth.x, biasedOdometry.y - truth.y), edges: edgeCount });
       }
 
       if ((waypoint >= route.length || now - startedAt > 7500) && !manualRef.current && !engineeringRef.current && !doneAtRef.current) {
@@ -218,14 +236,18 @@ export function RobotIntro() {
         setStage(scans < 8 ? 1 : 2);
       }
 
-      context.fillStyle = "#091a2b";
-      context.fillRect(0, 0, W, H);
-      for (let y = 0; y < NY; y += 1) for (let x = 0; x < NX; x += 1) {
-        const value = map[y * NX + x];
-        if (Math.abs(value) < 0.2) continue;
-        context.fillStyle = value > 0 ? `rgba(111,225,230,${Math.min(0.94, 0.22 + value * 0.19)})` : `rgba(42,112,137,${Math.min(0.38, -value * 0.085)})`;
-        context.fillRect(x * CELL + 1, y * CELL + 1, CELL - 2, CELL - 2);
+      if (mapDirty && occupancyContext) {
+        occupancyContext.fillStyle = "#091a2b";
+        occupancyContext.fillRect(0, 0, W, H);
+        for (let y = 0; y < NY; y += 1) for (let x = 0; x < NX; x += 1) {
+          const value = map[y * NX + x];
+          if (Math.abs(value) < 0.2) continue;
+          occupancyContext.fillStyle = value > 0 ? `rgba(111,225,230,${Math.min(0.94, 0.22 + value * 0.19)})` : `rgba(42,112,137,${Math.min(0.38, -value * 0.085)})`;
+          occupancyContext.fillRect(x * CELL + 1, y * CELL + 1, CELL - 2, CELL - 2);
+        }
+        mapDirty = false;
       }
+      context.drawImage(occupancyCanvas, 0, 0);
       context.strokeStyle = "#4bc7d7";
       context.lineWidth = 2;
       context.beginPath();

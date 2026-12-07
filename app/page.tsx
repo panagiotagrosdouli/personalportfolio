@@ -26,7 +26,7 @@ export default function Home() {
             <p className="clean-label">Hello, I’m</p>
             <h1>Panagiota Grosdouli</h1>
             <p className="clean-lead">Electrical &amp; Computer Engineer</p>
-            <p className="pg-narrative-line">I am fascinated by how machines perceive the world, and by the ideas people build from what they see.</p>
+            <p className="pg-narrative-line">Exploring how intelligent systems perceive, predict and navigate an uncertain world.</p>
             
             <p className="research-intro">I completed my five-year Integrated MEng in Electrical and Computer Engineering at Democritus University of Thrace in 2026. My background combines artificial intelligence, machine learning and computer vision, with hands-on experience in robotic perception.</p>
             <div className="pg-opportunities"><p className="clean-label"><span aria-hidden="true" className="pg-availability-dot"/>Open to opportunities</p><p>I am seeking PhD opportunities, research positions and AI engineering roles in artificial intelligence, machine learning and computer vision. </p></div>
