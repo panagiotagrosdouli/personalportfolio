@@ -6,6 +6,11 @@ on:
   pull_request:
     branches: [main]
 
+# Superseded commits must not compete for browser resources or publish stale evidence.
+concurrency:
+  group: portfolio-ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   quality:
     runs-on: ubuntu-latest
@@ -50,6 +55,10 @@ jobs:
         run: npm install --global npm@11.6.2
       - name: Install dependencies
         run: npm install --package-lock=false --legacy-peer-deps
+      - name: Fetch and verify licensed campus photograph
+        run: bash scripts/fetch-campus-photo.sh
+      - name: Fetch mapped ECE footprint and metric plan
+        run: python3 scripts/fetch-campus-footprint.py
       - name: Build GitHub Pages static export
         env:
           NEXT_PUBLIC_SITE_URL: https://panagiotagrosdouli.github.io/personalportfolio
