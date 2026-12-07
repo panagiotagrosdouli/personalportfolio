@@ -32,19 +32,30 @@ function occupiedEvidence(map:Float32Array,x:number,y:number) {
   }
   return score;
 }
+// Coarse-to-fine correlative scan matching. Only the prior, observed ranges
+// and previously accumulated occupancy evidence are available to the estimator.
 export function match(map:Float32Array,odom:Pose,beams:Beam[]):Pose {
-  let best=odom,bestScore=-Infinity;
-  for(const da of [-.01,0,.01])for(const dx of [-1,0,1])for(const dy of [-1,0,1]){
-    const p={x:odom.x+dx,y:odom.y+dy,a:odom.a+da};
-    let score=0,hits=0;
-    for(let i=0;i<beams.length;i+=2){
-      const b=beams[i];
-      if(!b.hit)continue;
-      score+=occupiedEvidence(map,p.x+b.r*Math.cos(p.a+b.a),p.y+b.r*Math.sin(p.a+b.a));
-      hits++;
+  const hits=beams.filter(b=>b.hit);
+  if(hits.length<6)return {...odom};
+  const score=(p:Pose)=>{
+    let evidence=0;
+    for(const b of hits){
+      const dx=Math.cos(p.a+b.a),dy=Math.sin(p.a+b.a);
+      evidence+=occupiedEvidence(map,p.x+b.r*dx,p.y+b.r*dy);
+      // A predicted free ray must not pass through previously occupied cells.
+      for(const f of [.35,.65,.85])evidence-=.18*occupiedEvidence(map,p.x+b.r*f*dx,p.y+b.r*f*dy);
     }
-    score=score/Math.max(1,hits)-.025*(dx*dx+dy*dy)-150*da*da;
-    if(score>bestScore){bestScore=score;best=p;}
+    const dx=p.x-odom.x,dy=p.y-odom.y,da=angleResidual(p.a,odom.a);
+    return evidence/hits.length-.012*(dx*dx+dy*dy)-65*da*da;
+  };
+  let best={...odom},bestScore=score(best);
+  for(const [translation,rotation] of [[4,.04],[2,.02],[1,.01]]){
+    const center={...best};
+    for(const da of [-rotation,0,rotation])for(const dx of [-translation,0,translation])for(const dy of [-translation,0,translation]){
+      const p={x:center.x+dx,y:center.y+dy,a:center.a+da};
+      const value=score(p);
+      if(value>bestScore+1e-8){best=p;bestScore=value;}
+    }
   }
   return best;
 }
