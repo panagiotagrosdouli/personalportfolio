@@ -250,6 +250,8 @@ def main() -> int:
                     if page.locator(".pg-campus-flight, .pg-intro-overlay, .pg-live-map").count():
                         failures.append(f"cinematic [{name}] left the campus world or map behind on the professional homepage")
                     page.locator(".pg-robot-canvas canvas").wait_for(state="visible", timeout=10000)
+                    page.locator(".pg-robot-companion").scroll_into_view_if_needed(timeout=5000)
+                    page.wait_for_function("() => Boolean(document.querySelector('.pg-robot-companion')?.dataset.eyeGaze)", timeout=5000)
                     page.mouse.move(20, 430)
                     page.wait_for_timeout(300)
                     eyes_left = page.locator(".pg-robot-companion").get_attribute("data-eye-gaze")
@@ -374,6 +376,7 @@ def main() -> int:
                   return {flight: Boolean(document.querySelector('.pg-flight-skip')),
                     intro: Boolean(document.querySelector('.pg-intro-overlay')),
                     drone: host?.dataset.droneReady || 'missing', humanoid: host?.dataset.icubReady || 'missing',
+                    greeting: host?.dataset.humanoidGreeting || 'missing',
                     scene: host?.dataset.storyScene || 'none', stage: host?.dataset.storyStage || 'none',
                     environment: host?.dataset.environmentReady || 'missing', storage: localStorage.getItem('pg-cinematic-intro-v1')};
                 }""")
@@ -421,6 +424,8 @@ def main() -> int:
                         failures.append(f"portfolio [{name}] professional title is missing")
                     if page.locator(".pg-robot-slot").evaluate("el => el.getBoundingClientRect().width") < 90:
                         failures.append(f"portfolio [{name}] interactive robot area is too small")
+                    page.locator(".pg-robot-companion").scroll_into_view_if_needed(timeout=5000)
+                    page.wait_for_function("() => Boolean(document.querySelector('.pg-robot-companion')?.dataset.eyeGaze)", timeout=5000)
                     page.mouse.move(5, 430)
                     page.wait_for_timeout(350)
                     gaze_left = page.locator(".pg-robot-companion").get_attribute("data-eye-gaze")

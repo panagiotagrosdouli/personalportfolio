@@ -709,7 +709,6 @@ export function CampusFlight({
     let ambientStart = 0;
     let frame = 0;
     let completed = false;
-    let introPlayed = false;
     const motionPreference = window.matchMedia("(prefers-reduced-motion: reduce)");
     let motionAllowed = !motionPreference.matches;
     const resume = () => {
@@ -748,7 +747,6 @@ export function CampusFlight({
         if (humanoid) humanoid.root.visible = false;
         pointCloud.visible = true;
         beams.visible = true;
-        introPlayed = true;
         // Hold the opening tableau until the licensed aircraft is actually in the
         // scene. The GLB load must never consume the takeoff or hide its subject.
         if (!start && modelReady && (element.dataset.environmentReady !== "loading" || now - ambientStart > 4000)) start = now;
@@ -828,7 +826,7 @@ export function CampusFlight({
         humanoid.root.visible = !introMode.current && slamActive && introScene === 3;
         const elapsed = start ? (now - start) / 1000 : (now - ambientStart) / 1000;
         const chapterAttention = (activeChapter - 2) * 0.08;
-        const greeting = introPlayed && introScene === 3;
+        const greeting = introScene === 3;
         element.dataset.humanoidGreeting = greeting ? "true" : "false";
         if (humanoid.root.visible) animateICub(humanoid, elapsed, motionAllowed ? pointerX * 0.65 + chapterAttention : 0, greeting);
         const head = humanoid.joints.get("neck_yaw")?.node;
