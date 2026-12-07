@@ -89,9 +89,31 @@ export function RobotIntro() {
       setActive(false);
       setFlight(true);
     };
+    const launchSlam = () => {
+      if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+        setSummary(true);
+        summaryReturnFocus.current = true;
+        return;
+      }
+      manualRef.current = true;
+      doneAtRef.current = 0;
+      greetingRequestedRef.current = false;
+      mobileReadyRef.current = false;
+      setManual(true);
+      setEngineering(false);
+      keys.current.clear();
+      setStats({ scans: 0, cells: 0, error: 0, drift: 0, edges: 0 });
+      setStage(0);
+      setSummary(false);
+      setFlight(false);
+      setRun(value => value + 1);
+      setActive(true);
+    };
+    window.addEventListener("pg-open-slam", launchSlam);
     window.addEventListener("pg-launch-world", launch);
     window.addEventListener("pg-replay-intro", launch);
     return () => {
+      window.removeEventListener("pg-open-slam", launchSlam);
       window.removeEventListener("pg-launch-world", launch);
       window.removeEventListener("pg-replay-intro", launch);
     };
