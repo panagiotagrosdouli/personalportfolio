@@ -29,6 +29,7 @@ CAPTURE = {
     "/cv/": "cv",
     "/contact/": "contact",
     "/projects/safecrossai/": "safecrossai",
+    "/projects/dynnav/": "dynnav",
 }
 
 
@@ -140,9 +141,13 @@ def main() -> int:
                         if "rosie 600" in page.locator("body").inner_text().lower():
                             failures.append(f"{route} [{width}] removed Rosie 600 visualization remains in rendered content")
                         if route == "/research/":
-                            projects = page.locator("section.clean-section h2").all_text_contents()
-                            if projects != ["Trajectory Prediction of Vulnerable Road Users at Smart Intersections for Road Safety and Autonomous Driving Applications", "DynNav"]:
+                            projects = page.locator("section.pg-research-highlight h2").all_text_contents()
+                            if projects != ["Trajectory Prediction of Vulnerable Road Users at Smart Intersections for Road Safety and Autonomous Driving Applications", "DynNav: Planning to Preserve Escape Options"]:
                                 failures.append(f"{route} [{width}] expected only the diploma thesis and DynNav, found {projects}")
+                        if route == "/projects/dynnav/":
+                            for heading in ("Scientific question", "Experimental evaluation", "Limitations & next steps"):
+                                if not page.get_by_role("heading", name=heading, exact=True).is_visible():
+                                    failures.append(f"{route} [{width}] missing case study heading: {heading}")
                         scroll_width = page.evaluate("document.documentElement.scrollWidth")
                         viewport_width = page.evaluate("window.innerWidth")
                         broken_images = page.locator("img").evaluate_all(
