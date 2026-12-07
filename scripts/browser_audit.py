@@ -183,14 +183,14 @@ def main() -> int:
                         failures.append(f"robotics [{name}] homepage did not return HTTP 200")
                     page.get_by_role("button", name="Explore robotics simulation").click()
                     page.get_by_role("heading", name="Beyond the Map").wait_for(state="visible")
-                    page.wait_for_timeout(1200)
                     if not page.get_by_text("SYNTHETIC 2D SLAM", exact=False).is_visible():
                         failures.append(f"robotics [{name}] SLAM diagnostics are not visible")
-                    page.screenshot(path=str(TARGET / f"robotics-slam-{name}.png"), full_page=False, animations="disabled")
-                    page.get_by_role("button", name="Drive simulation", exact=True).click()
+                    # Take control before the short reference route reaches its final pose.
+                    page.get_by_role("button", name="Drive simulation", exact=True).click(timeout=5000)
                     if not page.get_by_role("button", name="Autonomous demo").is_visible():
                         failures.append(f"robotics [{name}] manual driving toggle failed")
-                    page.get_by_role("button", name="Open portfolio", exact=True).click()
+                    page.screenshot(path=str(TARGET / f"robotics-slam-{name}.png"), full_page=False, animations="disabled")
+                    page.locator(".pg-intro-top button").click(timeout=5000)
                     page.get_by_role("button", name="Open SLAM simulator").wait_for(state="visible")
                     mission = page.get_by_role("heading", name="Engineering, in motion.")
                     mission.scroll_into_view_if_needed()
