@@ -6,7 +6,12 @@ export const W=900,H=500,CELL=10,NX=90,NY=50,RANGE=230;
 // Photo-inspired courtyard: north facade, east walkway edge, and a tapered lawn island.
 // The outer boundary is a simulated safety perimeter, not a surveyed campus boundary.
 export const lawn: readonly (readonly [number,number])[] = [[350,145],[690,145],[620,330],[250,330]];
-export const walls:Segment[]=[[40,40,860,40],[860,40,860,460],[860,460,40,460],[40,460,40,40],...lawn.map(([x,y],k):Segment=>[x,y,...lawn[(k+1)%lawn.length]])];
+// The uploaded oblique aerial reference shows a large central lawn and a
+// second narrow grass strip beside the opposite wing. These are schematic
+// local simulation coordinates, not surveyed or photo-rectified measurements.
+export const sideLawn: readonly (readonly [number,number])[] = [[818,150],[839,150],[839,345],[818,345]];
+export const lawns=[lawn,sideLawn] as const;
+export const walls:Segment[]=[[40,40,860,40],[860,40,860,460],[860,460,40,460],[40,460,40,40],...lawns.flatMap(poly=>poly.map(([x,y],k):Segment=>[x,y,...poly[(k+1)%poly.length]]))];
 
 const cross=(ax:number,ay:number,bx:number,by:number)=>ax*by-ay*bx;
 export function ray(p:Pose,a:number):Beam{const dx=Math.cos(p.a+a),dy=Math.sin(p.a+a);let r=RANGE;for(const [x,y,X,Y] of walls){const sx=X-x,sy=Y-y,d=cross(dx,dy,sx,sy);if(Math.abs(d)<1e-8)continue;const t=cross(x-p.x,y-p.y,sx,sy)/d,u=cross(x-p.x,y-p.y,dx,dy)/d;if(t>=0&&u>=0&&u<=1&&t<r)r=t;}return {a,r,hit:r<RANGE};}
@@ -51,8 +56,8 @@ export function insidePolygon(x:number,y:number,polygon:readonly (readonly [numb
   }
   return inside;
 }
-export function canMove(p:Pose){return p.x>40&&p.x<860&&p.y>40&&p.y<460&&!insidePolygon(p.x,p.y,lawn)&&walls.every(([x,y,X,Y])=>{const dx=X-x,dy=Y-y,t=Math.max(0,Math.min(1,((p.x-x)*dx+(p.y-y)*dy)/(dx*dx+dy*dy)));return Math.hypot(p.x-x-t*dx,p.y-y-t*dy)>19;});}
-export const route=[{x:100,y:380},{x:155,y:220},{x:210,y:95},{x:450,y:95},{x:760,y:95},{x:790,y:260},{x:760,y:400},{x:450,y:400},{x:100,y:380}];
+export function canMove(p:Pose){return p.x>40&&p.x<860&&p.y>40&&p.y<460&&!lawns.some(poly=>insidePolygon(p.x,p.y,poly))&&walls.every(([x,y,X,Y])=>{const dx=X-x,dy=Y-y,t=Math.max(0,Math.min(1,((p.x-x)*dx+(p.y-y)*dy)/(dx*dx+dy*dy)));return Math.hypot(p.x-x-t*dx,p.y-y-t*dy)>19;});}
+export const route=[{x:100,y:380},{x:155,y:220},{x:210,y:95},{x:450,y:95},{x:750,y:95},{x:758,y:260},{x:750,y:400},{x:450,y:400},{x:100,y:380}];
 
 // Synthetic camera: project a textured planar scene into a forward pinhole view.
 // Pixel-domain Sobel gradient magnitude; independent of the occupancy estimator.
