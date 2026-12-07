@@ -316,6 +316,7 @@ export function CampusFlight({
     let pointerX = 0;
     let slamPose: Pose | undefined;
     let slamActive = false;
+    let introScene = 0;
     const rotorParts: THREE.Object3D[] = [];
     const basePath = process.env.GITHUB_ACTIONS === "true" ? "/personalportfolio" : "";
 
@@ -400,8 +401,13 @@ export function CampusFlight({
     const stateListener = (event: Event) => {
       slamActive = Boolean((event as CustomEvent<{ active: boolean }>).detail?.active);
     };
+    const sceneListener = (event: Event) => {
+      const sceneIndex = (event as CustomEvent<{ stage: number }>).detail?.stage;
+      if (Number.isInteger(sceneIndex)) introScene = sceneIndex;
+    };
     window.addEventListener("pg-slam-pose", poseListener);
     window.addEventListener("pg-slam-state", stateListener);
+    window.addEventListener("pg-intro-stage", sceneListener);
     const onPointerMove = (event: PointerEvent) => {
       pointerX = (event.clientX / window.innerWidth) * 2 - 1;
     };
@@ -566,7 +572,7 @@ export function CampusFlight({
       if (humanoid) {
         const elapsed = start ? (now - start) / 1000 : (now - ambientStart) / 1000;
         const chapterAttention = (activeChapter - 2) * 0.08;
-        const greeting = introPlayed && elapsed > 5.4 && elapsed < 9;
+        const greeting = introPlayed && introScene === 3;
         animateICub(humanoid, elapsed, motionAllowed ? pointerX * 0.65 + chapterAttention : 0, greeting);
       }
       if (mobileRig) {
@@ -645,6 +651,7 @@ export function CampusFlight({
       window.removeEventListener("pointermove", onPointerMove);
       window.removeEventListener("pg-slam-pose", poseListener);
       window.removeEventListener("pg-slam-state", stateListener);
+      window.removeEventListener("pg-intro-stage", sceneListener);
       document.removeEventListener("visibilitychange", resume);
       motionPreference.removeEventListener("change", motionChange);
       cancelAnimationFrame(frame);
