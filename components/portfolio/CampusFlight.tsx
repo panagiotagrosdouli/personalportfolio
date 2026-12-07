@@ -796,6 +796,8 @@ export function CampusFlight({
         scene.fog=new THREE.Fog(0xb9cbd4,Math.max(75,groundExtent*.65),Math.max(170,groundExtent*1.6));
 
         const mappedBounds=new THREE.Box3().setFromObject(buildingGroup);
+        campusOverview.copy(mappedBounds.getCenter(new THREE.Vector3()));
+        campusOverviewRadius=Math.max(mappedBounds.getSize(new THREE.Vector3()).x,mappedBounds.getSize(new THREE.Vector3()).z)/2;
         const west=mappedBounds.min.x-8,east=mappedBounds.max.x+8;
         const north=mappedBounds.min.z-8,south=mappedBounds.max.z+8;
         const altitude=mappedBounds.max.y+9;
@@ -1079,6 +1081,10 @@ export function CampusFlight({
     }, { threshold: [0.25, 0.5, 0.75] });
     chapterNodes.forEach((node) => chapterObserver.observe(node));
     const cameraGoal = new THREE.Vector3(0, 3.8, 11);
+    const campusOverview=new THREE.Vector3();
+    let campusOverviewRadius=0;
+    const cinematicTarget=new THREE.Vector3(0,1.3,0);
+    const cinematicLook=new THREE.Vector3();
     let slamCameraMode = "orbit";
     let orbitAngle = 0.7;
     let orbitPitch = 0.65;
@@ -1472,12 +1478,25 @@ export function CampusFlight({
         element.dataset.flightCamera=mode;
         element.dataset.flightControl="manual";
       } else if (introMode.current) {
-        camera.position.set(
-          drone.position.x + 3 * (1 - progress),
-          drone.position.y + 1.6 + 0.8 * progress,
-          drone.position.z + 4 + 4.5 * progress,
-        );
-        camera.lookAt(drone.position.x, Math.max(1, drone.position.y - 0.65), drone.position.z - 0.8);
+        // Follow the takeoff and landing, but during the survey use a wide
+        // aerial composition derived from the actual mapped bounds and aspect.
+        const overview=mappedReady?Math.min(1,Math.max(0,(progress-.06)/.16),Math.max(0,(.94-progress)/.14)):0;
+        const blend=overview*overview*(3-2*overview);
+        cameraGoal.set(drone.position.x+3*(1-progress),drone.position.y+1.6+.8*progress,drone.position.z+4+4.5*progress);
+        cinematicLook.set(drone.position.x,Math.max(1,drone.position.y-.65),drone.position.z-.8);
+        if(blend>0){
+          const halfFov=THREE.MathUtils.degToRad(camera.fov/2);
+          const limitingFov=Math.min(halfFov,Math.atan(Math.tan(halfFov)*camera.aspect));
+          const distance=campusOverviewRadius*1.65/Math.tan(limitingFov);
+          const angle=-Math.PI*.35+progress*Math.PI*.65;
+          const eye=new THREE.Vector3(campusOverview.x+Math.cos(angle)*distance*.50,campusOverview.y+distance*.88,campusOverview.z+Math.sin(angle)*distance*.50);
+          cameraGoal.lerp(eye,blend);
+          cinematicLook.lerp(campusOverview,blend);
+        }
+        camera.position.lerp(cameraGoal,1-Math.exp(-2.2*dt));
+        cinematicTarget.lerp(cinematicLook,1-Math.exp(-3*dt));
+        camera.lookAt(cinematicTarget);
+        element.dataset.flightCamera=blend>.8?"campus-overview":"cinematic-follow";
       } else if (slamActive && introScene === 3 && humanoid) {
         element.dataset.storyScene = "humanoid";
         element.dataset.cameraSubject = "humanoid";
