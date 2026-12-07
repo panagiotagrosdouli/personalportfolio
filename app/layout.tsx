@@ -26,7 +26,7 @@ const jsonLd = {
   url: siteUrl,
   sameAs: ["https://github.com/panagiotagrosdouli"],
   knowsAbout: ["Robotics", "SLAM", "Visual-Inertial Odometry", "Sensor Fusion", "Risk-Aware Navigation", "Computer Vision", "AI for Robotics"],
-  affiliation: { "@type": "CollegeOrUniversity", name: "Democritus University of Thrace" },
+  alumniOf: { "@type": "CollegeOrUniversity", name: "Democritus University of Thrace" },
 };
 
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
