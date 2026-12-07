@@ -1339,7 +1339,7 @@ export function CampusFlight({
         <span ref={storyMarker}>01 / THE BEGINNING</span>
         <strong>Democritus University of Thrace</strong>
         <p>Where it all began. Kimmeria campus, Xanthi — actual aerial photography and a reconstructed quadrotor scene.</p>
-        <small>Actual campus photograph precedes a simulated 3D flight and LiDAR on approximate geometry</small>
+        <small>Original photography · interactive flight uses approximate simulated geometry</small>
       </div>
       {intro && <dialog ref={referenceDialog} aria-labelledby="campus-reference-title" onClose={()=>flightKeys.current.clear()} style={{width:"min(92vw, 900px)",maxHeight:"86dvh",overflow:"auto",background:"#f5f4ef",color:"#222",border:"1px solid #aaa",borderRadius:8,padding:20}}>
         <button type="button" onClick={()=>referenceDialog.current?.close()} style={{float:"right"}}>Return to simulation</button>
@@ -1350,7 +1350,7 @@ export function CampusFlight({
           <figcaption>Gepsimos, September 2026 · <a href="https://commons.wikimedia.org/wiki/File:Democritus_University_of_Thrace_buildings_in_Xanthi.jpg" target="_blank" rel="noreferrer">Original photograph</a> · <a href="https://creativecommons.org/publicdomain/zero/1.0/" target="_blank" rel="noreferrer">CC0 1.0</a></figcaption>
         </figure>
         <figure style={{margin:"16px 0"}}>
-          <Image src="https://upload.wikimedia.org/wikipedia/commons/c/cc/Xanthi_university_campus.jpg" alt="Real campus roadside, grass, trees and mountain landscape near the Civil Engineering department" width={1600} height={720} unoptimized loading="lazy" style={{width:"100%",height:"auto"}} />
+          <Image src={(process.env.GITHUB_ACTIONS==="true"?"/personalportfolio":"")+"/media/duth-campus-landscape.jpg"} alt="Real campus roadside, grass, trees and mountain landscape near the Civil Engineering department" width={1600} height={720} unoptimized loading="lazy" style={{width:"100%",height:"auto"}} />
           <figcaption>Efsevia Makri · campus landscape reference, not an identified ECE facade · <a href="https://commons.wikimedia.org/wiki/File:Xanthi_university_campus.jpg" target="_blank" rel="noreferrer">Original unmodified photograph</a> · <a href="https://creativecommons.org/licenses/by-sa/3.0/" target="_blank" rel="noreferrer">CC BY-SA 3.0</a></figcaption>
         </figure>
         <h3>Mapped building footprint</h3>
@@ -1362,7 +1362,7 @@ export function CampusFlight({
         <p><a href="https://www.ee.duth.gr/en/the-department/facilities/" target="_blank" rel="noreferrer">Official ECE facilities and building layouts</a></p>
       </dialog>}
       {intro && flightReady && <aside className="pg-flight-console" aria-label="Drone flight controls">
-        <button type="button" onClick={()=>{flightKeys.current.clear();referenceDialog.current?.showModal();}}>View real campus photographs</button>
+        <button type="button" onClick={()=>{flightKeys.current.clear();referenceDialog.current?.showModal();}}>View original campus photographs</button>
         {!pilot ? <button type="button" onClick={takeControl}>Explore campus · Fly the drone</button> : <>
           <strong>MANUAL FLIGHT</strong><span aria-live="off">{flightHud}</span>
           <button type="button" onClick={()=>{flightKeys.current.clear();pilotRef.current=false;setPilot(false);}}>Resume autonomous survey</button>
