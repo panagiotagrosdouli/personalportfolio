@@ -174,20 +174,26 @@ export function loadTurtlebot3(basePath: string) {
   return loadUrdfRobot(basePath, "turtlebot3", "TurtleBot3 Burger");
 }
 export function animateICub(rig: ICubRig, elapsedSeconds: number, pointerX = 0, greeting = false) {
-  const wave = greeting ? Math.max(0, Math.min(1, (elapsedSeconds - 5) / 2)) : 0;
-  const motion = greeting && wave > 0 ? Math.sin(elapsedSeconds * 7) * wave : 0;
+  const rise = THREE.MathUtils.smoothstep(elapsedSeconds, 5, 6.1);
+  const settle = 1 - THREE.MathUtils.smoothstep(elapsedSeconds, 7.4, 8.6);
+  const wave = greeting ? rise * settle : 0;
+  const motion = wave > 0 ? Math.sin(elapsedSeconds * 7) * wave : 0;
+  const idle = Math.sin(elapsedSeconds * 0.24);
   const poses: Record<string, number> = {
-    neck_yaw: THREE.MathUtils.clamp(pointerX * 0.18, -0.22, 0.22),
+    neck_yaw: THREE.MathUtils.clamp(pointerX * 0.18 + Math.sin(elapsedSeconds * 0.19) * 0.025, -0.22, 0.22),
     neck_pitch: Math.sin(elapsedSeconds * 0.42) * 0.025,
-    r_shoulder_pitch: -0.28 - 0.82 * wave,
+    r_shoulder_pitch: -0.28 + idle * 0.025 - 0.82 * wave,
     r_shoulder_roll: -0.18 + 0.32 * wave,
     r_elbow: -0.25 - Math.abs(motion) * 0.48,
     r_wrist_pitch: Math.sin(elapsedSeconds * 7) * 0.16 * wave,
     l_shoulder_pitch: -0.12 + Math.sin(elapsedSeconds * 0.38) * 0.035,
+    l_shoulder_roll: -0.035 + idle * 0.018,
   };
+  const desired = new THREE.Quaternion();
   for (const [name, joint] of rig.joints) {
     const angle = THREE.MathUtils.clamp(poses[name] ?? 0, joint.lower, joint.upper);
-    joint.node.quaternion.setFromAxisAngle(joint.axis, angle);
+    desired.setFromAxisAngle(joint.axis, angle);
+    joint.node.quaternion.slerp(desired, 0.12);
   }
 }
 export function animateTurtlebot3(rig: RobotRig, seconds: number, moving: boolean) {
