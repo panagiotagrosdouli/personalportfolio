@@ -243,7 +243,16 @@ export function CampusFlight({
       parent.add(mesh);
       return mesh;
     };
-    const obstacles: { name: string; bounds: THREE.Box3 }[] = [];
+    type CampusObstacle={name:string;bounds:THREE.Box3;triangle?:THREE.Triangle};
+    const obstacles: CampusObstacle[] = [];
+    // Exact triangle-vs-box narrow phase for the mapped polygon extrusion.
+    const intersectsObstacle=(bounds:THREE.Box3, obstacle:CampusObstacle)=>bounds.intersectsBox(obstacle.bounds)&&(!obstacle.triangle||new THREE.Box3(new THREE.Vector3(bounds.min.x-.08,-.01,bounds.min.z-.08),new THREE.Vector3(bounds.max.x+.08,.01,bounds.max.z+.08)).intersectsTriangle(obstacle.triangle));
+    const cameraCollisionBox=new THREE.Box3();
+    const cameraIntersectsObstacle=(sphere:THREE.Sphere,obstacle:CampusObstacle)=>{
+      if(!sphere.intersectsBox(obstacle.bounds))return false;
+      if(!obstacle.triangle)return true;
+      return intersectsObstacle(cameraCollisionBox.setFromCenterAndSize(sphere.center,new THREE.Vector3().setScalar(sphere.radius*2)),obstacle);
+    };
     const registerObstacle = (name: string, mesh: THREE.Mesh, clearance = 0.08) => {
       mesh.updateMatrixWorld(true);
       if (name.startsWith("lab-")) return;
@@ -581,7 +590,18 @@ export function CampusFlight({
         illustrativeObjects.forEach(object=>{object.visible=false;});
         for(let i=obstacles.length-1;i>=0;i--)if(illustrativeObstacles.has(obstacles[i]))obstacles.splice(i,1);
         for(let i=surfaces.length-1;i>=0;i--)if(illustrativeSurfaces.has(surfaces[i]))surfaces.splice(i,1);
-        scene.add(mesh);surfaces.push(mesh);registerObstacle("mapped-ece-conservative-envelope",mesh);
+        scene.add(mesh);surfaces.push(mesh);
+        // Triangulate the horizontal footprint, then use triangular prisms.
+        // A rectangle enclosing each triangle is only a broad phase; the
+        // projected collision box must also overlap the actual plan triangle.
+        const triangles=THREE.ShapeUtils.triangulateShape(points.slice(0,-1),[]);
+        const vertices=points.slice(0,-1);
+        for(const [a,b,c] of triangles){
+          const triangle=new THREE.Triangle(...[a,b,c].map(i=>new THREE.Vector3(vertices[i].x,0,-vertices[i].y)) as [THREE.Vector3,THREE.Vector3,THREE.Vector3]);
+          const bounds=new THREE.Box3().setFromPoints([triangle.a,triangle.b,triangle.c]);
+          bounds.max.y=9;bounds.expandByScalar(.08);
+          obstacles.push({name:"mapped-ece-solid",bounds,triangle});
+        }
         const groundExtent=Math.max(110,bounds.getSize(new THREE.Vector2()).length()*2+40);
         box(groundExtent,.15,groundExtent,-groundExtent/4,-.23,0,grass);
         camera.far=Math.max(180,groundExtent*2);camera.updateProjectionMatrix();
@@ -909,7 +929,7 @@ export function CampusFlight({
     const cameraSample = new THREE.Vector3();
     const cameraCandidate = new THREE.Vector3();
     let cameraInitialized = false;
-    const cameraClear = (point: THREE.Vector3) => { cameraProbe.center.copy(point); return !obstacles.some(obstacle => cameraProbe.intersectsBox(obstacle.bounds)); };
+    const cameraClear = (point: THREE.Vector3) => { cameraProbe.center.copy(point); return !obstacles.some(obstacle => cameraIntersectsObstacle(cameraProbe,obstacle)); };
     let collisionFrames = 0;
     const origin = new THREE.Vector3();
     const direction = new THREE.Vector3();
@@ -1056,7 +1076,7 @@ export function CampusFlight({
               if(droneLocalBounds)pilotBounds.copy(droneLocalBounds).translate(pilotCandidate).expandByScalar(.15);
               else pilotBounds.setFromCenterAndSize(pilotCandidate,new THREE.Vector3(2,1,2));
               // The launch pad is the intentional support surface during vertical lift-off.
-              surveyBlocked=obstacles.some(obstacle=>!(surveyIndex===1&&obstacle.name==="takeoff-pad-roof")&&pilotBounds.intersectsBox(obstacle.bounds));
+              surveyBlocked=obstacles.some(obstacle=>!(surveyIndex===1&&obstacle.name==="takeoff-pad-roof")&&intersectsObstacle(pilotBounds,obstacle));
               if(!surveyBlocked){drone.position.copy(pilotCandidate);surveyBlockedTime=0;}
               else {surveyVelocity.set(0,0,0);surveyBlockedTime+=dt;}
               if(surveyBlockedTime>2){pilotRef.current=true;setPilot(true);setFlightHud("Survey blocked · Manual recovery required");surveyBlockedTime=0;}
@@ -1085,7 +1105,7 @@ export function CampusFlight({
             pilotBounds.copy(droneLocalBounds).translate(pilotCandidate);
             pilotBounds.expandByScalar(.35);
           }else pilotBounds.setFromCenterAndSize(pilotCandidate,new THREE.Vector3(2,1,2));
-          if(!obstacles.some(obstacle=>pilotBounds.intersectsBox(obstacle.bounds)))drone.position.copy(pilotCandidate);
+          if(!obstacles.some(obstacle=>intersectsObstacle(pilotBounds,obstacle)))drone.position.copy(pilotCandidate);
           else pilotVelocity.set(0,0,0);
 
         }
@@ -1310,7 +1330,7 @@ export function CampusFlight({
       let droneCollision = "none";
       if (drone.visible && droneLocalBounds) {
         droneBounds.copy(droneLocalBounds).applyMatrix4(drone.matrixWorld);
-        droneCollision = obstacles.find((obstacle) => droneBounds.intersectsBox(obstacle.bounds))?.name ?? "none";
+        droneCollision = obstacles.find((obstacle) => intersectsObstacle(droneBounds,obstacle))?.name ?? "none";
       }
       if (cameraInitialized) {
         const candidate = cameraCandidate.copy(camera.position);
@@ -1324,7 +1344,7 @@ export function CampusFlight({
       previousCamera.copy(camera.position);
       cameraInitialized = true;
       cameraProbe.center.copy(camera.position);
-      const cameraCollision = obstacles.find((obstacle) => cameraProbe.intersectsBox(obstacle.bounds))?.name ?? "none";
+      const cameraCollision = obstacles.find((obstacle) => cameraIntersectsObstacle(cameraProbe,obstacle))?.name ?? "none";
       if (droneCollision !== "none" || cameraCollision !== "none") collisionFrames += 1;
       element.dataset.droneCollision = droneCollision;
       element.dataset.cameraCollision = cameraCollision;
