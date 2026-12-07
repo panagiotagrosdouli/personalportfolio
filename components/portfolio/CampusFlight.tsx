@@ -428,13 +428,13 @@ export function CampusFlight({
       if (!ctx) return;
       ctx.fillStyle="#e9e5db";ctx.fillRect(0,0,1024,256);
       ctx.fillStyle="#20363b";ctx.font="bold 80px sans-serif";ctx.fillText(label,48,105);
-      ctx.font="40px sans-serif";ctx.fillText("ΔΠΘ  ·  ΗΜΜΥ  ·  ΚΙΜΜΕΡΙΑ",48,184);
+      ctx.font="40px sans-serif";ctx.fillText("DUTH  ·  ECE  ·  KIMMERIA",48,184);
       const texture=new THREE.CanvasTexture(canvas);texture.colorSpace=THREE.SRGBColorSpace;
       const sign=new THREE.Mesh(new THREE.PlaneGeometry(5.2,1.3),new THREE.MeshBasicMaterial({map:texture,side:THREE.DoubleSide}));
       sign.rotation.y=Math.PI/2;sign.position.set(x,2.4,z);scene.add(sign);
     };
-    addCampusSign("ΚΤΙΡΙΟ Α",1.58,-24);
-    addCampusSign("ΚΤΙΡΙΟ Β",-5.38,24);
+    addCampusSign("BUILDING A",1.58,-24);
+    addCampusSign("BUILDING B",-5.38,24);
     // Photo-informed entrance treatment; dimensions remain illustrative.
     const columnRed = material(0xb24d32,0.06,0.67);
     const entranceGlass = new THREE.MeshStandardMaterial({color:0x557c88,metalness:0.35,roughness:0.24});
@@ -767,6 +767,22 @@ export function CampusFlight({
     }, { threshold: [0.25, 0.5, 0.75] });
     chapterNodes.forEach((node) => chapterObserver.observe(node));
     const cameraGoal = new THREE.Vector3(0, 3.8, 11);
+    let slamCameraMode = "orbit";
+    let orbitAngle = 0.7;
+    let orbitPitch = 0.65;
+    const cameraModeListener = (event:Event) => {
+      const mode=(event as CustomEvent<{mode:string}>).detail?.mode;
+      if(["orbit","follow","top","front","left","right","rear"].includes(mode))slamCameraMode=mode;
+    };
+    const cameraRotateListener=(event:Event)=>{
+      const detail=(event as CustomEvent<{dx:number;dy:number}>).detail;
+      if(!detail || !Number.isFinite(detail.dx) || !Number.isFinite(detail.dy))return;
+      slamCameraMode="free";
+      orbitAngle+=detail.dx*0.012;
+      orbitPitch=THREE.MathUtils.clamp(orbitPitch+detail.dy*0.008,0.28,1.35);
+    };
+    window.addEventListener("pg-slam-camera",cameraModeListener);
+    window.addEventListener("pg-slam-camera-rotate",cameraRotateListener);
     const robotTarget = new THREE.Vector3();
     const robotEuler = new THREE.Euler(0, 0, 0);
     const robotQuaternion = new THREE.Quaternion();
@@ -1048,9 +1064,23 @@ export function CampusFlight({
       } else if (slamActive && mobileRig) {
         element.dataset.storyScene = "slam";
         element.dataset.cameraSubject = "turtlebot3";
-        cameraGoal.set(THREE.MathUtils.clamp(robot.position.x + 2.4, -4.25, 4.25), 5.2, robot.position.z + 4.4);
+        const heading=physicalPose?.a ?? 0;
+        if(slamCameraMode==="orbit")orbitAngle+=dt*0.48;
+        else if(slamCameraMode==="follow"||slamCameraMode==="rear")orbitAngle=heading+Math.PI;
+        else if(slamCameraMode==="front")orbitAngle=heading;
+        else if(slamCameraMode==="left")orbitAngle=heading-Math.PI/2;
+        else if(slamCameraMode==="right")orbitAngle=heading+Math.PI/2;
+        if(slamCameraMode==="top")cameraGoal.set(robot.position.x,10.5,robot.position.z+0.01);
+        else {
+          const pitch=slamCameraMode==="free"?orbitPitch:0.72;
+          const radius=5.8;
+          cameraGoal.set(robot.position.x+Math.cos(orbitAngle)*Math.cos(pitch)*radius,0.7+Math.sin(pitch)*radius,robot.position.z+Math.sin(orbitAngle)*Math.cos(pitch)*radius);
+        }
+        // Keep the eye above the courtyard facade when traversing the north side.
+        if(cameraGoal.z < -2.35) cameraGoal.y=Math.max(cameraGoal.y,3.8);
         camera.position.lerp(cameraGoal, 1 - Math.exp(-3.4 * dt));
-        camera.lookAt(robot.position.x, 0.88, robot.position.z);
+        camera.lookAt(robot.position.x, 0.5, robot.position.z);
+        element.dataset.slamCamera=slamCameraMode;
         sun.intensity = 2.75;
       } else {
         element.dataset.storyScene = "homepage";
@@ -1104,6 +1134,8 @@ export function CampusFlight({
       window.removeEventListener("pg-slam-sensor",sensorListener);
       window.removeEventListener("pg-slam-wheels", wheelsListener);
       window.removeEventListener("pg-slam-state", stateListener);
+      window.removeEventListener("pg-slam-camera",cameraModeListener);
+      window.removeEventListener("pg-slam-camera-rotate",cameraRotateListener);
       window.removeEventListener("pg-intro-stage", sceneListener);
       document.removeEventListener("visibilitychange", resume);
       motionPreference.removeEventListener("change", motionChange);

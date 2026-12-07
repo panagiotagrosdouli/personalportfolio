@@ -29,6 +29,8 @@ export function RobotIntro() {
   const [voice, setVoice] = useState(false);
   const [manual, setManual] = useState(false);
   const [engineering, setEngineering] = useState(false);
+  const [cameraMode,setCameraMode]=useState("orbit");
+  const cameraDrag=useRef<{x:number;y:number}|null>(null);
   const engineeringRef = useRef(false);
   const doneAtRef = useRef(0);
   const flightPending = useRef(false);
@@ -147,7 +149,7 @@ export function RobotIntro() {
     let waypoint = 1;
     let frames = 0;
     let animationFrame = 0;
-    let startedAt = 0;
+
     let lastFrame = 0;
     let lastScan = 0;
     let seed = 2026;
@@ -188,7 +190,7 @@ export function RobotIntro() {
 
     const draw = (now: number) => {
       if (document.hidden) { lastFrame = 0; animationFrame = requestAnimationFrame(draw); return; }
-      if (!startedAt) startedAt = now;
+
       const deltaTime = Math.min(0.12, (now - (lastFrame || now)) / 1000);
       lastFrame = now;
       simulatedTime += deltaTime * 1000;
@@ -257,7 +259,7 @@ export function RobotIntro() {
         }
       }
 
-      if ((waypoint >= route.length || (now - startedAt > 7500 && scans >= 8)) && !manualRef.current && !engineeringRef.current && !doneAtRef.current) {
+      if ((waypoint >= route.length && Math.abs(linearVelocity)<2 && Math.abs(angularVelocity)<0.05 && scans>=12) && !manualRef.current && !engineeringRef.current && !doneAtRef.current) {
         doneAtRef.current = now;
         setStage(3);
       } else if (!doneAtRef.current && frames++ % 60 === 0) {
@@ -454,6 +456,11 @@ export function RobotIntro() {
         </div>
         <p className="pg-sim-legend">Map and pose marker: SLAM estimate · white outline: simulated ground truth · amber: biased odometry baseline. Units are simulator units; camera imagery is synthetic. The 3D TurtleBot shows simulated ground truth; the map marker shows the estimated pose. Cyan 3D rays show noisy LiDAR measurements in the shared courtyard geometry, inspired by a campus photograph; dimensions are illustrative.</p>
       </>}
+      {stage!==3 && <div className="pg-camera-panel" aria-label="SLAM camera controls">
+        <span>CAMERA VIEW</span>
+        {["orbit","follow","top","front","left","right","rear"].map(mode=><button type="button" key={mode} aria-pressed={cameraMode===mode} onClick={()=>{setCameraMode(mode);window.dispatchEvent(new CustomEvent("pg-slam-camera",{detail:{mode}}));}}>{mode[0].toUpperCase()+mode.slice(1)}</button>)}
+        <button type="button" className="pg-camera-drag" aria-label="Rotate camera; use arrow keys or drag" aria-pressed={cameraMode==="free"} onKeyDown={event=>{const delta:Record<string,[number,number]>={ArrowLeft:[-15,0],ArrowRight:[15,0],ArrowUp:[0,15],ArrowDown:[0,-15]};if(!delta[event.key])return;event.preventDefault();event.stopPropagation();const [dx,dy]=delta[event.key];setCameraMode("free");window.dispatchEvent(new CustomEvent("pg-slam-camera-rotate",{detail:{dx,dy}}));}} onPointerDown={event=>{event.currentTarget.setPointerCapture(event.pointerId);cameraDrag.current={x:event.clientX,y:event.clientY};}} onPointerMove={event=>{if(!cameraDrag.current)return;const dx=event.clientX-cameraDrag.current.x,dy=event.clientY-cameraDrag.current.y;cameraDrag.current={x:event.clientX,y:event.clientY};setCameraMode("free");window.dispatchEvent(new CustomEvent("pg-slam-camera-rotate",{detail:{dx,dy}}));}} onPointerUp={()=>{cameraDrag.current=null;}} onPointerCancel={()=>{cameraDrag.current=null;}}>Drag to rotate ↔</button>
+      </div>}
       <div className="pg-drive-controls">
         <span>{manual ? "Manual mode" : "Autonomous demo"} · WASD / arrows</span>
         {[["ArrowLeft", "←"], ["ArrowUp", "↑"], ["ArrowDown", "↓"], ["ArrowRight", "→"]].map(([key, label]) =>

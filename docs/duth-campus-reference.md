@@ -13,3 +13,5 @@ No photograph is copied into the site. All geometry is original procedural geome
 
 ## Courtyard SLAM
 The visitor-supplied photograph informs the courtyard scene: light paving, white facade, reddish facade accents, dark openings, and a tapered grass island. The scene uses an illustrative enclosed navigation area and simplified curb heights; it is not a measured model. SLAM rays and collision checks share the same planar segments. The route loops around the lawn; this is a simulated route, not a recorded experiment or validated loop-closure algorithm.
+
+Official photographic source verified: https://www.ee.duth.gr/wp-content/uploads/Odigos-Spoudon-2010-2011.pdf (cover, p. 1), showing the white overhang, continuous upper glazing, orange-red cylindrical columns and glazed ground-level entrance. Official facilities page gives gross floor areas A 6606.43 m² and B 5119.71 m², not footprints. The procedural model is not metrically calibrated to these areas.
