@@ -166,8 +166,8 @@ export function CampusFlight({
       renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false });
     } catch {
       let frame=0;
-      const began=performance.now();
-      const tick=(now:number)=>{if(!introMode.current||photoGate(now,began))finish.current();else frame=requestAnimationFrame(tick);};
+      let began: number | undefined;
+      const tick=(now:number)=>{began ??= now;if(!introMode.current||photoGate(now,began))finish.current();else frame=requestAnimationFrame(tick);};
       frame=requestAnimationFrame(tick);
       return ()=>cancelAnimationFrame(frame);
     }
