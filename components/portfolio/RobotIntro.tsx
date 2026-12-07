@@ -237,26 +237,28 @@ export function RobotIntro() {
       }
 
       if (mapDirty && occupancyContext) {
-        occupancyContext.fillStyle = "#091a2b";
+        occupancyContext.fillStyle = "#92999f";
         occupancyContext.fillRect(0, 0, W, H);
         for (let y = 0; y < NY; y += 1) for (let x = 0; x < NX; x += 1) {
           const value = map[y * NX + x];
           if (Math.abs(value) < 0.2) continue;
           const probability = occupancyProbability(value);
-          occupancyContext.fillStyle = value > 0 ? `rgba(111,225,230,${(probability-0.5)*1.9})` : `rgba(42,112,137,${(0.5-probability)*0.8})`;
-          occupancyContext.fillRect(x * CELL + 1, y * CELL + 1, CELL - 2, CELL - 2);
+          const gray=Math.round(245-220*probability);
+          occupancyContext.fillStyle = `rgb(${gray},${gray},${gray})`;
+          // Unknown cells remain grey; observed cells use continuous occupancy evidence.
+          occupancyContext.fillRect(x * CELL, y * CELL, CELL, CELL);
         }
         mapDirty = false;
       }
       context.drawImage(occupancyCanvas, 0, 0);
       // Keep diagnostic trajectories distinct from occupancy probabilities.
       if(engineeringRef.current){
-        for(const [poses,color,dash] of [[sim.truthTrail,"#e8ebee",[6,5]],[sim.rawTrail,"#e6ad68",[3,5]]] as const){
+        for(const [poses,color,dash] of [[sim.truthTrail,"#356c34",[6,5]],[sim.rawTrail,"#a65b00",[3,5]]] as const){
           context.save();context.strokeStyle=color;context.lineWidth=1.6;context.setLineDash([...dash]);context.beginPath();
           poses.forEach((p,i)=>i?context.lineTo(p.x,p.y):context.moveTo(p.x,p.y));context.stroke();context.restore();
         }
       }
-      context.strokeStyle = "#4bc7d7";
+      context.strokeStyle = "#006c91";
       context.lineWidth = 2;
       context.beginPath();
       trail.forEach((pose, index) => index ? context.lineTo(pose.x, pose.y) : context.moveTo(pose.x, pose.y));
@@ -266,21 +268,21 @@ export function RobotIntro() {
         const beamAngle = estimate.a + beam.a;
         const x = estimate.x + beam.r * Math.cos(beamAngle);
         const y = estimate.y + beam.r * Math.sin(beamAngle);
-        context.strokeStyle = "rgba(121,217,229,0.14)";
+        context.strokeStyle = "rgba(0,115,91,0.16)";
         context.lineWidth = 1;
         context.beginPath();
         context.moveTo(estimate.x, estimate.y);
         context.lineTo(x, y);
         context.stroke();
         if (beam.hit) {
-          context.fillStyle = "#b6ffff";
+          context.fillStyle = "#c1272d";
           context.fillRect(x - 1, y - 1, 2, 2);
         }
       }
       context.save();
       context.translate(estimate.x, estimate.y);
       context.rotate(estimate.a);
-      context.strokeStyle = "#c8eeec";
+      context.strokeStyle = "#005b80";
       context.lineWidth = 2;
       context.beginPath();
       context.arc(0, 0, 8, 0, Math.PI * 2);
@@ -307,7 +309,8 @@ export function RobotIntro() {
         context.drawImage(edgeCanvas, 744, 363, 134, 80);
         context.fillText(`Pixel processing · ${edgeCount} edge pixels`, 595, 463);
       }
-      context.strokeStyle = "#f3b77b";
+      if(engineeringRef.current){
+      context.strokeStyle = "#a65b00";
       context.setLineDash([4, 4]);
       context.beginPath();
       context.moveTo(truth.x, truth.y);
@@ -315,10 +318,16 @@ export function RobotIntro() {
       context.stroke();
       context.setLineDash([]);
       context.strokeRect(biasedOdometry.x - 5, biasedOdometry.y - 5, 10, 10);
-      context.strokeStyle = "#e5eef5";
+      context.strokeStyle = "#356c34";
       context.beginPath();
       context.arc(truth.x, truth.y, 7, 0, Math.PI * 2);
       context.stroke();
+      }
+      context.save();context.fillStyle="#24303a";context.font="13px monospace";
+      context.fillRect(12,12,270,66);context.fillStyle="#fff";
+      context.fillText("OCCUPANCY GRID / LIVE",22,29);
+      for(const [color,label,x] of [["#92999f","Unknown",22],["#eeeeee","Free",110],["#202020","Occupied",179]] as const){context.fillStyle=color;context.fillRect(x,39,12,12);context.fillStyle="#fff";context.fillText(label,x+16,50);}
+      context.fillStyle="#fff";context.fillText("Red: LiDAR hits · Blue: estimate",22,67);context.restore();
 
       animationFrame = requestAnimationFrame(draw);
     };
@@ -447,7 +456,7 @@ export function RobotIntro() {
           <div><span>RECOVERY ATTEMPTS</span><strong>{stats.recovery}{stats.recovering ? " · TURNING" : ""}</strong></div>
           <div><span>SIMULATION TIME</span><strong>{stats.simTime.toFixed(1)} s</strong></div>
         </div>
-        <p className="pg-sim-legend">Map and pose marker: SLAM estimate · white outline: simulated ground truth · amber: uncorrected odometry baseline. * Metres use the illustrative rendering scale (1 u = 0.012 m), not surveyed distances. RMSE is sampled at scan updates in the known initial frame. The uncorrected odometry baseline integrates the same biased encoder increments as the scan-corrected estimator, without scan updates. Dashed white and amber paths indicate simulated truth and uncorrected odometry. Loop constraints use conservative scan-to-scan registration and anchored linearized keyframe correction, not a full nonlinear pose graph. Online RMSE is not retrospectively aligned. RPE uses adjacent scan poses. Camera imagery is synthetic. The 3D TurtleBot shows simulated ground truth; the map marker shows the estimated pose. Cyan 3D rays show noisy LiDAR measurements in the shared courtyard geometry, inspired by a campus photograph; dimensions are illustrative.</p>
+        <p className="pg-sim-legend">Grey: unknown · lighter cells: free evidence · darker cells: occupied evidence · red points: LiDAR returns projected at the estimated pose · blue path: SLAM estimate. Engineering mode only: green simulated truth and amber uncorrected odometry. * Metres use the illustrative rendering scale (1 u = 0.012 m), not surveyed distances. RMSE is sampled at scan updates in the known initial frame. The uncorrected odometry baseline integrates the same biased encoder increments as the scan-corrected estimator, without scan updates. Dashed green and amber paths indicate simulated truth and uncorrected odometry. Loop constraints use conservative scan-to-scan registration and anchored linearized keyframe correction, not a full nonlinear pose graph. Online RMSE is not retrospectively aligned. RPE uses adjacent scan poses. Camera imagery is synthetic. The 3D TurtleBot shows simulated ground truth; the map marker shows the estimated pose. Cyan 3D rays show noisy LiDAR measurements in the shared courtyard geometry, inspired by a campus photograph; dimensions are illustrative.</p>
       </>}
       {stage!==3 && <div className="pg-camera-panel" aria-label="SLAM camera controls">
         <span>CAMERA VIEW</span>
