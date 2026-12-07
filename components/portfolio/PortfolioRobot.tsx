@@ -194,7 +194,9 @@ export function PortfolioRobot() {
           : 0;
         eye.eye.scale.y = 1 - blink * 0.91;
       }
-      element.dataset.eyeGaze = robot.eyes.map((eye) => `${eye.iris.position.x.toFixed(4)},${eye.iris.position.y.toFixed(4)}`).join(";");
+      const gaze = robot.eyes.map((eye) => `${eye.iris.position.x.toFixed(4)},${eye.iris.position.y.toFixed(4)}`).join(";");
+      element.dataset.eyeGaze = gaze;
+      if (element.parentElement) element.parentElement.dataset.eyeGaze = gaze;
       if (time > blinkAt + 0.17) blinkAt = time + 3.2 + ((Math.sin(time * 0.37) + 1) * 0.6);
       renderer.render(scene, camera);
     };
