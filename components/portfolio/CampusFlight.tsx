@@ -1061,7 +1061,10 @@ export function CampusFlight({
       },
     );
 
-    void loadICub(basePath).then((rig) => {
+    let humanoidRequested=false,mobileRequested=false;
+    const requestHumanoid=()=>{
+      if(humanoidRequested||disposed)return;humanoidRequested=true;
+      void loadICub(basePath).then((rig) => {
       if (disposed) { disposeRig(rig); return; }
       window.clearTimeout(humanoidFallbackTimer);
       attachHumanoid(rig, true);
@@ -1073,7 +1076,10 @@ export function CampusFlight({
       }
     });
 
-    void loadTurtlebot3(basePath).then((rig) => {
+    };
+    const requestMobile=()=>{
+      if(mobileRequested||disposed)return;mobileRequested=true;
+      void loadTurtlebot3(basePath).then((rig) => {
       if (disposed) { disposeRig(rig); return; }
       window.clearTimeout(mobileFallbackTimer);
       attachMobile(rig, true);
@@ -1085,6 +1091,9 @@ export function CampusFlight({
       }
     });
 
+    };
+    const stagedMobileTimer=window.setTimeout(requestMobile,introMode.current?3500:0);
+    const stagedHumanoidTimer=window.setTimeout(requestHumanoid,introMode.current?7500:2500);
     const poseListener = (event: Event) => {
       const detail = (event as CustomEvent<Pose>).detail;
       if (detail && Number.isFinite(detail.x) && Number.isFinite(detail.y) && Number.isFinite(detail.a)) {
@@ -1352,6 +1361,8 @@ export function CampusFlight({
           surveyProgress=Math.max(surveyProgress,(surveyIndex-1+fraction)/(surveyRoute.length-1));
         }
         progress=surveyProgress;
+        if(progress>.12)requestMobile();
+        if(progress>.35)requestHumanoid();
         element.dataset.flightProgress = progress.toFixed(3);
         element.dataset.storyScene = progress < 0.48 ? "takeoff" : "perception";
         element.dataset.cameraSubject = "drone";
@@ -1753,6 +1764,8 @@ export function CampusFlight({
       window.clearTimeout(fallbackTimer);
       window.clearTimeout(humanoidFallbackTimer);
       window.clearTimeout(mobileFallbackTimer);
+      window.clearTimeout(stagedMobileTimer);
+      window.clearTimeout(stagedHumanoidTimer);
       window.removeEventListener("pointermove", onPointerMove);
       window.removeEventListener("pg-slam-pose", poseListener);
       window.removeEventListener("pg-slam-sensor",sensorListener);
