@@ -420,6 +420,7 @@ export function CampusFlight({
     let mobileRig: RobotRig | undefined;
     let refreshStatic = () => {};
     let ambientDroneFlying = false;
+    element.dataset.rendererStartedAt = String(performance.now());
     element.dataset.droneReady = "loading";
     element.dataset.icubReady = "loading";
     element.dataset.turtlebotReady = "loading";
@@ -516,6 +517,7 @@ export function CampusFlight({
         });
         scene.add(rig.root);
         element.dataset.icubReady = "true";
+        element.dataset.icubLoadedAt = String(performance.now());
         let meshCount = 0;
         rig.root.traverse((node) => { if (node instanceof THREE.Mesh) meshCount += 1; });
         element.dataset.icubMeshCount = String(meshCount);
@@ -535,7 +537,10 @@ export function CampusFlight({
         if (disposed) return;
         mobileRig = rig;
         rig.root.scale.setScalar(2.4);
-        rig.root.position.set(-2.45, 0, 0.9);
+        // `robot` already carries the estimated SLAM pose. A second local
+        // translation here applied the pose twice and left the mesh outside
+        // the camera's focus, as the real Chromium scene frames showed.
+        rig.root.position.set(0, 0, 0);
         rig.root.traverse((object) => {
           if (object instanceof THREE.Mesh) {
             object.castShadow = true;
@@ -545,6 +550,7 @@ export function CampusFlight({
         robot.add(rig.root);
         robot.visible = true;
         element.dataset.turtlebotReady = "true";
+        element.dataset.turtlebotLoadedAt = String(performance.now());
         let meshCount = 0;
         rig.root.traverse((node) => { if (node instanceof THREE.Mesh) meshCount += 1; });
         element.dataset.turtlebotMeshCount = String(meshCount);
@@ -850,16 +856,24 @@ export function CampusFlight({
       } else if (slamActive && introScene === 3 && humanoid) {
         element.dataset.storyScene = "humanoid";
         element.dataset.cameraSubject = "humanoid";
-        cameraGoal.set(humanoid.root.position.x + 1.45, 1.7, humanoid.root.position.z + 2.35);
+        const humanoidBounds = new THREE.Box3().setFromObject(humanoid.root);
+        const humanoidCenter = humanoidBounds.getCenter(new THREE.Vector3());
+        const humanoidSize = humanoidBounds.getSize(new THREE.Vector3());
+        const greetingHeight = Math.max(0.7, humanoidSize.y);
+        cameraGoal.set(humanoidCenter.x + greetingHeight * 0.62, humanoidCenter.y + greetingHeight * 0.12, humanoidCenter.z + greetingHeight * 1.8);
         camera.position.lerp(cameraGoal, 0.065);
-        camera.lookAt(humanoid.root.position.x, 0.88, humanoid.root.position.z);
+        camera.lookAt(humanoidCenter.x, humanoidCenter.y + greetingHeight * 0.08, humanoidCenter.z);
         sun.intensity = 2.9;
       } else if (slamActive && mobileRig) {
         element.dataset.storyScene = "slam";
         element.dataset.cameraSubject = "turtlebot3";
-        cameraGoal.set(robot.position.x + 1.8, 1.7, robot.position.z + 3.1);
+        const turtlebotBounds = new THREE.Box3().setFromObject(robot);
+        const turtlebotCenter = turtlebotBounds.getCenter(new THREE.Vector3());
+        const turtlebotSize = turtlebotBounds.getSize(new THREE.Vector3());
+        const framingHeight = Math.max(0.5, turtlebotSize.y);
+        cameraGoal.set(turtlebotCenter.x + framingHeight * 1.9, turtlebotCenter.y + framingHeight * 2.4, turtlebotCenter.z + framingHeight * 4.6);
         camera.position.lerp(cameraGoal, 0.09);
-        camera.lookAt(robot.position.x, 0.48, robot.position.z);
+        camera.lookAt(turtlebotCenter.x, turtlebotCenter.y + framingHeight * 0.32, turtlebotCenter.z);
         sun.intensity = 2.75;
       } else {
         element.dataset.storyScene = "homepage";

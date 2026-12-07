@@ -77,7 +77,7 @@ def main() -> int:
     failures: list[str] = []
     summary: list[dict[str, object]] = []
     page_count = 0
-    performance: dict[str, float] = {}
+    performance: dict[str, object] = {}
     removed_robot_assets = (
         ROOT / "components/portfolio/PortfolioMission.tsx",
         ROOT / "data/rosie600-cycle.json",
@@ -309,18 +309,18 @@ def main() -> int:
                     state = cinematic.evaluate("""() => {
                       const host=document.querySelector('.pg-campus-render');
                       const overlay=document.querySelector('.pg-intro-overlay');
-                      return {host:Boolean(host), started:Number(host?.dataset.timelineStart||0), scene:host?.dataset.storyScene||'',
+                      return {host:Boolean(host), started:Number(host?.dataset.timelineStart||0), rendererStarted:Number(host?.dataset.rendererStartedAt||0), droneLoaded:Number(host?.dataset.droneLoadedAt||0), scene:host?.dataset.storyScene||'',
                         subject:host?.dataset.cameraSubject||'', progress:Number(host?.dataset.flightProgress||0), drone:host?.dataset.droneReady||'',
                         droneMeshes:Number(host?.dataset.droneMeshCount||0), dronePosition:host?.dataset.dronePosition||'',
                         environment:host?.dataset.environmentReady||'', title:document.querySelector('.pg-campus-caption strong')?.textContent||'',
                         introCaption:document.querySelector('.pg-campus-caption p')?.textContent||'',
                         samples:Number(host?.dataset.pointCloudSamples||0), architectureHits:Number(host?.dataset.architectureHits||0),
                         turtlebot:host?.dataset.turtlebotReady||'', turtlebotVisible:host?.dataset.turtlebotVisible==='true',
-                        turtlebotMeshes:Number(host?.dataset.turtlebotMeshCount||0), slamPose:host?.dataset.slamPose||'',
+                        turtlebotMeshes:Number(host?.dataset.turtlebotMeshCount||0), turtlebotLoaded:Number(host?.dataset.turtlebotLoadedAt||0), slamPose:host?.dataset.slamPose||'',
                         turtlebotInFrame:host?.dataset.turtlebotInFrame==='true', turtlebotScreenArea:Number(host?.dataset.turtlebotScreenArea||0),
                         turtlebotScreenHeight:Number(host?.dataset.turtlebotScreenHeight||0),
                         humanoid:host?.dataset.icubReady||'', humanoidVisible:host?.dataset.humanoidVisible==='true',
-                        humanoidGreeting:host?.dataset.humanoidGreeting==='true', humanoidMeshes:Number(host?.dataset.icubMeshCount||0),
+                        humanoidGreeting:host?.dataset.humanoidGreeting==='true', humanoidMeshes:Number(host?.dataset.icubMeshCount||0), humanoidLoaded:Number(host?.dataset.icubLoadedAt||0),
                         humanoidInFrame:host?.dataset.humanoidInFrame==='true', humanoidScreenArea:Number(host?.dataset.humanoidScreenArea||0),
                         humanoidScreenHeight:Number(host?.dataset.humanoidScreenHeight||0),
                         stage:Number(host?.dataset.storyStage||0), scans:Number(overlay?.dataset.scans||0),
@@ -381,6 +381,14 @@ def main() -> int:
                     # Extract these frames from the recorded Chromium video after it
                     # closes, so screenshot work cannot stall the live scene clock.
                     performance["verified_cinematic_scenes"] = 4
+                    performance["scene_states"] = observed
+                    performance["scene_recording_seconds"] = {label: round(value - recording_started, 2) for label, value in scene_times.items()}
+                    performance["asset_timings_ms"] = {
+                        "renderer_mount_to_drone_loaded": round(observed["takeoff"]["droneLoaded"] - observed["takeoff"]["rendererStarted"], 1),
+                        "drone_loaded_to_timeline_start": round(observed["takeoff"]["started"] - observed["takeoff"]["droneLoaded"], 1),
+                        "turtlebot_loaded_at": observed.get("slam", {}).get("turtlebotLoaded", 0),
+                        "icub_loaded_at": observed.get("humanoid", {}).get("humanoidLoaded", 0),
+                    }
                 else:
                     failures.append(f"cinematic [sequence] observed {len(scene_times)}/4 live scene states: {list(scene_times)}")
                 if not handoff:
@@ -388,8 +396,7 @@ def main() -> int:
                 if handoff:
                     # The story host is removed at handoff; calculate duration from
                     # the observed scene start and the recorder's monotonic clock.
-                    first_scene = scene_times.get("takeoff", recording_started)
-                    elapsed = time.monotonic() - first_scene
+                    elapsed = time.monotonic() - recording_started
                     performance["first_visit_intro_seconds"] = float(elapsed)
                     if not 12 <= elapsed <= 22:
                         failures.append(f"cinematic [duration] first-visit experience lasted {elapsed:.1f}s (expected 12–22s)")
