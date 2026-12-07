@@ -253,7 +253,7 @@ def main() -> int:
                     dismiss_initial_intro(page)
                     if not response or response.status != 200:
                         failures.append(f"robotics [{name}] homepage did not return HTTP 200")
-                    page.get_by_role("button", name="Open SLAM simulator").click(no_wait_after=True)
+                    page.locator(".pg-companion-guide .pg-world-replay").click(no_wait_after=True)
                     page.get_by_role("heading", name="Understanding the world").wait_for(state="visible")
                     page.wait_for_function("() => document.querySelector('.pg-campus-render')?.dataset.cameraSubject === 'turtlebot3'", timeout=30000)
                     for mode in ("Top", "Front", "Left", "Right", "Rear", "Follow", "Orbit"):
@@ -293,7 +293,8 @@ def main() -> int:
                         failures.append(f"cinematic [{name}] portfolio handoff hid the professional identity")
                     if page.locator(".pg-campus-flight, .pg-intro-overlay, .pg-live-map").count():
                         failures.append(f"cinematic [{name}] left the campus world or map behind on the professional homepage")
-                    page.locator(".pg-robot-canvas canvas").wait_for(state="visible", timeout=10000)
+                    page.locator(".pg-robot-companion").scroll_into_view_if_needed(timeout=5000)
+                    page.locator(".pg-robot-canvas canvas").wait_for(state="visible", timeout=15000)
                     page.locator(".pg-robot-companion").scroll_into_view_if_needed(timeout=5000)
                     page.wait_for_function("() => Boolean(document.querySelector('.pg-robot-companion')?.dataset.eyeGaze)", timeout=5000)
                     page.mouse.move(20, 430)
@@ -568,7 +569,8 @@ def main() -> int:
                     dismiss_initial_intro(page)
                     page.get_by_role("heading", name="Panagiota Grosdouli").wait_for(state="visible")
                     page.wait_for_function("() => !document.querySelector('.pg-campus-render')", timeout=5000)
-                    page.locator(".pg-robot-canvas canvas").wait_for(state="visible", timeout=10000)
+                    page.locator(".pg-robot-companion").scroll_into_view_if_needed(timeout=5000)
+                    page.locator(".pg-robot-canvas canvas").wait_for(state="visible", timeout=15000)
                     page.locator(".pg-profile-portrait img").wait_for(state="visible")
                     if page.locator(".pg-campus-flight, .pg-campus-render, .pg-live-map, .pg-intro-overlay").count():
                         failures.append(f"portfolio [{name}] cinematic world persisted on the homepage")
