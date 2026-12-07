@@ -639,3 +639,10 @@ body:has(.pg-opening-cover),body:has(.pg-campus-flight){overflow:hidden}
 /* Premium companion stage: a quiet product-study presentation. */
 .clean-portfolio.pg-signature-home .pg-robot-slot .pg-robot-companion{background:radial-gradient(ellipse at 50% 77%,#8aaba32b 0%,transparent 68%)}
 .clean-portfolio.pg-signature-home .pg-companion-guide .pg-guide-button{background:var(--mode-paper);border-color:var(--teal);font-weight:600}
+
+/* Evidence-first engineering case studies */
+.pg-case-pipeline,.pg-case-metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,150px),1fr));gap:12px;padding:0;margin:24px 0;list-style:none}
+.pg-case-pipeline li,.pg-case-metrics>div{border:1px solid var(--world-border);padding:18px;min-width:0;background:var(--mode-paper)}
+.pg-case-pipeline h3{font-size:17px;font-weight:650;margin:12px 0 6px}.pg-case-pipeline p,.pg-case-metrics dt,.pg-case-note{font-size:13px;line-height:1.55;color:var(--clean-muted)}
+.pg-case-metrics dd{font-size:clamp(18px,2.4vw,27px);line-height:1.2;font-weight:650;margin:10px 0 0;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+.clean-projects-body section[id]{scroll-margin-top:100px}
