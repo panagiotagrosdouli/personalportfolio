@@ -61,3 +61,24 @@ export const SCENE_SCALE = 0.012;
 export function mapToScene(x:number,y:number) {
   return {x:(x-W/2)*SCENE_SCALE,z:(y-H/2)*SCENE_SCALE};
 }
+
+// Local collision prediction using measured ranges and a circular footprint.
+// Distances use simulator units; braking envelope includes sensor latency.
+export function safeVelocity(beams: Beam[], requested: number, braking = 440, latency = 0.125, radius = 19) {
+  if (requested === 0) return 0;
+  let clearance = RANGE;
+  const direction = requested > 0 ? 1 : -1;
+  for (const b of beams) {
+    if (!b.hit) continue;
+    const longitudinal = direction * b.r * Math.cos(b.a);
+    const lateral = Math.abs(b.r * Math.sin(b.a));
+    if (longitudinal > 0 && lateral < radius + 5) {
+      clearance = Math.min(clearance, longitudinal - Math.sqrt((radius+5)**2-lateral**2));
+    }
+  }
+  const available = Math.max(0,clearance-5);
+  const limit = Math.max(0,Math.sqrt((braking*latency)**2+2*braking*available)-braking*latency);
+  return direction*Math.min(Math.abs(requested),limit);
+}
+export function occupancyProbability(logOdds:number) { return 1/(1+Math.exp(-logOdds)); }
+export function angleResidual(a:number,b:number) { return Math.atan2(Math.sin(a-b),Math.cos(a-b)); }

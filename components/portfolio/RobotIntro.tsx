@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { noisyScan, advancePose, wheelTravel, integrate, match, canMove, route, cameraFrame, W, H, CELL, NX, NY, type Pose } from "@/lib/portfolioSlam";
+import { noisyScan, advancePose, wheelTravel, safeVelocity, occupancyProbability, angleResidual, integrate, match, canMove, route, cameraFrame, W, H, CELL, NX, NY, type Pose } from "@/lib/portfolioSlam";
 import { CampusFlight } from "./CampusFlight";
 
 // Reset on a new document visit, not on internal client-side navigation.
@@ -32,7 +32,7 @@ export function RobotIntro() {
   const engineeringRef = useRef(false);
   const doneAtRef = useRef(0);
   const flightPending = useRef(false);
-  const [stats, setStats] = useState({ scans: 0, cells: 0, error: 0, drift: 0, edges: 0 });
+  const [stats, setStats] = useState({ scans: 0, cells: 0, error: 0, drift: 0, edges: 0, velocity: 0, limited: false, rmse: 0 });
   const keys = useRef(new Set<string>());
   const manualRef = useRef(false);
   const summaryClose = useRef<HTMLButtonElement>(null);
@@ -85,7 +85,7 @@ export function RobotIntro() {
       doneAtRef.current = 0;
       setManual(false);
       setEngineering(false);
-      setStats({ scans: 0, cells: 0, error: 0, drift: 0, edges: 0 });
+      setStats({ scans: 0, cells: 0, error: 0, drift: 0, edges: 0, velocity: 0, limited: false, rmse: 0 });
       setStage(0);
       keys.current.clear();
       setSummary(false);
@@ -106,7 +106,7 @@ export function RobotIntro() {
       setManual(true);
       setEngineering(false);
       keys.current.clear();
-      setStats({ scans: 0, cells: 0, error: 0, drift: 0, edges: 0 });
+      setStats({ scans: 0, cells: 0, error: 0, drift: 0, edges: 0, velocity: 0, limited: false, rmse: 0 });
       setStage(0);
       setSummary(false);
       setFlight(false);
@@ -156,6 +156,7 @@ export function RobotIntro() {
     let leftWheel = 0, rightWheel = 0;
     const trail: Pose[] = [{ ...estimate }];
     let scans = 0;
+    let squaredError = 0;
     let linearVelocity = 0;
     let angularVelocity = 0;
     let simulatedTime = 0;
@@ -198,17 +199,19 @@ export function RobotIntro() {
         turn = (pressed.has("ArrowRight") || pressed.has("d") ? 2.3 : 0) - (pressed.has("ArrowLeft") || pressed.has("a") ? 2.3 : 0);
       } else if (waypoint < route.length) {
         const goal = route[waypoint];
-        const distance = Math.hypot(goal.x - truth.x, goal.y - truth.y);
+        const distance = Math.hypot(goal.x - estimate.x, goal.y - estimate.y);
         if (distance < 12) waypoint += 1;
         else {
-          const target = Math.atan2(goal.y - truth.y, goal.x - truth.x);
-          const error = Math.atan2(Math.sin(target - truth.a), Math.cos(target - truth.a));
+          const target = Math.atan2(goal.y - estimate.y, goal.x - estimate.x);
+          const error = angleResidual(target, estimate.a);
           turn = Math.max(-4, Math.min(4, error * 7));
           speed = 165 * Math.max(0, Math.cos(error)) * Math.min(1, distance / 35) * Math.max(0, 1 - Math.abs(error) / 0.8);
         }
       }
 
       if (doneAtRef.current && !manualRef.current && !engineeringRef.current) { speed = 0; turn = 0; }
+      const requestedSpeed = speed;
+      speed = safeVelocity(beams, speed);
       linearVelocity += Math.max(-440 * deltaTime, Math.min(440 * deltaTime, speed - linearVelocity));
       angularVelocity += Math.max(-12 * deltaTime, Math.min(12 * deltaTime, turn - angularVelocity));
       speed = linearVelocity;
@@ -239,6 +242,7 @@ export function RobotIntro() {
         trail.push({ ...estimate });
         if (trail.length > 180) trail.shift();
         scans += 1;
+        squaredError += (estimate.x-truth.x)**2+(estimate.y-truth.y)**2;
         mapDirty = true;
         observedCells = map.reduce((count, value) => count + (Math.abs(value) > 0.2 ? 1 : 0), 0);
         if (engineeringRef.current) {
@@ -249,7 +253,7 @@ export function RobotIntro() {
         }
         if (simulatedTime - lastTelemetry >= 250) {
           lastTelemetry = simulatedTime;
-          setStats({ scans, cells: observedCells, error: Math.hypot(estimate.x - truth.x, estimate.y - truth.y), drift: Math.hypot(biasedOdometry.x - truth.x, biasedOdometry.y - truth.y), edges: edgeCount });
+          setStats({ scans, cells: observedCells, error: Math.hypot(estimate.x - truth.x, estimate.y - truth.y), drift: Math.hypot(biasedOdometry.x - truth.x, biasedOdometry.y - truth.y), edges: edgeCount, velocity: linearVelocity, limited: Math.abs(speed-requestedSpeed)>1, rmse: Math.sqrt(squaredError/scans) });
         }
       }
 
@@ -266,7 +270,8 @@ export function RobotIntro() {
         for (let y = 0; y < NY; y += 1) for (let x = 0; x < NX; x += 1) {
           const value = map[y * NX + x];
           if (Math.abs(value) < 0.2) continue;
-          occupancyContext.fillStyle = value > 0 ? `rgba(111,225,230,${Math.min(0.94, 0.22 + value * 0.19)})` : `rgba(42,112,137,${Math.min(0.38, -value * 0.085)})`;
+          const probability = occupancyProbability(value);
+          occupancyContext.fillStyle = value > 0 ? `rgba(111,225,230,${(probability-0.5)*1.9})` : `rgba(42,112,137,${(0.5-probability)*0.8})`;
           occupancyContext.fillRect(x * CELL + 1, y * CELL + 1, CELL - 2, CELL - 2);
         }
         mapDirty = false;
@@ -443,6 +448,9 @@ export function RobotIntro() {
           <div><span>SLAM POSITION ERROR</span><strong>{stats.error.toFixed(1)} u</strong></div>
           <div><span>ODOMETRY BASELINE ERROR</span><strong>{stats.drift.toFixed(1)} u</strong></div>
           <div><span>SOBEL EDGE PIXELS</span><strong>{stats.edges}</strong></div>
+          <div><span>TRAJECTORY RMSE</span><strong>{stats.rmse.toFixed(2)} u</strong></div>
+          <div><span>LINEAR SPEED</span><strong>{stats.velocity.toFixed(1)} u/s</strong></div>
+          <div><span>LiDAR BRAKING</span><strong>{stats.limited ? "LIMITING" : "CLEAR"}</strong></div>
         </div>
         <p className="pg-sim-legend">Map and pose marker: SLAM estimate · white outline: simulated ground truth · amber: biased odometry baseline. Units are simulator units; camera imagery is synthetic. The 3D TurtleBot shows simulated ground truth; the map marker shows the estimated pose. Cyan 3D rays show noisy LiDAR measurements in the shared laboratory geometry.</p>
       </>}
