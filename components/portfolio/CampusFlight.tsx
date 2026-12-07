@@ -594,12 +594,14 @@ export function CampusFlight({
         // Hold the opening tableau until the licensed aircraft is actually in the
         // scene. The GLB load must never consume the takeoff or hide its subject.
         if (!start && modelReady) start = now;
-        progress = motionAllowed && start ? Math.min(1, (now - start) / 6500) : 0;
+        // Give the opening tableau enough time for the loaded aircraft to be
+        // seen before the perception pass begins, even on a busy first render.
+        progress = motionAllowed && start ? Math.min(1, (now - start) / 8000) : 0;
         element.dataset.flightProgress = progress.toFixed(3);
-        element.dataset.storyScene = progress < 0.48 ? "takeoff" : "perception";
+        element.dataset.storyScene = progress < 0.54 ? "takeoff" : "perception";
         element.dataset.cameraSubject = "drone";
-        if (storyMarker.current) storyMarker.current.textContent = progress < 0.48 ? "01 / THE BEGINNING" : "02 / PERCEIVE";
-        if (storyTitle.current) storyTitle.current.textContent = progress < 0.48 ? "Democritus University of Thrace" : "PERCEIVE";
+        if (storyMarker.current) storyMarker.current.textContent = progress < 0.54 ? "01 / THE BEGINNING" : "02 / PERCEIVE";
+        if (storyTitle.current) storyTitle.current.textContent = progress < 0.54 ? "Democritus University of Thrace" : "PERCEIVE";
         const lift = THREE.MathUtils.smoothstep(progress, 0.18, 0.52);
         const travel = THREE.MathUtils.clamp((progress - 0.32) / 0.68, 0, 1);
         drone.position.set(-travel * 7 + Math.sin(travel * Math.PI) * 0.8, 0.18 + lift * 7.5, 30 - travel * 42);
@@ -722,9 +724,10 @@ export function CampusFlight({
           direction.set(Math.cos(angle) * spread, elevation, Math.sin(angle) * spread).normalize();
           raycaster.set(origin, direction);
           const hits = raycaster.intersectObjects(surfaces, false);
-          const architectureHit = hits.find((hit) => architectureSurfaces.includes(hit.object as THREE.Mesh));
+          const nearestHit = hits[0];
+          const architectureHit = nearestHit && architectureSurfaces.includes(nearestHit.object as THREE.Mesh) ? nearestHit : undefined;
           if (architectureHit) architectureHits += 1;
-          const point = architectureHit?.point ?? hits[0]?.point ?? raycaster.ray.intersectPlane(groundPlane, hitPoint);
+          const point = nearestHit?.point ?? raycaster.ray.intersectPlane(groundPlane, hitPoint);
           if (!point) continue;
           rayData.set([origin.x, origin.y, origin.z, point.x, point.y, point.z], index * 6);
           if (pointCount < maxPoints) {

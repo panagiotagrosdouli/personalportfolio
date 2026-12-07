@@ -204,22 +204,24 @@ def main() -> int:
                     if not response or response.status != 200:
                         failures.append(f"robotics [{name}] homepage did not return HTTP 200")
                     page.get_by_role("button", name="Replay the cinematic experience").click()
-                    page.get_by_role("heading", name="Understanding the world").wait_for(state="visible")
+                    page.locator(".pg-intro-overlay").wait_for(state="visible", timeout=20000)
+                    # Pin the SLAM route in manual mode before inspecting its
+                    # controls, so the autonomous route cannot unmount mid-click.
+                    drive = page.get_by_role("button", name="Drive simulation", exact=True)
+                    drive.wait_for(state="visible", timeout=10000)
+                    drive.evaluate("el => el.click()")
+                    page.get_by_role("button", name="Autonomous demo", exact=True).wait_for(state="visible", timeout=3000)
                     if not page.get_by_text("SYNTHETIC 2D SLAM", exact=False).is_visible():
                         failures.append(f"robotics [{name}] SLAM diagnostics are not visible")
                     engineering = page.get_by_role("button", name="Engineering details", exact=True)
-                    engineering.click(timeout=5000, force=True)
+                    engineering.evaluate("el => el.click()")
                     if page.get_by_role("button", name="Hide engineering details", exact=True).get_attribute("aria-expanded") != "true":
                         failures.append(f"robotics [{name}] engineering detail toggle failed to open")
                     page.screenshot(path=str(TARGET / f"robotics-engineering-{name}.png"), full_page=False, animations="disabled")
                     page.get_by_role("button", name="Hide engineering details", exact=True).evaluate("el => el.click()")
                     page.wait_for_function("() => document.querySelector('.pg-intro-bottom button[aria-expanded]')?.getAttribute('aria-expanded') === 'false'")
-                    # Take control before the short reference route reaches its final pose.
-                    page.get_by_role("button", name="Drive simulation", exact=True).click(timeout=5000, force=True)
-                    if not page.get_by_role("button", name="Autonomous demo").is_visible():
-                        failures.append(f"robotics [{name}] manual driving toggle failed")
                     page.screenshot(path=str(TARGET / f"robotics-slam-{name}.png"), full_page=False, animations="disabled")
-                    page.get_by_role("button", name="Continue to portfolio").click(timeout=5000, force=True)
+                    page.get_by_role("button", name="Continue to portfolio").evaluate("el => el.click()")
                     page.locator(".pg-intro-overlay").wait_for(state="hidden", timeout=5000)
                     page.wait_for_function("() => !document.querySelector('.pg-campus-render')", timeout=5000)
                     if not page.get_by_role("heading", name="Panagiota Grosdouli").is_visible():
@@ -294,12 +296,13 @@ def main() -> int:
                 cinematic.locator(".pg-flight-skip").wait_for(state="visible", timeout=12000)
                 cinematic.evaluate("window.__introStartedAt = performance.now()")
                 render_host = cinematic.locator(".pg-campus-render")
-                cinematic.wait_for_function("() => document.querySelector('.pg-campus-render')?.dataset.droneReady === 'true'", timeout=12000)
+                # Poll model readiness and scene phase together. Starting a
+                # second wait after the GLB finishes can miss a short scene.
+                cinematic.wait_for_function("() => {const e=document.querySelector('.pg-campus-render');return e?.dataset.droneReady==='true' && e?.dataset.storyScene==='takeoff' && Number(e?.dataset.flightProgress || 1)<0.54 && Boolean(e?.dataset.dronePosition);}", timeout=20000)
                 if render_host.get_attribute("data-drone-ready") != "true":
                     failures.append("cinematic [desktop] local drone model failed to load")
                 if int(render_host.get_attribute("data-drone-mesh-count") or "0") < 1:
                     failures.append("cinematic [desktop] drone model has no rendered mesh")
-                cinematic.wait_for_function("() => document.querySelector('.pg-campus-render')?.dataset.storyScene === 'takeoff'", timeout=5000)
                 cinematic.screenshot(path=str(TARGET / "00-automatic-introduction.png"), full_page=False)
                 if not cinematic.locator(".pg-campus-caption p").is_visible() or "Where it all began." not in cinematic.locator(".pg-campus-caption p").inner_text():
                     failures.append("cinematic [scene 1] DUTH introduction caption is missing")
