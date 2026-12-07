@@ -29,6 +29,8 @@ export function RobotIntro() {
   const [engineering, setEngineering] = useState(false);
   const engineeringRef = useRef(false);
   const doneAtRef = useRef(0);
+  const greetingRequestedRef = useRef(false);
+  const mobileReadyRef = useRef(false);
   const [stats, setStats] = useState({ scans: 0, cells: 0, error: 0, drift: 0, edges: 0 });
   const keys = useRef(new Set<string>());
   const manualRef = useRef(false);
@@ -77,6 +79,8 @@ export function RobotIntro() {
       }
       manualRef.current = false;
       doneAtRef.current = 0;
+      greetingRequestedRef.current = false;
+      mobileReadyRef.current = false;
       setManual(false);
       setEngineering(false);
       setStats({ scans: 0, cells: 0, error: 0, drift: 0, edges: 0 });
@@ -194,10 +198,10 @@ export function RobotIntro() {
       }
 
       const elapsedRoute = now - startedAt;
-      if (((waypoint >= route.length && elapsedRoute > 4200) || elapsedRoute > 5200) && !manualRef.current && !doneAtRef.current) {
-        doneAtRef.current = now;
+      if (((waypoint >= route.length && elapsedRoute > 4200) || elapsedRoute > 5200) && mobileReadyRef.current && !manualRef.current && !greetingRequestedRef.current) {
+        greetingRequestedRef.current = true;
         setStage(3);
-      } else if (!doneAtRef.current && frames++ % 60 === 0) {
+      } else if (!greetingRequestedRef.current && !doneAtRef.current && frames++ % 60 === 0) {
         setStage(scans < 8 ? 1 : 2);
       }
 
@@ -296,6 +300,18 @@ export function RobotIntro() {
     window.dispatchEvent(new CustomEvent("pg-slam-state", { detail: { active } }));
     return () => { window.dispatchEvent(new CustomEvent("pg-slam-state", { detail: { active: false } })); };
   }, [active]);
+  useEffect(() => {
+    const mobileReady = () => { mobileReadyRef.current = true; };
+    const ready = () => {
+      if (greetingRequestedRef.current && !doneAtRef.current) doneAtRef.current = performance.now();
+    };
+    window.addEventListener("pg-turtlebot-ready", mobileReady);
+    window.addEventListener("pg-humanoid-ready", ready);
+    return () => {
+      window.removeEventListener("pg-turtlebot-ready", mobileReady);
+      window.removeEventListener("pg-humanoid-ready", ready);
+    };
+  }, []);
   useEffect(() => { window.dispatchEvent(new CustomEvent("pg-intro-stage", { detail: { stage } })); }, [stage]);
   useEffect(() => () => { if ("speechSynthesis" in window) window.speechSynthesis.cancel(); }, []);
   useEffect(() => {
@@ -322,7 +338,10 @@ export function RobotIntro() {
 
   const setManualMode = (enabled: boolean) => {
     manualRef.current = enabled;
-    if (enabled) doneAtRef.current = 0;
+    if (enabled) {
+      doneAtRef.current = 0;
+      greetingRequestedRef.current = false;
+    }
     setManual(enabled);
     keys.current.clear();
   };
@@ -339,7 +358,7 @@ export function RobotIntro() {
       }}
       onSkip={finish}
     />}
-    {active && <div className="pg-intro-overlay" data-stage={stage} role="dialog" aria-labelledby="beyond-map-title" aria-modal="false">
+    {active && <div className="pg-intro-overlay" data-stage={stage} data-scans={stats.scans} data-observed-cells={stats.cells} role="dialog" aria-labelledby="beyond-map-title" aria-modal="false">
       <div className="pg-intro-top">
         <h2 id="beyond-map-title">Understanding the world</h2>
         <button type="button" onClick={finish}>Continue to portfolio ↗</button>

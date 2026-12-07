@@ -289,6 +289,8 @@ export function CampusFlight({
 
     const surfaces: THREE.Mesh[] = [];
     const architectureSurfaces: THREE.Mesh[] = [];
+    const obstacles: THREE.Box3[] = [];
+    const buildingFootprints: THREE.Box3[] = [];
     const windowPanes: THREE.Matrix4[] = [];
     const windowFrames: THREE.Matrix4[] = [];
     const windowObject = new THREE.Object3D();
@@ -311,6 +313,12 @@ export function CampusFlight({
       const roofMesh = box(width + 0.3, 0.3, depth + 0.3, x, height + 0.15, z, roof);
       surfaces.push(building, roofMesh);
       architectureSurfaces.push(building, roofMesh);
+      const bounds = new THREE.Box3(
+        new THREE.Vector3(x - width / 2 - 0.2, 0, z - depth / 2 - 0.2),
+        new THREE.Vector3(x + width / 2 + 0.2, height + 0.3, z + depth / 2 + 0.2),
+      );
+      obstacles.push(bounds);
+      buildingFootprints.push(bounds);
       box(width + 0.42, 0.32, depth + 0.42, x, 0.16, z, material(0x899195, 0.08, 0.82));
       const floors = Math.floor(height / 2.8);
       for (let floor = 0; floor < floors; floor += 1) {
@@ -354,15 +362,46 @@ export function CampusFlight({
     const treeMaterial = material(0x315e4d);
     const trunkMaterial = material(0x6a5546);
     for (let index = 0; index < 24; index += 1) {
-      const x = (index % 2 ? 1 : -1) * (8 + (index % 3) * 1.8);
+      const side = index % 2 ? 1 : -1;
       const z = -36 + index * 3;
-      box(0.22, 1.4, 0.22, x, 0.7, z, trunkMaterial);
+      const x = [8, 10, 12, 24, 38, 42].map((distance) => side * distance).find((candidate) =>
+        Math.abs(z - 6) > 4.5 && buildingFootprints.every((bounds) =>
+          candidate + 1.5 < bounds.min.x || candidate - 1.5 > bounds.max.x ||
+          z + 1.5 < bounds.min.z || z - 1.5 > bounds.max.z));
+      if (x === undefined) continue;
+      const trunk = box(0.22, 1.4, 0.22, x, 0.7, z, trunkMaterial);
       const tree = new THREE.Mesh(new THREE.IcosahedronGeometry(1.2, 2), treeMaterial);
       tree.scale.y = 1.45;
       tree.position.set(x, 2.5, z);
       tree.castShadow = true;
       scene.add(tree);
+      surfaces.push(trunk, tree);
+      obstacles.push(new THREE.Box3(
+        new THREE.Vector3(x - 1.2, 0, z - 1.2),
+        new THREE.Vector3(x + 1.2, 4.24, z + 1.2),
+      ));
     }
+
+    const safeDroneBounds = obstacles.map((bounds) => bounds.clone().expandByScalar(1));
+    const safeCameraBounds = obstacles.map((bounds) => bounds.clone().expandByScalar(0.5));
+    const segment = new THREE.Ray();
+    const segmentHit = new THREE.Vector3();
+    const segmentLength = (from: THREE.Vector3, to: THREE.Vector3, bounds: THREE.Box3[]) => {
+      const length = from.distanceTo(to);
+      if (length < 0.0001) return 0;
+      segment.set(from, new THREE.Vector3().subVectors(to, from).normalize());
+      let allowed = length;
+      for (const obstacle of bounds) {
+        if (obstacle.containsPoint(from)) return 0;
+        const hit = segment.intersectBox(obstacle, segmentHit);
+        if (hit) allowed = Math.min(allowed, Math.max(0, from.distanceTo(hit) - 0.05));
+      }
+      return allowed;
+    };
+    const moveSafely = (position: THREE.Vector3, goal: THREE.Vector3, bounds: THREE.Box3[]) => {
+      const length = position.distanceTo(goal);
+      if (length > 0.0001) position.lerp(goal, segmentLength(position, goal, bounds) / length);
+    };
 
     const drone = new THREE.Group();
     drone.position.set(0, 0.18, 30);
@@ -384,6 +423,8 @@ export function CampusFlight({
     let slamPose: Pose | undefined;
     let slamActive = false;
     let introScene = 0;
+    let mobileLoadStarted = false;
+    let humanoidLoadStarted = false;
     const rotorParts: THREE.Object3D[] = [];
     const loader = new GLTFLoader();
     loader.load(
@@ -435,46 +476,63 @@ export function CampusFlight({
       },
     );
 
-    void loadICub(basePath).then((rig) => {
-      if (disposed) return;
-      humanoid = rig;
-      rig.root.scale.setScalar(1.12);
-      // Keep the figure in the clear column between the HTML name and portrait.
-      rig.root.position.set(1.05, 0, 4.5);
-      rig.root.rotation.y = Math.PI / 2;
-      rig.root.traverse((object) => {
-        if (object instanceof THREE.Mesh) {
-          object.castShadow = true;
-          object.receiveShadow = true;
-        }
+    const loadHumanoidForGreeting = () => {
+      if (humanoidLoadStarted || disposed) return;
+      humanoidLoadStarted = true;
+      element.dataset.icubReady = "loading";
+      void loadICub(basePath).then((rig) => {
+        if (disposed) return;
+        humanoid = rig;
+        rig.root.scale.setScalar(1.12);
+        rig.root.position.set(1.05, 0, 4.5);
+        rig.root.rotation.y = Math.PI / 2;
+        rig.root.traverse((object) => {
+          if (object instanceof THREE.Mesh) {
+            object.castShadow = true;
+            object.receiveShadow = true;
+          }
+        });
+        scene.add(rig.root);
+        element.dataset.icubReady = "true";
+        let meshCount = 0;
+        rig.root.traverse((node) => { if (node instanceof THREE.Mesh) meshCount += 1; });
+        element.dataset.icubMeshCount = String(meshCount);
+        window.dispatchEvent(new CustomEvent("pg-humanoid-ready", { detail: { ok: true } }));
+        refreshStatic();
+      }).catch(() => {
+        element.dataset.icubReady = "false";
+        window.dispatchEvent(new CustomEvent("pg-humanoid-ready", { detail: { ok: false } }));
       });
-      scene.add(rig.root);
-      element.dataset.icubReady = "true";
-      let meshCount = 0;
-      rig.root.traverse((node) => { if (node instanceof THREE.Mesh) meshCount += 1; });
-      element.dataset.icubMeshCount = String(meshCount);
-      refreshStatic();
-    }).catch(() => { element.dataset.icubReady = "false"; });
+    };
 
-    void loadTurtlebot3(basePath).then((rig) => {
-      if (disposed) return;
-      mobileRig = rig;
-      rig.root.scale.setScalar(2.4);
-      rig.root.position.set(-4, 0, 2.5);
-      rig.root.traverse((object) => {
-        if (object instanceof THREE.Mesh) {
-          object.castShadow = true;
-          object.receiveShadow = true;
-        }
+    const loadMobileRobotForMapping = () => {
+      if (mobileLoadStarted || disposed) return;
+      mobileLoadStarted = true;
+      element.dataset.turtlebotReady = "loading";
+      void loadTurtlebot3(basePath).then((rig) => {
+        if (disposed) return;
+        mobileRig = rig;
+        rig.root.scale.setScalar(2.4);
+        rig.root.position.set(-4, 0, 2.5);
+        rig.root.traverse((object) => {
+          if (object instanceof THREE.Mesh) {
+            object.castShadow = true;
+            object.receiveShadow = true;
+          }
+        });
+        robot.add(rig.root);
+        robot.visible = true;
+        element.dataset.turtlebotReady = "true";
+        let meshCount = 0;
+        rig.root.traverse((node) => { if (node instanceof THREE.Mesh) meshCount += 1; });
+        element.dataset.turtlebotMeshCount = String(meshCount);
+        window.dispatchEvent(new CustomEvent("pg-turtlebot-ready", { detail: { ok: true } }));
+        refreshStatic();
+      }).catch(() => {
+        element.dataset.turtlebotReady = "false";
+        window.dispatchEvent(new CustomEvent("pg-turtlebot-ready", { detail: { ok: false } }));
       });
-      robot.add(rig.root);
-      robot.visible = true;
-      element.dataset.turtlebotReady = "true";
-      let meshCount = 0;
-      rig.root.traverse((node) => { if (node instanceof THREE.Mesh) meshCount += 1; });
-      element.dataset.turtlebotMeshCount = String(meshCount);
-      refreshStatic();
-    }).catch(() => { element.dataset.turtlebotReady = "false"; });
+    };
 
     const poseListener = (event: Event) => {
       const detail = (event as CustomEvent<Pose>).detail;
@@ -485,10 +543,18 @@ export function CampusFlight({
     };
     const stateListener = (event: Event) => {
       slamActive = Boolean((event as CustomEvent<{ active: boolean }>).detail?.active);
+      if (slamActive) loadMobileRobotForMapping();
     };
     const sceneListener = (event: Event) => {
       const sceneIndex = (event as CustomEvent<{ stage: number }>).detail?.stage;
-      if (Number.isInteger(sceneIndex)) { introScene = sceneIndex; element.dataset.storyStage = String(sceneIndex); }
+      if (Number.isInteger(sceneIndex)) {
+        introScene = sceneIndex;
+        element.dataset.storyStage = String(sceneIndex);
+        if (sceneIndex === 3) {
+          loadHumanoidForGreeting();
+          if (humanoid) window.dispatchEvent(new CustomEvent("pg-humanoid-ready", { detail: { ok: true } }));
+        }
+      }
     };
     window.addEventListener("pg-slam-pose", poseListener);
     window.addEventListener("pg-slam-state", stateListener);
@@ -507,6 +573,8 @@ export function CampusFlight({
     chapterNodes.forEach((node) => chapterObserver.observe(node));
     const cameraGoal = new THREE.Vector3(0, 3.8, 11);
     const robotTarget = new THREE.Vector3();
+    const droneGoal = new THREE.Vector3();
+    const nextCamera = new THREE.Vector3();
     const robotEuler = new THREE.Euler(0, 0, 0);
     const robotQuaternion = new THREE.Quaternion();
 
@@ -593,18 +661,24 @@ export function CampusFlight({
         introPlayed = true;
         // Hold the opening tableau until the licensed aircraft is actually in the
         // scene. The GLB load must never consume the takeoff or hide its subject.
-        if (!start && modelReady) start = now;
+        if (!start && modelReady) {
+          start = now;
+          element.dataset.timelineStart = String(now);
+        }
         // Give the opening tableau enough time for the loaded aircraft to be
         // seen before the perception pass begins, even on a busy first render.
-        progress = motionAllowed && start ? Math.min(1, (now - start) / 10500) : 0;
+        progress = motionAllowed && start ? Math.min(1, (now - start) / 9000) : 0;
         element.dataset.flightProgress = progress.toFixed(3);
         element.dataset.storyScene = progress < 0.52 ? "takeoff" : "perception";
         element.dataset.cameraSubject = "drone";
         if (storyMarker.current) storyMarker.current.textContent = progress < 0.52 ? "01 / THE BEGINNING" : "02 / PERCEIVE";
         if (storyTitle.current) storyTitle.current.textContent = progress < 0.52 ? "Democritus University of Thrace" : "PERCEIVE";
-        const lift = THREE.MathUtils.smoothstep(progress, 0.18, 0.52);
-        const travel = THREE.MathUtils.clamp((progress - 0.32) / 0.68, 0, 1);
-        drone.position.set(-travel * 7 + Math.sin(travel * Math.PI) * 0.8, 0.18 + lift * 7.5, 30 - travel * 42);
+        const smooth = (value: number) => value * value * (3 - 2 * value);
+        const lift = smooth(Math.min(1, progress / 0.25));
+        const travel = smooth(THREE.MathUtils.clamp((progress - 0.25) / 0.5, 0, 1));
+        const descent = smooth(Math.max(0, (progress - 0.75) / 0.25));
+        droneGoal.set(0, 0.18 + lift * 9 - descent * 6.3, 30 - travel * 31);
+        moveSafely(drone.position, droneGoal, safeDroneBounds);
         element.dataset.dronePosition = drone.position.toArray().map((value) => value.toFixed(2)).join(",");
         drone.rotation.x = -0.11 * Math.sin(travel * Math.PI);
         const rotorRamp = THREE.MathUtils.smoothstep(progress, 0.06, 0.3);
@@ -742,11 +816,12 @@ export function CampusFlight({
         rayGeometry.attributes.position.needsUpdate = true;
       }
       if (introMode.current) {
-        camera.position.set(
-          drone.position.x + 3 * (1 - progress),
+        nextCamera.set(
+          drone.position.x + 1.5 * (1 - progress),
           drone.position.y + 1.6 + 2 * progress,
-          drone.position.z + 4 + 4.5 * progress,
+          drone.position.z + 4 + 5 * progress,
         );
+        moveSafely(camera.position, nextCamera, safeCameraBounds);
         camera.lookAt(drone.position.x, Math.max(1, drone.position.y - 1.7), drone.position.z - 4);
       } else if (slamActive && introScene === 3 && humanoid) {
         element.dataset.storyScene = "humanoid";
