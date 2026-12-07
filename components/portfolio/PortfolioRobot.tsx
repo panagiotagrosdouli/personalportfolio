@@ -49,11 +49,11 @@ function makeCompanion() {
   const eyes: EyeRig[] = [];
   for (const side of [-1, 1]) {
     const eye = new THREE.Group();
-    eye.position.set(side * 0.073, 0.026, 0.143);
+    eye.position.set(side * 0.073, 0.026, 0.192);
     head.add(eye);
     sphere(eye, 0.043, [0, 0, 0], ceramic, [0.9, 1, 0.55]);
     const iris = new THREE.Group();
-    iris.position.set(0, 0, 0.019);
+    iris.position.set(0, 0, 0.025);
     eye.add(iris);
     sphere(iris, 0.023, [0, 0, 0], irisMaterial, [0.92, 1, 0.44]);
     sphere(iris, 0.013, [0, 0, 0.008], pupilMaterial, [0.9, 1, 0.36]);
@@ -106,6 +106,7 @@ function disposeScene(scene: THREE.Scene) {
 export function PortfolioRobot() {
   const host = useRef<HTMLDivElement>(null);
   const [unavailable, setUnavailable] = useState(false);
+  const waveRequest = useRef(0);
 
   useEffect(() => {
     const element = host.current;
@@ -129,7 +130,7 @@ export function PortfolioRobot() {
 
     const scene = new THREE.Scene();
     const camera = new THREE.PerspectiveCamera(33, 1, 0.1, 30);
-    camera.position.set(2.35, 1.72, 5.3);
+    camera.position.set(0.65, 1.65, 5.7);
     camera.lookAt(0, 1.18, 0);
     scene.add(new THREE.HemisphereLight(0xf6f5ee, 0x52636a, 2.15));
     const key = new THREE.DirectionalLight(0xfff1d9, 3.2);
@@ -154,40 +155,62 @@ export function PortfolioRobot() {
     resize();
 
     const pointer = { x: 0, y: 0 };
+    const projectedHead = new THREE.Vector3();
+    const onTouch = (event: PointerEvent) => { if (event.pointerType === 'touch') onPointerMove(event); };
     const onPointerMove = (event: PointerEvent) => {
-      pointer.x = THREE.MathUtils.clamp((event.clientX / window.innerWidth - 0.5) * 2, -1, 1);
-      pointer.y = THREE.MathUtils.clamp((event.clientY / window.innerHeight - 0.5) * 2, -1, 1);
+      const rect = element.getBoundingClientRect();
+      robot.head.getWorldPosition(projectedHead).project(camera);
+      const cx = rect.left + (projectedHead.x + 1) * rect.width / 2;
+      const cy = rect.top + (1 - projectedHead.y) * rect.height / 2;
+      pointer.x = THREE.MathUtils.clamp((event.clientX - cx) / Math.max(100, rect.width * 0.55), -1, 1);
+      pointer.y = THREE.MathUtils.clamp((event.clientY - cy) / Math.max(100, rect.height * 0.55), -1, 1);
     };
     const onPointerLeave = () => { pointer.x = 0; pointer.y = 0; };
     window.addEventListener("pointermove", onPointerMove, { passive: true });
     window.addEventListener("blur", onPointerLeave);
+    element.addEventListener("pointerdown", onTouch);
 
     const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
     const observer = new IntersectionObserver(([entry]) => { visible = entry.isIntersecting; });
     observer.observe(element);
     let visible = true;
     let frame = 0;
-    let blinkAt = 2.4;
+    let blinkAt = 0;
+    let previous = 0;
+    let elapsed = 0;
+    let seenWave = waveRequest.current;
+    let waveStart = -10;
+    const damp = THREE.MathUtils.damp;
     const draw = (milliseconds: number) => {
       frame = requestAnimationFrame(draw);
       if (!visible || document.hidden) return;
-      const time = milliseconds / 1000;
+      const dt = Math.min(0.05, previous ? (milliseconds - previous) / 1000 : 1 / 60);
+      previous = milliseconds;
+      elapsed += dt;
+      const time = elapsed;
+      if (!blinkAt) blinkAt = time + 2.4;
+      if (seenWave !== waveRequest.current) { seenWave = waveRequest.current; waveStart = time; }
+      const waveTime = time - waveStart;
       const motion = reducedMotion.matches ? 0 : 1;
-      const gazeLerp = reducedMotion.matches ? 0.42 : 0.13;
-      robot.head.rotation.y += (pointer.x * 0.22 * motion - robot.head.rotation.y) * 0.045;
-      robot.head.rotation.x += (pointer.y * 0.08 * motion - robot.head.rotation.x) * 0.045;
-      robot.root.position.y = Math.sin(time * 1.1) * 0.012 * motion;
-      robot.shoulders[0].rotation.z = 0.13 + Math.sin(time * 0.72) * 0.018 * motion;
-      robot.shoulders[1].rotation.z = -0.13 - Math.sin(time * 0.72) * 0.018 * motion;
+      const wave = waveTime >= 0 && waveTime < 2.4 ? Math.min(1, waveTime / 0.4, (2.4 - waveTime) / 0.4) * motion : 0;
+      robot.head.rotation.y = damp(robot.head.rotation.y, pointer.x * 0.43 * motion, 5, dt);
+      robot.head.rotation.x = damp(robot.head.rotation.x, pointer.y * 0.22 * motion, 5, dt);
+      robot.head.rotation.z = damp(robot.head.rotation.z, -pointer.x * 0.055 * motion, 4, dt);
+      robot.root.position.y = Math.sin(time * 1.1) * 0.005 * motion;
+      robot.root.rotation.z = Math.sin(time * 0.7) * 0.012 * motion;
+      robot.shoulders[0].rotation.z = -0.13 - Math.sin(time * 0.72) * 0.018 * motion;
+      robot.shoulders[1].rotation.z = 0.13 + Math.sin(time * 0.72) * 0.018 * motion + wave * 2.05;
       robot.elbows[0].rotation.x = Math.sin(time * 0.6) * 0.018 * motion;
-      robot.elbows[1].rotation.x = -Math.sin(time * 0.6) * 0.018 * motion;
-      robot.core.scale.setScalar(1 + Math.sin(time * 1.4) * 0.035 * motion);
+      robot.elbows[1].rotation.x = -Math.sin(time * 0.6) * 0.018 * motion - wave * 0.25;
+      robot.elbows[1].rotation.z = wave * (0.45 + Math.sin(waveTime * 11) * 0.36);
+      const pulse = 1 + Math.sin(time * 1.4) * 0.035 * motion;
+      robot.core.scale.set(pulse, pulse, 0.3);
 
       for (const eye of robot.eyes) {
-        const targetX = pointer.x * (eye.side < 0 ? 0.012 : 0.013);
-        const targetY = -pointer.y * (eye.side < 0 ? 0.009 : 0.01);
-        eye.iris.position.x += (targetX - eye.iris.position.x) * gazeLerp;
-        eye.iris.position.y += (targetY - eye.iris.position.y) * gazeLerp;
+        const targetX = pointer.x * (eye.side < 0 ? 0.016 : 0.018);
+        const targetY = -pointer.y * (eye.side < 0 ? 0.013 : 0.015);
+        eye.iris.position.x = damp(eye.iris.position.x, targetX, 13, dt);
+        eye.iris.position.y = damp(eye.iris.position.y, targetY, 13, dt);
         const blinkPhase = time - blinkAt;
         const blink = !reducedMotion.matches && blinkPhase > 0 && blinkPhase < 0.17
           ? Math.sin((blinkPhase / 0.17) * Math.PI)
@@ -206,6 +229,7 @@ export function PortfolioRobot() {
       observer.disconnect();
       window.removeEventListener("pointermove", onPointerMove);
       window.removeEventListener("blur", onPointerLeave);
+      element.removeEventListener("pointerdown", onTouch);
       disposeScene(scene);
       renderer.dispose();
       renderer.domElement.remove();
@@ -213,7 +237,7 @@ export function PortfolioRobot() {
   }, []);
 
   return (
-    <div className="pg-robot-companion" role="img" aria-label="Interactive three-dimensional robot companion. Its eyes follow the pointer and blink naturally.">
+    <div className="pg-robot-companion" role="button" tabIndex={0} style={{ cursor: "pointer", pointerEvents: "auto" }} aria-label="Interactive robot companion. Activate to wave." onClick={() => { waveRequest.current += 1; }} onKeyDown={(event) => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); waveRequest.current += 1; } }}>
       <div ref={host} className="pg-robot-canvas" aria-hidden="true" />
       {unavailable && <p className="pg-robot-fallback">Interactive 3D is unavailable in this browser.</p>}
     </div>
