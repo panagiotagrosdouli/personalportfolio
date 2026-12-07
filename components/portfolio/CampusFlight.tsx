@@ -420,7 +420,7 @@ export function CampusFlight({
       humanoid = rig;
       rig.root.scale.setScalar(1.12);
       // Keep the figure in the clear column between the HTML name and portrait.
-      rig.root.position.set(-0.55, 0, -0.4);
+      rig.root.position.set(1.05, 0, 4.5);
       rig.root.rotation.y = Math.PI / 2;
       rig.root.traverse((object) => {
         if (object instanceof THREE.Mesh) {
@@ -462,7 +462,7 @@ export function CampusFlight({
     };
     const sceneListener = (event: Event) => {
       const sceneIndex = (event as CustomEvent<{ stage: number }>).detail?.stage;
-      if (Number.isInteger(sceneIndex)) introScene = sceneIndex;
+      if (Number.isInteger(sceneIndex)) { introScene = sceneIndex; element.dataset.storyStage = String(sceneIndex); }
     };
     window.addEventListener("pg-slam-pose", poseListener);
     window.addEventListener("pg-slam-state", stateListener);
@@ -472,7 +472,7 @@ export function CampusFlight({
       element.dataset.pointerX = pointerX.toFixed(3);
     };
     window.addEventListener("pointermove", onPointerMove, { passive: true });
-    const chapterNodes = Array.from(document.querySelectorAll(".pg-narrative-hero,.pg-mission,#thesis-heading,.clean-experience,.folio-contact-band"));
+    const chapterNodes = Array.from(document.querySelectorAll(".pg-narrative-hero,#thesis-heading,.clean-experience,.folio-contact-band"));
     let chapter = 0;
     const chapterObserver = new IntersectionObserver((entries) => {
       const current = entries.filter((entry) => entry.isIntersecting).sort((left, right) => right.intersectionRatio - left.intersectionRatio)[0];
@@ -566,6 +566,7 @@ export function CampusFlight({
         introPlayed = true;
         if (!start) start = now;
         progress = motionAllowed ? Math.min(1, (now - start) / 6500) : 0;
+        element.dataset.flightProgress = progress.toFixed(3);
         const lift = THREE.MathUtils.smoothstep(progress, 0.18, 0.52);
         const travel = THREE.MathUtils.clamp((progress - 0.32) / 0.68, 0, 1);
         drone.position.set(Math.sin(travel * Math.PI) * 1.6, 0.18 + lift * 7.5, 30 - travel * 45);
@@ -637,6 +638,7 @@ export function CampusFlight({
         animateICub(humanoid, elapsed, motionAllowed ? pointerX * 0.65 + chapterAttention : 0, greeting);
         const head = humanoid.joints.get("neck_yaw")?.node;
         element.dataset.humanoidPosition = humanoid.root.position.toArray().map((value) => value.toFixed(2)).join(",");
+        element.dataset.humanoidYaw = humanoid.root.rotation.y.toFixed(3);
         element.dataset.humanoidAttention = head?.quaternion.toArray().map((value) => value.toFixed(3)).join(",") ?? "untracked";
       }
       if (mobileRig) {
@@ -698,18 +700,21 @@ export function CampusFlight({
         );
         camera.lookAt(drone.position.x, Math.max(1, drone.position.y - 1.7), drone.position.z - 4);
       } else if (slamActive && introScene === 3 && humanoid) {
+        element.dataset.storyScene = "humanoid";
         element.dataset.cameraSubject = "humanoid";
         cameraGoal.set(humanoid.root.position.x + 3.2, 2.7, humanoid.root.position.z + 4.7);
         camera.position.lerp(cameraGoal, 0.065);
         camera.lookAt(humanoid.root.position.x, 1.05, humanoid.root.position.z);
         sun.intensity = 2.9;
       } else if (slamActive && mobileRig) {
+        element.dataset.storyScene = "slam";
         element.dataset.cameraSubject = "turtlebot3";
         cameraGoal.set(robot.position.x + 3.1, 2.65, robot.position.z + 4.8);
         camera.position.lerp(cameraGoal, 0.055);
         camera.lookAt(robot.position.x, 0.88, robot.position.z);
         sun.intensity = 2.75;
       } else {
+        element.dataset.storyScene = "homepage";
         const perspective = (activeChapter - 2) * 0.22;
         cameraGoal.set(perspective, 3.8, 11);
         camera.position.lerp(cameraGoal, 0.025);

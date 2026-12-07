@@ -190,8 +190,9 @@ export function animateICub(rig: ICubRig, elapsedSeconds: number, pointerX = 0, 
   if (greeting && origin) rig.root.position.z = origin.z + 0.38 * THREE.MathUtils.smoothstep(greetingTime, 0, 1.15);
   const motion = wave > 0 ? Math.sin(elapsedSeconds * 7) * wave : 0;
   const idle = Math.sin(elapsedSeconds * 0.24);
+  rig.root.rotation.y = THREE.MathUtils.damp(rig.root.rotation.y, Math.PI / 2 + THREE.MathUtils.clamp(pointerX, -1, 1) * 0.16, 7, 1 / 60);
   const poses: Record<string, number> = {
-    neck_yaw: THREE.MathUtils.clamp(pointerX * 0.18 + Math.sin(elapsedSeconds * 0.19) * 0.025, -0.22, 0.22),
+    neck_yaw: THREE.MathUtils.clamp(pointerX * 0.38 + Math.sin(elapsedSeconds * 0.19) * 0.025, -0.42, 0.42),
     neck_pitch: Math.sin(elapsedSeconds * 0.42) * 0.025,
     r_shoulder_pitch: -0.28 + idle * 0.025 - 0.82 * wave,
     r_shoulder_roll: -0.18 + 0.32 * wave,

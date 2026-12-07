@@ -39,15 +39,6 @@ At audit time the checked-in source trees of both ROS 2 repositories contained *
 
 The `scripts/browser_audit.py` Playwright harness produces real page screenshots, records the commit SHA, and checks routes at 320/390/768/1280/1440 CSS pixels. Its CI artifact is evidence **only when the workflow actually completes**. The `docs/screenshots/README.md` is a manifest, not proof that images already exist.
 
-## Licensed robotics visualization
-
-The home page's robotics visualization uses the Rosie 600 GLB from Advanced Metal
-Research's public ROS 2 simulation kit. The model and its license are included in
-`public/models/rosie-600/`. Its motion playback is sampled from the kit's published
-1 kg reference trajectory and interpolated in the browser. The visualization is a
-digital reference only; it does not represent a physical robot run or imply that
-Panagiota owns or has operated this robot.
-
 ## Locally bundled quadrotor model
 
 The flight scene includes `public/models/drone/drone.glb`, copied from the logo-free drone model in [amvlab/aircraft-models](https://github.com/amvlab/aircraft-models/tree/main/models). The upstream repository licenses its models and images under **CC BY 4.0**. The full license text and asset-specific attribution are included beside the model in `public/models/drone/LICENSE.txt` and `README.md`. The model is locally served; runtime rendering does not fetch it from the upstream URL.

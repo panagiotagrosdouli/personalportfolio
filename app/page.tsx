@@ -4,7 +4,6 @@ import Link from "next/link";
 import { SiteNav } from "@/components/portfolio/SiteNav";
 import { Footer } from "@/components/portfolio/Footer";
 import { RobotIntro } from "@/components/portfolio/RobotIntro";
-import { PortfolioMission } from "@/components/portfolio/PortfolioMission";
 import { WorldLaunch } from "@/components/portfolio/WorldLaunch";
 import { projectMap } from "@/data/projects";
 
@@ -44,7 +43,6 @@ export default function Home() {
           </figure>
         </section>
         <div className="pg-chapter-divider" aria-hidden="true"><span>PERCEPTION</span><span>INTELLIGENCE</span><span>CREATION</span></div>
-        <PortfolioMission />
         <section className="clean-section personal-practice" aria-labelledby="practice-heading"><div className="clean-section-title"><h2 id="practice-heading">What I do</h2></div><div className="practice-grid"><article><span aria-hidden="true">01</span><h3>Software engineering</h3><p>Python, C/C++, data processing and reproducible development workflows.</p></article><article><span aria-hidden="true">02</span><h3>Machine learning &amp; vision</h3><p>Model development, trajectory forecasting, image segmentation and evaluation.</p></article><article><span aria-hidden="true">03</span><h3>Robotic perception</h3><p>Applying computer vision to scene understanding for autonomous systems.</p></article></div></section>
         <section className="clean-section" aria-labelledby="thesis-heading">
           <div className="clean-section-title"><h2 id="thesis-heading">Diploma thesis</h2></div>

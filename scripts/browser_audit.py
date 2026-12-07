@@ -76,6 +76,14 @@ def main() -> int:
     summary: list[dict[str, object]] = []
     page_count = 0
     performance: dict[str, float] = {}
+    removed_robot_assets = (
+        ROOT / "components/portfolio/PortfolioMission.tsx",
+        ROOT / "data/rosie600-cycle.json",
+        ROOT / "public/models/rosie-600",
+    )
+    for path in removed_robot_assets:
+        if path.exists():
+            failures.append(f"removed Rosie visualization artifact remains: {path.relative_to(ROOT)}")
 
     try:
         with sync_playwright() as pw:
@@ -110,6 +118,8 @@ def main() -> int:
                         title = page.title()
                         if "the magic of panagiota" in page.locator("html").inner_html().lower():
                             failures.append(f"{route} [{width}] retired branding remains in page text or metadata")
+                        if "rosie 600" in page.locator("body").inner_text().lower():
+                            failures.append(f"{route} [{width}] removed Rosie 600 visualization remains in rendered content")
                         scroll_width = page.evaluate("document.documentElement.scrollWidth")
                         viewport_width = page.evaluate("window.innerWidth")
                         broken_images = page.locator("img").evaluate_all(
@@ -270,6 +280,9 @@ def main() -> int:
                 if not response or response.status != 200:
                     failures.append("cinematic [desktop] homepage did not return HTTP 200")
                 cinematic.locator(".pg-flight-skip").wait_for(state="visible", timeout=12000)
+                # Capture as soon as the first-visit scene appears. Waiting for all
+                # model and environment responses first used to miss this short flight.
+                cinematic.screenshot(path=str(TARGET / "00-automatic-introduction.png"), full_page=False)
                 render_host = cinematic.locator(".pg-campus-render")
                 cinematic.wait_for_function("() => document.querySelector('.pg-campus-render')?.dataset.droneReady !== 'loading'", timeout=10000)
                 if render_host.get_attribute("data-drone-ready") != "true":
@@ -279,23 +292,24 @@ def main() -> int:
                     failures.append(f"cinematic [HDRI] environment failed to load; asset responses: {cinematic_asset_responses}")
                 if not cinematic.get_by_text("Where it all began.", exact=False).is_visible():
                     failures.append("cinematic [scene 1] DUTH introduction caption is missing")
-                cinematic.wait_for_timeout(100)
                 cinematic.screenshot(path=str(TARGET / "01-drone-before-takeoff.png"), full_page=False)
-                cinematic.wait_for_timeout(1700)
+                cinematic.wait_for_function("() => Number(document.querySelector('.pg-campus-render')?.dataset.flightProgress || 0) >= 0.25", timeout=7000)
                 cinematic.screenshot(path=str(TARGET / "02-drone-in-flight.png"), full_page=False)
-                cinematic.wait_for_timeout(2300)
+                cinematic.wait_for_function("() => Number(document.querySelector('.pg-campus-render')?.dataset.flightProgress || 0) >= 0.68 && Number(document.querySelector('.pg-campus-render')?.dataset.pointCloudSamples || 0) > 0", timeout=7000)
                 if not cinematic.evaluate("Number(document.querySelector('.pg-campus-render')?.dataset.pointCloudSamples || 0) > 0"):
                     failures.append("cinematic [aerial] point cloud did not receive any geometric hits")
                 cinematic.screenshot(path=str(TARGET / "03-aerial-point-cloud.png"), full_page=False)
                 cinematic.locator(".pg-intro-overlay").wait_for(state="visible", timeout=12000)
                 cinematic.wait_for_function("() => document.querySelector('.pg-campus-render')?.dataset.turtlebotReady === 'true'", timeout=12000)
                 cinematic.wait_for_function("() => document.querySelector('.pg-campus-render')?.dataset.cameraSubject === 'turtlebot3'", timeout=5000)
+                cinematic.wait_for_function("() => ['1','2'].includes(document.querySelector('.pg-campus-render')?.dataset.storyStage)", timeout=5000)
                 if not cinematic.evaluate("Boolean(document.querySelector('.pg-campus-render')?.dataset.slamPose)"):
                     failures.append("cinematic [SLAM] mobile model received no estimated pose")
                 cinematic.screenshot(path=str(TARGET / "04-turtlebot-slam-mapping.png"), full_page=False)
                 cinematic.get_by_text("04 / MEET PANAGIOTA", exact=True).wait_for(state="visible", timeout=16000)
                 cinematic.wait_for_function("() => document.querySelector('.pg-campus-render')?.dataset.icubReady === 'true'", timeout=12000)
                 cinematic.wait_for_function("() => document.querySelector('.pg-campus-render')?.dataset.cameraSubject === 'humanoid'", timeout=5000)
+                cinematic.wait_for_function("() => document.querySelector('.pg-campus-render')?.dataset.storyScene === 'humanoid'", timeout=5000)
                 cinematic.screenshot(path=str(TARGET / "05-humanoid-introduction.png"), full_page=False)
                 cinematic.locator(".pg-intro-overlay").wait_for(state="hidden", timeout=5000)
                 cinematic.locator(".pg-campus-flight--ambient canvas").wait_for(state="visible", timeout=12000)
@@ -402,13 +416,17 @@ def main() -> int:
                 mobile.mouse.move(24, 420)
                 mobile.wait_for_timeout(500)
                 humanoid_left = mobile.evaluate("() => (document.querySelector('.pg-campus-render')?.dataset.humanoidAttention || '').split(',').map(Number)")
+                humanoid_yaw_left = mobile.locator(".pg-campus-render").get_attribute("data-humanoid-yaw")
                 pointer_left = mobile.locator(".pg-campus-render").get_attribute("data-pointer-x")
                 mobile.mouse.move(366, 420)
                 mobile.wait_for_timeout(500)
                 humanoid_right = mobile.evaluate("() => (document.querySelector('.pg-campus-render')?.dataset.humanoidAttention || '').split(',').map(Number)")
+                humanoid_yaw_right = mobile.locator(".pg-campus-render").get_attribute("data-humanoid-yaw")
                 pointer_right = mobile.locator(".pg-campus-render").get_attribute("data-pointer-x")
-                if len(humanoid_left) != 4 or len(humanoid_right) != 4 or sum((a-b)**2 for a,b in zip(humanoid_left, humanoid_right)) ** 0.5 < 0.025:
-                    failures.append(f"cinematic [mobile] humanoid head did not respond to visitor pointer movement; pointer {pointer_left} → {pointer_right}, head {humanoid_left} → {humanoid_right}")
+                head_delta = sum((a-b)**2 for a,b in zip(humanoid_left, humanoid_right)) ** 0.5 if len(humanoid_left) == 4 and len(humanoid_right) == 4 else 0
+                body_delta = abs(float(humanoid_yaw_left or 0) - float(humanoid_yaw_right or 0))
+                if head_delta < 0.025 and body_delta < 0.025:
+                    failures.append(f"cinematic [mobile] humanoid pose did not respond to visitor pointer movement; pointer {pointer_left} → {pointer_right}, head {humanoid_left} → {humanoid_right}, body yaw {humanoid_yaw_left} → {humanoid_yaw_right}")
                 thesis_top = mobile.locator("#thesis-heading").evaluate("el => Math.round(el.getBoundingClientRect().top + window.scrollY)")
                 mobile.evaluate("y => window.scrollTo(0,y-50)", thesis_top)
                 mobile.wait_for_timeout(1800)

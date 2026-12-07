@@ -26,18 +26,18 @@ export function RobotIntro(){
   const shouldFocus=useRef(false);
   useEffect(()=>{
     let timer=0;
+    const markIntroductionSeen=()=>{
+      try{sessionStorage.setItem("pg-cinematic-intro-v1","done");}catch{ /* Intro state remains in memory when storage is disabled. */ }
+    };
     const beginIntroduction=()=>{
       setAmbient(true);
-      if(window.matchMedia("(prefers-reduced-motion: reduce)").matches)setGuide(true);
+      if(window.matchMedia("(prefers-reduced-motion: reduce)").matches){setGuide(true);markIntroductionSeen();}
       else setFlight(true);
     };
     try{
       if(sessionStorage.getItem("pg-cinematic-intro-v1")==="done"){timer=window.setTimeout(()=>setAmbient(true),0);return()=>window.clearTimeout(timer);}
-      timer=window.setTimeout(()=>{
-        try{sessionStorage.setItem("pg-cinematic-intro-v1","done");}catch{ /* The opening still runs when storage is disabled. */ }
-        beginIntroduction();
-      },350);
-    }catch{timer=window.setTimeout(beginIntroduction,350);}
+      timer=window.setTimeout(beginIntroduction,0);
+    }catch{timer=window.setTimeout(beginIntroduction,0);}
     return()=>window.clearTimeout(timer);
   },[]);
   useEffect(()=>{
@@ -69,14 +69,14 @@ export function RobotIntro(){
       if(engineeringRef.current){ctx.fillStyle="#071421f2";ctx.fillRect(585,338,303,150);ctx.strokeStyle="#366074";ctx.strokeRect(585,338,303,150);ctx.font="10px monospace";ctx.fillStyle="#a9d8e2";ctx.fillText("SYNTHETIC CAMERA",595,354);ctx.fillText("SOBEL / EDGES",744,354);ctx.drawImage(camera,595,363,140,80);ctx.drawImage(edgeCanvas,744,363,134,80);ctx.fillText("Pixel processing · "+edgeCount+" edge pixels",595,463);}
       ctx.strokeStyle="#f3b77b";ctx.setLineDash([4,4]);ctx.beginPath();ctx.moveTo(truth.x,truth.y);ctx.lineTo(raw.x,raw.y);ctx.stroke();ctx.setLineDash([]);ctx.strokeRect(raw.x-5,raw.y-5,10,10);
       ctx.strokeStyle="#e5eef5";ctx.beginPath();ctx.arc(truth.x,truth.y,7,0,Math.PI*2);ctx.stroke();
-      if(doneAtRef.current&&now-doneAtRef.current>3000&&!manualRef.current){setActive(false);setGuide(true);return;}id=requestAnimationFrame(draw);
+      if(doneAtRef.current&&now-doneAtRef.current>3000&&!manualRef.current){try{sessionStorage.setItem("pg-cinematic-intro-v1","done");}catch{/* Keep the completed state in memory. */}setActive(false);setGuide(true);return;}id=requestAnimationFrame(draw);
     };
     id=requestAnimationFrame(draw);return()=>{cancelAnimationFrame(id);window.removeEventListener("keydown",down);window.removeEventListener("keyup",up);window.removeEventListener("blur",blur);pressed.clear();};
   },[active,run]);
   useEffect(()=>{if(!active&&shouldFocus.current){replay.current?.focus();shouldFocus.current=false;}},[active]);
   useEffect(()=>{window.dispatchEvent(new CustomEvent("pg-slam-state",{detail:{active}}));return()=>{window.dispatchEvent(new CustomEvent("pg-slam-state",{detail:{active:false}}));};},[active]);
   useEffect(()=>{window.dispatchEvent(new CustomEvent("pg-intro-stage",{detail:{stage}}));},[stage]);
-  function finish(){shouldFocus.current=true;setActive(false);setGuide(true);}
+  function finish(){try{sessionStorage.setItem("pg-cinematic-intro-v1","done");}catch{/* Keep the completed state in memory. */}shouldFocus.current=true;setActive(false);setGuide(true);}
   function speak(){if(!("speechSynthesis" in window))return;window.speechSynthesis.cancel();if(voice){setVoice(false);return;}const utterance=new SpeechSynthesisUtterance(messages[message].body);utterance.lang="en-US";utterance.rate=.92;utterance.onend=()=>setVoice(false);utterance.onerror=()=>setVoice(false);setVoice(true);window.speechSynthesis.speak(utterance);}
   useEffect(()=>()=>{if("speechSynthesis" in window)window.speechSynthesis.cancel();},[]);
   useEffect(()=>{const launch=()=>{manualRef.current=false;doneAtRef.current=0;setManual(false);setActive(false);setStage(0);setStats({scans:0,cells:0,error:0,drift:0,edges:0});const reduce=window.matchMedia("(prefers-reduced-motion: reduce)").matches;setGuide(reduce);setFlight(!reduce);if(reduce)setAmbient(true);};window.addEventListener("pg-launch-world",launch);window.addEventListener("pg-replay-intro",launch);return()=>{window.removeEventListener("pg-launch-world",launch);window.removeEventListener("pg-replay-intro",launch);};},[]);
@@ -89,7 +89,7 @@ export function RobotIntro(){
     {title:"Explore the work",body:"Continue below to see her completed diploma thesis, professional experience and computational robotics demonstrations."},
   ];
   return <>
-    <CampusFlight enabled={flight||ambient} intro={flight} onComplete={()=>{setFlight(false);setAmbient(true);setStage(0);setRun(n=>n+1);setActive(true);}} onSkip={()=>{setFlight(false);setAmbient(true);setActive(false);setGuide(false);requestAnimationFrame(()=>replay.current?.focus());}}/>
+    <CampusFlight enabled={flight||ambient} intro={flight} onComplete={()=>{setFlight(false);setAmbient(true);setStage(0);setRun(n=>n+1);setActive(true);}} onSkip={()=>{try{sessionStorage.setItem("pg-cinematic-intro-v1","done");}catch{/* Keep the completed state in memory. */}setFlight(false);setAmbient(true);setActive(false);setGuide(false);requestAnimationFrame(()=>replay.current?.focus());}}/>
     {active&&<div className="pg-intro-overlay" data-stage={stage} role="dialog" aria-labelledby="beyond-map-title" aria-modal="false">
       <div className="pg-intro-top"><h2 id="beyond-map-title">Beyond the Map</h2><button ref={skip} onClick={finish} type="button">Open portfolio ↗</button></div>
       <div className="pg-intro-scene"><div className="pg-live-map"><canvas ref={canvas} width={900} height={500} aria-hidden="true"/></div><div className="pg-intro-scan-label"><i/>{phases[stage]}</div>{stage===3&&<div className="pg-intro-reveal"><strong>Panagiota Grosdouli</strong><span>Electrical &amp; Computer Engineer</span><p className="pg-narration-caption" aria-live="polite">Meet Panagiota Grosdouli, an Electrical and Computer Engineer passionate about robotics, artificial intelligence, machine learning and computer vision. Welcome to her world.</p><p>Integrated MEng · Democritus University of Thrace · 2026</p></div>}</div>
