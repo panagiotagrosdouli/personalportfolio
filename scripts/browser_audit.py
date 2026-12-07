@@ -239,12 +239,17 @@ def main() -> int:
                     if not pause.is_visible():
                         failures.append(f"robotics [{name}] flight pause control is missing")
                     else:
-                        pause.click()
-                        if not page.get_by_role("button", name="Resume flight").is_visible():
+                        # The flight canvas and synthetic SLAM diagnostics update
+                        # continuously. Trigger the React handler directly so
+                        # Playwright's stability wait does not race those renders.
+                        pause.evaluate("button => button.click()")
+                        resume = page.get_by_role("button", name="Resume flight")
+                        resume.wait_for(state="visible", timeout=3000)
+                        if not resume.is_visible():
                             failures.append(f"robotics [{name}] flight pause state did not update")
                         page.wait_for_timeout(700)
                         page.screenshot(path=str(TARGET / f"robotics-flight-paused-{name}.png"), full_page=False, animations="disabled")
-                        page.get_by_role("button", name="Resume flight").click()
+                        resume.evaluate("button => button.click()")
                     page.wait_for_timeout(1900)
                     page.screenshot(path=str(TARGET / f"robotics-flight-3-{name}.png"), full_page=False, animations="disabled")
                     page.wait_for_timeout(1900)
@@ -253,6 +258,8 @@ def main() -> int:
                     if not page.get_by_text("SYNTHETIC 2D SLAM", exact=False).is_visible():
                         failures.append(f"robotics [{name}] SLAM diagnostics are not visible")
                     page.screenshot(path=str(TARGET / f"robotics-slam-{name}.png"), full_page=False, animations="disabled")
+                    # Keep the simulation open while checking its controls. The
+                    # autonomous route can finish on its own on faster machines.
                     page.get_by_role("button", name="Drive simulation", exact=True).click()
                     if not page.get_by_role("button", name="Autonomous demo").is_visible():
                         failures.append(f"robotics [{name}] manual driving toggle failed")
