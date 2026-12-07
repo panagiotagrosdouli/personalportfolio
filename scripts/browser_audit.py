@@ -95,6 +95,9 @@ def main() -> int:
             for route in routes:
                 for name, width in SIZES.items():
                     page = browser.new_page(viewport={"width": width, "height": 860}, device_scale_factor=1, reduced_motion="reduce")
+                    # The route matrix measures page controls, not the first-visit
+                    # onboarding overlay. Dedicated tests below cover that flow.
+                    page.add_init_script('try{sessionStorage.setItem("pg-cinematic-intro-v1","done")}catch{}')
                     errors: list[str] = []
                     page.on("pageerror", lambda exc: errors.append(str(exc)))
                     response = None
@@ -276,9 +279,11 @@ def main() -> int:
             cinematic_context.add_init_script('try{sessionStorage.removeItem("pg-cinematic-intro-v1")}catch{}')
             cinematic = cinematic_context.new_page()
             cinematic_errors: list[str] = []
-            cinematic_asset_responses: list[tuple[str, int]] = []
+            cinematic_asset_responses: list[tuple[str, int, str]] = []
+            cinematic_request_failures: list[str] = []
             cinematic.on("pageerror", lambda exc: cinematic_errors.append(str(exc)))
-            cinematic.on("response", lambda response: cinematic_asset_responses.append((response.url, response.status)) if response.url.endswith(("university_workshop_1k.hdr", "drone.glb", "model.urdf")) else None)
+            cinematic.on("requestfailed", lambda request: cinematic_request_failures.append(f"{request.url}: {request.failure}"))
+            cinematic.on("response", lambda response: cinematic_asset_responses.append((response.url, response.status, response.headers.get("content-type", ""))) if "/models/" in response.url or response.url.endswith("university_workshop_1k.hdr") else None)
             video = cinematic.video
             try:
                 response = cinematic.goto(origin + "/", wait_until="domcontentloaded", timeout=25000)
@@ -331,7 +336,7 @@ def main() -> int:
                     drone: host?.dataset.droneReady || 'missing', humanoid: host?.dataset.icubReady || 'missing',
                     environment: host?.dataset.environmentReady || 'missing', storage: sessionStorage.getItem('pg-cinematic-intro-v1')};
                 }""")
-                failures.append(f"cinematic [desktop] interaction exception: {exc}; state: {state}; assets: {cinematic_asset_responses}; errors: {cinematic_errors[:2]}")
+                failures.append(f"cinematic [desktop] interaction exception: {exc}; state: {state}; assets: {cinematic_asset_responses}; failed requests: {cinematic_request_failures[:12]}; errors: {cinematic_errors[:2]}")
             finally:
                 cinematic.close()
                 if video:

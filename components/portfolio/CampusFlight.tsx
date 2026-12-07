@@ -383,35 +383,44 @@ export function CampusFlight({
       basePath + "/models/drone/drone.glb",
       (gltf) => {
         if (disposed) return;
-        const model = gltf.scene;
-        rotorParts.push(...extractQuadrotorPropellers(model));
-        model.updateMatrixWorld(true);
-        const rawBounds = new THREE.Box3().setFromObject(model);
-        const rawSize = rawBounds.getSize(new THREE.Vector3());
-        model.scale.setScalar(1.35 / Math.max(rawSize.x, rawSize.y, rawSize.z));
-        model.updateMatrixWorld(true);
-        const bounds = new THREE.Box3().setFromObject(model);
-        const center = bounds.getCenter(new THREE.Vector3());
-        const size = bounds.getSize(new THREE.Vector3());
-        model.position.sub(center);
-        model.position.y += size.y / 2;
-        model.traverse((node) => {
-          if (node instanceof THREE.Mesh) {
-            node.castShadow = true;
-            node.receiveShadow = true;
-          }
-
-        });
-        drone.add(model);
-        element.dataset.droneReady = "true";
+        try {
+          const model = gltf.scene;
+          rotorParts.push(...extractQuadrotorPropellers(model));
+          model.updateMatrixWorld(true);
+          const rawBounds = new THREE.Box3().setFromObject(model);
+          const rawSize = rawBounds.getSize(new THREE.Vector3());
+          model.scale.setScalar(1.35 / Math.max(rawSize.x, rawSize.y, rawSize.z));
+          model.updateMatrixWorld(true);
+          const bounds = new THREE.Box3().setFromObject(model);
+          const center = bounds.getCenter(new THREE.Vector3());
+          const size = bounds.getSize(new THREE.Vector3());
+          model.position.sub(center);
+          model.position.y += size.y / 2;
+          model.traverse((node) => {
+            if (node instanceof THREE.Mesh) {
+              node.castShadow = true;
+              node.receiveShadow = true;
+            }
+          });
+          drone.add(model);
+          element.dataset.droneReady = "true";
+          modelReady = true;
+          refreshStatic();
+        } catch (error) {
+          element.dataset.droneReady = "false";
+          element.dataset.droneError = error instanceof Error ? error.message : String(error);
+          modelReady = true;
+          refreshStatic();
+        }
+      },
+      (progress) => {
+        if (progress.total > 0) element.dataset.droneLoadProgress = (progress.loaded / progress.total).toFixed(3);
+      },
+      (error) => {
+        element.dataset.droneReady = "false";
+        element.dataset.droneError = error instanceof Error ? error.message : String(error);
         modelReady = true;
         refreshStatic();
-      },
-      undefined,
-      () => {
-        element.dataset.droneReady = "false";
-        modelReady = true;
-        if (introMode.current) finish.current();
       },
     );
 
@@ -555,11 +564,6 @@ export function CampusFlight({
     motionPreference.addEventListener("change", motionChange);
     const draw = (now: number) => {
       frame = 0;
-      if (!modelReady) {
-        renderer.render(scene, camera);
-        if (motionAllowed || !completed) frame = requestAnimationFrame(draw);
-        return;
-      }
       if (!ambientStart) ambientStart = now;
       let progress = 0;
       if (introMode.current) {
@@ -722,7 +726,7 @@ export function CampusFlight({
         sun.intensity = 2.8 + activeChapter * 0.07;
       }
       renderer.render(scene, camera);
-      if (document.visibilityState === "visible" && motionAllowed) frame = requestAnimationFrame(draw);
+      if (document.visibilityState === "visible" && (motionAllowed || !modelReady)) frame = requestAnimationFrame(draw);
     };
 
     refreshStatic = () => { if (!motionAllowed && document.visibilityState === "visible" && !frame) frame = requestAnimationFrame(draw); };
