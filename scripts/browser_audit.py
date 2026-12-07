@@ -228,11 +228,17 @@ def main() -> int:
                     if not page.get_by_text("SYNTHETIC 2D SLAM", exact=False).is_visible():
                         failures.append(f"robotics [{name}] SLAM diagnostics are not visible")
                     engineering = page.get_by_role("button", name="Engineering details", exact=True)
-                    engineering.click(timeout=5000, force=True)
-                    if page.get_by_role("button", name="Hide engineering details", exact=True).get_attribute("aria-expanded") != "true":
+                    engineering.wait_for(state="visible", timeout=10000)
+                    engineering.evaluate("el => el.click()")
+                    expanded = page.get_by_role("button", name="Hide engineering details", exact=True)
+                    expanded.wait_for(state="visible", timeout=10000)
+                    if expanded.get_attribute("aria-expanded") != "true":
                         failures.append(f"robotics [{name}] engineering detail toggle failed to open")
                     page.screenshot(path=str(TARGET / f"robotics-engineering-{name}.png"), full_page=False, animations="disabled")
-                    page.get_by_role("button", name="Hide engineering details", exact=True).click(timeout=5000, force=True)
+                    expanded.evaluate("el => el.click()")
+                    engineering.wait_for(state="visible", timeout=10000)
+                    if engineering.get_attribute("aria-expanded") != "false":
+                        failures.append(f"robotics [{name}] engineering detail toggle failed to close")
                     # Direct SLAM starts in manual mode; assert each visible mode transition before the next click.
                     page.get_by_role("button", name="Autonomous demo", exact=True).click(timeout=10000, force=True)
                     page.get_by_text("Autonomous demo · WASD / arrows", exact=True).wait_for(state="visible", timeout=5000)
@@ -304,6 +310,50 @@ def main() -> int:
                 record_video_size={"width": 1280, "height": 720},
             )
             cinematic_context.add_init_script('try{localStorage.removeItem("pg-cinematic-intro-v1")}catch{}')
+            # Record actual rendered states in the page, independently of slow CI
+            # screenshots and Playwright round trips. Each checkpoint is retained.
+            cinematic_context.add_init_script("""() => {
+              const evidence = window.__auditScenes = {};
+              let startedAt;
+              const visible = el => {
+                if (!el || !el.getClientRects().length) return false;
+                for (let node = el; node; node = node.parentElement) {
+                  const style = getComputedStyle(node);
+                  if (style.visibility === 'hidden' || style.display === 'none' || Number(style.opacity) === 0) return false;
+                }
+                return true;
+              };
+              const capture = () => {
+                const host = document.querySelector('.pg-campus-render');
+                if (!host) return;
+                const d = host.dataset;
+                const skip = document.querySelector('.pg-flight-skip');
+                if (startedAt === undefined && visible(skip)) startedAt = performance.now();
+                if (startedAt === undefined) return;
+                const save = key => {
+                  if (!evidence[key]) evidence[key] = {...d, elapsed: (performance.now() - startedAt) / 1000};
+                };
+                if (d.storyScene === 'takeoff' && visible(skip) &&
+                    visible(document.querySelector('.pg-campus-caption p')) &&
+                    document.querySelector('.pg-campus-caption p').textContent.includes('Where it all began.')) save('caption');
+                if (d.storyScene === 'takeoff' && d.droneReady === 'true' &&
+                    d.environmentReady === 'true' && d.takeoffPosition &&
+                    Number(d.rotorCount) === 4 && Number(d.rotorAngle) > 0) save('takeoff');
+                if (d.storyScene === 'perception' && d.perceptionPosition &&
+                    Number(d.pointCloudSamples) > 0 && Number(d.architectureHits) > 0) save('perception');
+                if (d.storyScene === 'slam' && d.turtlebotReady === 'true' &&
+                    d.cameraSubject === 'turtlebot3' && ['0','1','2'].includes(d.storyStage) &&
+                    d.slamPose && visible(document.querySelector('.pg-intro-overlay'))) save('slam');
+                const title = document.querySelector('.pg-intro-scan-label');
+                if (d.storyStage === '3' && d.icubReady === 'true' &&
+                    d.cameraSubject === 'humanoid' && d.humanoidGreeting === 'true' &&
+                    visible(title) && title.textContent.trim() === '04 / MEET PANAGIOTA') save('humanoid');
+              };
+              // Attribute mutations are delivered after the renderer's synchronous frame.
+              new MutationObserver(capture).observe(document, {
+                subtree: true, childList: true, attributes: true
+              });
+            }""")
             cinematic = cinematic_context.new_page()
             cinematic_errors: list[str] = []
             cinematic_asset_responses: list[tuple[str, int, str]] = []
@@ -317,44 +367,37 @@ def main() -> int:
                 if not response or response.status != 200:
                     failures.append("cinematic [desktop] homepage did not return HTTP 200")
                 cinematic.locator(".pg-flight-skip").wait_for(state="visible", timeout=12000)
-                cinematic.evaluate("window.__introStartedAt = performance.now()")
                 cinematic.screenshot(path=str(TARGET / "00-automatic-introduction.png"), full_page=False)
-                render_host = cinematic.locator(".pg-campus-render")
-                cinematic.wait_for_function("() => document.querySelector('.pg-campus-render')?.dataset.droneReady === 'true'", timeout=12000)
-                if render_host.get_attribute("data-drone-ready") != "true":
-                    failures.append("cinematic [desktop] local drone model failed to load")
-                cinematic.wait_for_function("() => document.querySelector('.pg-campus-render')?.dataset.environmentReady !== 'loading'", timeout=12000)
-                if cinematic.locator(".pg-campus-render").get_attribute("data-environment-ready") != "true":
-                    failures.append(f"cinematic [HDRI] environment failed to load; asset responses: {cinematic_asset_responses}")
-                if not cinematic.get_by_text("Where it all began.", exact=False).is_visible():
+                # Retained checkpoints cannot be missed while a screenshot is encoding.
+                for key, filename in (
+                    ("takeoff", "01-duth-takeoff.png"),
+                    ("perception", "02-aerial-perception.png"),
+                    ("slam", "03-mobile-slam.png"),
+                    ("humanoid", "04-humanoid-greeting.png"),
+                ):
+                    cinematic.wait_for_function(
+                        "(key) => Boolean(window.__auditScenes?.[key])", arg=key, timeout=25000
+                    )
+                    checkpoint = cinematic.evaluate("(key) => window.__auditScenes[key]", key)
+                    for field in ("droneCollision", "cameraCollision", "collisionFrames"):
+                        expected = "0" if field == "collisionFrames" else "none"
+                        if checkpoint.get(field) != expected:
+                            failures.append(f"cinematic [{key}] {field}: {checkpoint.get(field)}")
+                    # Do not mislabel a later scene as an earlier screenshot.
+                    # The complete video is retained even if a still is missed.
+                    if cinematic.locator(".pg-campus-render").get_attribute("data-story-scene") == key:
+                        cinematic.screenshot(path=str(TARGET / filename), full_page=False)
+                        if cinematic.locator(".pg-campus-render").get_attribute("data-story-scene") != key:
+                            (TARGET / filename).unlink(missing_ok=True)
+                evidence = cinematic.evaluate("window.__auditScenes")
+                (TARGET / "cinematic-checkpoints.json").write_text(json.dumps(evidence, indent=2), encoding="utf-8")
+                if "caption" not in evidence:
                     failures.append("cinematic [scene 1] DUTH introduction caption is missing")
-                assert_scene_clear(cinematic, "takeoff", failures)
-                cinematic.wait_for_function("() => Boolean(document.querySelector('.pg-campus-render')?.dataset.takeoffPosition)", timeout=10000)
-                takeoff_position = cinematic.locator(".pg-campus-render").get_attribute("data-takeoff-position")
-                cinematic.wait_for_function("() => Number(document.querySelector('.pg-campus-render')?.dataset.rotorCount) === 4 && Number(document.querySelector('.pg-campus-render')?.dataset.rotorAngle) > 0", timeout=6000)
-                cinematic.screenshot(path=str(TARGET / "01-duth-takeoff.png"), full_page=False)
-                cinematic.wait_for_function("() => {const e=document.querySelector('.pg-campus-render');return Boolean(e?.dataset.perceptionPosition) && Number(e?.dataset.pointCloudSamples || 0)>0 && Number(e?.dataset.architectureHits || 0)>0;}", timeout=10000)
-                if not cinematic.evaluate("Number(document.querySelector('.pg-campus-render')?.dataset.pointCloudSamples || 0) > 0"):
-                    failures.append("cinematic [aerial] point cloud did not receive any geometric hits")
-                if not cinematic.evaluate("Number(document.querySelector('.pg-campus-render')?.dataset.architectureHits || 0) > 0"):
-                    failures.append("cinematic [aerial] sensor rays did not hit modeled architecture")
-                flight_position = cinematic.locator(".pg-campus-render").get_attribute("data-perception-position")
-                if not takeoff_position or takeoff_position == flight_position:
+                takeoff_position = evidence["takeoff"]["takeoffPosition"]
+                flight_position = evidence["perception"]["perceptionPosition"]
+                if takeoff_position == flight_position:
                     failures.append(f"cinematic [aerial] drone did not move from takeoff: {takeoff_position} -> {flight_position}")
-                assert_scene_clear(cinematic, "aerial perception", failures)
-                cinematic.screenshot(path=str(TARGET / "02-aerial-perception.png"), full_page=False)
-                cinematic.locator(".pg-intro-overlay").wait_for(state="visible", timeout=12000)
-                cinematic.wait_for_function("() => {const e=document.querySelector('.pg-campus-render');return e?.dataset.turtlebotReady==='true' && e?.dataset.cameraSubject==='turtlebot3' && ['1','2'].includes(e?.dataset.storyStage);}", timeout=10000)
-                if not cinematic.evaluate("Boolean(document.querySelector('.pg-campus-render')?.dataset.slamPose)"):
-                    failures.append("cinematic [SLAM] mobile model received no estimated pose")
-                assert_scene_clear(cinematic, "mobile SLAM", failures)
-                cinematic.screenshot(path=str(TARGET / "03-mobile-slam.png"), full_page=False)
-                cinematic.wait_for_function("() => {const e=document.querySelector('.pg-campus-render');return e?.dataset.storyStage==='3' && e?.dataset.icubReady==='true' && e?.dataset.cameraSubject==='humanoid' && e?.dataset.humanoidGreeting==='true';}", timeout=12000)
-                if not cinematic.get_by_text("04 / MEET PANAGIOTA", exact=True).is_visible():
-                    failures.append("cinematic [scene 4] humanoid greeting title was not visible")
-                assert_scene_clear(cinematic, "humanoid greeting", failures)
-                cinematic.screenshot(path=str(TARGET / "04-humanoid-greeting.png"), full_page=False)
-                elapsed = cinematic.evaluate("(performance.now() - window.__introStartedAt) / 1000")
+                elapsed = evidence["humanoid"]["elapsed"]
                 performance["first_visit_intro_seconds"] = float(elapsed)
                 if not 12 <= elapsed <= 20:
                     failures.append(f"cinematic [duration] first-visit experience lasted {elapsed:.1f}s (expected 12–20s)")
