@@ -166,7 +166,28 @@ export function PortfolioRobot() {
     return () => { window.removeEventListener("pg-launch-world", hide); window.removeEventListener("pg-replay-intro", hide); };
   }, []);
 
+  const [renderEnabled,setRenderEnabled]=useState(false);
+  useEffect(()=>{
+    const element=host.current;if(!element)return;
+    let visible=false,frame=0;
+    const reconcile=()=>{
+      if(frame)return;
+      frame=requestAnimationFrame(()=>{
+        frame=0;
+        const blocked=document.querySelector(".pg-opening-cover,.pg-campus-flight,.pg-intro-overlay");
+        if(visible&&!blocked&&document.documentElement.dataset.cinematicIntroReady==="true")setRenderEnabled(true);
+      });
+    };
+    const observer=new IntersectionObserver(entries=>{visible=entries.some(e=>e.isIntersecting);reconcile();},{rootMargin:"120px"});
+    observer.observe(element);
+    const lifecycle=new MutationObserver(reconcile);
+    lifecycle.observe(document.body,{childList:true,subtree:true});
+    lifecycle.observe(document.documentElement,{attributes:true,attributeFilter:["data-cinematic-intro-ready"]});
+    reconcile();
+    return()=>{observer.disconnect();lifecycle.disconnect();cancelAnimationFrame(frame);};
+  },[]);
   useEffect(() => {
+    if(!renderEnabled)return;
     const element = host.current;
     if (!element) return;
     let renderer: THREE.WebGLRenderer;
@@ -370,7 +391,7 @@ export function PortfolioRobot() {
       renderer.dispose();
       renderer.domElement.remove();
     };
-  }, []);
+  }, [renderEnabled]);
 
   return (
     <>
