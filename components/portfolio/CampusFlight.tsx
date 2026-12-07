@@ -1488,6 +1488,9 @@ export function CampusFlight({
           const halfFov=THREE.MathUtils.degToRad(camera.fov/2);
           const limitingFov=Math.min(halfFov,Math.atan(Math.tan(halfFov)*camera.aspect));
           const distance=campusOverviewRadius*1.65/Math.tan(limitingFov);
+          // Portrait screens require a much higher eye position than desktop.
+          const requiredFar=distance+campusOverviewRadius*3;
+          if(camera.far<requiredFar){camera.far=requiredFar;camera.updateProjectionMatrix();}
           const angle=-Math.PI*.35+progress*Math.PI*.65;
           const eye=new THREE.Vector3(campusOverview.x+Math.cos(angle)*distance*.50,campusOverview.y+distance*.88,campusOverview.z+Math.sin(angle)*distance*.50);
           cameraGoal.lerp(eye,blend);
@@ -1521,7 +1524,12 @@ export function CampusFlight({
         }
         // Keep the eye above the courtyard facade when traversing the north side.
         if(cameraGoal.z < -2.35) cameraGoal.y=Math.max(cameraGoal.y,3.8);
-        camera.position.lerp(cameraGoal, 1 - Math.exp(-3.4 * dt));
+        if(cameraClear(cameraGoal))camera.position.lerp(cameraGoal, 1 - Math.exp(-3.4 * dt));
+        else {
+          // Keep the robot visible from above if an architectural wall blocks the requested orbit.
+          cameraGoal.set(robot.position.x,12,robot.position.z+.01);
+          if(cameraClear(cameraGoal))camera.position.lerp(cameraGoal,1-Math.exp(-3.4*dt));
+        }
         camera.lookAt(robot.position.x, 0.5, robot.position.z);
         element.dataset.slamCamera=slamCameraMode;
         sun.intensity = 2.75;
