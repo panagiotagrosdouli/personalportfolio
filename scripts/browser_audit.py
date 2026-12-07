@@ -452,7 +452,7 @@ def main() -> int:
                 reduced.close()
 
             # When WebGL is denied, the 2D computational SLAM story remains usable
-            # and the persistent homepage companion exposes a text fallback.
+            # and the persistent homepage companion keeps a labeled static portrait.
             fallback = browser.new_page(viewport={"width": 1280, "height": 800}, reduced_motion="no-preference")
             fallback.add_init_script("""
                 (() => {
@@ -467,6 +467,7 @@ def main() -> int:
             try:
                 fallback.goto(origin + "/", wait_until="domcontentloaded", timeout=25000)
                 fallback.get_by_text("Interactive 3D is unavailable in this browser.").wait_for(state="visible", timeout=8000)
+                fallback.get_by_role("img", name="White humanoid robot companion").wait_for(state="visible", timeout=1000)
                 fallback.locator("#world-replay").click()
                 fallback.get_by_role("heading", name="Understanding the world").wait_for(state="visible", timeout=12000)
                 fallback.screenshot(path=str(TARGET / "07-webgl-fallback.png"), full_page=False)

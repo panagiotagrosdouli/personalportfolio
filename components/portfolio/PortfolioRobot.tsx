@@ -338,7 +338,30 @@ export function PortfolioRobot() {
     <>
     <div className="pg-robot-companion" role="button" tabIndex={0} style={{ cursor: "pointer", pointerEvents: "auto" }} aria-label="Interactive robot companion. Activate to meet Panagiota." aria-expanded={guide} onClick={openGuide} onKeyDown={(event) => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); openGuide(); } }}>
       <div ref={host} className="pg-robot-canvas" aria-hidden="true" />
-      {unavailable && <p className="pg-robot-fallback">Interactive 3D is unavailable in this browser.</p>}
+      {unavailable && <div className="pg-robot-fallback">
+        <svg viewBox="0 0 160 220" role="img" aria-label="White humanoid robot companion">
+          <ellipse cx="80" cy="207" rx="37" ry="6" fill="#18313a" opacity=".1" />
+          <path d="M59 139h18v48H63zM83 139h18l-1 48H80z" fill="#f2f4ef" stroke="#9caeaa" strokeWidth="2" />
+          <path d="M60 181h17v18H56q-5 0-5-5v-2q0-8 9-11ZM83 181h17l8 11q2 6-4 7H83z" fill="#dfe6e2" stroke="#91a39f" strokeWidth="2" strokeLinejoin="round" />
+          <path d="M53 91q-9 2-12 12l-4 39q0 8 7 9 7 0 8-7l5-30M107 91q9 2 12 12l4 39q0 8-7 9-7 0-8-7l-5-30" fill="#f2f4ef" stroke="#9caeaa" strokeWidth="2.5" strokeLinecap="round" />
+          <circle cx="39" cy="151" r="6" fill="#e3e8e4" stroke="#91a39f" strokeWidth="2" />
+          <circle cx="121" cy="151" r="6" fill="#e3e8e4" stroke="#91a39f" strokeWidth="2" />
+          <path d="M58 84h44q9 0 12 10l5 39q2 11-8 14l-20 5H67l-20-5q-10-3-8-14l5-39q3-10 14-10Z" fill="#f7f8f4" stroke="#9caeaa" strokeWidth="2.5" />
+          <path d="M63 84h34v9H63z" fill="#d5ddd8" />
+          <circle cx="80" cy="115" r="7" fill="#9dd7cf" stroke="#6eaaa1" strokeWidth="1.5" />
+          <circle cx="80" cy="115" r="3" fill="#fff" />
+          <rect x="55" y="23" width="50" height="59" rx="23" fill="#f7f8f4" stroke="#9caeaa" strokeWidth="2.5" />
+          <rect x="61" y="46" width="38" height="26" rx="11" fill="#dddcd3" />
+          <ellipse cx="72" cy="57" rx="5" ry="6" fill="#fff" />
+          <ellipse cx="88" cy="57" rx="5" ry="6" fill="#fff" />
+          <circle cx="73" cy="58" r="2.4" fill="#294950" />
+          <circle cx="87" cy="58" r="2.4" fill="#294950" />
+          <path d="M75 67q5 3 10 0" fill="none" stroke="#568f88" strokeWidth="1.8" strokeLinecap="round" />
+          <circle cx="53" cy="54" r="5" fill="#d7dfdb" stroke="#9caeaa" />
+          <circle cx="107" cy="54" r="5" fill="#d7dfdb" stroke="#9caeaa" />
+        </svg>
+        <span>Interactive 3D is unavailable in this browser.</span>
+      </div>}
     </div>
     <aside className="pg-guide pg-companion-guide" aria-label="Portfolio profile guide" onKeyDown={(event) => { if (event.key === "Escape" && guide) closeGuide(); }}>
       {guide && <section id="pg-companion-guide-panel" className="pg-guide-panel" aria-labelledby="pg-guide-title">
