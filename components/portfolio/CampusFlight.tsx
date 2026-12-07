@@ -701,6 +701,9 @@ export function CampusFlight({
 
     let start = 0;
     let flightElapsed = 0;
+    const approachDuration = 6500;
+    const hoverDuration = 2000;
+    const arrivalZ = 5.5;
     let lastFlightFrame = 0;
     let lastRenderFrame = 0;
     let slowFrames = 0;
@@ -756,7 +759,10 @@ export function CampusFlight({
           if (lastFlightFrame) flightElapsed += Math.max(0, now - lastFlightFrame);
           lastFlightFrame = now;
         }
-        progress = Math.min(1, flightElapsed / 6500);
+        progress = Math.min(1, flightElapsed / approachDuration);
+        const hoverElapsed = Math.max(0, flightElapsed - approachDuration);
+        element.dataset.hoverMs = Math.min(hoverDuration, hoverElapsed).toFixed(0);
+        element.dataset.flightPhase = progress >= 1 ? "hover" : "approach";
         element.dataset.flightProgress = progress.toFixed(3);
         element.dataset.storyScene = progress < 0.48 ? "takeoff" : "perception";
         element.dataset.cameraSubject = "drone";
@@ -764,7 +770,7 @@ export function CampusFlight({
         if (storyMarker.current) storyMarker.current.textContent = progress < 0.48 ? "01 / THE BEGINNING" : "02 / PERCEIVE";
         const lift = THREE.MathUtils.smoothstep(progress, 0.18, 0.52);
         const travel = THREE.MathUtils.smoothstep(progress, 0.42, 1);
-        drone.position.set(Math.sin(travel * Math.PI) * 1.6, 0.18 + lift * 7.5, 30 - travel * 45);
+        drone.position.set(Math.sin(travel * Math.PI) * 1.6, 0.18 + lift * 7.5, THREE.MathUtils.lerp(30, arrivalZ, travel));
         element.dataset.dronePosition = drone.position.toArray().map((value) => value.toFixed(2)).join(",");
         drone.rotation.x = -0.11 * Math.sin(travel * Math.PI);
         const rotorRamp = THREE.MathUtils.smoothstep(progress, 0.015, 0.18);
@@ -892,10 +898,11 @@ export function CampusFlight({
         rayGeometry.attributes.position.needsUpdate = true;
       }
       if (introMode.current) {
+        const pushIn = THREE.MathUtils.smoothstep(flightElapsed, approachDuration, approachDuration + hoverDuration);
         camera.position.set(
           drone.position.x + 3 * (1 - progress),
-          drone.position.y + 1.6 + 2 * progress,
-          drone.position.z + 4 + 4.5 * progress,
+          drone.position.y + 1.6 + 2 * progress - 0.6 * pushIn,
+          drone.position.z + 4 + 4.5 * progress - 1.2 * pushIn,
         );
         camera.lookAt(drone.position.x, Math.max(1, drone.position.y - 1.7), drone.position.z - 4);
       } else if (slamActive && introScene === 3 && humanoid) {
@@ -947,7 +954,7 @@ export function CampusFlight({
       renderer.shadowMap.needsUpdate = !reducedResolution || Math.floor(now / 350) !== Math.floor((now - frameMs) / 350);
       renderer.render(scene, camera);
       element.dataset.frameMs = frameMs.toFixed(1);
-      if (introMode.current && progress >= 1 && !completed) { completed = true; finish.current(); }
+      if (introMode.current && flightElapsed >= approachDuration + hoverDuration && !completed) { completed = true; finish.current(); }
       if (document.visibilityState === "visible" && (motionAllowed || !modelReady)) frame = requestAnimationFrame(draw);
     };
 
