@@ -1,0 +1,18 @@
+.dock{position:fixed;right:18px;bottom:18px;z-index:45;display:flex;flex-direction:column;align-items:flex-end;gap:12px;font-family:system-ui,sans-serif}
+.launcher{display:flex;flex-direction:column;align-items:center;border:1px solid #36576c;border-radius:22px;background:#0b1c2d;color:#e5f7ff;padding:4px 12px 9px;box-shadow:0 12px 35px #06162555;cursor:pointer}
+.robot{width:85px;height:99px;filter:drop-shadow(0 0 9px #45cfe650);animation:hoverRobot 3s ease-in-out infinite}
+.eyes{animation:blink 5s infinite;transform-box:fill-box;transform-origin:center}
+.name{font-size:12px;font-weight:700;letter-spacing:.08em;display:flex;align-items:center;gap:5px}
+.name small{font-weight:400;letter-spacing:0;color:#a8c8d8}
+.name i{width:7px;height:7px;border-radius:50%;background:#56e6b2;box-shadow:0 0 8px #56e6b2}
+.panel{width:min(360px,calc(100vw - 36px));max-height:calc(100dvh - 155px);overflow:auto;background:#0b1c2d;color:#eaf5ff;border:1px solid #36576c;border-radius:20px;box-shadow:0 16px 55px #0005;padding:16px;display:grid;gap:14px}
+.header{display:flex;justify-content:space-between;align-items:center;gap:10px;border-bottom:1px solid #36576c;padding-bottom:10px}
+.header strong{font-size:18px;letter-spacing:.1em}.header small{display:block;color:#9ac8d8;font-size:9px;letter-spacing:.08em}
+.panel button{cursor:pointer;background:#142e43;color:#eaf5ff;border:1px solid #42667d;border-radius:8px;padding:8px 10px;font-size:12px}
+.header button{font-size:22px;line-height:1}.reply{background:#12283b;border-radius:12px;padding:13px;font-size:14px;line-height:1.55}.reply p{margin:0}.reply a{display:inline-block;margin-top:8px;color:#75e4f6;text-decoration:underline}
+.actions{display:flex;flex-wrap:wrap;gap:6px}.form{display:flex;gap:6px}.form input{min-width:0;flex:1;background:#081827;border:1px solid #42667d;border-radius:9px;color:#fff;padding:10px;font-size:16px}.form button:disabled{opacity:.5;cursor:default}
+.footer{display:flex;justify-content:space-between;align-items:center;gap:8px;color:#a8c8d8;font-size:10px}
+.dock button:focus-visible,.dock input:focus-visible,.dock a:focus-visible{outline:2px solid #72ebff;outline-offset:3px}
+@keyframes hoverRobot{50%{transform:translateY(-4px)}}@keyframes blink{0%,44%,48%,100%{scale:1 1}46%{scale:1 .1}}
+@media(prefers-reduced-motion:reduce){.robot,.eyes{animation:none}}
+@media(max-width:600px){.dock{right:12px;bottom:12px}.robot{width:64px;height:75px}.panel{width:min(360px,calc(100vw - 24px));max-height:calc(100dvh - 130px)}}
