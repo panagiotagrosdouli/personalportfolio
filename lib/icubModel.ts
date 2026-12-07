@@ -28,7 +28,7 @@ function applyOrigin(object: THREE.Object3D, origin: Element | null) {
   object.quaternion.setFromEuler(new THREE.Euler(roll, pitch, yaw, "ZYX"));
 }
 
-function linkMaterial(link: Element, visual: Element, materials: Map<string, Element>) {
+function linkMaterial(visual: Element, materials: Map<string, Element>) {
   const local = visual.querySelector("material");
   const name = local?.getAttribute("name");
   const definition = local?.querySelector("color") ?? (name ? materials.get(name)?.querySelector("color") : null);
@@ -92,7 +92,7 @@ export async function loadICub(basePath: string): Promise<ICubRig> {
           if (!(object instanceof THREE.Mesh)) return;
           object.castShadow = true;
           object.receiveShadow = true;
-          const material = linkMaterial(link, visual, materials);
+          const material = linkMaterial(visual, materials);
           if (material) object.material = material;
         });
         visualGroup.add(collada.scene);
@@ -130,7 +130,7 @@ export async function loadICub(basePath: string): Promise<ICubRig> {
       const pivot = new THREE.Group();
       pivot.name = jointName;
       frame.add(pivot);
-      const axis = new THREE.Vector3(...vector(joint.querySelector("axis")?.getAttribute("xyz"), [1, 0, 0])).normalize();
+      const axisValues = vector(joint.querySelector("axis")?.getAttribute("xyz"), [1, 0, 0]);\n      const axis = new THREE.Vector3(axisValues[0], axisValues[1], axisValues[2]).normalize();
       const limit = joint.querySelector("limit");
       joints.set(jointName, {
         name: jointName,
