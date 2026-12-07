@@ -1353,6 +1353,12 @@ export function CampusFlight({
           <Image src="https://upload.wikimedia.org/wikipedia/commons/c/cc/Xanthi_university_campus.jpg" alt="Real campus roadside, grass, trees and mountain landscape near the Civil Engineering department" width={1600} height={720} unoptimized loading="lazy" style={{width:"100%",height:"auto"}} />
           <figcaption>Efsevia Makri · campus landscape reference, not an identified ECE facade · <a href="https://commons.wikimedia.org/wiki/File:Xanthi_university_campus.jpg" target="_blank" rel="noreferrer">Original unmodified photograph</a> · <a href="https://creativecommons.org/licenses/by-sa/3.0/" target="_blank" rel="noreferrer">CC BY-SA 3.0</a></figcaption>
         </figure>
+        <h3>Mapped building footprint</h3>
+        <p>Original OpenStreetMap polygon projected into a local metric frame. Building heights and facade details are not derived from this data.</p>
+        <figure style={{margin:"16px 0"}}>
+          <Image src={(process.env.GITHUB_ACTIONS==="true"?"/personalportfolio":"")+"/media/duth-ece-footprint.svg"} alt="North-up plan of the actual mapped Electrical and Computer Engineering building footprint with a ten metre scale bar" width={720} height={410} unoptimized loading="lazy" style={{width:"100%",height:"auto"}} />
+          <figcaption>© <a href="https://www.openstreetmap.org/way/468190902" target="_blank" rel="noreferrer">OpenStreetMap contributors</a> · <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">ODbL 1.0</a> · <a href={(process.env.GITHUB_ACTIONS==="true"?"/personalportfolio":"")+"/media/duth-ece-footprint.geojson"} download>Source GeoJSON</a></figcaption>
+        </figure>
         <p><a href="https://www.ee.duth.gr/en/the-department/facilities/" target="_blank" rel="noreferrer">Official ECE facilities and building layouts</a></p>
       </dialog>}
       {intro && flightReady && <aside className="pg-flight-console" aria-label="Drone flight controls">
