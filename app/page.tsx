@@ -39,11 +39,12 @@ export default function Home() {
             <p className="pg-experience-note">Cinematic introduction and replayable interactive lab · synthetic drone flight, LiDAR and SLAM · campus geometry is approximate.</p>
           </div>
           <div className="pg-hero-media">
-          <div className="pg-robot-slot"><PortfolioRobot /></div>
+          
           <figure className="clean-portrait pg-profile-portrait">
             <picture><source type="image/webp" srcSet={`${base}/profile-480.webp 480w, ${base}/profile-960.webp 960w, ${base}/profile-1448.webp 1448w`} sizes="(max-width: 760px) 90vw, 420px"/><Image src={base + "/profile.png"} alt="Portrait of Panagiota Grosdouli" width={1448} height={1086} loading="eager" sizes="(max-width: 760px) 90vw, 420px" /></picture>
             <figcaption className="pg-portrait-caption"><strong>Panagiota Grosdouli</strong><span>Integrated MEng · DUTH, Greece · 2026</span></figcaption>
           </figure>
+          <div className="pg-robot-slot"><PortfolioRobot /></div>
           </div>
         </section>
         <nav className="pg-world-index" aria-label="Explore the portfolio">
