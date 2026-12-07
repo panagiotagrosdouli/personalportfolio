@@ -163,13 +163,11 @@ export function PortfolioRobot() {
     window.addEventListener("blur", onPointerLeave);
 
     const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
-    const observer = new IntersectionObserver(([entry]) => { visible = entry.isIntersecting; });
-    observer.observe(element);
-    let visible = true;
+    let visible = false;
     let frame = 0;
     let blinkAt = 2.4;
     const draw = (milliseconds: number) => {
-      frame = requestAnimationFrame(draw);
+      frame = 0;
       if (!visible || document.hidden) return;
       const time = milliseconds / 1000;
       const motion = reducedMotion.matches ? 0 : 1;
@@ -199,13 +197,32 @@ export function PortfolioRobot() {
       if (element.parentElement) element.parentElement.dataset.eyeGaze = gaze;
       if (time > blinkAt + 0.17) blinkAt = time + 3.2 + ((Math.sin(time * 0.37) + 1) * 0.6);
       renderer.render(scene, camera);
+      schedule();
     };
-    frame = requestAnimationFrame(draw);
+    const schedule = () => {
+      if (visible && !document.hidden && !frame) frame = requestAnimationFrame(draw);
+    };
+    const pause = () => {
+      cancelAnimationFrame(frame);
+      frame = 0;
+    };
+    const observer = new IntersectionObserver(([entry]) => {
+      visible = entry.isIntersecting;
+      if (visible) schedule();
+      else pause();
+    });
+    const onVisibilityChange = () => {
+      if (document.hidden) pause();
+      else schedule();
+    };
+    observer.observe(element);
+    document.addEventListener("visibilitychange", onVisibilityChange);
 
     return () => {
       cancelAnimationFrame(frame);
       resizeObserver.disconnect();
       observer.disconnect();
+      document.removeEventListener("visibilitychange", onVisibilityChange);
       window.removeEventListener("pointermove", onPointerMove);
       window.removeEventListener("blur", onPointerLeave);
       disposeScene(scene);

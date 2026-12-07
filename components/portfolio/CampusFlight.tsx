@@ -207,11 +207,17 @@ export function CampusFlight({
       parent.add(mesh);
       return mesh;
     };
+    const obstacles: { name: string; bounds: THREE.Box3 }[] = [];
+    const registerObstacle = (name: string, mesh: THREE.Mesh, clearance = 0.08) => {
+      mesh.updateMatrixWorld(true);
+      obstacles.push({ name, bounds: new THREE.Box3().setFromObject(mesh).expandByScalar(clearance) });
+    };
 
     box(110, 0.25, 110, 0, -0.15, 0, grass);
     box(12, 0.04, 90, 0, 0, 0, road);
     box(85, 0.04, 6, 0, 0.01, 6, road);
-    box(4, 0.18, 4, 0, 0.08, 30, roof);
+    const takeoffPad = box(4, 0.18, 4, 0, 0.08, 30, roof);
+    registerObstacle("takeoff-pad-roof", takeoffPad, 0.005);
 
     const lab = new THREE.Group();
     lab.name = "Illustrative research lab";
@@ -259,12 +265,14 @@ export function CampusFlight({
     backWall.position.set(0, 1.75, -3.42);
     backWall.receiveShadow = true;
     lab.add(backWall);
+    registerObstacle("lab-back-wall", backWall, 0.12);
     for (const side of [-1, 1]) {
       const sideWall = new THREE.Mesh(new THREE.PlaneGeometry(6.8, 3.5), labWall);
       sideWall.position.set(side * 5.92, 1.75, 0);
       sideWall.rotation.y = side * Math.PI / 2;
       sideWall.receiveShadow = true;
       lab.add(sideWall);
+      registerObstacle(`lab-side-wall-${side}`, sideWall, 0.12);
     }
     for (const x of [-4.1, -1.35, 1.35, 4.1]) {
       const windowPane = new THREE.Mesh(new THREE.PlaneGeometry(2.4, 1.35), labGlass);
@@ -281,10 +289,11 @@ export function CampusFlight({
       column.castShadow = true;
       column.receiveShadow = true;
       lab.add(column);
+      registerObstacle(`lab-column-${x}-${z}`, column);
     }
-    box(11.8, 0.09, 0.16, 0, 3.43, -3.35, labSteel, lab);
-    box(0.16, 0.09, 6.8, -5.86, 3.43, 0, labSteel, lab);
-    box(0.16, 0.09, 6.8, 5.86, 3.43, 0, labSteel, lab);
+    registerObstacle("lab-back-roof-beam", box(11.8, 0.09, 0.16, 0, 3.43, -3.35, labSteel, lab));
+    registerObstacle("lab-left-roof-beam", box(0.16, 0.09, 6.8, -5.86, 3.43, 0, labSteel, lab));
+    registerObstacle("lab-right-roof-beam", box(0.16, 0.09, 6.8, 5.86, 3.43, 0, labSteel, lab));
 
     const surfaces: THREE.Mesh[] = [];
     const windowPanes: THREE.Matrix4[] = [];
@@ -306,7 +315,10 @@ export function CampusFlight({
       [31, 6, 10, 15, 12],
     ]) {
       const building = box(width, height, depth, x, height / 2, z, concrete);
-      surfaces.push(building, box(width + 0.3, 0.3, depth + 0.3, x, height + 0.15, z, roof));
+      const buildingRoof = box(width + 0.3, 0.3, depth + 0.3, x, height + 0.15, z, roof);
+      surfaces.push(building, buildingRoof);
+      registerObstacle(`building-${x}-${z}`, building);
+      registerObstacle(`roof-${x}-${z}`, buildingRoof);
       box(width + 0.42, 0.32, depth + 0.42, x, 0.16, z, material(0x899195, 0.08, 0.82));
       const floors = Math.floor(height / 2.8);
       for (let floor = 0; floor < floors; floor += 1) {
@@ -352,12 +364,19 @@ export function CampusFlight({
     for (let index = 0; index < 24; index += 1) {
       const x = (index % 2 ? 1 : -1) * (8 + (index % 3) * 1.8);
       const z = -36 + index * 3;
-      box(0.22, 1.4, 0.22, x, 0.7, z, trunkMaterial);
+      const foliageBounds = new THREE.Box3(
+        new THREE.Vector3(x - 1.25, 0, z - 1.25),
+        new THREE.Vector3(x + 1.25, 4.25, z + 1.25),
+      );
+      if (obstacles.some((obstacle) => foliageBounds.intersectsBox(obstacle.bounds))) continue;
+      const trunk = box(0.22, 1.4, 0.22, x, 0.7, z, trunkMaterial);
       const tree = new THREE.Mesh(new THREE.IcosahedronGeometry(1.2, 2), treeMaterial);
       tree.scale.y = 1.45;
       tree.position.set(x, 2.5, z);
       tree.castShadow = true;
       scene.add(tree);
+      registerObstacle(`tree-trunk-${index}`, trunk);
+      registerObstacle(`tree-canopy-${index}`, tree, 0.04);
     }
 
     const drone = new THREE.Group();
@@ -369,6 +388,7 @@ export function CampusFlight({
     scene.add(robot);
     let modelReady = false;
     let disposed = false;
+    let droneLocalBounds: THREE.Box3 | undefined;
     let humanoid: ICubRig | undefined;
     let mobileRig: RobotRig | undefined;
     let refreshStatic = () => {};
@@ -380,6 +400,9 @@ export function CampusFlight({
     let slamPose: Pose | undefined;
     let slamActive = false;
     let introScene = 0;
+    element.dataset.droneCollision = "none";
+    element.dataset.cameraCollision = "none";
+    element.dataset.collisionFrames = "0";
     const rotorParts: THREE.Object3D[] = [];
     const loader = new GLTFLoader();
     loader.load(
@@ -399,6 +422,8 @@ export function CampusFlight({
           const size = bounds.getSize(new THREE.Vector3());
           model.position.sub(center);
           model.position.y += size.y / 2;
+          model.updateMatrixWorld(true);
+          droneLocalBounds = new THREE.Box3().setFromObject(model);
           model.traverse((node) => {
             if (node instanceof THREE.Mesh) {
               node.castShadow = true;
@@ -510,6 +535,9 @@ export function CampusFlight({
     scene.add(pointCloud);
 
     const raycaster = new THREE.Raycaster();
+    const droneBounds = new THREE.Box3();
+    const cameraProbe = new THREE.Sphere(new THREE.Vector3(), 0.18);
+    let collisionFrames = 0;
     const origin = new THREE.Vector3();
     const direction = new THREE.Vector3();
     const ground = scene.children[2];
@@ -743,7 +771,7 @@ export function CampusFlight({
       } else if (slamActive && mobileRig) {
         element.dataset.storyScene = "slam";
         element.dataset.cameraSubject = "turtlebot3";
-        cameraGoal.set(robot.position.x + 3.1, 2.65, robot.position.z + 4.8);
+        cameraGoal.set(THREE.MathUtils.clamp(robot.position.x + 3.1, -4.25, 4.25), 2.65, robot.position.z + 4.8);
         camera.position.lerp(cameraGoal, 0.055);
         camera.lookAt(robot.position.x, 0.88, robot.position.z);
         sun.intensity = 2.75;
@@ -756,6 +784,18 @@ export function CampusFlight({
         camera.lookAt((activeChapter - 2) * 0.066, 1.3 + Math.sin(activeChapter * 0.7) * 0.05, 0);
         sun.intensity = 2.8 + activeChapter * 0.07;
       }
+      scene.updateMatrixWorld(true);
+      let droneCollision = "none";
+      if (drone.visible && droneLocalBounds) {
+        droneBounds.copy(droneLocalBounds).applyMatrix4(drone.matrixWorld);
+        droneCollision = obstacles.find((obstacle) => droneBounds.intersectsBox(obstacle.bounds))?.name ?? "none";
+      }
+      cameraProbe.center.copy(camera.position);
+      const cameraCollision = obstacles.find((obstacle) => cameraProbe.intersectsBox(obstacle.bounds))?.name ?? "none";
+      if (droneCollision !== "none" || cameraCollision !== "none") collisionFrames += 1;
+      element.dataset.droneCollision = droneCollision;
+      element.dataset.cameraCollision = cameraCollision;
+      element.dataset.collisionFrames = String(collisionFrames);
       renderer.render(scene, camera);
       if (document.visibilityState === "visible" && (motionAllowed || !modelReady)) frame = requestAnimationFrame(draw);
     };

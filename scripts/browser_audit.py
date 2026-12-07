@@ -62,6 +62,22 @@ def routes_from_sitemap() -> list[str]:
     return sorted(routes)
 
 
+def assert_scene_clear(page, stage: str, failures: list[str]) -> None:
+    host = page.locator(".pg-campus-render")
+    drone = host.get_attribute("data-drone-collision")
+    camera = host.get_attribute("data-camera-collision")
+    frames = host.get_attribute("data-collision-frames")
+    if drone is None or camera is None or frames is None:
+        failures.append(f"cinematic [{stage}] collision telemetry is missing")
+        return
+    if drone != "none":
+        failures.append(f"cinematic [{stage}] drone intersects {drone}")
+    if camera != "none":
+        failures.append(f"cinematic [{stage}] camera intersects {camera}")
+    if int(frames) != 0:
+        failures.append(f"cinematic [{stage}] observed {frames} collision frames")
+
+
 def main() -> int:
     if not OUT.exists():
         raise FileNotFoundError("Static build missing; run npm run build first")
@@ -123,6 +139,10 @@ def main() -> int:
                             failures.append(f"{route} [{width}] retired branding remains in page text or metadata")
                         if "rosie 600" in page.locator("body").inner_text().lower():
                             failures.append(f"{route} [{width}] removed Rosie 600 visualization remains in rendered content")
+                        if route == "/research/":
+                            projects = page.locator("section.clean-section h2").all_text_contents()
+                            if projects != ["Trajectory Prediction of Vulnerable Road Users at Smart Intersections for Road Safety and Autonomous Driving Applications", "DynNav"]:
+                                failures.append(f"{route} [{width}] expected only the diploma thesis and DynNav, found {projects}")
                         scroll_width = page.evaluate("document.documentElement.scrollWidth")
                         viewport_width = page.evaluate("window.innerWidth")
                         broken_images = page.locator("img").evaluate_all(
@@ -302,6 +322,7 @@ def main() -> int:
                     failures.append(f"cinematic [HDRI] environment failed to load; asset responses: {cinematic_asset_responses}")
                 if not cinematic.get_by_text("Where it all began.", exact=False).is_visible():
                     failures.append("cinematic [scene 1] DUTH introduction caption is missing")
+                assert_scene_clear(cinematic, "takeoff", failures)
                 cinematic.wait_for_function("() => document.querySelector('.pg-campus-render')?.dataset.storyScene === 'takeoff'", timeout=4000)
                 takeoff_position = cinematic.locator(".pg-campus-render").get_attribute("data-drone-position")
                 cinematic.screenshot(path=str(TARGET / "01-duth-takeoff.png"), full_page=False)
@@ -313,15 +334,18 @@ def main() -> int:
                 flight_position = cinematic.locator(".pg-campus-render").get_attribute("data-drone-position")
                 if not takeoff_position or takeoff_position == flight_position:
                     failures.append(f"cinematic [aerial] drone did not move from takeoff: {takeoff_position} -> {flight_position}")
+                assert_scene_clear(cinematic, "aerial perception", failures)
                 cinematic.screenshot(path=str(TARGET / "02-aerial-perception.png"), full_page=False)
                 cinematic.locator(".pg-intro-overlay").wait_for(state="visible", timeout=12000)
                 cinematic.wait_for_function("() => {const e=document.querySelector('.pg-campus-render');return e?.dataset.turtlebotReady==='true' && e?.dataset.cameraSubject==='turtlebot3' && ['1','2'].includes(e?.dataset.storyStage);}", timeout=10000)
                 if not cinematic.evaluate("Boolean(document.querySelector('.pg-campus-render')?.dataset.slamPose)"):
                     failures.append("cinematic [SLAM] mobile model received no estimated pose")
+                assert_scene_clear(cinematic, "mobile SLAM", failures)
                 cinematic.screenshot(path=str(TARGET / "03-mobile-slam.png"), full_page=False)
                 cinematic.wait_for_function("() => {const e=document.querySelector('.pg-campus-render');return e?.dataset.storyStage==='3' && e?.dataset.icubReady==='true' && e?.dataset.cameraSubject==='humanoid' && e?.dataset.humanoidGreeting==='true';}", timeout=12000)
                 if not cinematic.get_by_text("04 / MEET PANAGIOTA", exact=True).is_visible():
                     failures.append("cinematic [scene 4] humanoid greeting title was not visible")
+                assert_scene_clear(cinematic, "humanoid greeting", failures)
                 cinematic.screenshot(path=str(TARGET / "04-humanoid-greeting.png"), full_page=False)
                 cinematic.locator(".pg-intro-overlay").wait_for(state="hidden", timeout=7000)
                 cinematic.wait_for_function("() => !document.querySelector('.pg-campus-render')", timeout=5000)
