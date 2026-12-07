@@ -169,7 +169,7 @@ export function CampusFlight({
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.setClearColor(0xb9cbd4);
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.05;
+    renderer.toneMappingExposure = .91;
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     renderer.shadowMap.autoUpdate = false;
@@ -207,8 +207,8 @@ export function CampusFlight({
     const camera = new THREE.PerspectiveCamera(60, 1, 0.1, 180);
     camera.position.set(0, 3.8, 11);
     camera.lookAt(0, 1.3, 0);
-    scene.add(new THREE.HemisphereLight(0xe1edff, 0x8c8270, 0.85));
-    const sun = new THREE.DirectionalLight(0xffeed9, 3.1);
+    scene.add(new THREE.HemisphereLight(0xdce9ff, 0x817761, 0.64));
+    const sun = new THREE.DirectionalLight(0xffe7c7, 2.65);
     sun.position.set(-28, 38, 19);
     sun.castShadow = true;
     sun.shadow.mapSize.set(window.innerWidth>=900?2048:1024,window.innerWidth>=900?2048:1024);
@@ -230,8 +230,8 @@ export function CampusFlight({
     const concreteMaps=createSurfaceMaps("concrete",5,renderer.capabilities.getMaxAnisotropy());
     const asphaltMaps=createSurfaceMaps("asphalt",11,renderer.capabilities.getMaxAnisotropy());
     const grassMaps=createSurfaceMaps("grass",13,renderer.capabilities.getMaxAnisotropy());
-    applySurfaceMaps(road,asphaltMaps,18,.035);
-    applySurfaceMaps(grass,grassMaps,28,.045);
+    applySurfaceMaps(road,asphaltMaps,3,.012);
+    applySurfaceMaps(grass,grassMaps,5,.008);
     applySurfaceMaps(roof,concreteMaps,5,.018);
     const box = (
       width: number,
@@ -1305,7 +1305,8 @@ export function CampusFlight({
       if (!reducedResolution && slowFrames >= 3) {
         reducedResolution = true; renderer.setPixelRatio(0.65); resize();
         // Software rendering or a constrained GPU: prioritize interaction over dynamic shadows.
-        renderer.shadowMap.enabled=false;
+        // Keep the cached shadow map on constrained GPUs; update it less often below.
+        renderer.shadowMap.needsUpdate=true;
         element.dataset.renderQuality="adaptive-low";
       }
       frameHistory[frameHistoryIndex]=frameMs;frameHistoryIndex=(frameHistoryIndex+1)%frameHistory.length;frameHistoryCount=Math.min(frameHistoryCount+1,frameHistory.length);
@@ -1606,7 +1607,7 @@ export function CampusFlight({
         // Follow the takeoff and landing, but during the survey use a wide
         // aerial composition derived from the actual mapped bounds and aspect.
         const overview=mappedReady?Math.min(1,Math.max(0,(progress-.06)/.16),Math.max(0,(.94-progress)/.14)):0;
-        const blend=THREE.MathUtils.smootherstep(overview,0,1)*.78;
+        const blend=THREE.MathUtils.smootherstep(overview,0,1)*.52;
         // Chase from the actual direction of travel. During vertical segments retain the last heading.
         if(Math.hypot(surveyVelocity.x,surveyVelocity.z)>.4){
           nextDirection.set(-surveyVelocity.x,0,-surveyVelocity.z).normalize();
@@ -1629,7 +1630,7 @@ export function CampusFlight({
         if(cameraClear(cameraGoal))camera.position.lerp(cameraGoal,1-Math.exp(-1.85*dt));
         cinematicTarget.lerp(cinematicLook,1-Math.exp(-3*dt));
         camera.lookAt(cinematicTarget);
-        element.dataset.flightCamera=blend>.65?"campus-overview":"cinematic-follow";
+        element.dataset.flightCamera=blend>.45?"campus-overview":"cinematic-follow";
       } else if (slamActive && introScene === 3 && humanoid) {
         element.dataset.storyScene = "humanoid";
         element.dataset.cameraSubject = "humanoid";
@@ -1649,8 +1650,8 @@ export function CampusFlight({
         else if(slamCameraMode==="right")orbitAngle=heading+Math.PI/2;
         if(slamCameraMode==="top")cameraGoal.set(robot.position.x,10.5,robot.position.z+0.01);
         else {
-          const pitch=slamCameraMode==="free"?orbitPitch:0.72;
-          const radius=5.8;
+          const pitch=slamCameraMode==="free"?orbitPitch:0.52;
+          const radius=slamCameraMode==="follow"||slamCameraMode==="rear"?3.5:4.2;
           cameraGoal.set(robot.position.x+Math.cos(orbitAngle)*Math.cos(pitch)*radius,0.7+Math.sin(pitch)*radius,robot.position.z+Math.sin(orbitAngle)*Math.cos(pitch)*radius);
         }
         // Keep the eye above the courtyard facade when traversing the north side.
@@ -1698,7 +1699,7 @@ export function CampusFlight({
       element.dataset.droneCollision = droneCollision;
       element.dataset.cameraCollision = cameraCollision;
       element.dataset.collisionFrames = String(collisionFrames);
-      renderer.shadowMap.needsUpdate = !reducedResolution && now-lastShadowUpdate>=100;
+      renderer.shadowMap.needsUpdate = now-lastShadowUpdate>=(reducedResolution?1250:100);
       if(renderer.shadowMap.needsUpdate)lastShadowUpdate=now;
       renderer.render(scene, camera);
       element.dataset.frameMs = frameMs.toFixed(1);

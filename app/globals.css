@@ -591,3 +591,15 @@ html[data-profile-handoff="true"] .pg-narrative-hero{opacity:0;transform:transla
 /* Keep the companion readable without obscuring the original portrait. */
 @media(min-width:761px){.clean-portfolio .pg-hero-media .pg-robot-slot{width:clamp(128px,16vw,206px);height:clamp(220px,30vw,340px);transform:translateX(-40%)}}
 @media(max-width:600px){.clean-portfolio .pg-intro-overlay .pg-telemetry{grid-template-columns:repeat(2,minmax(0,1fr));max-height:24dvh;overflow:auto;overscroll-behavior:contain}.clean-portfolio .pg-telemetry div{padding:7px;gap:3px}.clean-portfolio .pg-live-map{width:min(39vw,190px);bottom:19vh}}
+
+/* Final editorial refinement based on Chromium captures; no simulated evidence is presented as photography. */
+.clean-portfolio.pg-signature-home .pg-hero-copy{max-width:670px}
+.clean-portfolio.pg-signature-home .pg-narrative-hero h1{letter-spacing:-.065em;font-weight:640}
+.clean-portfolio .pg-profile-portrait{position:relative}
+.clean-portfolio .pg-profile-portrait img{outline:1px solid var(--world-border);outline-offset:6px}
+.clean-portfolio .clean-projects-body .clean-section h2{max-width:30ch;text-wrap:balance}
+.clean-portfolio .clean-thesis-copy{max-width:65ch}
+.clean-portfolio .clean-section-title{padding-bottom:clamp(12px,2vw,24px)}
+.pg-intro-overlay .pg-live-map{border:1px solid #6f9ca5;box-shadow:0 12px 35px #06141b55}
+.pg-intro-overlay .pg-camera-panel button[aria-pressed=true]{background:#e5f4f2;color:#132b31;border-color:#94c8c6}
+@media(max-width:600px){.clean-portfolio .pg-profile-portrait img{outline-offset:3px}.clean-portfolio .clean-projects-body .clean-section h2{text-wrap:initial}.pg-intro-overlay .pg-camera-panel button{min-height:40px}}
