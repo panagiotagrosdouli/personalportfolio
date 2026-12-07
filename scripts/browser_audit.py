@@ -253,6 +253,7 @@ def main() -> int:
                     dismiss_initial_intro(page)
                     if not response or response.status != 200:
                         failures.append(f"robotics [{name}] homepage did not return HTTP 200")
+                    page.locator(".pg-companion-guide .pg-world-replay").scroll_into_view_if_needed(timeout=10000)
                     page.locator(".pg-companion-guide .pg-world-replay").click(no_wait_after=True)
                     page.get_by_role("heading", name="Understanding the world").wait_for(state="visible")
                     page.wait_for_function("() => document.querySelector('.pg-campus-render')?.dataset.cameraSubject === 'turtlebot3'", timeout=30000)
