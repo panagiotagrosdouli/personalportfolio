@@ -1,3 +1,4 @@
+import {detectRevisit,correctChain,relativeError,type Keyframe} from "./slamGraph";
 // Educational 2-D lidar SLAM: noisy odometry, scan-to-map matching and log-odds occupancy mapping.
 export type Pose={x:number;y:number;a:number};
 export type Segment=readonly [number,number,number,number];
@@ -175,13 +176,13 @@ export function angleResidual(a:number,b:number) { return Math.atan2(Math.sin(a-
 export const SLAM_DT=1/60;
 export const SLAM_SCAN_TICKS=8;
 export type DriveCommand={speed:number;turn:number};
-export function createCourtyardSimulation(seed=2026) {
+export function createCourtyardSimulation(seed=2026,rangeSigma=1.2) {
   const truth:Pose={...route[0],a:-1.2};
   const random=()=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296;};
-  const map=new Float32Array(NX*NY),beams=noisyScan(truth,random);
+  const map=new Float32Array(NX*NY),beams=noisyScan(truth,random,rangeSigma);
   integrate(map,truth,beams); // known initial pose, not subsequent ground truth
   return {truth,estimate:{...truth},odometry:{...truth},biasedOdometry:{...truth},rawOdometry:{...truth},truthTrail:[{...truth}] as Pose[],rawTrail:[{...truth}] as Pose[],rawSquaredError:0,
-    scanPose:{...truth},map,beams,random,trail:[{...truth}] as Pose[],
+    scanPose:{...truth},map,beams,random,rangeSigma,keyframes:[{pose:{...truth},beams,scan:0}] as Keyframe[],loopClosures:0,lastLoopScan:-60,rpeSquared:0,rpeAngleSquared:0,rpeSamples:0,trail:[{...truth}] as Pose[],
     waypoint:1,scans:0,steps:0,time:0,squaredError:0,baselineSquaredError:0,headingSquaredError:0,linearVelocity:0,
     angularVelocity:0,leftWheel:0,rightWheel:0,blockedSteps:0,limited:false,
     scanSupport:0,scanHits:0,observability:0,stalledTicks:0,recoveryTicks:0,recoveryAttempts:0,recoveryTurn:1};
@@ -231,12 +232,28 @@ export function advanceCourtyardSimulation(sim:CourtyardSimulation,command?:Driv
   sim.steps++;sim.time=sim.steps*dt;
   if(sim.steps%SLAM_SCAN_TICKS!==0)return false;
   sim.scanPose={...sim.truth};
-  sim.beams=noisyScan(sim.scanPose,sim.random);
+  sim.beams=noisyScan(sim.scanPose,sim.random,sim.rangeSigma);
   sim.estimate=match(sim.map,sim.odometry,sim.beams);
   sim.odometry={...sim.estimate};
   const diagnostic=scanSupport(sim.map,sim.estimate,sim.beams);
   sim.scanSupport=diagnostic.support;sim.scanHits=diagnostic.hits;
   sim.observability=scanObservability(sim.map,sim.estimate,sim.beams);
+  // Evaluate adjacent scan relative error before any retrospective correction.
+  const prev=sim.trail.at(-1),prevTruth=sim.truthTrail.at(-1);
+  if(prev&&prevTruth){const e=relativeError(prev,sim.estimate,prevTruth,sim.truth);sim.rpeSquared+=e.translation**2;sim.rpeAngleSquared+=e.rotation**2;sim.rpeSamples++;}
+  // Keyframe registration is deliberately infrequent and bounded for browser use.
+  if(sim.scans%12===0&&sim.scans-sim.lastLoopScan>=60&&sim.keyframes.length<64){
+    const closure=detectRevisit(sim.keyframes,sim.estimate,sim.beams,sim.scans+1);
+    if(closure){
+      const corrected=correctChain([...sim.keyframes.map(k=>k.pose),sim.estimate],closure.index,closure.pose);
+      sim.keyframes.forEach((k,i)=>{k.pose=corrected[i];});
+      sim.estimate=corrected[corrected.length-1];sim.odometry={...sim.estimate};
+      // Keep occupancy evidence internally consistent with corrected keyframe poses.
+      sim.map.fill(0);for(const k of sim.keyframes)integrate(sim.map,k.pose,k.beams);
+      sim.loopClosures++;sim.lastLoopScan=sim.scans;
+    }
+    sim.keyframes.push({pose:{...sim.estimate},beams:sim.beams,scan:sim.scans+1});
+  }
   integrate(sim.map,sim.estimate,sim.beams);
   sim.trail.push({...sim.estimate});
   sim.truthTrail.push({...sim.truth});sim.rawTrail.push({...sim.rawOdometry});
@@ -256,5 +273,5 @@ export function courtyardRouteComplete(sim:CourtyardSimulation){
 // Online ground-truth diagnostics, in the shared initial coordinate frame (no alignment fit).
 export function simulationDiagnostics(sim: CourtyardSimulation) {
   const n=Math.max(1,sim.scans);
-  return { samples:sim.scans, positionRmse:Math.sqrt(sim.squaredError/n)*SCENE_SCALE, rawOdometryRmse:Math.sqrt(sim.rawSquaredError/n)*SCENE_SCALE, baselineRmse:Math.sqrt(sim.baselineSquaredError/n)*SCENE_SCALE, headingRmseDeg:Math.sqrt(sim.headingSquaredError/n)*180/Math.PI };
+  return { loopClosures:sim.loopClosures,rpeMeters:Math.sqrt(sim.rpeSquared/Math.max(1,sim.rpeSamples))*SCENE_SCALE,rpeDegrees:Math.sqrt(sim.rpeAngleSquared/Math.max(1,sim.rpeSamples))*180/Math.PI,samples:sim.scans, positionRmse:Math.sqrt(sim.squaredError/n)*SCENE_SCALE, rawOdometryRmse:Math.sqrt(sim.rawSquaredError/n)*SCENE_SCALE, baselineRmse:Math.sqrt(sim.baselineSquaredError/n)*SCENE_SCALE, headingRmseDeg:Math.sqrt(sim.headingSquaredError/n)*180/Math.PI };
 }
