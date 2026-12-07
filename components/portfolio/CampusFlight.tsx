@@ -178,6 +178,16 @@ export function CampusFlight({
 
     const basePath = process.env.GITHUB_ACTIONS === "true" ? "/personalportfolio" : "";
     const scene = new THREE.Scene();
+    // Atmospheric daylight backdrop; decorative, not a reconstruction of Xanthi terrain.
+    const sky = new THREE.Mesh(new THREE.SphereGeometry(1,32,16),new THREE.ShaderMaterial({
+      side:THREE.BackSide,depthWrite:false,depthTest:false,
+      uniforms:{horizon:{value:new THREE.Color(0xd5dfe2)},zenith:{value:new THREE.Color(0x7199c1)}},
+      vertexShader:`varying vec3 direction; void main(){direction=position; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
+      fragmentShader:`varying vec3 direction; uniform vec3 horizon; uniform vec3 zenith; void main(){float h=max(0.,normalize(direction).y);gl_FragColor=vec4(mix(horizon,zenith,pow(h,.55)),1.); #include <tonemapping_fragment>
+      #include <colorspace_fragment>
+      }`.replace("; #include",";\n#include")
+    }));
+    sky.scale.setScalar(100);sky.frustumCulled=false;sky.renderOrder=-100;scene.add(sky);
     let environmentTexture: THREE.DataTexture | undefined;
     element.dataset.environmentReady = "loading";
     new RGBELoader().load(
@@ -687,7 +697,8 @@ export function CampusFlight({
         const facadeGroup=new THREE.Group();
         facadeGroup.name="ECE reference-inspired architectural elevations";
         scene.add(facadeGroup);
-        const glazing=material(0x53646b,.35,.24);
+        const glazing=new THREE.MeshPhysicalMaterial({color:0x71858c,metalness:.12,roughness:.19,clearcoat:.65,clearcoatRoughness:.16,envMapIntensity:1.15});
+        const recessMat=material(0x353c3e,.05,.79);
         const frameMat=material(0x55595a,.45,.48);
         const slabMat=material(0xf0eee5,0,.82);
         const plinthMat=material(0xaaa79e,0,.91);
@@ -709,6 +720,7 @@ export function CampusFlight({
           band(.22,.44,.03,.12,plinthMat);
           band(4.5,.42,.12,.28,slabMat);
           band(8.83,.34,.15,.34,slabMat);
+          band(9.12,.24,.05,.20,plinthMat);
           if(length<2.8)continue;
           const count=Math.max(1,Math.floor(length/2.5));
           const pitch=length/count;
@@ -716,7 +728,13 @@ export function CampusFlight({
             for(let j=0;j<count;j++){
               const along=(j+.5)*pitch-length/2;
               const px=cx+tx*along,pz=cz+tz*along;
-              addPanel(pitch*.83,2.0,.07,px+nx*.055,y,pz+nz*.055,angle,glazing);
+              addPanel(pitch*.88,2.14,.095,px+nx*.045,y,pz+nz*.045,angle,recessMat);
+              addPanel(pitch*.76,1.94,.075,px+nx*.095,y,pz+nz*.095,angle,glazing);
+              for(const edge of [-1,1]){
+                addPanel(.055,2.12,.13,px+tx*edge*pitch*.41+nx*.12,y,pz+tz*edge*pitch*.41+nz*.12,angle,frameMat);
+              }
+              addPanel(pitch*.88,.09,.24,px+nx*.15,y-1.09,pz+nz*.15,angle,slabMat);
+              addPanel(pitch*.82,.06,.12,px+nx*.12,y+1.01,pz+nz*.12,angle,frameMat);
               addPanel(.065,2.06,.095,px+nx*.085,y,pz+nz*.085,angle,frameMat);
               addPanel(pitch*.83,.055,.095,px+nx*.085,y-.98,pz+nz*.085,angle,frameMat);
             }
@@ -724,7 +742,7 @@ export function CampusFlight({
         }
         // Batch all architectural panels by material for inexpensive draw calls.
         const transform=new THREE.Object3D();
-        for(const mat of [glazing,frameMat,slabMat,plinthMat]){
+        for(const mat of [glazing,recessMat,frameMat,slabMat,plinthMat]){
           const batch=panels.filter(p=>p.mat===mat);
           if(!batch.length)continue;
           const instanced=new THREE.InstancedMesh(new THREE.BoxGeometry(1,1,1),mat,batch.length);
@@ -788,16 +806,19 @@ export function CampusFlight({
           new THREE.Vector3(planBounds.max.x+5,.035,roadSouth-12)
         ]);
         const roadSamples=roadPath.getPoints(96);
-        const roadVertices:number[]=[],roadIndices:number[]=[];
+        const roadVertices:number[]=[],roadIndices:number[]=[],roadUV:number[]=[];
+        let roadLength=0;
         for(let i=0;i<roadSamples.length;i++){
           const p=roadSamples[i],t=roadPath.getTangent(i/96);
-          for(const side of [-1,1])roadVertices.push(p.x-side*t.z*3.1,p.y,p.z+side*t.x*3.1);
+          if(i>0)roadLength+=p.distanceTo(roadSamples[i-1]);
+          for(const side of [-1,1]){roadVertices.push(p.x-side*t.z*3.1,p.y,p.z+side*t.x*3.1);roadUV.push((side+1)/2,roadLength/6.2);}
           if(i<96){const k=i*2;roadIndices.push(k,k+2,k+1,k+1,k+2,k+3);}
         }
         const roadGeometry=new THREE.BufferGeometry();
         roadGeometry.setAttribute("position",new THREE.Float32BufferAttribute(roadVertices,3));
+        roadGeometry.setAttribute("uv",new THREE.Float32BufferAttribute(roadUV,2));
         roadGeometry.setIndex(roadIndices);roadGeometry.computeVertexNormals();
-        const accessRoad=new THREE.Mesh(roadGeometry,new THREE.MeshStandardMaterial({color:0x666762,roughness:.97,side:THREE.DoubleSide}));
+        const accessRoad=new THREE.Mesh(roadGeometry,new THREE.MeshStandardMaterial({color:0x777873,roughness:.97,side:THREE.DoubleSide,map:road.map,bumpMap:road.bumpMap,bumpScale:.025}));
         accessRoad.name="Illustrative road alignment from official site diagram";
         accessRoad.receiveShadow=true;scene.add(accessRoad);surfaces.push(accessRoad);
         element.dataset.roadGeometry="study-guide-schematic";
@@ -1553,16 +1574,16 @@ export function CampusFlight({
         if(blend>0){
           const halfFov=THREE.MathUtils.degToRad(camera.fov/2);
           const limitingFov=Math.min(halfFov,Math.atan(Math.tan(halfFov)*camera.aspect));
-          const distance=campusOverviewRadius*1.65/Math.tan(limitingFov);
+          const distance=campusOverviewRadius*1.22/Math.tan(limitingFov);
           // Portrait screens require a much higher eye position than desktop.
           const requiredFar=distance+campusOverviewRadius*3;
           if(camera.far<requiredFar){camera.far=requiredFar;camera.updateProjectionMatrix();}
-          const angle=-Math.PI*.35+progress*Math.PI*.65;
+          const angle=-Math.PI*.32+progress*Math.PI*.46;
           const eye=new THREE.Vector3(campusOverview.x+Math.cos(angle)*distance*.50,campusOverview.y+distance*.88,campusOverview.z+Math.sin(angle)*distance*.50);
           cameraGoal.lerp(eye,blend);
           cinematicLook.lerp(campusOverview,blend);
         }
-        camera.position.lerp(cameraGoal,1-Math.exp(-2.2*dt));
+        if(cameraClear(cameraGoal))camera.position.lerp(cameraGoal,1-Math.exp(-1.85*dt));
         cinematicTarget.lerp(cinematicLook,1-Math.exp(-3*dt));
         camera.lookAt(cinematicTarget);
         element.dataset.flightCamera=blend>.8?"campus-overview":"cinematic-follow";
@@ -1610,6 +1631,7 @@ export function CampusFlight({
         camera.lookAt((activeChapter - 2) * 0.066, 1.3 + Math.sin(activeChapter * 0.7) * 0.05, 0);
         sun.intensity = 2.8 + activeChapter * 0.07;
       }
+      sky.position.copy(camera.position);sky.scale.setScalar(Math.max(100,camera.far*.85));
       scene.updateMatrixWorld(true);
       let droneCollision = "none";
       if (drone.visible && droneLocalBounds) {
