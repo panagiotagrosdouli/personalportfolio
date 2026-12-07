@@ -338,3 +338,14 @@ html,body{background:var(--mode-paper);color:var(--mode-ink)}
 .pg-flight-skip:hover,.pg-flight-skip:focus-visible{border-color:#f1f1ec;outline:2px solid #f1f1ec;outline-offset:3px}
 @media(max-width:600px){.pg-campus-caption{padding:24px 20px 34px}.pg-campus-caption>strong{max-width:16ch}.pg-flight-skip{right:14px;top:14px}}
 @media(prefers-reduced-motion:reduce){.pg-campus-flight canvas{animation:none!important}}
+
+/* The same campus simulation remains beneath the homepage after the opening. */
+.clean-portfolio{position:relative;isolation:isolate;background:transparent}
+.clean-portfolio>*:not(.pg-campus-flight--ambient){position:relative;z-index:1}
+.pg-campus-flight--ambient{position:fixed;inset:0;z-index:0;width:100vw;height:100dvh;max-width:none;overflow:hidden;border:0;border-radius:0;background:#c8d0cf;opacity:.20;pointer-events:none}
+.pg-campus-flight--ambient .pg-campus-render{position:absolute;inset:0}
+.pg-campus-flight--ambient .pg-campus-render canvas{width:100%;height:100%;display:block}
+.pg-campus-flight--ambient .pg-campus-caption,.pg-campus-flight--ambient .pg-flight-skip,.pg-campus-flight--idle{display:none}
+[data-theme="dark"] .pg-campus-flight--ambient{opacity:.34}
+@media(max-width:700px){.pg-campus-flight--ambient{opacity:.13}[data-theme="dark"] .pg-campus-flight--ambient{opacity:.22}}
+@media(prefers-reduced-motion:reduce){.pg-campus-flight--ambient{opacity:.08}[data-theme="dark"] .pg-campus-flight--ambient{opacity:.13}}
