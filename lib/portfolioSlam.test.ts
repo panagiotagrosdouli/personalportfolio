@@ -76,3 +76,8 @@ it("reports zero translational observability on an empty prior map",()=>{
  const value=scanObservability(map,p,scan(p));
  expect(value).toBeGreaterThanOrEqual(0);expect(value).toBeLessThanOrEqual(1);
 });
+
+it("treats the narrow side lawn as solid and returns its curb in the lidar scan",()=>{
+ expect(canMove({x:828,y:250,a:0})).toBe(false);
+ expect(ray({x:758,y:250,a:0},0).r).toBeCloseTo(60);
+});
