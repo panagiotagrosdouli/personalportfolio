@@ -8,7 +8,7 @@ import { CampusFlight } from "./CampusFlight";
 let introductionSeen = false;
 const WELCOME = "Meet Panagiota Grosdouli, an Electrical and Computer Engineer passionate about robotics, artificial intelligence, machine learning and computer vision. Welcome to her world.";
 const phases = [
-  "03 / UNDERSTAND · simulated indoor research route",
+  "03 / UNDERSTAND · DUTH courtyard · simulated SLAM",
   "03 / UNDERSTAND · geometric LiDAR and noisy odometry",
   "03 / UNDERSTAND · occupancy mapping and scan matching",
   "04 / MEET PANAGIOTA",
@@ -452,7 +452,7 @@ export function RobotIntro() {
           <div><span>LINEAR SPEED</span><strong>{stats.velocity.toFixed(1)} u/s</strong></div>
           <div><span>LiDAR BRAKING</span><strong>{stats.limited ? "LIMITING" : "CLEAR"}</strong></div>
         </div>
-        <p className="pg-sim-legend">Map and pose marker: SLAM estimate · white outline: simulated ground truth · amber: biased odometry baseline. Units are simulator units; camera imagery is synthetic. The 3D TurtleBot shows simulated ground truth; the map marker shows the estimated pose. Cyan 3D rays show noisy LiDAR measurements in the shared laboratory geometry.</p>
+        <p className="pg-sim-legend">Map and pose marker: SLAM estimate · white outline: simulated ground truth · amber: biased odometry baseline. Units are simulator units; camera imagery is synthetic. The 3D TurtleBot shows simulated ground truth; the map marker shows the estimated pose. Cyan 3D rays show noisy LiDAR measurements in the shared courtyard geometry, inspired by a campus photograph; dimensions are illustrative.</p>
       </>}
       <div className="pg-drive-controls">
         <span>{manual ? "Manual mode" : "Autonomous demo"} · WASD / arrows</span>

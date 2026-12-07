@@ -1,5 +1,5 @@
 import {describe,it,expect} from "vitest";
-import {safeVelocity,occupancyProbability,angleResidual,mapToScene,advancePose,wheelTravel,noisyScan,ray,scan,integrate,match,index,canMove,cameraFrame,NX,NY} from "./portfolioSlam";
+import {safeVelocity,occupancyProbability,angleResidual,mapToScene,route,advancePose,wheelTravel,noisyScan,ray,scan,integrate,match,index,canMove,cameraFrame,NX,NY} from "./portfolioSlam";
 describe("portfolio simulator",()=>{
  it("returns nearest wall intersection",()=>{const b=ray({x:100,y:100,a:Math.PI},0);expect(b.hit).toBe(true);expect(b.r).toBeCloseTo(60);});
  it("updates free space and occupied endpoints",()=>{const map=new Float32Array(NX*NY);integrate(map,{x:100,y:100,a:Math.PI},[{a:0,r:60,hit:true}]);expect(map[index(80,100)]).toBeLessThan(0);expect(map[index(40,100)]).toBeGreaterThan(0);});
@@ -20,3 +20,5 @@ describe("range-based braking and probability",()=>{
  it("limits reverse motion and preserves clear paths",()=>{expect(safeVelocity([{a:Math.PI,r:25,hit:true}],-100)).toBe(0);expect(safeVelocity([],100)).toBe(100);});
  it("maps log odds to probabilities and wraps heading error",()=>{expect(occupancyProbability(0)).toBe(.5);expect(occupancyProbability(4)).toBeGreaterThan(.98);expect(angleResidual(-Math.PI+.1,Math.PI-.1)).toBeCloseTo(.2);});
 });
+
+it("keeps the planned courtyard loop clear of modeled obstacles",()=>{for(let k=1;k<route.length;k++){const a=route[k-1],b=route[k];for(let j=0;j<=20;j++){const u=j/20;expect(canMove({x:a.x+(b.x-a.x)*u,y:a.y+(b.y-a.y)*u,a:0})).toBe(true);}}});

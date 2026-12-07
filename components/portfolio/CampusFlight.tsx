@@ -15,7 +15,7 @@ import {
   type RobotRig,
 } from "@/lib/icubModel";
 
-import { walls, mapToScene, type Beam, type Pose } from "@/lib/portfolioSlam";
+import { walls, lawn, mapToScene, type Beam, type Pose } from "@/lib/portfolioSlam";
 
 function extractQuadrotorPropellers(root: THREE.Object3D) {
   let mesh: THREE.Mesh | undefined;
@@ -301,24 +301,42 @@ export function CampusFlight({
     registerObstacle("lab-left-roof-beam", box(0.16, 0.09, 6.8, -5.86, 3.43, 0, labSteel, lab));
     registerObstacle("lab-right-roof-beam", box(0.16, 0.09, 6.8, 5.86, 3.43, 0, labSteel, lab));
 
-    // A cutaway laboratory built directly from the same wall segments used by LiDAR.
-    // Thin surfaces preserve the analytical sensor geometry; the front is low for viewing.
+    // Photo-inspired DUTH courtyard, built in the same frame as the simulated LiDAR.
     const slamLab = new THREE.Group();
-    slamLab.name = "Shared SLAM geometry";
+    slamLab.name = "DUTH courtyard simulation";
     slamLab.visible = false;
     scene.add(slamLab);
-    const slamFloor = new THREE.Mesh(new THREE.PlaneGeometry(10.8, 6), labFloor);
+    const slamFloor = new THREE.Mesh(new THREE.PlaneGeometry(10.8, 6), material(0xb9b7ac,0,0.9));
     slamFloor.rotation.x = -Math.PI / 2;
     slamFloor.position.y = 0.04;
     slamFloor.receiveShadow = true;
     slamLab.add(slamFloor);
-    const wallMaterial = new THREE.MeshStandardMaterial({color:0xb8c3c4,roughness:0.85,side:THREE.DoubleSide});
+    const wallMaterial = new THREE.MeshStandardMaterial({color:0xe9e7df,roughness:0.85,side:THREE.DoubleSide});
+    const curbMaterial = new THREE.MeshStandardMaterial({color:0x9b9e91,roughness:0.9,side:THREE.DoubleSide});
+    const lawnShape = new THREE.Shape();
+    lawn.forEach(([x,y],k)=>{const a=mapToScene(x,y);if(k===0)lawnShape.moveTo(a.x,-a.z);else lawnShape.lineTo(a.x,-a.z);});
+    lawnShape.closePath();
+    const lawnMesh=new THREE.Mesh(new THREE.ShapeGeometry(lawnShape),material(0x697d42,0,0.98));
+    lawnMesh.rotation.x=-Math.PI/2;lawnMesh.position.y=0.075;lawnMesh.receiveShadow=true;slamLab.add(lawnMesh);
+    const courtyardJoints:number[]=[];
+    for(let x=-5.4;x<=5.4;x+=0.48)courtyardJoints.push(x,0.05,-3,x,0.05,3);
+    for(let z=-3;z<=3;z+=0.48)courtyardJoints.push(-5.4,0.05,z,5.4,0.05,z);
+    const courtyardGrid=new THREE.BufferGeometry();
+    courtyardGrid.setAttribute("position",new THREE.Float32BufferAttribute(courtyardJoints,3));
+    slamLab.add(new THREE.LineSegments(courtyardGrid,new THREE.LineBasicMaterial({color:0x777a73,transparent:true,opacity:0.32})));
+    const courtyardGlass=material(0x52636c,0.3,0.32);
+    const brick=material(0xaa624b,0,0.85);
+    for(const x of [-3.6,-1.8,0,1.8,3.6]){
+      box(1.25,0.65,0.035,x,1.55,-2.49,courtyardGlass,slamLab);
+      box(0.13,0.68,0.04,x+0.78,1.55,-2.49,brick,slamLab);
+    }
+    box(1.15,2.1,0.035,0,1.09,-2.48,courtyardGlass,slamLab);
     const edgeMaterial = new THREE.LineBasicMaterial({color:0x70868a,transparent:true,opacity:0.6});
     walls.forEach(([x,y,X,Y],index) => {
       const a = mapToScene(x,y), b = mapToScene(X,Y);
       const length = Math.hypot(b.x-a.x,b.z-a.z);
-      const height = index === 2 ? 0.18 : index < 4 ? 1.25 : 0.72;
-      const mesh = new THREE.Mesh(new THREE.PlaneGeometry(length,height),wallMaterial);
+      const height = index === 0 ? 2.8 : 0.48;
+      const mesh = new THREE.Mesh(new THREE.PlaneGeometry(length,height),index===0 ? wallMaterial : curbMaterial);
       mesh.position.set((a.x+b.x)/2,height/2+0.04,(a.z+b.z)/2);
       mesh.rotation.y = -Math.atan2(b.z-a.z,b.x-a.x);
       mesh.castShadow = true;
@@ -924,6 +942,7 @@ export function CampusFlight({
         slamRayGeometry.attributes.position.needsUpdate = true;
       }
       element.dataset.slamGeometry = showSlamLab ? "shared-wall-segments" : "inactive";
+      element.dataset.slamLocation = showSlamLab ? "duth-courtyard-approximation" : "inactive";
       const activeChapter = motionAllowed ? chapter : 0;
       const perceptionReveal = introMode.current && motionAllowed ? THREE.MathUtils.smoothstep(progress, 0.48, 0.92) : 0;
       concrete.transparent = true;
