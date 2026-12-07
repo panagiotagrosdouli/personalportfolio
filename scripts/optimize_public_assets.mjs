@@ -1,6 +1,6 @@
 // Generate browser-friendly derivatives from the pinned original assets.
 // Preserve STL geometry and URDF transforms; never overwrite the originals.
-import {mkdir,readFile,readdir,writeFile} from "node:fs/promises";
+import {readFile,readdir,writeFile,rm} from "node:fs/promises";
 import path from "node:path";
 import sharp from "sharp";
 import * as THREE from "three";
@@ -19,6 +19,7 @@ for(const width of [480,960,1448]){
 }
 const root="public/models/turtlebot3/meshes/meshes";
 const exporter=new GLTFExporter();
+const optimized=[];
 for(const directory of await readdir(root,{withFileTypes:true})){
  if(!directory.isDirectory())continue;
  const dir=path.join(root,directory.name);
@@ -31,9 +32,18 @@ for(const directory of await readdir(root,{withFileTypes:true})){
   const material=new THREE.MeshStandardMaterial({color:0xffffff});
   scene.add(new THREE.Mesh(indexed,material));
   const binary=await exporter.parseAsync(scene,{binary:true});
-  await mkdir(dir,{recursive:true});
-  await writeFile(path.join(dir,name.replace(/\.stl$/,".glb")),Buffer.from(binary));
-  console.log(name,source.length,"->",binary.byteLength);
+  const destination=path.join(dir,name.replace(/\.stl$/,".glb"));
+  // Only serve a derivative if it is actually smaller than the original.
+  if(binary.byteLength<source.length*.95){
+   await writeFile(destination,Buffer.from(binary));
+   optimized.push(directory.name+"/"+name);
+   console.log(name,source.length,"->",binary.byteLength,"selected GLB");
+  }else{
+   await rm(destination,{force:true});
+   console.log(name,source.length,"bytes; retained STL rather than",binary.byteLength,"byte GLB");
+  }
   raw.dispose();indexed.dispose();material.dispose();
  }
 }
+
+await writeFile(path.join(root,"optimized-meshes.json"),JSON.stringify(optimized));
