@@ -242,8 +242,8 @@ export function advanceCourtyardSimulation(sim:CourtyardSimulation,command?:Driv
   const prev=sim.trail.at(-1),prevTruth=sim.truthTrail.at(-1);
   if(prev&&prevTruth){const e=relativeError(prev,sim.estimate,prevTruth,sim.truth);sim.rpeSquared+=e.translation**2;sim.rpeAngleSquared+=e.rotation**2;sim.rpeSamples++;}
   // Keyframe registration is deliberately infrequent and bounded for browser use.
-  if(sim.scans%12===0&&sim.scans-sim.lastLoopScan>=60&&sim.keyframes.length<64){
-    const closure=detectRevisit(sim.keyframes,sim.estimate,sim.beams,sim.scans+1);
+  if(sim.scans%12===0){
+    const closure=sim.scans-sim.lastLoopScan>=60?detectRevisit(sim.keyframes,sim.estimate,sim.beams,sim.scans+1):undefined;
     if(closure){
       const corrected=correctChain([...sim.keyframes.map(k=>k.pose),sim.estimate],closure.index,closure.pose);
       sim.keyframes.forEach((k,i)=>{k.pose=corrected[i];});
@@ -253,6 +253,8 @@ export function advanceCourtyardSimulation(sim:CourtyardSimulation,command?:Driv
       sim.loopClosures++;sim.lastLoopScan=sim.scans;
     }
     sim.keyframes.push({pose:{...sim.estimate},beams:sim.beams,scan:sim.scans+1});
+    // Retain the initial anchor and a bounded rolling history; cooldown only gates registration.
+    if(sim.keyframes.length>64)sim.keyframes.splice(1,1);
   }
   integrate(sim.map,sim.estimate,sim.beams);
   sim.trail.push({...sim.estimate});
