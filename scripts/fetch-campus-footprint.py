@@ -59,3 +59,11 @@ walls_svg="".join(f'<polygon points="{p}" fill="#b9b8af" stroke="#74776e" stroke
 roof_svg=points([screen(x,y,height) for x,y in xy])
 svg=f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 380" role="img" aria-label="Axonometric volume based on mapped ECE footprint; assumed height"><rect width="720" height="380" fill="#f3f1e9"/>{walls_svg}<polygon points="{roof_svg}" fill="#e1dfd4" stroke="#535c56" stroke-width="1"/><text x="35" y="346" font-family="sans-serif" font-size="12">Mapped plan · illustrative 9 m extrusion · not measured facade or roof</text><text x="35" y="365" font-family="sans-serif" font-size="12">© OpenStreetMap contributors · ODbL 1.0</text></svg>'
 path.with_name("duth-ece-axonometric.svg").write_text(svg)
+
+# Record reproducible geometric diagnostics for the source polygon.
+area=abs(sum(x*Y-X*y for (x,y),(X,Y) in zip(xy,xy[1:])))/2
+perimeter=sum(math.hypot(X-x,Y-y) for (x,y),(X,Y) in zip(xy,xy[1:]))
+metrics={"source_way":WAY,"vertices":len(ring)-1,"east_west_m":round(xmax-xmin,2),"north_south_m":round(ymax-ymin,2),"mapped_plan_area_m2":round(area,2),"perimeter_m":round(perimeter,2),"projection":"local equirectangular approximation","height_assumed_m":height,"scope":"mapped polygon only; not a verified survey or gross floor area"}
+assert area>0 and perimeter>0
+path.with_name("duth-ece-metrics.json").write_text(json.dumps(metrics,indent=2)+"\n")
+print("ECE geometry metrics:",json.dumps(metrics))
