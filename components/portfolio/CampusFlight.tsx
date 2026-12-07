@@ -570,9 +570,6 @@ export function CampusFlight({
         // Align the local SLAM demonstration within the mapped central opening.
         // Origin corresponds to an inferred courtyard point, not surveyed control.
         points.forEach(p=>{p.x+=3;p.y+=10;});
-        const geometry=new THREE.ExtrudeGeometry(new THREE.Shape(points),{depth:9,bevelEnabled:false});
-        geometry.rotateX(-Math.PI/2);
-        
         illustrativeObjects.forEach(object=>{object.visible=false;});
         for(let i=obstacles.length-1;i>=0;i--)if(illustrativeObstacles.has(obstacles[i]))obstacles.splice(i,1);
         for(let i=surfaces.length-1;i>=0;i--)if(illustrativeSurfaces.has(surfaces[i]))surfaces.splice(i,1);
@@ -621,20 +618,47 @@ export function CampusFlight({
           addPrism(clip(middle,p=>-across(p)*westSign),0,9,"mapped-wing-return");
           addPrism(clip(middle,p=>across(p)*westSign),3.3,6.35,"mapped-elevated-connector");
         }
-        geometry.dispose();
         const supportMat=material(0x35645c,.48,.55);
         const bridgeWindowMat=material(0x38474c,.22,.33);
         const direction=new THREE.Vector2(axis.y,-axis.x).multiplyScalar(westSign);
-        const angle=Math.atan2(axis.x,axis.y);
+        const angle=Math.atan2(axis.y,axis.x);
+        const bridgeWidth=Math.min(Math.abs(across(vertices[22])),Math.abs(across(vertices[23])));
+        const bridgeRoofMat=material(0x596668,.42,.69);
+        const ridge=.32;
+        // Two shallow pitched roof panels and regular raised seam detail,
+        // reflecting the metal-clad connector visible in the supplied image.
+        for(const side of [0,1]){
+          const offsets=side===0?[0,bridgeWidth/2]:[bridgeWidth/2,bridgeWidth];
+          const roofPoints=offsets.flatMap(offset=>[0,span].map(t=>{
+            const p=bridgeStart.clone().addScaledVector(axis,t).addScaledVector(direction,offset);
+            return [p.x,6.38+(Math.abs(offset-bridgeWidth/2)<.01?ridge:0),-p.y];
+          }));
+          const g=new THREE.BufferGeometry();
+          g.setAttribute("position",new THREE.Float32BufferAttribute(roofPoints.flat(),3));
+          g.setIndex([0,2,1,1,2,3]);g.computeVertexNormals();
+          const sheet=new THREE.Mesh(g,new THREE.MeshStandardMaterial({color:0x596668,metalness:.42,roughness:.69,side:THREE.DoubleSide}));
+          sheet.castShadow=true;sheet.receiveShadow=true;buildingGroup.add(sheet);sheet.updateWorldMatrix(true,false);surfaces.push(sheet);
+        }
+        const seam=new THREE.Object3D();
+        const seamCount=Math.floor(span/.42);
+        const seams=new THREE.InstancedMesh(new THREE.BoxGeometry(1,1,1),bridgeRoofMat,seamCount*2);
+        for(let i=0;i<seamCount;i++)for(let side=0;side<2;side++){
+          const p=bridgeStart.clone().addScaledVector(axis,(i+.5)*.42).addScaledVector(direction,(side+.5)*bridgeWidth/2);
+          seam.position.set(p.x,6.38+ridge/2+.03,-p.y);seam.rotation.set(0,angle,0);
+          seam.scale.set(.035,.045,bridgeWidth/2);seam.updateMatrix();seams.setMatrixAt(i*2+side,seam.matrix);
+        }
+        seams.instanceMatrix.needsUpdate=true;seams.computeBoundingSphere();buildingGroup.add(seams);
         for(let t=2;t<span-1;t+=3.1){
           const p=bridgeStart.clone().addScaledVector(axis,t);
-          for(const offset of [.5,3.8]){
+          for(const offset of [.5,Math.max(.7,bridgeWidth-.5)]){
             const q=p.clone().addScaledVector(direction,offset);
             const support=box(.16,3.3,.16,q.x,1.65,-q.y,supportMat,buildingGroup);
             support.updateWorldMatrix(true,false);registerObstacle("connector-support",support);surfaces.push(support);
           }
-          const q=p.clone().addScaledVector(direction,.015);
-          const win=box(.54,1.85,.06,q.x,4.85,-q.y,bridgeWindowMat,buildingGroup);win.rotation.y=angle;win.updateWorldMatrix(true,false);
+          for(const offset of [-.04,bridgeWidth+.04]){
+            const q=p.clone().addScaledVector(direction,offset);
+            const win=box(.54,1.85,.07,q.x,4.85,-q.y,bridgeWindowMat,buildingGroup);win.rotation.y=angle;win.updateWorldMatrix(true,false);
+          }
         }
         element.dataset.connectorGeometry="photo-referenced-elevated-approximation";
         // Reference-inspired facade treatment. The plan is mapped; glazing
@@ -760,6 +784,11 @@ export function CampusFlight({
         box(groundExtent,.15,groundExtent,0,-.23,0,grass);
         // Paved central circulation zone, inferred from the aerial image.
         const plaza=box(19,.035,16,0,.005,0,paving);surfaces.push(plaza);
+        const joints:number[]=[];
+        for(let x=-9.5;x<=9.5;x+=1.05)joints.push(x,.027,-8,x,.027,8);
+        for(let z=-8;z<=8;z+=1.05)joints.push(-9.5,.027,z,9.5,.027,z);
+        const jointsGeo=new THREE.BufferGeometry();jointsGeo.setAttribute("position",new THREE.Float32BufferAttribute(joints,3));
+        scene.add(new THREE.LineSegments(jointsGeo,new THREE.LineBasicMaterial({color:0x8c8a83,transparent:true,opacity:.48})));
         camera.far=Math.max(180,groundExtent*2);camera.updateProjectionMatrix();
         scene.fog=new THREE.Fog(0xb9cbd4,Math.max(75,groundExtent*.65),Math.max(170,groundExtent*1.6));
 
