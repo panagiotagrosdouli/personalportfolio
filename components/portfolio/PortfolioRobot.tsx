@@ -119,8 +119,8 @@ export function PortfolioRobot() {
   const closeButton = useRef<HTMLButtonElement>(null);
   useEffect(() => { if (guide) closeButton.current?.focus(); }, [guide]);
   const messages = [
-    { title: "Meet Panagiota", body: "Welcome to my world. Meet Panagiota Grosdouli, an Electrical and Computer Engineer who completed her five-year Integrated MEng at Democritus University of Thrace in 2026. Her passion is robotics and intelligent systems." },
-    { title: "What she does", body: "Her background combines artificial intelligence, machine learning, computer vision and hands-on robotic perception." },
+    { title: "Meet Panagiota", body: "Welcome to my world. Meet Panagiota Grosdouli, an Electrical and Computer Engineer who completed her five-year Integrated MEng at Democritus University of Thrace, known as DUTH, a public university in Greece, in 2026. Her passion is robotics and intelligent systems." },
+    { title: "From university to industry", body: "Her journey began in Xanthi, where she studied electrical and computer engineering. In 2025, she brought her academic knowledge into industry during a robotics and computer vision internship at OZZIE Robotics. After completing her degree in 2026, she is building her career around intelligent systems, perception and robotics." },
     { title: "Explore her research", body: "Her diploma thesis investigates trajectory prediction of vulnerable road users." },
     { title: "Connect", body: "Connect with Panagiota about robotics and intelligent systems through the Contact page." },
   ];
