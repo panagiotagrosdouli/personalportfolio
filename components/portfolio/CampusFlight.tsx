@@ -128,6 +128,8 @@ export function CampusFlight({
   const introMode = useRef(intro);
   const skipButton = useRef<HTMLButtonElement>(null);
   const storyMarker = useRef<HTMLSpanElement>(null);
+  const storyTitle = useRef<HTMLElement>(null);
+  const storyText = useRef<HTMLParagraphElement>(null);
   const referenceDialog=useRef<HTMLDialogElement>(null);
   const [pilot,setPilot]=useState(false);
   const pilotRef=useRef(false);
@@ -1211,6 +1213,14 @@ export function CampusFlight({
     let ambientStart = 0;
     let frame = 0;
     let completed = false;
+    let lastStoryChapter=-1;
+    const flightStory=[
+      {at:0,label:"01 / THE BEGINNING",title:"Every journey begins somewhere.",text:"Mine began at Democritus University of Thrace (DUTH), a public university in Greece, where I studied Electrical and Computer Engineering in Xanthi."},
+      {at:.20,label:"02 / DISCOVERY",title:"Learning to understand the world.",text:"During my studies, I discovered how mathematics, software and artificial intelligence can help machines perceive and interpret their surroundings."},
+      {at:.43,label:"03 / FROM THEORY TO PRACTICE",title:"Taking engineering into industry.",text:"In 2025, my robotics and computer vision internship at OZZIE Robotics brought academic knowledge into an industrial setting."},
+      {at:.65,label:"04 / A NEW CHAPTER",title:"From university to engineering.",text:"In 2026, I completed my five-year Integrated MEng and diploma thesis on vulnerable road-user trajectory prediction."},
+      {at:.85,label:"05 / PERCEPTION INTO ACTION",title:"The curiosity continues.",text:"Robotics connects my interests in perception, intelligence and autonomous motion. Now, let us explore how a mobile robot builds a map of its surroundings."}
+    ];
     const motionPreference = window.matchMedia("(prefers-reduced-motion: reduce)");
     let motionAllowed = !motionPreference.matches;
     const resume = () => {
@@ -1268,7 +1278,15 @@ export function CampusFlight({
         element.dataset.storyScene = progress < 0.48 ? "takeoff" : "perception";
         element.dataset.cameraSubject = "drone";
         if (modelReady && progress < 0.48 && !element.dataset.takeoffPosition) element.dataset.takeoffPosition = drone.position.toArray().map(value => value.toFixed(2)).join(",");
-        if (storyMarker.current) storyMarker.current.textContent = progress < 0.48 ? "01 / THE BEGINNING" : "02 / PERCEIVE";
+        const chapter=flightStory.reduce((current,item,i)=>progress>=item.at?i:current,0);
+        if(chapter!==lastStoryChapter){
+          lastStoryChapter=chapter;
+          const story=flightStory[chapter];
+          if(storyMarker.current)storyMarker.current.textContent=story.label;
+          if(storyTitle.current)storyTitle.current.textContent=story.title;
+          if(storyText.current)storyText.current.textContent=story.text;
+          element.dataset.narrativeChapter=String(chapter+1);
+        }
         if(!pilotRef.current){
           if(previouslyManual){surveyVelocity.copy(pilotVelocity);pilotInitialized=false;previouslyManual=false;}
           if(start && motionAllowed && !referenceDialog.current?.open && flightElapsed > 700 && surveyIndex < surveyRoute.length){
@@ -1648,8 +1666,8 @@ export function CampusFlight({
       <div className="pg-campus-render" ref={host} />
       <div className="pg-campus-caption">
         <span ref={storyMarker}>01 / THE BEGINNING</span>
-        <strong>Autonomous robotics</strong>
-        <p>From aerial perception to ground navigation: a simulated robotics mission.</p>
+        <strong ref={storyTitle}>Every journey begins somewhere.</strong>
+        <p ref={storyText} aria-live="polite">Mine began at Democritus University of Thrace (DUTH), a public university in Greece, where I studied Electrical and Computer Engineering in Xanthi.</p>
         <small>Simulation · mapped geometry with assumed height and illustrative courtyard</small>
       </div>
       {intro && <dialog ref={referenceDialog} aria-labelledby="campus-reference-title" onClose={()=>flightKeys.current.clear()} style={{width:"min(92vw, 900px)",maxHeight:"86dvh",overflow:"auto",background:"#f5f4ef",color:"#222",border:"1px solid #aaa",borderRadius:8,padding:20}}>
