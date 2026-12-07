@@ -42,7 +42,16 @@ export function match(map:Float32Array,odom:Pose,beams:Beam[]):Pose {
   }
   return best;
 }
-export function canMove(p:Pose){return walls.every(([x,y,X,Y])=>{const dx=X-x,dy=Y-y,t=Math.max(0,Math.min(1,((p.x-x)*dx+(p.y-y)*dy)/(dx*dx+dy*dy)));return Math.hypot(p.x-x-t*dx,p.y-y-t*dy)>19;});}
+// Reject positions inside the solid lawn as well as outside the safety perimeter.
+export function insidePolygon(x:number,y:number,polygon:readonly (readonly [number,number])[]){
+  let inside=false;
+  for(let i=0,j=polygon.length-1;i<polygon.length;j=i++){
+    const [xi,yi]=polygon[i], [xj,yj]=polygon[j];
+    if((yi>y)!==(yj>y) && x<(xj-xi)*(y-yi)/(yj-yi)+xi)inside=!inside;
+  }
+  return inside;
+}
+export function canMove(p:Pose){return p.x>40&&p.x<860&&p.y>40&&p.y<460&&!insidePolygon(p.x,p.y,lawn)&&walls.every(([x,y,X,Y])=>{const dx=X-x,dy=Y-y,t=Math.max(0,Math.min(1,((p.x-x)*dx+(p.y-y)*dy)/(dx*dx+dy*dy)));return Math.hypot(p.x-x-t*dx,p.y-y-t*dy)>19;});}
 export const route=[{x:100,y:380},{x:155,y:220},{x:210,y:95},{x:450,y:95},{x:760,y:95},{x:790,y:260},{x:760,y:400},{x:450,y:400},{x:100,y:380}];
 
 // Synthetic camera: project a textured planar scene into a forward pinhole view.
@@ -124,6 +133,20 @@ export function scanSupport(map:Float32Array,p:Pose,beams:Beam[]){
   }
   return {hits,support:hits?sum/hits:0};
 }
+// Local scan observability proxy: the eigenvalues of the 2-D endpoint
+// gradient information matrix. Not a calibrated pose covariance.
+export function scanObservability(map:Float32Array,p:Pose,beams:Beam[]){
+  let xx=0,xy=0,yy=0;
+  for(const b of beams){
+    if(!b.hit)continue;
+    const x=p.x+b.r*Math.cos(p.a+b.a),y=p.y+b.r*Math.sin(p.a+b.a);
+    const gx=(occupiedEvidence(map,x+CELL/2,y)-occupiedEvidence(map,x-CELL/2,y))/CELL;
+    const gy=(occupiedEvidence(map,x,y+CELL/2)-occupiedEvidence(map,x,y-CELL/2))/CELL;
+    xx+=gx*gx;xy+=gx*gy;yy+=gy*gy;
+  }
+  const total=xx+yy, delta=Math.hypot(xx-yy,2*xy);
+  return total>1e-9?Math.max(0,Math.min(1,(total-delta)/total)):0;
+}
 export function occupancyProbability(logOdds:number) { return 1/(1+Math.exp(-logOdds)); }
 export function angleResidual(a:number,b:number) { return Math.atan2(Math.sin(a-b),Math.cos(a-b)); }
 
@@ -141,7 +164,7 @@ export function createCourtyardSimulation(seed=2026) {
     scanPose:{...truth},map,beams,random,trail:[{...truth}] as Pose[],
     waypoint:1,scans:0,steps:0,time:0,squaredError:0,linearVelocity:0,
     angularVelocity:0,leftWheel:0,rightWheel:0,blockedSteps:0,limited:false,
-    scanSupport:0,scanHits:0,stalledTicks:0,recoveryTicks:0,recoveryAttempts:0,recoveryTurn:1};
+    scanSupport:0,scanHits:0,observability:0,stalledTicks:0,recoveryTicks:0,recoveryAttempts:0,recoveryTurn:1};
 }
 export type CourtyardSimulation=ReturnType<typeof createCourtyardSimulation>;
 export function advanceCourtyardSimulation(sim:CourtyardSimulation,command?:DriveCommand) {
@@ -192,6 +215,7 @@ export function advanceCourtyardSimulation(sim:CourtyardSimulation,command?:Driv
   sim.odometry={...sim.estimate};
   const diagnostic=scanSupport(sim.map,sim.estimate,sim.beams);
   sim.scanSupport=diagnostic.support;sim.scanHits=diagnostic.hits;
+  sim.observability=scanObservability(sim.map,sim.estimate,sim.beams);
   integrate(sim.map,sim.estimate,sim.beams);
   sim.trail.push({...sim.estimate});
   if(sim.trail.length>180)sim.trail.shift();
@@ -200,5 +224,5 @@ export function advanceCourtyardSimulation(sim:CourtyardSimulation,command?:Driv
   return true;
 }
 export function courtyardRouteComplete(sim:CourtyardSimulation){
-  return sim.waypoint>=route.length&&Math.abs(sim.linearVelocity)<2&&Math.abs(sim.angularVelocity)<.05&&sim.scans>=12;
+  return sim.recoveryTicks===0&&sim.waypoint>=route.length&&Math.abs(sim.linearVelocity)<2&&Math.abs(sim.angularVelocity)<.05&&sim.scans>=12;
 }
