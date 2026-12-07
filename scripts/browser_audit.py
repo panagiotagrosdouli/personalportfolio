@@ -156,8 +156,8 @@ def main() -> int:
                             failures.append(f"{route} [{width}] removed Rosie 600 visualization remains in rendered content")
                         if route == "/research/":
                             projects = page.locator("section.clean-section h2").all_text_contents()
-                            if projects != ["Trajectory Prediction of Vulnerable Road Users at Smart Intersections for Road Safety and Autonomous Driving Applications", "DynNav"]:
-                                failures.append(f"{route} [{width}] expected only the diploma thesis and DynNav, found {projects}")
+                            if projects != ["Trajectory Prediction of Vulnerable Road Users at Smart Intersections for Road Safety and Autonomous Driving Applications"]:
+                                failures.append(f"{route} [{width}] expected only the diploma thesis, found {projects}")
                         scroll_width = page.evaluate("document.documentElement.scrollWidth")
                         viewport_width = page.evaluate("window.innerWidth")
                         broken_images = page.locator("img").evaluate_all(
