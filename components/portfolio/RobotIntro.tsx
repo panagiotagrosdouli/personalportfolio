@@ -63,12 +63,13 @@ export function RobotIntro(){
       ctx.fillStyle="#071421f2";ctx.fillRect(585,338,303,150);ctx.strokeStyle="#366074";ctx.strokeRect(585,338,303,150);ctx.font="10px monospace";ctx.fillStyle="#a9d8e2";ctx.fillText("SYNTHETIC CAMERA",595,354);ctx.fillText("SOBEL / EDGES",744,354);ctx.drawImage(camera,595,363,140,80);ctx.drawImage(edgeCanvas,744,363,134,80);ctx.fillText("Pixel processing · "+edgeCount+" edge pixels",595,463);
       ctx.strokeStyle="#f3b77b";ctx.setLineDash([4,4]);ctx.beginPath();ctx.moveTo(truth.x,truth.y);ctx.lineTo(raw.x,raw.y);ctx.stroke();ctx.setLineDash([]);ctx.strokeRect(raw.x-5,raw.y-5,10,10);
       ctx.strokeStyle="#e5eef5";ctx.beginPath();ctx.arc(truth.x,truth.y,7,0,Math.PI*2);ctx.stroke();
-      if(doneAt&&now-doneAt>1100){setActive(false);setGuide(true);return;}id=requestAnimationFrame(draw);
+      if(doneAt&&now-doneAt>1600){setActive(false);setGuide(true);return;}id=requestAnimationFrame(draw);
     };
     id=requestAnimationFrame(draw);return()=>{cancelAnimationFrame(id);window.removeEventListener("keydown",down);window.removeEventListener("keyup",up);window.removeEventListener("blur",blur);pressed.clear();};
   },[active,run]);
   useEffect(()=>{if(!active&&shouldFocus.current){replay.current?.focus();shouldFocus.current=false;}},[active]);
   useEffect(()=>{window.dispatchEvent(new CustomEvent("pg-slam-state",{detail:{active}}));return()=>{window.dispatchEvent(new CustomEvent("pg-slam-state",{detail:{active:false}}));};},[active]);
+  useEffect(()=>{window.dispatchEvent(new CustomEvent("pg-intro-stage",{detail:{stage}}));},[stage]);
   function finish(){shouldFocus.current=true;setActive(false);setGuide(true);}
   function speak(){if(!("speechSynthesis" in window))return;window.speechSynthesis.cancel();if(voice){setVoice(false);return;}const utterance=new SpeechSynthesisUtterance(messages[message].body);utterance.lang="en-US";utterance.rate=.92;utterance.onend=()=>setVoice(false);utterance.onerror=()=>setVoice(false);setVoice(true);window.speechSynthesis.speak(utterance);}
   useEffect(()=>()=>{if("speechSynthesis" in window)window.speechSynthesis.cancel();},[]);
