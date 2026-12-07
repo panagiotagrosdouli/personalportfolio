@@ -389,6 +389,7 @@ export function CampusFlight({
     let modelReady = false;
     let disposed = false;
     let droneLocalBounds: THREE.Box3 | undefined;
+    let fallbackDrone: THREE.Group | undefined;
     let humanoid: ICubRig | undefined;
     let mobileRig: RobotRig | undefined;
     let refreshStatic = () => {};
@@ -405,11 +406,59 @@ export function CampusFlight({
     element.dataset.collisionFrames = "0";
     const rotorParts: THREE.Object3D[] = [];
     const loader = new GLTFLoader();
+    const mountFallbackDrone = () => {
+      if (disposed || modelReady) return;
+      const fallback = new THREE.Group();
+      const shell = new THREE.MeshStandardMaterial({ color: 0xe7ece8, metalness: 0.38, roughness: 0.42 });
+      const carbon = new THREE.MeshStandardMaterial({ color: 0x26373e, metalness: 0.55, roughness: 0.38 });
+      const accent = new THREE.MeshStandardMaterial({ color: 0x4fe0d1, metalness: 0.25, roughness: 0.32 });
+      const mesh = (geometry: THREE.BufferGeometry, material: THREE.Material, x: number, y: number, z: number) => {
+        const part = new THREE.Mesh(geometry, material);
+        part.position.set(x, y, z);
+        part.castShadow = true;
+        part.receiveShadow = true;
+        fallback.add(part);
+        return part;
+      };
+      mesh(new THREE.BoxGeometry(0.52, 0.16, 0.38), shell, 0, 0.13, 0);
+      mesh(new THREE.BoxGeometry(0.22, 0.07, 0.2), accent, 0, 0.245, -0.02);
+      const propellerGeometry = new THREE.BoxGeometry(0.64, 0.018, 0.075);
+      for (const x of [-0.52, 0.52]) for (const z of [-0.42, 0.42]) {
+        const arm = mesh(new THREE.BoxGeometry(0.84, 0.055, 0.07), carbon, x * 0.43, 0.09, z * 0.43);
+        arm.rotation.y = Math.atan2(z, x);
+        mesh(new THREE.CylinderGeometry(0.055, 0.075, 0.11, 12), carbon, x, 0.12, z);
+        const propeller = mesh(propellerGeometry, accent, x, 0.19, z);
+        rotorParts.push(propeller);
+      }
+      fallbackDrone = fallback;
+      drone.add(fallback);
+      fallback.updateMatrixWorld(true);
+      droneLocalBounds = new THREE.Box3().setFromObject(fallback);
+      drone.visible = true;
+      modelReady = true;
+      element.dataset.droneReady = "true";
+      element.dataset.droneModel = "procedural-fallback";
+      refreshStatic();
+    };
+    const fallbackTimer = window.setTimeout(mountFallbackDrone, 2200);
     loader.load(
       basePath + "/models/drone/drone.glb",
       (gltf) => {
         if (disposed) return;
         try {
+          window.clearTimeout(fallbackTimer);
+          if (fallbackDrone) {
+            drone.remove(fallbackDrone);
+            fallbackDrone.traverse((object) => {
+              if (object instanceof THREE.Mesh) {
+                object.geometry.dispose();
+                const materials = Array.isArray(object.material) ? object.material : [object.material];
+                materials.forEach((entry) => entry.dispose());
+              }
+            });
+            fallbackDrone = undefined;
+            rotorParts.length = 0;
+          }
           const model = gltf.scene;
           rotorParts.push(...extractQuadrotorPropellers(model));
           model.updateMatrixWorld(true);
@@ -433,23 +482,21 @@ export function CampusFlight({
           drone.add(model);
           drone.visible = true;
           element.dataset.droneReady = "true";
+          element.dataset.droneModel = "authored-glb";
           modelReady = true;
           refreshStatic();
         } catch (error) {
-          element.dataset.droneReady = "false";
           element.dataset.droneError = error instanceof Error ? error.message : String(error);
-          modelReady = true;
-          refreshStatic();
+          mountFallbackDrone();
         }
       },
       (progress) => {
         if (progress.total > 0) element.dataset.droneLoadProgress = (progress.loaded / progress.total).toFixed(3);
       },
       (error) => {
-        element.dataset.droneReady = "false";
         element.dataset.droneError = error instanceof Error ? error.message : String(error);
-        modelReady = true;
-        refreshStatic();
+        window.clearTimeout(fallbackTimer);
+        mountFallbackDrone();
       },
     );
 
@@ -805,6 +852,7 @@ export function CampusFlight({
     document.addEventListener("visibilitychange", resume);
     return () => {
       disposed = true;
+      window.clearTimeout(fallbackTimer);
       window.removeEventListener("pointermove", onPointerMove);
       window.removeEventListener("pg-slam-pose", poseListener);
       window.removeEventListener("pg-slam-state", stateListener);
