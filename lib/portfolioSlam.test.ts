@@ -1,5 +1,5 @@
 import {describe,it,expect} from "vitest";
-import {safeVelocity,occupancyProbability,angleResidual,mapToScene,route,createCourtyardSimulation,advanceCourtyardSimulation,courtyardRouteComplete,SLAM_DT,advancePose,wheelTravel,noisyScan,ray,scan,integrate,match,index,canMove,cameraFrame,scanSupport,scanObservability,NX,NY} from "./portfolioSlam";
+import {sceneToMap,routeIntersectsFootprint,safeVelocity,occupancyProbability,angleResidual,mapToScene,route,createCourtyardSimulation,advanceCourtyardSimulation,courtyardRouteComplete,SLAM_DT,advancePose,wheelTravel,noisyScan,ray,scan,integrate,match,index,canMove,cameraFrame,scanSupport,scanObservability,NX,NY} from "./portfolioSlam";
 describe("portfolio simulator",()=>{
  it("returns nearest wall intersection",()=>{const b=ray({x:100,y:100,a:Math.PI},0);expect(b.hit).toBe(true);expect(b.r).toBeCloseTo(60);});
  it("updates free space and occupied endpoints",()=>{const map=new Float32Array(NX*NY);integrate(map,{x:100,y:100,a:Math.PI},[{a:0,r:60,hit:true}]);expect(map[index(80,100)]).toBeLessThan(0);expect(map[index(40,100)]).toBeGreaterThan(0);});
@@ -80,4 +80,11 @@ it("reports zero translational observability on an empty prior map",()=>{
 it("treats the narrow side lawn as solid and returns its curb in the lidar scan",()=>{
  expect(canMove({x:828,y:250,a:0})).toBe(false);
  expect(ray({x:758,y:250,a:0},0).r).toBeCloseTo(60);
+});
+
+it("round-trips local coordinates and detects a mapped obstruction on the route",()=>{
+ const p=mapToScene(100,380);const q=sceneToMap(p.x,p.z);
+ expect(q.x).toBeCloseTo(100);expect(q.y).toBeCloseTo(380);
+ expect(routeIntersectsFootprint([[90,370],[110,370],[110,390],[90,390]])).toBe(true);
+ expect(routeIntersectsFootprint([[400,200],[500,200],[500,300],[400,300]])).toBe(false);
 });
