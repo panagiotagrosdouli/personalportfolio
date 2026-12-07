@@ -235,11 +235,11 @@ def main() -> int:
                     dismiss_initial_intro(page)
                     if not response or response.status != 200:
                         failures.append(f"robotics [{name}] homepage did not return HTTP 200")
-                    page.get_by_role("button", name="Open SLAM simulator").click()
+                    page.get_by_role("button", name="Open SLAM simulator").click(no_wait_after=True)
                     page.get_by_role("heading", name="Understanding the world").wait_for(state="visible")
                     for mode in ("Top", "Front", "Left", "Right", "Rear", "Follow", "Orbit"):
                         camera_button = page.get_by_role("button", name=mode, exact=True)
-                        camera_button.click(timeout=10000)
+                        camera_button.click(timeout=10000, no_wait_after=True)
                         page.wait_for_function("(mode) => document.querySelector('.pg-campus-render')?.dataset.slamCamera === mode", arg=mode.lower(), timeout=10000)
                         if camera_button.get_attribute("aria-pressed") != "true":
                             failures.append(f"robotics [{name}] camera mode did not activate: {mode}")
@@ -258,15 +258,15 @@ def main() -> int:
                     if engineering.get_attribute("aria-expanded") != "false":
                         failures.append(f"robotics [{name}] engineering detail toggle failed to close")
                     # Direct SLAM starts in manual mode; assert each visible mode transition before the next click.
-                    page.get_by_role("button", name="Autonomous demo", exact=True).click(timeout=10000, force=True)
+                    page.get_by_role("button", name="Autonomous demo", exact=True).click(timeout=10000, force=True, no_wait_after=True)
                     page.get_by_text("Autonomous demo · WASD / arrows", exact=True).wait_for(state="visible", timeout=5000)
                     drive_toggle = page.get_by_role("button", name="Drive simulation", exact=True)
                     drive_toggle.wait_for(state="visible", timeout=5000)
-                    drive_toggle.click(timeout=10000, force=True)
+                    drive_toggle.click(timeout=10000, force=True, no_wait_after=True)
                     page.get_by_text("Manual mode · WASD / arrows", exact=True).wait_for(state="visible", timeout=5000)
                     page.get_by_role("button", name="Autonomous demo", exact=True).wait_for(state="visible", timeout=5000)
                     page.screenshot(path=str(TARGET / f"robotics-slam-{name}.png"), full_page=False, animations="disabled")
-                    page.get_by_role("button", name="Continue to portfolio").click(timeout=5000, force=True)
+                    page.get_by_role("button", name="Continue to portfolio").click(timeout=5000, force=True, no_wait_after=True)
                     page.locator(".pg-intro-overlay").wait_for(state="hidden", timeout=5000)
                     page.wait_for_function("() => !document.querySelector('.pg-campus-render')", timeout=5000)
                     if not page.get_by_role("heading", name="Panagiota Grosdouli").is_visible():
@@ -320,6 +320,16 @@ def main() -> int:
                 failures.append(f"cinematic [skip-replay] interaction exception: {exc}; state: {state}")
             finally:
                 controls.close()
+
+            # Start the WebGL-heavy first-visit tour in a fresh Chromium process.
+            # Route and control coverage above opens many canvases and can exhaust
+            # software-renderer resources even after every page has been closed.
+            browser.close()
+            browser = pw.chromium.launch(
+                headless=True,
+                executable_path=os.environ.get("CHROMIUM_EXECUTABLE_PATH"),
+                args=["--no-sandbox", "--disable-dev-shm-usage"],
+            )
 
             # Capture each connected first-visit scene, the clean profile handoff,
             # and the full introduction in real Chromium.
@@ -395,7 +405,7 @@ def main() -> int:
                 response = cinematic.goto(origin + "/", wait_until="domcontentloaded", timeout=25000)
                 if not response or response.status != 200:
                     failures.append("cinematic [desktop] homepage did not return HTTP 200")
-                cinematic.locator(".pg-flight-skip").wait_for(state="visible", timeout=12000)
+                cinematic.locator(".pg-flight-skip").wait_for(state="visible", timeout=25000)
                 cinematic.screenshot(path=str(TARGET / "00-automatic-introduction.png"), full_page=False)
                 # Retained checkpoints cannot be missed while a screenshot is encoding.
                 for key, filename in (
