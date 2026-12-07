@@ -7,6 +7,7 @@ export function RobotIntro(){
   const canvas=useRef<HTMLCanvasElement>(null);
   const [active,setActive]=useState(false);
   const [flight,setFlight]=useState(false);
+  const [ambient,setAmbient]=useState(false);
   const [run,setRun]=useState(0);
   const [stage,setStage]=useState(0);
   const [guide,setGuide]=useState(false);
@@ -22,9 +23,10 @@ export function RobotIntro(){
   useEffect(()=>{
     let timer=0;
     try{
-      if(sessionStorage.getItem("pg-cinematic-intro-v1")==="done")return;
+      if(sessionStorage.getItem("pg-cinematic-intro-v1")==="done"){setAmbient(true);return;}
       timer=window.setTimeout(()=>{
         sessionStorage.setItem("pg-cinematic-intro-v1","done");
+        setAmbient(true);
         if(window.matchMedia("(prefers-reduced-motion: reduce)").matches)setGuide(true);
         else setFlight(true);
       },350);
@@ -78,6 +80,7 @@ export function RobotIntro(){
     {title:"Beyond engineering",body:"She founded EYLO AI, writes fiction and creates music. Explore the Creative page to discover her work."},
   ];
   return <>
+    <CampusFlight enabled={flight||ambient} intro={flight} onComplete={()=>{setFlight(false);setAmbient(true);setStage(0);setRun(n=>n+1);setActive(true);}} onSkip={()=>{setFlight(false);setAmbient(true);setActive(false);setGuide(false);}}/>
     {active&&<div className="pg-intro-overlay" role="dialog" aria-labelledby="beyond-map-title" aria-modal="false">
       <div className="pg-intro-top"><h2 id="beyond-map-title">Beyond the Map</h2><button ref={skip} onClick={finish} type="button">Open portfolio ↗</button></div>
       <div className="pg-intro-scene"><div className="pg-live-map"><canvas ref={canvas} width={900} height={500} aria-hidden="true"/></div><div className="pg-intro-scan-label"><i/>{phases[stage]}</div>{stage===3&&<div className="pg-intro-reveal"><strong>Panagiota Grosdouli</strong><span>Electrical &amp; Computer Engineer</span><p>Integrated MEng · Democritus University of Thrace · 2026</p></div>}</div>
