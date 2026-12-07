@@ -193,6 +193,73 @@ export function CampusFlight({
     box(85, 0.04, 6, 0, 0.01, 6, road);
     box(4, 0.18, 4, 0, 0.08, 30, roof);
 
+    const lab = new THREE.Group();
+    lab.name = "Illustrative research lab";
+    scene.add(lab);
+    const concreteTextureCanvas = document.createElement("canvas");
+    concreteTextureCanvas.width = 128;
+    concreteTextureCanvas.height = 128;
+    const textureContext = concreteTextureCanvas.getContext("2d");
+    if (textureContext) {
+      const image = textureContext.createImageData(128, 128);
+      const base = new THREE.Color(0xb9bdb8);
+      for (let y = 0; y < 128; y += 1) {
+        for (let x = 0; x < 128; x += 1) {
+          const index = (y * 128 + x) * 4;
+          const grain = Math.sin(x * 0.19 + Math.cos(y * 0.13)) * 2.2 + Math.sin(y * 0.07 + x * 0.04) * 1.8;
+          image.data[index] = THREE.MathUtils.clamp(base.r * 255 + grain, 0, 255);
+          image.data[index + 1] = THREE.MathUtils.clamp(base.g * 255 + grain, 0, 255);
+          image.data[index + 2] = THREE.MathUtils.clamp(base.b * 255 + grain, 0, 255);
+          image.data[index + 3] = 255;
+        }
+      }
+      textureContext.putImageData(image, 0, 0);
+    }
+    const concreteTexture = new THREE.CanvasTexture(concreteTextureCanvas);
+    concreteTexture.colorSpace = THREE.SRGBColorSpace;
+    concreteTexture.wrapS = THREE.RepeatWrapping;
+    concreteTexture.wrapT = THREE.RepeatWrapping;
+    concreteTexture.repeat.set(4, 2);
+    const labWall = new THREE.MeshStandardMaterial({ color: 0xffffff, map: concreteTexture, bumpMap: concreteTexture, bumpScale: 0.006, roughness: 0.83 });
+    const labFloor = new THREE.MeshStandardMaterial({ color: 0x929996, map: concreteTexture, bumpMap: concreteTexture, bumpScale: 0.012, metalness: 0.08, roughness: 0.72 });
+    const labGlass = new THREE.MeshPhysicalMaterial({ color: 0x45646a, metalness: 0.24, roughness: 0.18, transmission: 0.12, transparent: true, opacity: 0.7, side: THREE.DoubleSide });
+    const labSteel = material(0x687579, 0.68, 0.34);
+    const floorPlane = new THREE.Mesh(new THREE.PlaneGeometry(11.8, 6.8), labFloor);
+    floorPlane.rotation.x = -Math.PI / 2;
+    floorPlane.position.y = 0.035;
+    floorPlane.receiveShadow = true;
+    lab.add(floorPlane);
+    const backWall = new THREE.Mesh(new THREE.PlaneGeometry(11.8, 3.5), labWall);
+    backWall.position.set(0, 1.75, -3.42);
+    backWall.receiveShadow = true;
+    lab.add(backWall);
+    for (const side of [-1, 1]) {
+      const sideWall = new THREE.Mesh(new THREE.PlaneGeometry(6.8, 3.5), labWall);
+      sideWall.position.set(side * 5.92, 1.75, 0);
+      sideWall.rotation.y = side * Math.PI / 2;
+      sideWall.receiveShadow = true;
+      lab.add(sideWall);
+    }
+    for (const x of [-4.1, -1.35, 1.35, 4.1]) {
+      const windowPane = new THREE.Mesh(new THREE.PlaneGeometry(2.4, 1.35), labGlass);
+      windowPane.position.set(x, 2.03, -3.39);
+      lab.add(windowPane);
+      box(2.46, 0.055, 0.08, x, 1.34, -3.34, labSteel, lab);
+      box(2.46, 0.055, 0.08, x, 2.72, -3.34, labSteel, lab);
+      box(0.055, 1.42, 0.08, x - 1.21, 2.03, -3.34, labSteel, lab);
+      box(0.055, 1.42, 0.08, x + 1.21, 2.03, -3.34, labSteel, lab);
+    }
+    for (const x of [-5.55, 5.55]) for (const z of [-3.05, 3.05]) {
+      const column = new THREE.Mesh(new THREE.CylinderGeometry(0.065, 0.075, 3.35, 16), labSteel);
+      column.position.set(x, 1.68, z);
+      column.castShadow = true;
+      column.receiveShadow = true;
+      lab.add(column);
+    }
+    box(11.8, 0.09, 0.16, 0, 3.43, -3.35, labSteel, lab);
+    box(0.16, 0.09, 6.8, -5.86, 3.43, 0, labSteel, lab);
+    box(0.16, 0.09, 6.8, 5.86, 3.43, 0, labSteel, lab);
+
     const surfaces: THREE.Mesh[] = [];
     for (const [x, z, width, depth, height] of [
       [-13, -8, 17, 13, 6],
