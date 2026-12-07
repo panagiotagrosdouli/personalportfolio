@@ -201,6 +201,7 @@ export function RobotIntro() {
         }
       }
 
+      if (doneAtRef.current && !manualRef.current && !engineeringRef.current) { speed = 0; turn = 0; }
       linearVelocity += Math.max(-440 * deltaTime, Math.min(440 * deltaTime, speed - linearVelocity));
       angularVelocity += Math.max(-12 * deltaTime, Math.min(12 * deltaTime, turn - angularVelocity));
       speed = linearVelocity;
@@ -320,12 +321,6 @@ export function RobotIntro() {
       context.arc(truth.x, truth.y, 7, 0, Math.PI * 2);
       context.stroke();
 
-      if (doneAtRef.current && now - doneAtRef.current > 4800 && !manualRef.current && !engineeringRef.current) {
-        markIntroductionSeen();
-        setActive(false);
-        setFlight(false);
-        return;
-      }
       animationFrame = requestAnimationFrame(draw);
     };
 

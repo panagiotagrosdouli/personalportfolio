@@ -352,12 +352,13 @@ def main() -> int:
                     failures.append("cinematic [scene 4] humanoid greeting title was not visible")
                 assert_scene_clear(cinematic, "humanoid greeting", failures)
                 cinematic.screenshot(path=str(TARGET / "04-humanoid-greeting.png"), full_page=False)
-                cinematic.locator(".pg-intro-overlay").wait_for(state="hidden", timeout=7000)
-                cinematic.wait_for_function("() => !document.querySelector('.pg-campus-render')", timeout=5000)
                 elapsed = cinematic.evaluate("(performance.now() - window.__introStartedAt) / 1000")
                 performance["first_visit_intro_seconds"] = float(elapsed)
                 if not 12 <= elapsed <= 20:
                     failures.append(f"cinematic [duration] first-visit experience lasted {elapsed:.1f}s (expected 12–20s)")
+                cinematic.get_by_role("button", name="Continue to portfolio").click(timeout=5000, force=True)
+                cinematic.locator(".pg-intro-overlay").wait_for(state="hidden", timeout=7000)
+                cinematic.wait_for_function("() => !document.querySelector('.pg-campus-render')", timeout=5000)
                 if not cinematic.get_by_role("heading", name="Panagiota Grosdouli").is_visible():
                     failures.append("cinematic [handoff] professional name was not visible after the experience")
                 if not cinematic.locator(".pg-profile-portrait img").is_visible() or not cinematic.locator(".pg-robot-canvas canvas").is_visible():
