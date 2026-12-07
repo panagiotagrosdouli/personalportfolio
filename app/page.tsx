@@ -22,20 +22,22 @@ export default function Home() {
       <div className="clean-wrap">
         <section className="clean-intro cinematic-hero pg-narrative-hero">
           <div className="pg-hero-copy">
-            <p className="clean-label pg-edition">THE WORLD OF PANAGIOTA</p>
+            <p className="clean-label pg-edition">INDEPENDENT ENGINEERING &amp; RESEARCH</p>
             <h1>Panagiota Grosdouli</h1>
             <p className="clean-lead">Electrical &amp; Computer Engineer</p>
-            <p className="pg-narrative-line">Exploring how intelligent systems perceive, predict and navigate an uncertain world.</p>
+            <p className="pg-narrative-line">Engineering intelligence for the physical world.</p>
             
             <p className="research-intro">I am an Electrical and Computer Engineer with an Integrated MEng from Democritus University of Thrace (2026). My work brings together machine learning, computer vision and robotic perception.</p>
             <div className="pg-sensor-strip" aria-label="Engineering fields"><span>Robotics</span><span>AI</span><span>Machine learning</span><span>Computer vision</span></div>
             <div className="clean-actions">
-              <Link className="clean-primary" href="/cv">Curriculum vitae <span aria-hidden="true">↗</span></Link>
+              <Link className="clean-primary" href="/projects">Explore technical work <span aria-hidden="true">↗</span></Link>
+              <Link className="clean-link" href="/cv">CV ↗</Link>
               <Link className="clean-link" href="/research">Research ↗</Link>
-              <Link className="clean-link" href="/creative">Creative work ↗</Link>
+              
               <Link className="clean-link" href="/contact">Contact</Link>
             </div>
             <WorldLaunch />
+            <p className="text-xs mt-3 text-[var(--clean-muted)]">Interactive browser simulation · not a hardware experiment</p>
           </div>
           <div className="pg-hero-media">
           <div className="pg-robot-slot"><PortfolioRobot /></div>
@@ -50,6 +52,26 @@ export default function Home() {
           <Link href="/projects"><span>02 / ENGINEERING</span><strong>From models to systems</strong><small>Selected technical work ↗</small></Link>
           <Link href="/about"><span>03 / BACKGROUND</span><strong>The person behind the work</strong><small>Education &amp; experience ↗</small></Link>
         </nav>
+        <section className="clean-section" aria-labelledby="systems-heading">
+          <div className="clean-section-title"><h2 id="systems-heading">Intelligence in motion</h2></div>
+          <p className="research-intro">My research connects perception, forecasting, planning and feedback control. Each system has different validation requirements.</p>
+          <div className="practice-grid">
+            {[
+              ["01","Perceive","Visual and inertial sensing, localization and estimator health.","aegis-vio"],
+              ["02","Predict","Multimodal motion forecasting for vulnerable road users.","safecrossai"],
+              ["03","Plan & act","Risk-aware online planning that preserves recovery options.","dynnav"]
+            ].map(([number,title,description,slug])=><article key={slug}><span aria-hidden="true">{number}</span><h3>{title}</h3><p>{description}</p><Link className="clean-link" href={"/projects/"+slug}>Technical overview ↗</Link></article>)}
+          </div>
+        </section>
+        <section className="clean-section" aria-labelledby="research-systems-heading">
+          <div className="clean-section-title"><h2 id="research-systems-heading">Selected research systems</h2></div>
+          <div className="practice-grid">
+            {["dynnav","aegis-vio","adaptive-multimodal-slam"].map(slug=>{
+              const project=projectMap[slug];
+              return <article key={slug}><span>{project.status}</span><h3>{project.shortTitle}</h3><p>{project.objective}</p><p className="text-xs">{project.limitations[0]}</p><Link className="clean-link" href={"/projects/"+slug}>Research details ↗</Link>{project.repositoryUrl&&<p><a className="clean-link" href={project.repositoryUrl}>Source code ↗</a></p>}</article>;
+            })}
+          </div>
+        </section>
         <section className="clean-section personal-practice" aria-labelledby="practice-heading"><div className="clean-section-title"><h2 id="practice-heading">What I do</h2></div><div className="practice-grid"><article><span aria-hidden="true">01</span><h3>Software engineering</h3><p>Python, C/C++, data processing and reproducible development workflows.</p></article><article><span aria-hidden="true">02</span><h3>Machine learning &amp; vision</h3><p>Model development, trajectory forecasting, image segmentation and evaluation.</p></article><article><span aria-hidden="true">03</span><h3>Robotic perception</h3><p>Applying computer vision to scene understanding for autonomous systems.</p></article></div></section>
         <section className="clean-section" aria-labelledby="thesis-heading">
           <div className="clean-section-title"><h2 id="thesis-heading">Diploma thesis</h2></div>
