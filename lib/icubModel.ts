@@ -188,10 +188,88 @@ export function loadICub(basePath: string) {
 export function loadTurtlebot3(basePath: string) {
   return loadUrdfRobot(basePath, "turtlebot3", "TurtleBot3 Burger");
 }
+
+function fallbackMesh(parent: THREE.Object3D, geometry: THREE.BufferGeometry, material: THREE.Material, position: [number, number, number]) {
+  const mesh = new THREE.Mesh(geometry, material);
+  mesh.position.set(...position);
+  mesh.castShadow = true;
+  mesh.receiveShadow = true;
+  parent.add(mesh);
+  return mesh;
+}
+
+export function createFallbackTurtlebot3(): RobotRig {
+  const root = new THREE.Group();
+  root.name = "TurtleBot3 Burger (lightweight fallback)";
+  const shell = new THREE.MeshStandardMaterial({ color: 0xe9ece8, metalness: 0.18, roughness: 0.54 });
+  const dark = new THREE.MeshStandardMaterial({ color: 0x26373e, metalness: 0.42, roughness: 0.48 });
+  const accent = new THREE.MeshStandardMaterial({ color: 0x47c7b7, metalness: 0.25, roughness: 0.42 });
+  fallbackMesh(root, new THREE.BoxGeometry(0.65, 0.2, 0.55), dark, [0, 0.2, 0]);
+  fallbackMesh(root, new THREE.BoxGeometry(0.53, 0.11, 0.47), shell, [0, 0.34, 0]);
+  fallbackMesh(root, new THREE.CylinderGeometry(0.04, 0.06, 0.25, 16), dark, [0, 0.51, 0]);
+  fallbackMesh(root, new THREE.CylinderGeometry(0.14, 0.14, 0.1, 24), accent, [0, 0.67, 0]);
+  const joints = new Map<string, RobotJoint>();
+  for (const [name, x] of [["wheel_left_joint", -0.36], ["wheel_right_joint", 0.36]] as const) {
+    const pivot = new THREE.Group();
+    pivot.name = name;
+    pivot.position.set(x, 0.2, 0);
+    root.add(pivot);
+    const wheel = fallbackMesh(pivot, new THREE.CylinderGeometry(0.17, 0.17, 0.085, 20), dark, [0, 0, 0]);
+    wheel.rotation.z = Math.PI / 2;
+    joints.set(name, { name, node: pivot, axis: new THREE.Vector3(1, 0, 0), lower: -Infinity, upper: Infinity });
+  }
+  return { root, joints };
+}
+
+export function createFallbackICub(): ICubRig {
+  const root = new THREE.Group();
+  root.name = "iCub humanoid (lightweight fallback)";
+  const shell = new THREE.MeshStandardMaterial({ color: 0xe9ece8, metalness: 0.24, roughness: 0.5 });
+  const dark = new THREE.MeshStandardMaterial({ color: 0x26373e, metalness: 0.4, roughness: 0.46 });
+  const accent = new THREE.MeshStandardMaterial({ color: 0x47c7b7, metalness: 0.2, roughness: 0.42 });
+  fallbackMesh(root, new THREE.BoxGeometry(0.46, 0.63, 0.28), shell, [0, 1.16, 0]);
+  fallbackMesh(root, new THREE.BoxGeometry(0.39, 0.14, 0.3), dark, [0, 0.79, 0]);
+  const neck = new THREE.Group();
+  neck.position.set(0, 1.51, 0);
+  root.add(neck);
+  fallbackMesh(neck, new THREE.CylinderGeometry(0.07, 0.09, 0.16, 16), dark, [0, 0.04, 0]);
+  fallbackMesh(neck, new THREE.SphereGeometry(0.22, 18, 14), shell, [0, 0.29, 0]);
+  fallbackMesh(neck, new THREE.BoxGeometry(0.24, 0.065, 0.04), accent, [0, 0.3, 0.19]);
+  const joints = new Map<string, RobotJoint>();
+  joints.set("neck_yaw", { name: "neck_yaw", node: neck, axis: new THREE.Vector3(0, 1, 0), lower: -0.42, upper: 0.42 });
+  joints.set("neck_pitch", { name: "neck_pitch", node: neck, axis: new THREE.Vector3(1, 0, 0), lower: -0.4, upper: 0.4 });
+  for (const side of [-1, 1]) {
+    const left = side < 0;
+    const shoulder = new THREE.Group();
+    shoulder.position.set(side * 0.31, 1.39, 0);
+    root.add(shoulder);
+    fallbackMesh(shoulder, new THREE.SphereGeometry(0.12, 14, 12), dark, [0, 0, 0]);
+    fallbackMesh(shoulder, new THREE.CylinderGeometry(0.075, 0.095, 0.37, 14), shell, [0, -0.23, 0]);
+    const elbow = new THREE.Group();
+    elbow.position.y = -0.43;
+    shoulder.add(elbow);
+    fallbackMesh(elbow, new THREE.SphereGeometry(0.085, 12, 10), accent, [0, 0, 0]);
+    fallbackMesh(elbow, new THREE.CylinderGeometry(0.065, 0.08, 0.33, 14), shell, [0, -0.2, 0]);
+    fallbackMesh(elbow, new THREE.SphereGeometry(0.09, 12, 10), dark, [0, -0.43, 0]);
+    joints.set(left ? "l_shoulder_pitch" : "r_shoulder_pitch", { name: left ? "l_shoulder_pitch" : "r_shoulder_pitch", node: shoulder, axis: new THREE.Vector3(0, 0, 1), lower: -1.3, upper: 1.3 });
+    joints.set(left ? "l_shoulder_roll" : "r_shoulder_roll", { name: left ? "l_shoulder_roll" : "r_shoulder_roll", node: shoulder, axis: new THREE.Vector3(1, 0, 0), lower: -1.3, upper: 1.3 });
+    joints.set(left ? "l_elbow" : "r_elbow", { name: left ? "l_elbow" : "r_elbow", node: elbow, axis: new THREE.Vector3(0, 0, 1), lower: -2.2, upper: 0.1 });
+    if (!left) joints.set("r_wrist_pitch", { name: "r_wrist_pitch", node: elbow, axis: new THREE.Vector3(1, 0, 0), lower: -1, upper: 1 });
+  }
+  for (const side of [-1, 1]) {
+    fallbackMesh(root, new THREE.CylinderGeometry(0.085, 0.11, 0.48, 14), dark, [side * 0.13, 0.39, 0]);
+    fallbackMesh(root, new THREE.BoxGeometry(0.2, 0.1, 0.33), shell, [side * 0.13, 0.11, 0.06]);
+  }
+  return { root, joints };
+}
+
 const greetingStartedAt = new WeakMap<ICubRig, number>();
 const greetingOrigin = new WeakMap<ICubRig, THREE.Vector3>();
+const animationClock = new WeakMap<ICubRig, number>();
 
 export function animateICub(rig: ICubRig, elapsedSeconds: number, pointerX = 0, greeting = false) {
+  const dt = THREE.MathUtils.clamp(elapsedSeconds - (animationClock.get(rig) ?? elapsedSeconds - 1/60), 0, 0.1);
+  animationClock.set(rig, elapsedSeconds);
   if (!greetingOrigin.has(rig)) greetingOrigin.set(rig, rig.root.position.clone());
   if (greeting && !greetingStartedAt.has(rig)) {
     greetingStartedAt.set(rig, elapsedSeconds);
@@ -205,10 +283,12 @@ export function animateICub(rig: ICubRig, elapsedSeconds: number, pointerX = 0, 
   if (greeting && origin) rig.root.position.z = origin.z + 0.38 * THREE.MathUtils.smoothstep(greetingTime, 0, 1.15);
   const motion = wave > 0 ? Math.sin(elapsedSeconds * 7) * wave : 0;
   const idle = Math.sin(elapsedSeconds * 0.24);
-  rig.root.rotation.y = THREE.MathUtils.damp(rig.root.rotation.y, Math.PI / 2 + THREE.MathUtils.clamp(pointerX, -1, 1) * 0.16, 7, 1 / 60);
+  rig.root.rotation.y = THREE.MathUtils.damp(rig.root.rotation.y, Math.PI / 2 + THREE.MathUtils.clamp(pointerX, -1, 1) * 0.16, 7, dt);
   const poses: Record<string, number> = {
     neck_yaw: THREE.MathUtils.clamp(pointerX * 0.38 + Math.sin(elapsedSeconds * 0.19) * 0.025, -0.42, 0.42),
-    neck_pitch: Math.sin(elapsedSeconds * 0.42) * 0.025,
+    neck_pitch: Math.sin(elapsedSeconds * 0.42) * 0.025 + 0.06 * Math.sin(greetingTime * 4) * wave,
+    eyes_vers: THREE.MathUtils.clamp(pointerX * 0.15 + Math.sin(elapsedSeconds * 0.73) * 0.015, -0.2, 0.2),
+    eyes_tilt: Math.sin(elapsedSeconds * 0.42) * 0.015,
     r_shoulder_pitch: -0.28 + idle * 0.025 - 0.82 * wave,
     r_shoulder_roll: -0.18 + 0.32 * wave,
     r_elbow: -0.25 - Math.abs(motion) * 0.48,
@@ -220,14 +300,15 @@ export function animateICub(rig: ICubRig, elapsedSeconds: number, pointerX = 0, 
   for (const [name, joint] of rig.joints) {
     const angle = THREE.MathUtils.clamp(poses[name] ?? 0, joint.lower, joint.upper);
     desired.setFromAxisAngle(joint.axis, angle);
-    joint.node.quaternion.slerp(desired, 0.12);
+    joint.node.quaternion.slerp(desired, 1 - Math.exp(-7.67 * dt));
   }
 }
-export function animateTurtlebot3(rig: RobotRig, seconds: number, moving: boolean) {
+export function animateTurtlebot3(rig: RobotRig, seconds: number, moving: boolean, angles?: {left:number;right:number}) {
   const speed = moving ? seconds * 7.5 : 0;
   for (const [name, joint] of rig.joints) {
     if (!/wheel_(left|right)_joint/.test(name)) continue;
     const direction = name.includes("right") ? -1 : 1;
-    joint.node.quaternion.setFromAxisAngle(joint.axis, speed * direction);
+    const angle = angles ? (name.includes("right") ? angles.right : angles.left) : speed;
+    joint.node.quaternion.setFromAxisAngle(joint.axis, angle * direction);
   }
 }
