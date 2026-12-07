@@ -397,6 +397,9 @@ export function CampusFlight({
         }
       }
     });
+    const illustrativeStart = new Set(scene.children);
+    const illustrativeObstacleStart = obstacles.length;
+    const illustrativeSurfaceStart = surfaces.length;
     const windowPanes: THREE.Matrix4[] = [];
     const windowFrames: THREE.Matrix4[] = [];
     const windowObject = new THREE.Object3D();
@@ -514,6 +517,9 @@ export function CampusFlight({
     const pavingGeometry=new THREE.BufferGeometry();
     pavingGeometry.setAttribute("position",new THREE.Float32BufferAttribute(joints,3));
     scene.add(new THREE.LineSegments(pavingGeometry,new THREE.LineBasicMaterial({color:0x90928b,transparent:true,opacity:0.5})));
+    const illustrativeObjects = scene.children.filter(object=>!illustrativeStart.has(object));
+    const illustrativeObstacles = new Set(obstacles.slice(illustrativeObstacleStart));
+    const illustrativeSurfaces = new Set(surfaces.slice(illustrativeSurfaceStart));
     const treeMaterial = material(0x536343, 0, 0.96);
     const trunkMaterial = material(0x6a5546);
     for (let index = 0; index < 24; index += 1) {
@@ -552,6 +558,36 @@ export function CampusFlight({
     let fallbackHumanoid: ICubRig | undefined;
     let fallbackMobile: RobotRig | undefined;
     let refreshStatic = () => {};
+    // Mapped horizontal geometry, with an explicitly assumed vertical extent.
+    // The local placement relative to the synthetic courtyard is not surveyed.
+    let mappedReady=false;
+    const footprintAbort=new AbortController();
+    element.dataset.campusGeometry="loading";
+    void fetch(basePath+"/media/duth-ece-footprint.geojson",{signal:footprintAbort.signal})
+      .then(response=>{if(!response.ok)throw Error("footprint unavailable");return response.json();})
+      .then(data=>{
+        if(disposed||mappedReady||element.dataset.pilotAvailable)return;
+        const ring=data.geometry?.coordinates?.[0] as number[][]|undefined;
+        if(data.geometry?.type!=="Polygon"||data.properties?.osm_way!==468190902||!ring||ring.length<4||ring.some(p=>!Number.isFinite(p[0])||!Number.isFinite(p[1])))throw Error("invalid ECE footprint");
+        const points=ring.map(([lon,lat])=>new THREE.Vector2((lon-24.91409)*111319.49*Math.cos(41.13966*Math.PI/180),(lat-41.13966)*111319.49));
+        const bounds=new THREE.Box2().setFromPoints(points);
+        const center=bounds.getCenter(new THREE.Vector2());
+        // Keep the synthetic landing and courtyard east of the mapped mass.
+        points.forEach(p=>{p.x-=bounds.max.x+13;p.y-=center.y;});
+        const geometry=new THREE.ExtrudeGeometry(new THREE.Shape(points),{depth:9,bevelEnabled:false});
+        geometry.rotateX(-Math.PI/2);
+        const mesh=new THREE.Mesh(geometry,[roof,concrete]);mesh.castShadow=true;mesh.receiveShadow=true;mesh.name="OSM ECE footprint · assumed height";
+        illustrativeObjects.forEach(object=>{object.visible=false;});
+        for(let i=obstacles.length-1;i>=0;i--)if(illustrativeObstacles.has(obstacles[i]))obstacles.splice(i,1);
+        for(let i=surfaces.length-1;i>=0;i--)if(illustrativeSurfaces.has(surfaces[i]))surfaces.splice(i,1);
+        scene.add(mesh);surfaces.push(mesh);registerObstacle("mapped-ece-conservative-envelope",mesh);
+        const groundExtent=Math.max(110,bounds.getSize(new THREE.Vector2()).length()*2+40);
+        box(groundExtent,.15,groundExtent,-groundExtent/4,-.23,0,grass);
+        camera.far=Math.max(180,groundExtent*2);camera.updateProjectionMatrix();
+        scene.fog=new THREE.Fog(0xb9cbd4,Math.max(75,groundExtent*.65),Math.max(170,groundExtent*1.6));
+        mappedReady=true;element.dataset.campusGeometry="osm-footprint-assumed-height";refreshStatic();
+      }).catch(()=>{if(!disposed)element.dataset.campusGeometry="illustrative-fallback";});
+
     let ambientDroneFlying = false;
     element.dataset.droneReady = "loading";
     element.dataset.icubReady = "loading";
@@ -976,7 +1012,7 @@ export function CampusFlight({
         // Hold the opening tableau until the licensed aircraft is actually in the
         // scene. The GLB load must never consume the takeoff or hide its subject.
         const photoFinished=photoGate(now,ambientStart);
-        if (!start && photoFinished && modelReady && (element.dataset.environmentReady !== "loading" || now - ambientStart > 4000)) start = now;
+        if (!start && photoFinished && modelReady && (element.dataset.campusGeometry!=="loading" || now-ambientStart>5000) && (element.dataset.environmentReady !== "loading" || now - ambientStart > 4000)) start = now;
         if (start && motionAllowed && !pilotRef.current && !referenceDialog.current?.open) {
           if (lastFlightFrame) flightElapsed += Math.max(0, now - lastFlightFrame);
           lastFlightFrame = now;
@@ -1035,7 +1071,7 @@ export function CampusFlight({
           else pilotVelocity.set(0,0,0);
 
         }
-        if(photoFinished&&modelReady&&!element.dataset.pilotAvailable){element.dataset.pilotAvailable="true";setFlightReady(true);}
+        if(photoFinished&&modelReady&&(element.dataset.campusGeometry!=="loading"||now-ambientStart>5000)&&!element.dataset.pilotAvailable){element.dataset.pilotAvailable="true";setFlightReady(true);}
         element.dataset.dronePosition = drone.position.toArray().map((value) => value.toFixed(2)).join(",");
         const velocity=pilotRef.current?pilotVelocity:surveyVelocity;
         if(!pilotRef.current && Math.hypot(velocity.x,velocity.z)>.1){
@@ -1287,6 +1323,7 @@ export function CampusFlight({
     document.addEventListener("visibilitychange", resume);
     return () => {
       disposed = true;
+      footprintAbort.abort();
       window.clearTimeout(fallbackTimer);
       window.clearTimeout(humanoidFallbackTimer);
       window.clearTimeout(mobileFallbackTimer);
@@ -1340,7 +1377,7 @@ export function CampusFlight({
         <span ref={storyMarker}>01 / THE BEGINNING</span>
         <strong>Democritus University of Thrace</strong>
         <p>Where it all began. Kimmeria campus, Xanthi — actual aerial photography and a reconstructed quadrotor scene.</p>
-        <small>Original photography · interactive flight uses approximate simulated geometry</small>
+        <small>Original photography · mapped footprint when available; assumed height and illustrative courtyard</small>
       </div>
       {intro && <dialog ref={referenceDialog} aria-labelledby="campus-reference-title" onClose={()=>flightKeys.current.clear()} style={{width:"min(92vw, 900px)",maxHeight:"86dvh",overflow:"auto",background:"#f5f4ef",color:"#222",border:"1px solid #aaa",borderRadius:8,padding:20}}>
         <button type="button" onClick={()=>referenceDialog.current?.close()} style={{float:"right"}}>Return to simulation</button>
