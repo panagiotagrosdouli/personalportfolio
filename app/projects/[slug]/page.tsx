@@ -26,7 +26,7 @@ export default async function ProjectDetailPage({params}:{params:Promise<{slug:s
           <Link href="/projects" className="clean-link">← Projects</Link>
           <p className="clean-label mt-8">Diploma thesis · 2026 · Democritus University of Thrace</p>
           <h1 className="font-serif text-4xl font-semibold leading-tight tracking-tight md:text-5xl mt-4 max-w-4xl">{project.title}</h1>
-          <nav className="thesis-jump" aria-label="Thesis sections"><a href="#abstract">Abstract</a><a href="#methodology">Methodology</a><a href="#evaluation">Evaluation</a></nav>
+          <p className="pg-case-kicker">RESEARCH QUESTION / METHODOLOGY / EXPERIMENTAL EVALUATION</p><nav className="thesis-jump" aria-label="Thesis sections"><a href="#abstract">Abstract</a><a href="#methodology">Methodology</a><a href="#evaluation">Evaluation</a></nav>
         </header>
         <section id="abstract" className="clean-section grid gap-8 md:grid-cols-[1.25fr_1fr]">
           <div><h2 className="font-serif text-3xl font-semibold">Abstract</h2><p className="mt-4 text-sm leading-7 text-[var(--clean-muted)]">{project.overview}</p></div>

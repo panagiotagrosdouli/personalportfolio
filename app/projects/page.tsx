@@ -17,7 +17,7 @@ export default function ProjectsPage() {
       <div className="clean-wrap clean-projects-body">
         <header className="clean-projects-head">
           
-          <h1 className="clean-page-title">Projects</h1>
+          <p className="clean-label pg-edition">02 / SELECTED ENGINEERING</p><h1 className="clean-page-title">Projects</h1><p>Two research projects, with distinct questions, methods and evidence.</p>
           
         </header>
         <section className="clean-section" aria-label="Diploma thesis">

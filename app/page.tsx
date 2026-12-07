@@ -22,7 +22,7 @@ export default function Home() {
       <div className="clean-wrap">
         <section className="clean-intro cinematic-hero pg-narrative-hero">
           <div className="pg-hero-copy">
-            <p className="clean-label">Hello, I’m</p>
+            <p className="clean-label pg-edition">THE WORLD OF PANAGIOTA <span> / </span> ENGINEERING PORTFOLIO</p>
             <h1>Panagiota Grosdouli</h1>
             <p className="clean-lead">Electrical &amp; Computer Engineer</p>
             <p className="pg-narrative-line">Exploring how intelligent systems perceive, predict and navigate an uncertain world.</p>
@@ -45,7 +45,11 @@ export default function Home() {
           </figure>
           </div>
         </section>
-        <div className="pg-chapter-divider" aria-hidden="true"><span>PERCEPTION</span><span>UNDERSTANDING</span><span>CREATION</span></div>
+        <nav className="pg-world-index" aria-label="Explore the portfolio">
+          <Link href="/research"><span>01 / RESEARCH</span><strong>Understanding uncertainty</strong><small>Trajectory prediction &amp; autonomous navigation ↗</small></Link>
+          <Link href="/projects"><span>02 / ENGINEERING</span><strong>From models to systems</strong><small>Selected technical work ↗</small></Link>
+          <Link href="/about"><span>03 / BACKGROUND</span><strong>The person behind the work</strong><small>Education &amp; experience ↗</small></Link>
+        </nav>
         <section className="clean-section personal-practice" aria-labelledby="practice-heading"><div className="clean-section-title"><h2 id="practice-heading">What I do</h2></div><div className="practice-grid"><article><span aria-hidden="true">01</span><h3>Software engineering</h3><p>Python, C/C++, data processing and reproducible development workflows.</p></article><article><span aria-hidden="true">02</span><h3>Machine learning &amp; vision</h3><p>Model development, trajectory forecasting, image segmentation and evaluation.</p></article><article><span aria-hidden="true">03</span><h3>Robotic perception</h3><p>Applying computer vision to scene understanding for autonomous systems.</p></article></div></section>
         <section className="clean-section" aria-labelledby="thesis-heading">
           <div className="clean-section-title"><h2 id="thesis-heading">Diploma thesis</h2></div>
@@ -60,8 +64,13 @@ export default function Home() {
           </Link>
         </section>
 
+        <section className="clean-section pg-feature-dynnav" aria-labelledby="dynnav-home">
+          <div><p className="clean-label">Independent robotics research · 2025–present</p><h2 id="dynnav-home">{projectMap["dynnav"].shortTitle}</h2><p>{projectMap["dynnav"].overview}</p><Link className="clean-link" href="/research">Explore the research ↗</Link></div>
+          <figure className="pg-science-figure"><svg viewBox="0 0 360 200" role="img" aria-label="Conceptual navigation diagram showing a blocked direct route and a recoverable alternative"><defs><pattern id="navgrid" width="20" height="20" patternUnits="userSpaceOnUse"><path d="M20 0H0V20" fill="none" stroke="currentColor" strokeOpacity=".12"/></pattern></defs><rect width="360" height="200" fill="url(#navgrid)"/><rect x="151" y="58" width="65" height="90" rx="4" fill="currentColor" opacity=".14"/><path d="M55 108H302" stroke="currentColor" strokeWidth="2" strokeDasharray="5 6" opacity=".45"/><path d="M55 108Q103 27 150 36H226Q264 36 302 108" fill="none" stroke="var(--teal)" strokeWidth="3"/><circle cx="55" cy="108" r="8" fill="var(--teal)"/><circle cx="302" cy="108" r="9" fill="none" stroke="var(--teal)" strokeWidth="2"/><text x="20" y="185" fill="currentColor" fontSize="10">CONCEPTUAL ROUTE / NOT EXPERIMENTAL DATA</text></svg><figcaption>Illustration of navigation alternatives around an obstacle.</figcaption></figure>
+        </section>
         <section className="clean-section clean-experience"><h2 className="font-serif text-3xl font-semibold">Experience</h2><div><h3 className="text-base font-semibold">OZZIE Robotics</h3><p className="mt-1 text-sm text-[var(--clean-muted)]">Robotics and Computer Vision Intern · July–August 2025</p><p className="mt-3 text-sm leading-7 text-[var(--clean-muted)]">Dataset preparation, annotation and evaluation of a YOLO-based semantic segmentation model for an autonomous delivery robot.</p></div></section>
 
+        <section className="clean-section pg-contact-band"><div><p className="clean-label">Next chapter</p><h2>Research, engineering &amp; collaboration.</h2><p>Open to PhD opportunities, research positions and AI engineering roles.</p></div><Link href="/contact" className="clean-primary">Get in touch ↗</Link></section>
       </div>
       <Footer />
       <RobotIntro />

@@ -10,7 +10,7 @@ const base = process.env.GITHUB_ACTIONS === "true" ? "/personalportfolio" : "";
 export default function AboutPage() {
   return <main className="folio clean-portfolio"><SiteNav />
     <div className="clean-wrap clean-projects-body">
-      <header className="clean-projects-head"><h1 className="clean-page-title">About</h1></header>
+      <header className="clean-projects-head"><p className="clean-label pg-edition">03 / ENGINEER &amp; RESEARCHER</p><h1 className="clean-page-title">About</h1><p>Electrical &amp; Computer Engineering · Integrated MEng · 2026</p></header>
       <section className="clean-section grid gap-8 md:grid-cols-[1fr_2fr]">
         <Image src={base + "/profile.png"} alt="Panagiota Grosdouli" width={1448} height={1086} sizes="(max-width:760px) 90vw, 340px" className="h-auto w-full rounded-sm" />
         <div>

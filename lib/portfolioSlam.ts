@@ -78,7 +78,8 @@ export function safeVelocity(beams: Beam[], requested: number, braking = 440, la
   }
   const available = Math.max(0,clearance-5);
   const limit = Math.max(0,Math.sqrt((braking*latency)**2+2*braking*available)-braking*latency);
-  return direction*Math.min(Math.abs(requested),limit);
+  const magnitude = Math.min(Math.abs(requested),limit);
+  return magnitude === 0 ? 0 : direction*magnitude;
 }
 export function occupancyProbability(logOdds:number) { return 1/(1+Math.exp(-logOdds)); }
 export function angleResidual(a:number,b:number) { return Math.atan2(Math.sin(a-b),Math.cos(a-b)); }
