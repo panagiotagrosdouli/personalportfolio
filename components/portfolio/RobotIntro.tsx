@@ -26,6 +26,7 @@ function markIntroductionSeen() {
 export function RobotIntro() {
   const canvas = useRef<HTMLCanvasElement>(null);
   const [active, setActive] = useState(false);
+  const [bootstrapped,setBootstrapped]=useState(false);
   const [automatic, setAutomatic] = useState(false);
   const [flight, setFlight] = useState(false);
   const [summary, setSummary] = useState(false);
@@ -79,13 +80,18 @@ export function RobotIntro() {
           setFlight(true);
         }
       }
-      document.documentElement.dataset.cinematicIntroReady = "true";
+      setBootstrapped(true);
     });
     return () => {
       cancelAnimationFrame(frame);
       delete document.documentElement.dataset.cinematicIntroReady;
     };
   }, []);
+
+  useEffect(()=>{
+    if(bootstrapped)document.documentElement.dataset.cinematicIntroReady="true";
+    return ()=>{delete document.documentElement.dataset.cinematicIntroReady;};
+  },[bootstrapped]);
 
   useEffect(() => {
     const launch = () => {
@@ -382,7 +388,7 @@ export function RobotIntro() {
   return <>
     {flight && <div className="pg-opening-cover" aria-label="Preparing campus flight">
       <div className="pg-campus-caption"><span>01 / THE BEGINNING</span><strong>Every journey begins somewhere.</strong><p>Mine began at Democritus University of Thrace (DUTH), where I studied Electrical and Computer Engineering at the Kimmeria campus in Xanthi.</p><small>Preparing the interactive campus reconstruction…</small></div>
-      <button type="button" className="pg-flight-skip" onClick={finish}>Skip intro ↗</button>
+      <button type="button" className="pg-flight-skip pg-loading-skip" onClick={finish}>Skip intro ↗</button>
     </div>}
     {(flight || active) && <CampusFlight
       enabled={flight || active}
