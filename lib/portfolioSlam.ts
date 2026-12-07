@@ -1,4 +1,4 @@
-import {detectRevisit,correctChain,relativeError,type Keyframe} from "./slamGraph";
+import {detectRevisit,relativeError,type Keyframe} from "./slamGraph";
 // Educational 2-D lidar SLAM: noisy odometry, scan-to-map matching and log-odds occupancy mapping.
 export type Pose={x:number;y:number;a:number};
 export type Segment=readonly [number,number,number,number];
@@ -187,13 +187,28 @@ export function angleResidual(a:number,b:number) { return Math.atan2(Math.sin(a-
 export const SLAM_DT=1/60;
 export const SLAM_SCAN_TICKS=8;
 export type DriveCommand={speed:number;turn:number};
-export function createCourtyardSimulation(seed=2026,rangeSigma=1.2) {
+// Preserve every scan within a bounded correction window. Older scans are
+// accumulated in a frozen prefix map, and cannot serve as new loop anchors.
+export const SLAM_HISTORY_LIMIT=768;
+export function rebuildScanHistory(map:Float32Array,prefix:Float32Array,history:Keyframe[]){
+  map.set(prefix);
+  for(const frame of history)integrate(map,frame.pose,frame.beams);
+}
+export function correctScanHistory(history:Keyframe[],anchorScan:number,endScan:number,end:Pose,target:Pose){
+  if(endScan<=anchorScan)return;
+  const dx=target.x-end.x,dy=target.y-end.y,da=angleResidual(target.a,end.a);
+  for(const frame of history){
+    const t=Math.max(0,Math.min(1,(frame.scan-anchorScan)/(endScan-anchorScan)));
+    frame.pose={x:frame.pose.x+t*dx,y:frame.pose.y+t*dy,a:frame.pose.a+t*da};
+  }
+}
+export function createCourtyardSimulation(seed=2026,rangeSigma=1.2,enableLoopClosure=true) {
   const truth:Pose={...route[0],a:-1.2};
   const random=()=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296;};
   const map=new Float32Array(NX*NY),beams=noisyScan(truth,random,rangeSigma);
   integrate(map,truth,beams); // known initial pose, not subsequent ground truth
   return {truth,estimate:{...truth},odometry:{...truth},biasedOdometry:{...truth},rawOdometry:{...truth},truthTrail:[{...truth}] as Pose[],rawTrail:[{...truth}] as Pose[],rawSquaredError:0,
-    scanPose:{...truth},map,beams,random,rangeSigma,keyframes:[{pose:{...truth},beams,scan:0}] as Keyframe[],loopClosures:0,lastLoopScan:-60,rpeSquared:0,rpeAngleSquared:0,rpeSamples:0,trail:[{...truth}] as Pose[],
+    scanPose:{...truth},map,beams,random,rangeSigma,enableLoopClosure,prefixMap:new Float32Array(NX*NY),scanHistory:[{pose:{...truth},beams,scan:0}] as Keyframe[],keyframes:[{pose:{...truth},beams,scan:0}] as Keyframe[],loopClosures:0,lastLoopScan:-60,rpeSquared:0,rpeAngleSquared:0,rpeSamples:0,trail:[{...truth}] as Pose[],
     waypoint:1,scans:0,steps:0,time:0,squaredError:0,baselineSquaredError:0,headingSquaredError:0,linearVelocity:0,
     angularVelocity:0,leftWheel:0,rightWheel:0,blockedSteps:0,limited:false,
     scanSupport:0,scanHits:0,observability:0,stalledTicks:0,recoveryTicks:0,recoveryAttempts:0,recoveryTurn:1};
@@ -252,22 +267,28 @@ export function advanceCourtyardSimulation(sim:CourtyardSimulation,command?:Driv
   // Evaluate adjacent scan relative error before any retrospective correction.
   const prev=sim.trail.at(-1),prevTruth=sim.truthTrail.at(-1);
   if(prev&&prevTruth){const e=relativeError(prev,sim.estimate,prevTruth,sim.truth);sim.rpeSquared+=e.translation**2;sim.rpeAngleSquared+=e.rotation**2;sim.rpeSamples++;}
-  // Keyframe registration is deliberately infrequent and bounded for browser use.
+  // Match loop candidates only against poses still inside the correctable window.
   if(sim.scans%12===0){
-    const closure=sim.scans-sim.lastLoopScan>=60?detectRevisit(sim.keyframes,sim.estimate,sim.beams,sim.scans+1):undefined;
+    const candidates=sim.keyframes.filter(k=>k.scan>=sim.scanHistory[0].scan);
+    const closure=sim.enableLoopClosure&&sim.scans-sim.lastLoopScan>=60?detectRevisit(candidates,sim.estimate,sim.beams,sim.scans+1):undefined;
     if(closure){
-      const corrected=correctChain([...sim.keyframes.map(k=>k.pose),sim.estimate],closure.index,closure.pose);
-      sim.keyframes.forEach((k,i)=>{k.pose=corrected[i];});
-      sim.estimate=corrected[corrected.length-1];sim.odometry={...sim.estimate};
-      // Keep occupancy evidence internally consistent with corrected keyframe poses.
-      sim.map.fill(0);for(const k of sim.keyframes)integrate(sim.map,k.pose,k.beams);
+      const anchor=candidates[closure.index].scan,end=sim.scans+1;
+      correctScanHistory(sim.scanHistory,anchor,end,sim.estimate,closure.pose);
+      correctScanHistory(sim.keyframes,anchor,end,sim.estimate,closure.pose);
+      sim.estimate={...closure.pose};sim.odometry={...sim.estimate};
+      rebuildScanHistory(sim.map,sim.prefixMap,sim.scanHistory);
       sim.loopClosures++;sim.lastLoopScan=sim.scans;
     }
     sim.keyframes.push({pose:{...sim.estimate},beams:sim.beams,scan:sim.scans+1});
-    // Retain the initial anchor and a bounded rolling history; cooldown only gates registration.
     if(sim.keyframes.length>64)sim.keyframes.splice(1,1);
   }
-  integrate(sim.map,sim.estimate,sim.beams);
+  const frame={pose:{...sim.estimate},beams:sim.beams,scan:sim.scans+1};
+  sim.scanHistory.push(frame);
+  if(sim.scanHistory.length>SLAM_HISTORY_LIMIT){
+    const oldest=sim.scanHistory.shift()!;
+    integrate(sim.prefixMap,oldest.pose,oldest.beams);
+  }
+  integrate(sim.map,frame.pose,frame.beams);
   sim.trail.push({...sim.estimate});
   sim.truthTrail.push({...sim.truth});sim.rawTrail.push({...sim.rawOdometry});
   if(sim.truthTrail.length>180)sim.truthTrail.shift();if(sim.rawTrail.length>180)sim.rawTrail.shift();
