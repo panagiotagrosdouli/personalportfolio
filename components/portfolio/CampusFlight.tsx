@@ -128,6 +128,15 @@ export function CampusFlight({
   const skipButton = useRef<HTMLButtonElement>(null);
   const storyMarker = useRef<HTMLSpanElement>(null);
   const photoRef=useRef<HTMLElement>(null);
+  const [pilot,setPilot]=useState(false);
+  const pilotRef=useRef(false);
+  const [flightCamera,setFlightCamera]=useState("follow");
+  const cameraRef=useRef("follow");
+  const flightKeys=useRef(new Set<string>());
+  const [flightReady,setFlightReady]=useState(false);
+  const [flightHud,setFlightHud]=useState("Ready for takeoff");
+  const chooseFlightCamera=(mode:string)=>{cameraRef.current=mode;setFlightCamera(mode);};
+  const takeControl=()=>{pilotRef.current=true;setPilot(true);flightKeys.current.clear();};
   const photoStatus=useRef<"loading"|"ready"|"failed">("loading");
   const photoLoadedAt=useRef(0);
   const photoClosed=useRef(false);
@@ -865,6 +874,25 @@ export function CampusFlight({
 
     let start = 0;
     let flightElapsed = 0;
+    let pilotInitialized=false;
+    let pilotYaw=0;
+    let pilotOrbit=0;
+    let lastHud=0;
+    const pilotVelocity=new THREE.Vector3();
+    const pilotTarget=new THREE.Vector3();
+    const pilotCandidate=new THREE.Vector3();
+    const pilotBounds=new THREE.Box3();
+    const keyDown=(event:KeyboardEvent)=>{
+      if(!introMode.current||!pilotRef.current||event.altKey||event.ctrlKey||event.metaKey)return;
+      if(event.target instanceof HTMLElement&&event.target.closest("input,textarea,select,[contenteditable=true]"))return;
+      const key=event.key.toLowerCase();
+      if(["w","a","s","d","q","e","arrowup","arrowdown","arrowleft","arrowright"," "].includes(key)){event.preventDefault();flightKeys.current.add(key);}
+    };
+    const keyUp=(event:KeyboardEvent)=>flightKeys.current.delete(event.key.toLowerCase());
+    const clearFlightKeys=()=>flightKeys.current.clear();
+    window.addEventListener("keydown",keyDown);
+    window.addEventListener("keyup",keyUp);
+    window.addEventListener("blur",clearFlightKeys);
     let lastFlightFrame = 0;
     let lastRenderFrame = 0;
     let slowFrames = 0;
@@ -915,7 +943,7 @@ export function CampusFlight({
         // scene. The GLB load must never consume the takeoff or hide its subject.
         const photoFinished=photoGate(now,ambientStart);
         if (!start && photoFinished && modelReady && (element.dataset.environmentReady !== "loading" || now - ambientStart > 4000)) start = now;
-        if (start && motionAllowed) {
+        if (start && motionAllowed && !pilotRef.current) {
           if (lastFlightFrame) flightElapsed += Math.max(0, now - lastFlightFrame);
           lastFlightFrame = now;
         }
@@ -927,11 +955,37 @@ export function CampusFlight({
         if (storyMarker.current) storyMarker.current.textContent = progress < 0.48 ? "01 / THE BEGINNING" : "02 / PERCEIVE";
         const lift = THREE.MathUtils.smoothstep(progress, 0.18, 0.52);
         const travel = THREE.MathUtils.smootherstep(progress, 0.42, 0.88);
-        drone.position.set(Math.sin(travel * Math.PI) * 1.6, 0.18 + lift * 7.5, 30 - travel * 23);
+        if(!pilotRef.current){
+          drone.position.set(Math.sin(travel * Math.PI) * 1.6, 0.18 + lift * 7.5, 30 - travel * 23);
+        }else if(photoFinished&&modelReady){
+          if(!pilotInitialized){pilotInitialized=true;pilotYaw=0;pilotVelocity.set(0,0,0);drone.position.y=Math.max(2,drone.position.y);}
+          const keys=flightKeys.current;
+          const forward=Number(keys.has("w")||keys.has("arrowup"))-Number(keys.has("s")||keys.has("arrowdown"));
+          const side=Number(keys.has("d"))-Number(keys.has("a"));
+          const vertical=Number(keys.has("e"))-Number(keys.has("q"));
+          pilotYaw+=(Number(keys.has("arrowleft"))-Number(keys.has("arrowright")))*dt*1.6;
+          drone.rotation.y=pilotYaw;
+          pilotTarget.set(side,vertical,-forward).applyAxisAngle(new THREE.Vector3(0,1,0),pilotYaw);
+          if(pilotTarget.length()>1)pilotTarget.normalize();
+          pilotTarget.multiplyScalar(keys.has(" ")?0:5);
+          pilotVelocity.lerp(pilotTarget,1-Math.exp(-5*dt));
+          pilotCandidate.copy(drone.position).addScaledVector(pilotVelocity,dt);
+          pilotCandidate.x=THREE.MathUtils.clamp(pilotCandidate.x,-42,42);
+          pilotCandidate.y=THREE.MathUtils.clamp(pilotCandidate.y,1.8,28);
+          pilotCandidate.z=THREE.MathUtils.clamp(pilotCandidate.z,-42,42);
+          if(droneLocalBounds){
+            pilotBounds.copy(droneLocalBounds).translate(pilotCandidate);
+            pilotBounds.expandByScalar(.35);
+          }else pilotBounds.setFromCenterAndSize(pilotCandidate,new THREE.Vector3(2,1,2));
+          if(!obstacles.some(obstacle=>pilotBounds.intersectsBox(obstacle.bounds)))drone.position.copy(pilotCandidate);
+          else pilotVelocity.set(0,0,0);
+          if(now-lastHud>250){lastHud=now;setFlightHud("Altitude "+drone.position.y.toFixed(1)+" scene units · Speed "+pilotVelocity.length().toFixed(1)+" u/s");}
+        }
+        if(photoFinished&&modelReady&&!element.dataset.pilotAvailable){element.dataset.pilotAvailable="true";setFlightReady(true);}
         element.dataset.dronePosition = drone.position.toArray().map((value) => value.toFixed(2)).join(",");
-        drone.rotation.x = -0.11 * Math.sin(travel * Math.PI);
+        drone.rotation.x = pilotRef.current?THREE.MathUtils.clamp(pilotVelocity.z*.035,-.2,.2):-0.11 * Math.sin(travel * Math.PI);
         const rotorRamp = THREE.MathUtils.smoothstep(progress, 0.015, 0.18);
-        if (motionAllowed) spinRotors(now, rotorRamp);
+        if (motionAllowed) spinRotors(now, pilotRef.current?1:rotorRamp);
         if (progress >= 0.48 && modelReady) element.dataset.perceptionPosition = drone.position.toArray().map(value => value.toFixed(2)).join(",");
 
       } else {
@@ -1073,7 +1127,19 @@ export function CampusFlight({
         element.dataset.architectureHits = String(architectureHits);
         rayGeometry.attributes.position.needsUpdate = true;
       }
-      if (introMode.current) {
+      if (introMode.current && pilotRef.current) {
+        const mode=cameraRef.current;
+        if(mode==="orbit")pilotOrbit+=dt*.48;
+        else pilotOrbit=pilotYaw+Math.PI/2;
+        if(mode==="top")cameraGoal.set(drone.position.x,drone.position.y+15,drone.position.z+.01);
+        else if(mode==="onboard")cameraGoal.set(drone.position.x,drone.position.y+.35,drone.position.z);
+        else cameraGoal.set(drone.position.x+Math.cos(pilotOrbit)*8,drone.position.y+3.5,drone.position.z+Math.sin(pilotOrbit)*8);
+        if(cameraClear(cameraGoal))camera.position.lerp(cameraGoal,1-Math.exp(-5*dt));
+        if(mode==="onboard")camera.lookAt(drone.position.x-Math.sin(pilotYaw)*10,drone.position.y-.8,drone.position.z-Math.cos(pilotYaw)*10);
+        else camera.lookAt(drone.position.x,drone.position.y,drone.position.z);
+        element.dataset.flightCamera=mode;
+        element.dataset.flightControl="manual";
+      } else if (introMode.current) {
         camera.position.set(
           drone.position.x + 3 * (1 - progress),
           drone.position.y + 1.6 + 0.8 * progress,
@@ -1143,7 +1209,7 @@ export function CampusFlight({
       renderer.shadowMap.needsUpdate = !reducedResolution || Math.floor(now / 350) !== Math.floor((now - frameMs) / 350);
       renderer.render(scene, camera);
       element.dataset.frameMs = frameMs.toFixed(1);
-      if (introMode.current && progress >= 1 && !completed) { completed = true; finish.current(); }
+      if (introMode.current && !pilotRef.current && progress >= 1 && !completed) { completed = true; finish.current(); }
       if (document.visibilityState === "visible" && (motionAllowed || !modelReady)) frame = requestAnimationFrame(draw);
     };
 
@@ -1160,6 +1226,9 @@ export function CampusFlight({
       window.removeEventListener("pg-slam-sensor",sensorListener);
       window.removeEventListener("pg-slam-motion",motionListener);
       window.removeEventListener("pg-slam-wheels", wheelsListener);
+      window.removeEventListener("keydown",keyDown);
+      window.removeEventListener("keyup",keyUp);
+      window.removeEventListener("blur",clearFlightKeys);
       window.removeEventListener("pg-slam-state", stateListener);
       window.removeEventListener("pg-slam-camera",cameraModeListener);
       window.removeEventListener("pg-slam-camera-rotate",cameraRotateListener);
@@ -1204,6 +1273,15 @@ export function CampusFlight({
         <p>Where it all began. Kimmeria campus, Xanthi — actual aerial photography and a reconstructed quadrotor scene.</p>
         <small>Actual campus photograph precedes a simulated 3D flight and LiDAR on approximate geometry</small>
       </div>
+      {intro && flightReady && <aside className="pg-flight-console" aria-label="Drone flight controls">
+        {!pilot ? <button type="button" onClick={takeControl}>Explore campus · Fly the drone</button> : <>
+          <strong>MANUAL FLIGHT</strong><span aria-live="off">{flightHud}</span>
+          <div className="pg-flight-views">{["follow","orbit","top","onboard"].map(mode=><button type="button" key={mode} aria-pressed={flightCamera===mode} onClick={()=>chooseFlightCamera(mode)}>{mode[0].toUpperCase()+mode.slice(1)}</button>)}</div>
+          <div className="pg-flight-pad">{[["w","Forward"],["a","Left"],["s","Back"],["d","Right"],["e","Ascend"],["q","Descend"],["arrowleft","Yaw left"],["arrowright","Yaw right"]].map(([key,label])=><button type="button" key={key} onPointerDown={event=>{event.currentTarget.setPointerCapture(event.pointerId);flightKeys.current.add(key);}} onPointerUp={()=>flightKeys.current.delete(key)} onPointerCancel={()=>flightKeys.current.delete(key)} onLostPointerCapture={()=>flightKeys.current.delete(key)}>{label}</button>)}</div>
+          <small>WASD · Q/E altitude · ←/→ yaw · Space brake</small>
+          <button type="button" onClick={()=>{flightKeys.current.clear();finish.current();}}>Continue to courtyard SLAM ↗</button>
+        </>}
+      </aside>}
       {intro && (
         <button ref={skipButton} className="pg-flight-skip" type="button" onClick={onSkip}>
           Skip intro <span aria-hidden="true">↗</span>
