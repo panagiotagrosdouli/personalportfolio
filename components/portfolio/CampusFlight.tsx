@@ -101,6 +101,8 @@ export function CampusFlight({
     box(85, 0.04, 6, 0, 0.01, 6, road);
 
     const surfaces: THREE.Mesh[] = [];
+    const obstacles: THREE.Box3[] = [];
+    const buildingFootprints: THREE.Box3[] = [];
     for (const [x, z, width, depth, height] of [
       [-13, -8, 17, 13, 6],
       [14, -12, 18, 14, 8],
@@ -111,6 +113,9 @@ export function CampusFlight({
     ]) {
       const building = box(width, height, depth, x, height / 2, z, concrete);
       surfaces.push(building, box(width + 0.3, 0.3, depth + 0.3, x, height + 0.15, z, roof));
+      const bounds = new THREE.Box3(new THREE.Vector3(x - width / 2 - 0.2, 0, z - depth / 2 - 0.2), new THREE.Vector3(x + width / 2 + 0.2, height + 0.3, z + depth / 2 + 0.2));
+      obstacles.push(bounds);
+      buildingFootprints.push(bounds);
       for (let floor = 1; floor < height; floor += 1.4) {
         for (let offset = -width / 2 + 1; offset < width / 2 - 1; offset += 2) {
           box(1.25, 0.78, 0.05, x + offset, floor, z + depth / 2 + 0.03, glass);
@@ -125,19 +130,53 @@ export function CampusFlight({
 
     const treeMaterial = material(0x315e4d);
     const trunkMaterial = material(0x6a5546);
+    // Keep the entire crown outside buildings and both paved corridors.
     for (let index = 0; index < 24; index += 1) {
-      const x = (index % 2 ? 1 : -1) * (8 + (index % 3) * 1.8);
+      const side = index % 2 ? 1 : -1;
       const z = -36 + index * 3;
-      box(0.22, 1.4, 0.22, x, 0.7, z, trunkMaterial);
+      const x = [8, 10, 12, 24, 38, 42].map((v) => side * v).find((candidate) =>
+        Math.abs(z - 6) > 4.5 && buildingFootprints.every((bounds) =>
+          candidate + 1.5 < bounds.min.x || candidate - 1.5 > bounds.max.x ||
+          z + 1.5 < bounds.min.z || z - 1.5 > bounds.max.z));
+      if (x === undefined) continue;
+      const trunk = box(0.22, 1.4, 0.22, x, 0.7, z, trunkMaterial);
       const tree = new THREE.Mesh(new THREE.IcosahedronGeometry(1.2, 2), treeMaterial);
       tree.scale.y = 1.45;
       tree.position.set(x, 2.5, z);
       tree.castShadow = true;
       scene.add(tree);
+      surfaces.push(trunk, tree);
+      obstacles.push(new THREE.Box3(new THREE.Vector3(x - 1.2, 0, z - 1.2), new THREE.Vector3(x + 1.2, 4.24, z + 1.2)));
     }
+
+    const safeDroneBounds = obstacles.map((bounds) => bounds.clone().expandByScalar(1.0));
+    const safeCameraBounds = obstacles.map((bounds) => bounds.clone().expandByScalar(0.5));
+    const segment = new THREE.Ray();
+    const segmentHit = new THREE.Vector3();
+    const segmentLength = (from: THREE.Vector3, to: THREE.Vector3, bounds: THREE.Box3[]) => {
+      const length = from.distanceTo(to);
+      if (length < 0.0001) return 0;
+      segment.set(from, new THREE.Vector3().subVectors(to, from).normalize());
+      let allowed = length;
+      for (const obstacle of bounds) {
+        if (obstacle.containsPoint(from)) return 0;
+        const hit = segment.intersectBox(obstacle, segmentHit);
+        if (hit) allowed = Math.min(allowed, Math.max(0, from.distanceTo(hit) - 0.05));
+      }
+      return allowed;
+    };
+    const moveSafely = (position: THREE.Vector3, goal: THREE.Vector3, bounds: THREE.Box3[]) => {
+      const length = position.distanceTo(goal);
+      if (length > 0.0001) position.lerp(goal, segmentLength(position, goal, bounds) / length);
+    };
 
     const drone = new THREE.Group();
     scene.add(drone);
+    drone.position.set(0, 0.7, 30);
+    camera.position.set(0, 2.3, 34);
+    camera.lookAt(0, 1, 26);
+    const droneGoal = new THREE.Vector3();
+    const nextCamera = new THREE.Vector3();
     const robot = new THREE.Group();
     robot.visible = false;
     scene.add(robot);
@@ -250,8 +289,7 @@ export function CampusFlight({
     const raycaster = new THREE.Raycaster();
     const origin = new THREE.Vector3();
     const direction = new THREE.Vector3();
-    const ground = scene.children[2];
-    if (ground instanceof THREE.Mesh) surfaces.push(ground);
+    // Ground returns are handled analytically by groundPlane below.
     const groundPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
     let pointCount = 0;
     let lastScan = 0;
@@ -297,9 +335,13 @@ export function CampusFlight({
       if (introMode.current) {
         if (!start) start = now;
         progress = motionAllowed ? Math.min(1, (now - start) / 6500) : 0;
-        const lift = Math.min(1, progress / 0.35);
-        const travel = Math.max(0, (progress - 0.15) / 0.85);
-        drone.position.set(Math.sin(travel * Math.PI) * 1.6, 0.7 + lift * 13, 30 - travel * 56);
+        const smooth = (t: number) => t * t * (3 - 2 * t);
+        const lift = smooth(Math.min(1, progress / 0.25));
+        const travel = smooth(Math.max(0, Math.min(1, (progress - 0.25) / 0.5)));
+        const descent = smooth(Math.max(0, (progress - 0.75) / 0.25));
+        // Take off vertically, fly along the central road, then descend at its centre.
+        droneGoal.set(0, 0.7 + lift * 13 - descent * 10.3, 30 - travel * 31);
+        moveSafely(drone.position, droneGoal, safeDroneBounds);
         drone.rotation.x = -0.11 * Math.sin(travel * Math.PI);
         if (progress >= 1 && !completed) {
           completed = true;
@@ -308,11 +350,12 @@ export function CampusFlight({
       } else {
         const seconds = (now - ambientStart) / 1000;
         const scroll = window.scrollY;
-        drone.position.set(
-          Math.sin(seconds * 0.16 + scroll * 0.0005) * 3.4,
+        droneGoal.set(
+          Math.sin(seconds * 0.16 + scroll * 0.0005) * 2.8,
           3.4 + Math.sin(seconds * 0.23) * 0.35,
           -1 + Math.cos(seconds * 0.12) * 2,
         );
+        moveSafely(drone.position, droneGoal, safeDroneBounds);
         drone.rotation.set(-0.05 * Math.cos(seconds * 0.16), 0.32 + Math.sin(seconds * 0.11) * 0.16, 0.06 * Math.sin(seconds * 0.16));
       }
 
@@ -363,16 +406,18 @@ export function CampusFlight({
         rayGeometry.attributes.position.needsUpdate = true;
       }
       if (introMode.current) {
-        camera.position.set(
-          drone.position.x + 3 * (1 - progress),
+        nextCamera.set(
+          drone.position.x + 1.5 * (1 - progress),
           drone.position.y + 1.6 + 2 * progress,
           drone.position.z + 4 + 5 * progress,
         );
+        moveSafely(camera.position, nextCamera, safeCameraBounds);
         camera.lookAt(drone.position.x, Math.max(1, drone.position.y - 2.1), drone.position.z - 4);
       } else {
         const perspective = (chapter - 2) * 0.22;
         cameraGoal.set(perspective, 3.8, 11);
-        camera.position.lerp(cameraGoal, 0.025);
+        nextCamera.copy(camera.position).lerp(cameraGoal, 0.025);
+        moveSafely(camera.position, nextCamera, safeCameraBounds);
         camera.lookAt((chapter - 2) * 0.066, 1.3 + Math.sin(chapter * 0.7) * 0.05, 0);
         sun.intensity = 2.8 + chapter * 0.07;
       }
