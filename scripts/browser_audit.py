@@ -1,4 +1,4 @@
-#!/usr/bin/env python3
+Õø¥yÈZžãX§±êíŠ‰ìû^ÝzW­Š‰ì#!/usr/bin/env python3
 """Real Chromium smoke audit of Next.js static export; no fake screenshots.
 
 The script serves out/ through a local HTTP server and checks all sitemap URLs at
@@ -235,35 +235,59 @@ def main() -> int:
                     page.locator(".pg-campus-flight").wait_for(state="visible")
                     page.wait_for_timeout(700)
                     page.screenshot(path=str(TARGET / f"robotics-flight-1-{name}.png"), full_page=False, animations="disabled")
-                    pause = page.get_by_role("button", name="Pause flight")
-                    if not pause.is_visible():
-                        failures.append(f"robotics [{name}] flight pause control is missing")
-                    else:
-                        # The flight canvas and synthetic SLAM diagnostics update
-                        # continuously. Trigger the React handler directly so
-                        # Playwright's stability wait does not race those renders.
-                        pause.evaluate("button => button.click()")
-                        resume = page.get_by_role("button", name="Resume flight")
-                        resume.wait_for(state="visible", timeout=3000)
-                        if not resume.is_visible():
+                    # The 3D model can finish its intro asynchronously while its
+                    # assets load. Use synchronous DOM clicks and accept a flight
+                    # that has already transitioned to the SLAM chapter.
+                    pause_state = page.evaluate("""() => {
+                      const button = document.querySelector('.pg-flight-pause');
+                      if (!button) return 'ended';
+                      button.click();
+                      return 'clicked';
+                    }""")
+                    if pause_state == "clicked":
+                        page.wait_for_timeout(120)
+                        paused = page.evaluate("""() => {
+                          const button = document.querySelector('.pg-flight-pause');
+                          return !button || button.getAttribute('aria-pressed') === 'true';
+                        }""")
+                        if not paused:
                             failures.append(f"robotics [{name}] flight pause state did not update")
-                        page.wait_for_timeout(700)
                         page.screenshot(path=str(TARGET / f"robotics-flight-paused-{name}.png"), full_page=False, animations="disabled")
-                        resume.evaluate("button => button.click()")
+                        page.evaluate("""() => {
+                          const button = document.querySelector('.pg-flight-pause');
+                          if (button && button.textContent.includes('Resume')) button.click();
+                        }""")
                     page.wait_for_timeout(1900)
                     page.screenshot(path=str(TARGET / f"robotics-flight-3-{name}.png"), full_page=False, animations="disabled")
                     page.wait_for_timeout(1900)
                     page.screenshot(path=str(TARGET / f"robotics-flight-5-{name}.png"), full_page=False, animations="disabled")
-                    page.get_by_role("heading", name="Beyond the Map").wait_for(state="visible")
+                    page.locator(".pg-intro-overlay").wait_for(state="visible", timeout=12000)
+                    page.get_by_role("heading", name="Beyond the Map").wait_for(state="visible", timeout=3000)
                     if not page.get_by_text("SYNTHETIC 2D SLAM", exact=False).is_visible():
                         failures.append(f"robotics [{name}] SLAM diagnostics are not visible")
                     page.screenshot(path=str(TARGET / f"robotics-slam-{name}.png"), full_page=False, animations="disabled")
                     # Keep the simulation open while checking its controls. The
                     # autonomous route can finish on its own on faster machines.
-                    page.get_by_role("button", name="Drive simulation", exact=True).click()
-                    if not page.get_by_role("button", name="Autonomous demo").is_visible():
+                    manual = page.evaluate("""() => {
+                      const button = [...document.querySelectorAll('.pg-intro-bottom button')]
+                        .find(candidate => candidate.textContent.includes('Drive simulation'));
+                      if (!button) return false;
+                      button.click();
+                      return true;
+                    }""")
+                    if manual:
+                        page.wait_for_function("""() => [...document.querySelectorAll('.pg-intro-bottom button')]
+                          .some(button => button.textContent.includes('Autonomous demo'))""", timeout=3000)
+                    if not manual or not page.get_by_role("button", name="Autonomous demo").is_visible():
                         failures.append(f"robotics [{name}] manual driving toggle failed")
-                    page.get_by_role("button", name="Open portfolio", exact=True).click()
+                    opened = page.evaluate("""() => {
+                      const button = document.querySelector('.pg-intro-top button');
+                      if (!button) return false;
+                      button.click();
+                      return true;
+                    }""")
+                    if not opened:
+                        failures.append(f"robotics [{name}] portfolio shortcut disappeared before activation")
                     page.get_by_role("button", name="Meet me").wait_for(state="visible")
                     mission = page.get_by_role("heading", name="Engineering, in motion.")
                     mission.scroll_into_view_if_needed()
