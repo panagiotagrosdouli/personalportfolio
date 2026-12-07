@@ -10,43 +10,48 @@ import { projectMap } from "@/data/projects";
 
 export const metadata: Metadata = {
   title: "Panagiota Grosdouli | Electrical & Computer Engineer",
-  description: "Electrical and Computer Engineer, Integrated MEng 2026. Seeking PhD, research and AI engineering opportunities in robotics, machine learning and computer vision.",
+  description: "Electrical and Computer Engineer, Integrated MEng 2026. Research and engineering in robotics, machine learning and computer vision.",
 };
 const base = process.env.GITHUB_ACTIONS === "true" ? "/personalportfolio" : "";
 const thesis = projectMap["safecrossai"];
 
 export default function Home() {
   return (
-    <main className="folio clean-portfolio">
+    <main className="folio clean-portfolio pg-signature-home">
       <SiteNav />
       <div className="clean-wrap">
         <section className="clean-intro cinematic-hero pg-narrative-hero">
           <div className="pg-hero-copy">
-            <WorldLaunch />
-            <p className="clean-label">Hello, I’m</p>
+            <p className="clean-label pg-edition">ROBOTICS / INTELLIGENT SYSTEMS</p>
             <h1>Panagiota Grosdouli</h1>
             <p className="clean-lead">Electrical &amp; Computer Engineer</p>
-            <p className="pg-narrative-line">I am fascinated by how machines perceive the world, and by the ideas people build from what they see.</p>
+            <p className="pg-narrative-line">Driven by curiosity.<br/>Inspired by robotics.</p>
             
-            <p className="research-intro">I completed my five-year Integrated MEng in Electrical and Computer Engineering at Democritus University of Thrace in 2026. My background combines artificial intelligence, machine learning and computer vision, with hands-on experience in robotic perception.</p>
-            <div className="pg-opportunities"><p className="clean-label"><span aria-hidden="true" className="pg-availability-dot"/>Open to opportunities</p><p>I am seeking PhD opportunities, research positions and AI engineering roles in artificial intelligence, machine learning and computer vision. </p></div>
+            <p className="research-intro">I explore how machines perceive, learn and move through the physical world. Robotics brings my interests in software, mathematics and computer vision together. I completed my five-year Integrated MEng at Democritus University of Thrace (DUTH), Greece, in 2026.</p>
             <div className="pg-sensor-strip" aria-label="Engineering fields"><span>Robotics</span><span>AI</span><span>Machine learning</span><span>Computer vision</span></div>
-            <div className="clean-actions">
-              <Link className="clean-primary" href="/cv">Curriculum vitae <span aria-hidden="true">↗</span></Link>
-              <Link className="clean-link" href="/projects/safecrossai">Diploma thesis ↗</Link>
-              <Link className="clean-link" href="/creative">Creative work ↗</Link>
+            <div className="clean-actions"><WorldLaunch />
+              <Link className="clean-link" href="/projects/safecrossai">Explore my diploma thesis <span aria-hidden="true">↗</span></Link>
+              <Link className="clean-link" href="/cv">CV ↗</Link>
+              
+              
               <Link className="clean-link" href="/contact">Contact</Link>
             </div>
+            <p className="pg-experience-note">Drone flight / LiDAR / SLAM · Interactive simulation</p>
           </div>
           <div className="pg-hero-media">
           <div className="pg-robot-slot"><PortfolioRobot /></div>
           <figure className="clean-portrait pg-profile-portrait">
-            <Image src={base + "/profile.png"} alt="Portrait of Panagiota Grosdouli" width={1448} height={1086} priority sizes="(max-width: 760px) 90vw, 340px" />
+            <Image src={base + "/profile.png"} alt="Portrait of Panagiota Grosdouli" width={1448} height={1086} priority sizes="(max-width: 760px) 90vw, 420px" />
+            <figcaption className="pg-portrait-caption"><strong>Panagiota Grosdouli</strong><span>Integrated MEng · DUTH, Greece · 2026</span></figcaption>
           </figure>
           </div>
         </section>
-        <div className="pg-chapter-divider" aria-hidden="true"><span>PERCEPTION</span><span>INTELLIGENCE</span><span>CREATION</span></div>
-        <section className="clean-section personal-practice" aria-labelledby="practice-heading"><div className="clean-section-title"><h2 id="practice-heading">What I do</h2></div><div className="practice-grid"><article><span aria-hidden="true">01</span><h3>Software engineering</h3><p>Python, C/C++, data processing and reproducible development workflows.</p></article><article><span aria-hidden="true">02</span><h3>Machine learning &amp; vision</h3><p>Model development, trajectory forecasting, image segmentation and evaluation.</p></article><article><span aria-hidden="true">03</span><h3>Robotic perception</h3><p>Applying computer vision to scene understanding for autonomous systems.</p></article></div></section>
+        <nav className="pg-world-index" aria-label="Explore the portfolio">
+          <Link href="/research"><span>01 / RESEARCH</span><strong>Intelligence under uncertainty</strong><small>Scientific questions &amp; methods ↗</small></Link>
+          <Link href="/projects/safecrossai"><span>02 / DIPLOMA THESIS</span><strong>Predicting motion, improving safety</strong><small>Trajectory forecasting at smart intersections ↗</small></Link>
+          <Link href="/about"><span>03 / BACKGROUND</span><strong>The person behind the work</strong><small>Education &amp; experience ↗</small></Link>
+        </nav>
+        <section className="clean-section personal-practice" aria-labelledby="practice-heading"><div className="clean-section-title"><h2 id="practice-heading">The disciplines behind robotics</h2></div><div className="practice-grid"><article><span aria-hidden="true">01</span><h3>Software engineering</h3><p>Python, C/C++, data processing and reproducible development workflows.</p></article><article><span aria-hidden="true">02</span><h3>Machine learning &amp; vision</h3><p>Model development, trajectory forecasting, image segmentation and evaluation.</p></article><article><span aria-hidden="true">03</span><h3>Robotic perception</h3><p>Applying computer vision to scene understanding for autonomous systems.</p></article></div></section>
         <section className="clean-section" aria-labelledby="thesis-heading">
           <div className="clean-section-title"><h2 id="thesis-heading">Diploma thesis</h2></div>
           <Link className="clean-thesis" href="/projects/safecrossai">
@@ -60,8 +65,9 @@ export default function Home() {
           </Link>
         </section>
 
-        <section className="clean-section clean-experience"><h2 className="font-serif text-3xl font-semibold">Experience</h2><div><h3 className="text-base font-semibold">OZZIE Robotics</h3><p className="mt-1 text-sm text-[var(--clean-muted)]">Robotics and Computer Vision Intern · July–August 2025</p><p className="mt-3 text-sm leading-7 text-[var(--clean-muted)]">Dataset preparation, annotation and evaluation of a YOLO-based semantic segmentation model for an autonomous delivery robot.</p></div></section>
+        <section className="clean-section clean-experience pg-experience-record"><div><p className="clean-label">INDUSTRY / 2025</p><h2 className="font-serif text-3xl font-semibold">Experience</h2></div><div><h3 className="text-base font-semibold">OZZIE Robotics</h3><p className="mt-1 text-sm text-[var(--clean-muted)]">Robotics and Computer Vision Intern · July–August 2025</p><p className="mt-3 text-sm leading-7 text-[var(--clean-muted)]">Dataset preparation, annotation and evaluation of a YOLO-based semantic segmentation model for an autonomous delivery robot.</p></div></section>
 
+        <section className="clean-section pg-contact-band"><div><p className="clean-label">Next chapter</p><h2>Building intelligence for the physical world.</h2><p>I welcome conversations about robotics, perception, autonomous systems and scientific collaboration.</p></div><Link href="/contact" className="clean-primary">Get in touch ↗</Link></section>
       </div>
       <Footer />
       <RobotIntro />
