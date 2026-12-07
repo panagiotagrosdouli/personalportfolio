@@ -270,6 +270,8 @@ export function PortfolioRobot() {
     const draw = (milliseconds: number) => {
       frame = 0;
       if (!visible || document.hidden || cinematic) return;
+      const interval=speaking.current||guideOpen.current||proximity>.15?16:33;
+      if(previous&&milliseconds-previous<interval-1){schedule();return;}
       const dt = Math.min(0.05, previous ? (milliseconds - previous) / 1000 : 1 / 60);
       previous = milliseconds;
       elapsed += dt;
@@ -348,7 +350,7 @@ export function PortfolioRobot() {
       else schedule();
     };
     observer.observe(element);
-    const checkCinematic = () => { cinematic = !!document.querySelector(".pg-intro-overlay, .pg-campus-flight, .pg-reduced-summary"); if (cinematic) pause(); else schedule(); };
+    const checkCinematic = () => { cinematic = !!document.querySelector(".pg-opening-cover, .pg-intro-overlay, .pg-campus-flight, .pg-reduced-summary"); if (cinematic) pause(); else schedule(); };
     const sceneObserver = new MutationObserver(checkCinematic);
     sceneObserver.observe(document.body, { childList: true, subtree: true });
     checkCinematic();
