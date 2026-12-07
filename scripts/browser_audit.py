@@ -205,6 +205,108 @@ def main() -> int:
                     failures.append(f"robotics [{name}] interaction exception: {exc}")
                 finally:
                     page.close()
+            # Capture the actual first-visit cinematic, living homepage, mobile state,
+            # reduced-motion behavior and WebGL fallback in real Chromium.
+            video_dir = TARGET / "recording"
+            video_dir.mkdir(parents=True, exist_ok=True)
+            cinematic_context = browser.new_context(
+                viewport={"width": 1440, "height": 900},
+                device_scale_factor=1,
+                reduced_motion="no-preference",
+                record_video_dir=str(video_dir),
+                record_video_size={"width": 1280, "height": 720},
+            )
+            cinematic = cinematic_context.new_page()
+            cinematic_errors: list[str] = []
+            cinematic.on("pageerror", lambda exc: cinematic_errors.append(str(exc)))
+            video = cinematic.video
+            try:
+                response = cinematic.goto(origin + "/", wait_until="domcontentloaded", timeout=25000)
+                if not response or response.status != 200:
+                    failures.append("cinematic [desktop] homepage did not return HTTP 200")
+                cinematic.locator(".pg-flight-skip").wait_for(state="visible", timeout=12000)
+                cinematic.wait_for_timeout(600)
+                cinematic.screenshot(path=str(TARGET / "01-drone-before-takeoff.png"), full_page=False)
+                cinematic.wait_for_timeout(1700)
+                cinematic.screenshot(path=str(TARGET / "02-drone-in-flight.png"), full_page=False)
+                cinematic.wait_for_timeout(2300)
+                cinematic.screenshot(path=str(TARGET / "03-aerial-point-cloud.png"), full_page=False)
+                cinematic.locator(".pg-intro-overlay").wait_for(state="visible", timeout=12000)
+                cinematic.screenshot(path=str(TARGET / "04-turtlebot-slam-mapping.png"), full_page=False)
+                cinematic.get_by_text("04 / MEET PANAGIOTA", exact=True).wait_for(state="visible", timeout=16000)
+                cinematic.screenshot(path=str(TARGET / "05-humanoid-introduction.png"), full_page=False)
+                cinematic.locator(".pg-intro-top button").click()
+                cinematic.locator(".pg-campus-flight--ambient canvas").wait_for(state="visible", timeout=12000)
+                cinematic.wait_for_timeout(900)
+                cinematic.screenshot(path=str(TARGET / "06-living-homepage-robotics.png"), full_page=False)
+                cinematic.get_by_role("heading", name="Diploma thesis").scroll_into_view_if_needed()
+                cinematic.wait_for_timeout(500)
+                cinematic.screenshot(path=str(TARGET / "07-scroll-thesis-chapter.png"), full_page=False)
+                cinematic.goto(origin + "/creative/", wait_until="domcontentloaded", timeout=25000)
+                cinematic.wait_for_timeout(300)
+                cinematic.screenshot(path=str(TARGET / "08-creative-page.png"), full_page=True)
+                if cinematic_errors:
+                    failures.append(f"cinematic [desktop] JavaScript errors: {cinematic_errors[:3]}")
+            except Exception as exc:
+                failures.append(f"cinematic [desktop] interaction exception: {exc}")
+            finally:
+                cinematic.close()
+                if video:
+                    try:
+                        video.save_as(str(TARGET / "intro-sequence.webm"))
+                    except Exception as exc:
+                        failures.append(f"cinematic [video] recording could not be saved: {exc}")
+                cinematic_context.close()
+
+            mobile_context = browser.new_context(
+                viewport={"width": 390, "height": 844},
+                device_scale_factor=1,
+                reduced_motion="no-preference",
+            )
+            mobile_context.add_init_script('sessionStorage.setItem("pg-cinematic-intro-v1","done")')
+            mobile = mobile_context.new_page()
+            try:
+                mobile.goto(origin + "/", wait_until="domcontentloaded", timeout=25000)
+                mobile.wait_for_timeout(1800)
+                mobile.screenshot(path=str(TARGET / "09-living-homepage-mobile.png"), full_page=True)
+                if mobile.evaluate("document.documentElement.scrollWidth > window.innerWidth + 3"):
+                    failures.append("cinematic [mobile] homepage overflows the viewport")
+            except Exception as exc:
+                failures.append(f"cinematic [mobile] interaction exception: {exc}")
+            finally:
+                mobile_context.close()
+
+            reduced = browser.new_page(viewport={"width": 390, "height": 844}, reduced_motion="reduce")
+            try:
+                reduced.goto(origin + "/", wait_until="domcontentloaded", timeout=25000)
+                reduced.locator(".pg-guide-panel").wait_for(state="visible", timeout=8000)
+                if reduced.locator(".pg-campus-flight:not(.pg-campus-flight--ambient)").count():
+                    failures.append("cinematic [reduced-motion] animated flight started automatically")
+                reduced.screenshot(path=str(TARGET / "10-reduced-motion.png"), full_page=False)
+            except Exception as exc:
+                failures.append(f"cinematic [reduced-motion] interaction exception: {exc}")
+            finally:
+                reduced.close()
+
+            fallback = browser.new_page(viewport={"width": 1280, "height": 800}, reduced_motion="no-preference")
+            fallback.add_init_script("""
+                (() => {
+                  const original = HTMLCanvasElement.prototype.getContext;
+                  HTMLCanvasElement.prototype.getContext = function(type, ...args) {
+                    if (type === "webgl" || type === "webgl2" || type === "experimental-webgl") return null;
+                    return original.call(this, type, ...args);
+                  };
+                })();
+            """)
+            try:
+                fallback.goto(origin + "/", wait_until="domcontentloaded", timeout=25000)
+                fallback.get_by_role("heading", name="Beyond the Map").wait_for(state="visible", timeout=12000)
+                fallback.screenshot(path=str(TARGET / "11-webgl-fallback.png"), full_page=False)
+            except Exception as exc:
+                failures.append(f"cinematic [WebGL-fallback] interaction exception: {exc}")
+            finally:
+                fallback.close()
+
             browser.close()
     finally:
         server.shutdown()
