@@ -5,6 +5,7 @@ import Image from "next/image";
 import MappedEceView from "./MappedEceView";
 import { campusFrameDistance, campusOverviewWeight } from "@/lib/campusFraming";
 import * as THREE from "three";
+import { ECE_ELEVATION, facadeOutwardNormal } from "@/lib/campusArchitecture";
 import { createSurfaceMaps, applySurfaceMaps } from "@/lib/campusMaterials";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { RGBELoader } from "three/addons/loaders/RGBELoader.js";
@@ -715,30 +716,30 @@ export function CampusFlight({
           if(length<.35||isBridge(a.clone().lerp(b,.5))||i===22)continue;
           const tx=dx/length,tz=dz/length;
           // The map Y axis becomes negative world Z: account for this reflection.
-          const nx=(clockwise?-1:1)*tz,nz=(clockwise?-1:1)*-tx;
+          const {x:nx,z:nz}=facadeOutwardNormal(tx,tz,clockwise);
           const angle=-Math.atan2(tz,tx);
           const cx=(a.x+b.x)/2,cz=-(a.y+b.y)/2;
           const band=(y:number,h:number,offset:number,depth:number,mat:THREE.Material)=>addPanel(length,h,depth,cx+nx*offset,y,cz+nz*offset,angle,mat);
           band(.22,.44,.03,.12,plinthMat);
-          band(4.5,.42,.12,.28,slabMat);
+          for(const floor of ECE_ELEVATION.floorBands)band(floor,.26,.12,.28,slabMat);
           band(8.83,.34,.15,.34,slabMat);
           band(9.12,.24,.05,.20,plinthMat);
           if(length<2.8)continue;
           const count=Math.max(1,Math.floor(length/2.5));
           const pitch=length/count;
-          for(const y of [2.4,6.65]){
+          for(const y of ECE_ELEVATION.windowCenters){
             for(let j=0;j<count;j++){
               const along=(j+.5)*pitch-length/2;
               const px=cx+tx*along,pz=cz+tz*along;
-              addPanel(pitch*.88,2.14,.095,px+nx*.045,y,pz+nz*.045,angle,recessMat);
-              addPanel(pitch*.76,1.94,.075,px+nx*.095,y,pz+nz*.095,angle,glazing);
+              addPanel(pitch*.88,1.77,.095,px+nx*.045,y,pz+nz*.045,angle,recessMat);
+              addPanel(pitch*.76,1.57,.075,px+nx*.095,y,pz+nz*.095,angle,glazing);
               for(const edge of [-1,1]){
-                addPanel(.055,2.12,.13,px+tx*edge*pitch*.41+nx*.12,y,pz+tz*edge*pitch*.41+nz*.12,angle,frameMat);
+                addPanel(.055,1.75,.13,px+tx*edge*pitch*.41+nx*.12,y,pz+tz*edge*pitch*.41+nz*.12,angle,frameMat);
               }
-              addPanel(pitch*.88,.09,.24,px+nx*.15,y-1.09,pz+nz*.15,angle,slabMat);
-              addPanel(pitch*.82,.06,.12,px+nx*.12,y+1.01,pz+nz*.12,angle,frameMat);
-              addPanel(.065,2.06,.095,px+nx*.085,y,pz+nz*.085,angle,frameMat);
-              addPanel(pitch*.83,.055,.095,px+nx*.085,y-.98,pz+nz*.085,angle,frameMat);
+              addPanel(pitch*.88,.09,.24,px+nx*.15,y-.90,pz+nz*.15,angle,slabMat);
+              addPanel(pitch*.82,.06,.12,px+nx*.12,y+.83,pz+nz*.12,angle,frameMat);
+              addPanel(.065,1.69,.095,px+nx*.085,y,pz+nz*.085,angle,frameMat);
+              addPanel(pitch*.83,.055,.095,px+nx*.085,y-.81,pz+nz*.085,angle,frameMat);
             }
           }
         }
@@ -1822,6 +1823,9 @@ export function CampusFlight({
           <Image src={photoSrc} alt="Kimmeria campus aerial photograph, with Electrical and Computer Engineering in the right background" width={3829} height={1934} unoptimized style={{width:"100%",height:"auto"}} />
           <figcaption>Gepsimos, September 2026 · <a href="https://commons.wikimedia.org/wiki/File:Democritus_University_of_Thrace_buildings_in_Xanthi.jpg" target="_blank" rel="noreferrer">Original photograph</a> · <a href="https://creativecommons.org/publicdomain/zero/1.0/" target="_blank" rel="noreferrer">CC0 1.0</a></figcaption>
         </figure>
+        <h3>Official campus site arrangement</h3>
+        <p>Building A (6,606.43 m²) houses teaching spaces and administration; Building B (5,119.71 m²) contains offices and laboratories. These are reported floor areas, not footprint measurements. The department wiki identifies ground level, first and second floors, and a western elevated passage. Floor heights and exact window locations are estimated.</p>
+        <p><a href="https://www.ee.duth.gr/wp-content/uploads/diataksi_ktiriwn_tmimatos.jpg" target="_blank" rel="noreferrer">View the official A/B campus arrangement drawing ↗</a> · <a href="https://www.ee.duth.gr/en/the-department/facilities/" target="_blank" rel="noreferrer">Department facilities ↗</a> · <a href="https://www.ee.duth.gr/wp-content/uploads/HMMY-2021-22.pdf" target="_blank" rel="noreferrer">2021–22 study guide ↗</a></p>
         <h3>Mapped building footprint</h3>
         <MappedEceView />
         <p>Original OpenStreetMap polygon projected into a local metric frame. Building heights and facade details are not derived from this data.</p>
