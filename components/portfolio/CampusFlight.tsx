@@ -123,6 +123,7 @@ export function CampusFlight({
   const finish = useRef(onComplete);
   const introMode = useRef(intro);
   const skipButton = useRef<HTMLButtonElement>(null);
+  const storyMarker = useRef<HTMLSpanElement>(null);
 
   useEffect(() => { finish.current = onComplete; }, [onComplete]);
   useEffect(() => { introMode.current = intro; }, [intro]);
@@ -571,6 +572,7 @@ export function CampusFlight({
         if (!start) start = now;
         progress = motionAllowed ? Math.min(1, (now - start) / 6500) : 0;
         element.dataset.flightProgress = progress.toFixed(3);
+        if (storyMarker.current) storyMarker.current.textContent = progress < 0.48 ? "01 / THE BEGINNING" : "02 / PERCEIVE";
         const lift = THREE.MathUtils.smoothstep(progress, 0.18, 0.52);
         const travel = THREE.MathUtils.clamp((progress - 0.32) / 0.68, 0, 1);
         drone.position.set(Math.sin(travel * Math.PI) * 1.6, 0.18 + lift * 7.5, 30 - travel * 45);
@@ -769,7 +771,7 @@ export function CampusFlight({
     >
       <div className="pg-campus-render" ref={host} />
       <div className="pg-campus-caption">
-        <span>01 / THE BEGINNING · 02 / PERCEIVE</span>
+        <span ref={storyMarker}>01 / THE BEGINNING</span>
         <strong>Democritus University of Thrace</strong>
         <p>Where it all began. A quadrotor maps architectural surfaces through computed range observations.</p>
         <small>Illustrative university-inspired simulation · synthetic geometric sensing · not actual DUTH footage</small>

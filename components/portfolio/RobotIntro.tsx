@@ -81,7 +81,7 @@ export function RobotIntro(){
   useEffect(()=>()=>{if("speechSynthesis" in window)window.speechSynthesis.cancel();},[]);
   useEffect(()=>{const launch=()=>{manualRef.current=false;doneAtRef.current=0;setManual(false);setActive(false);setStage(0);setStats({scans:0,cells:0,error:0,drift:0,edges:0});const reduce=window.matchMedia("(prefers-reduced-motion: reduce)").matches;setGuide(reduce);setFlight(!reduce);if(reduce)setAmbient(true);};window.addEventListener("pg-launch-world",launch);window.addEventListener("pg-replay-intro",launch);return()=>{window.removeEventListener("pg-launch-world",launch);window.removeEventListener("pg-replay-intro",launch);};},[]);
   function restart(){manualRef.current=false;doneAtRef.current=0;setManual(false);setStats({scans:0,cells:0,error:0,drift:0,edges:0});setStage(0);setRun(n=>n+1);setActive(true);setGuide(false);requestAnimationFrame(()=>skip.current?.focus());}
-  const phases=["03 / UNDERSTAND · simulated indoor research route","UNDERSTAND · geometric LiDAR and noisy odometry","UNDERSTAND · occupancy mapping and scan matching","04 / MEET PANAGIOTA"];
+  const phases=["03 / UNDERSTAND · simulated indoor research route","03 / UNDERSTAND · geometric LiDAR and noisy odometry","03 / UNDERSTAND · occupancy mapping and scan matching","04 / MEET PANAGIOTA"];
   const messages=[
     {title:"Meet Panagiota",body:"Meet Panagiota Grosdouli, an Electrical and Computer Engineer passionate about robotics, artificial intelligence, machine learning and computer vision. Welcome to her world."},
     {title:"What she does",body:"Her background combines artificial intelligence, machine learning, computer vision and hands-on robotic perception."},
