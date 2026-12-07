@@ -1,5 +1,5 @@
 import {describe,it,expect} from "vitest";
-import {safeVelocity,occupancyProbability,angleResidual,mapToScene,route,createCourtyardSimulation,advanceCourtyardSimulation,courtyardRouteComplete,SLAM_DT,advancePose,wheelTravel,noisyScan,ray,scan,integrate,match,index,canMove,cameraFrame,scanSupport,NX,NY} from "./portfolioSlam";
+import {safeVelocity,occupancyProbability,angleResidual,mapToScene,route,createCourtyardSimulation,advanceCourtyardSimulation,courtyardRouteComplete,SLAM_DT,advancePose,wheelTravel,noisyScan,ray,scan,integrate,match,index,canMove,cameraFrame,scanSupport,scanObservability,NX,NY} from "./portfolioSlam";
 describe("portfolio simulator",()=>{
  it("returns nearest wall intersection",()=>{const b=ray({x:100,y:100,a:Math.PI},0);expect(b.hit).toBe(true);expect(b.r).toBeCloseTo(60);});
  it("updates free space and occupied endpoints",()=>{const map=new Float32Array(NX*NY);integrate(map,{x:100,y:100,a:Math.PI},[{a:0,r:60,hit:true}]);expect(map[index(80,100)]).toBeLessThan(0);expect(map[index(40,100)]).toBeGreaterThan(0);});
@@ -62,4 +62,17 @@ describe("scan support and recovery",()=>{
   advanceCourtyardSimulation(sim,{speed:0,turn:0});
   expect(sim.recoveryTicks).toBe(0);
  });
+});
+
+it("rejects poses inside solid lawn or outside the courtyard",()=>{
+ expect(canMove({x:450,y:250,a:0})).toBe(false);
+ expect(canMove({x:-100,y:100,a:0})).toBe(false);
+ expect(canMove({x:100,y:100,a:0})).toBe(true);
+});
+it("reports zero translational observability on an empty prior map",()=>{
+ const p={x:100,y:100,a:0};
+ expect(scanObservability(new Float32Array(NX*NY),p,scan(p))).toBe(0);
+ const map=new Float32Array(NX*NY); integrate(map,p,scan(p));
+ const value=scanObservability(map,p,scan(p));
+ expect(value).toBeGreaterThanOrEqual(0);expect(value).toBeLessThanOrEqual(1);
 });
