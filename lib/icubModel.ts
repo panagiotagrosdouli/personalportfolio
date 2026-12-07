@@ -250,8 +250,11 @@ export function createFallbackICub(): ICubRig {
 
 const greetingStartedAt = new WeakMap<ICubRig, number>();
 const greetingOrigin = new WeakMap<ICubRig, THREE.Vector3>();
+const animationClock = new WeakMap<ICubRig, number>();
 
 export function animateICub(rig: ICubRig, elapsedSeconds: number, pointerX = 0, greeting = false) {
+  const dt = THREE.MathUtils.clamp(elapsedSeconds - (animationClock.get(rig) ?? elapsedSeconds - 1/60), 0, 0.1);
+  animationClock.set(rig, elapsedSeconds);
   if (!greetingOrigin.has(rig)) greetingOrigin.set(rig, rig.root.position.clone());
   if (greeting && !greetingStartedAt.has(rig)) {
     greetingStartedAt.set(rig, elapsedSeconds);
@@ -265,10 +268,12 @@ export function animateICub(rig: ICubRig, elapsedSeconds: number, pointerX = 0, 
   if (greeting && origin) rig.root.position.z = origin.z + 0.38 * THREE.MathUtils.smoothstep(greetingTime, 0, 1.15);
   const motion = wave > 0 ? Math.sin(elapsedSeconds * 7) * wave : 0;
   const idle = Math.sin(elapsedSeconds * 0.24);
-  rig.root.rotation.y = THREE.MathUtils.damp(rig.root.rotation.y, Math.PI / 2 + THREE.MathUtils.clamp(pointerX, -1, 1) * 0.16, 7, 1 / 60);
+  rig.root.rotation.y = THREE.MathUtils.damp(rig.root.rotation.y, Math.PI / 2 + THREE.MathUtils.clamp(pointerX, -1, 1) * 0.16, 7, dt);
   const poses: Record<string, number> = {
     neck_yaw: THREE.MathUtils.clamp(pointerX * 0.38 + Math.sin(elapsedSeconds * 0.19) * 0.025, -0.42, 0.42),
-    neck_pitch: Math.sin(elapsedSeconds * 0.42) * 0.025,
+    neck_pitch: Math.sin(elapsedSeconds * 0.42) * 0.025 + 0.06 * Math.sin(greetingTime * 4) * wave,
+    eyes_vers: THREE.MathUtils.clamp(pointerX * 0.15 + Math.sin(elapsedSeconds * 0.73) * 0.015, -0.2, 0.2),
+    eyes_tilt: Math.sin(elapsedSeconds * 0.42) * 0.015,
     r_shoulder_pitch: -0.28 + idle * 0.025 - 0.82 * wave,
     r_shoulder_roll: -0.18 + 0.32 * wave,
     r_elbow: -0.25 - Math.abs(motion) * 0.48,
@@ -280,7 +285,7 @@ export function animateICub(rig: ICubRig, elapsedSeconds: number, pointerX = 0, 
   for (const [name, joint] of rig.joints) {
     const angle = THREE.MathUtils.clamp(poses[name] ?? 0, joint.lower, joint.upper);
     desired.setFromAxisAngle(joint.axis, angle);
-    joint.node.quaternion.slerp(desired, 0.12);
+    joint.node.quaternion.slerp(desired, 1 - Math.exp(-7.67 * dt));
   }
 }
 export function animateTurtlebot3(rig: RobotRig, seconds: number, moving: boolean, angles?: {left:number;right:number}) {
