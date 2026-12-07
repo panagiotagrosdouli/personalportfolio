@@ -376,6 +376,7 @@ export function CampusFlight({
     let ambientStart = 0;
     let frame = 0;
     let completed = false;
+    let introPlayed = false;
     const motionAllowed = !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     const resume = () => {
       if (document.visibilityState === "visible") frame = requestAnimationFrame(draw);
@@ -389,6 +390,7 @@ export function CampusFlight({
       if (!ambientStart) ambientStart = now;
       let progress = 0;
       if (introMode.current) {
+        introPlayed = true;
         if (!start) start = now;
         progress = motionAllowed ? Math.min(1, (now - start) / 6500) : 0;
         const lift = Math.min(1, progress / 0.35);
@@ -417,21 +419,26 @@ export function CampusFlight({
       const perceptionReveal = introMode.current && motionAllowed ? THREE.MathUtils.smoothstep(progress, 0.48, 0.92) : 0;
       concrete.transparent = true;
       concrete.opacity = 1 - perceptionReveal * 0.72;
+      concrete.depthWrite = perceptionReveal < 0.22;
       roof.transparent = true;
       roof.opacity = 1 - perceptionReveal * 0.58;
+      roof.depthWrite = perceptionReveal < 0.22;
       glass.transparent = true;
       glass.opacity = 1 - perceptionReveal * 0.62;
+      glass.depthWrite = perceptionReveal < 0.22;
       grass.transparent = true;
       grass.opacity = 1 - perceptionReveal * 0.42;
+      grass.depthWrite = perceptionReveal < 0.22;
       const cloudMaterial = pointCloud.material as THREE.PointsMaterial;
       cloudMaterial.opacity = 0.22 + perceptionReveal * 0.62;
       const beamMaterial = beams.material as THREE.LineBasicMaterial;
       beamMaterial.opacity = 0.08 + perceptionReveal * 0.42;
 
       if (humanoid) {
-        const elapsed = start ? (now - start) / 1000 : 0;
+        const elapsed = start ? (now - start) / 1000 : (now - ambientStart) / 1000;
         const chapterAttention = (chapter - 2) * 0.08;
-        animateICub(humanoid, elapsed, pointerX * 0.65 + chapterAttention, introMode.current && elapsed > 5.4);
+        const greeting = introPlayed && elapsed > 5.4 && elapsed < 9;
+        animateICub(humanoid, elapsed, pointerX * 0.65 + chapterAttention, greeting);
       }
       if (mobileRig) {
         const seconds = (now - ambientStart) / 1000;
