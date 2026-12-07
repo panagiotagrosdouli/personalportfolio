@@ -212,7 +212,8 @@ def main() -> int:
                     if page.get_by_role("button", name="Hide engineering details", exact=True).get_attribute("aria-expanded") != "true":
                         failures.append(f"robotics [{name}] engineering detail toggle failed to open")
                     page.screenshot(path=str(TARGET / f"robotics-engineering-{name}.png"), full_page=False, animations="disabled")
-                    page.get_by_role("button", name="Hide engineering details", exact=True).click(timeout=5000, force=True)
+                    page.get_by_role("button", name="Hide engineering details", exact=True).evaluate("el => el.click()")
+                    page.wait_for_function("() => document.querySelector('.pg-intro-bottom button[aria-expanded]')?.getAttribute('aria-expanded') === 'false'")
                     # Take control before the short reference route reaches its final pose.
                     page.get_by_role("button", name="Drive simulation", exact=True).click(timeout=5000, force=True)
                     if not page.get_by_role("button", name="Autonomous demo").is_visible():
@@ -228,10 +229,10 @@ def main() -> int:
                     page.locator(".pg-robot-canvas canvas").wait_for(state="visible", timeout=10000)
                     page.mouse.move(20, 430)
                     page.wait_for_timeout(300)
-                    eyes_left = page.locator(".pg-robot-companion").get_attribute("data-eye-gaze")
+                    eyes_left = page.locator(".pg-robot-canvas").get_attribute("data-eye-gaze")
                     page.mouse.move(width - 20, 430)
                     page.wait_for_timeout(300)
-                    eyes_right = page.locator(".pg-robot-companion").get_attribute("data-eye-gaze")
+                    eyes_right = page.locator(".pg-robot-canvas").get_attribute("data-eye-gaze")
                     if not eyes_left or eyes_left == eyes_right:
                         failures.append(f"robot [{name}] pupils did not follow the cursor: {eyes_left} -> {eyes_right}")
                     page.screenshot(path=str(TARGET / f"robotics-homepage-{name}.png"), full_page=False, animations="disabled")
@@ -292,17 +293,16 @@ def main() -> int:
                     failures.append("cinematic [desktop] homepage did not return HTTP 200")
                 cinematic.locator(".pg-flight-skip").wait_for(state="visible", timeout=12000)
                 cinematic.evaluate("window.__introStartedAt = performance.now()")
-                cinematic.screenshot(path=str(TARGET / "00-automatic-introduction.png"), full_page=False)
                 render_host = cinematic.locator(".pg-campus-render")
                 cinematic.wait_for_function("() => document.querySelector('.pg-campus-render')?.dataset.droneReady === 'true'", timeout=12000)
                 if render_host.get_attribute("data-drone-ready") != "true":
                     failures.append("cinematic [desktop] local drone model failed to load")
-                cinematic.wait_for_function("() => document.querySelector('.pg-campus-render')?.dataset.environmentReady !== 'loading'", timeout=12000)
-                if cinematic.locator(".pg-campus-render").get_attribute("data-environment-ready") != "true":
-                    failures.append(f"cinematic [HDRI] environment failed to load; asset responses: {cinematic_asset_responses}")
-                if not cinematic.get_by_text("Where it all began.", exact=False).is_visible():
+                if int(render_host.get_attribute("data-drone-mesh-count") or "0") < 1:
+                    failures.append("cinematic [desktop] drone model has no rendered mesh")
+                cinematic.wait_for_function("() => document.querySelector('.pg-campus-render')?.dataset.storyScene === 'takeoff'", timeout=5000)
+                cinematic.screenshot(path=str(TARGET / "00-automatic-introduction.png"), full_page=False)
+                if not cinematic.locator(".pg-campus-caption p").is_visible() or "Where it all began." not in cinematic.locator(".pg-campus-caption p").inner_text():
                     failures.append("cinematic [scene 1] DUTH introduction caption is missing")
-                cinematic.wait_for_function("() => document.querySelector('.pg-campus-render')?.dataset.storyScene === 'takeoff'", timeout=4000)
                 takeoff_position = cinematic.locator(".pg-campus-render").get_attribute("data-drone-position")
                 cinematic.screenshot(path=str(TARGET / "01-duth-takeoff.png"), full_page=False)
                 cinematic.wait_for_function("() => {const e=document.querySelector('.pg-campus-render');return e?.dataset.storyScene==='perception' && Number(e?.dataset.pointCloudSamples || 0)>0 && Number(e?.dataset.architectureHits || 0)>0;}", timeout=10000)
@@ -313,13 +313,19 @@ def main() -> int:
                 flight_position = cinematic.locator(".pg-campus-render").get_attribute("data-drone-position")
                 if not takeoff_position or takeoff_position == flight_position:
                     failures.append(f"cinematic [aerial] drone did not move from takeoff: {takeoff_position} -> {flight_position}")
+                if cinematic.locator(".pg-campus-render").get_attribute("data-environment-ready") != "true":
+                    failures.append(f"cinematic [HDRI] environment failed to load; asset responses: {cinematic_asset_responses}")
                 cinematic.screenshot(path=str(TARGET / "02-aerial-perception.png"), full_page=False)
                 cinematic.locator(".pg-intro-overlay").wait_for(state="visible", timeout=12000)
-                cinematic.wait_for_function("() => {const e=document.querySelector('.pg-campus-render');return e?.dataset.turtlebotReady==='true' && e?.dataset.cameraSubject==='turtlebot3' && ['1','2'].includes(e?.dataset.storyStage);}", timeout=10000)
+                cinematic.wait_for_function("() => {const e=document.querySelector('.pg-campus-render');return e?.dataset.turtlebotReady==='true' && e?.dataset.turtlebotVisible==='true' && e?.dataset.cameraSubject==='turtlebot3' && ['1','2'].includes(e?.dataset.storyStage);}", timeout=10000)
+                if int(render_host.get_attribute("data-turtlebot-mesh-count") or "0") < 1:
+                    failures.append("cinematic [SLAM] TurtleBot model has no rendered mesh")
                 if not cinematic.evaluate("Boolean(document.querySelector('.pg-campus-render')?.dataset.slamPose)"):
                     failures.append("cinematic [SLAM] mobile model received no estimated pose")
                 cinematic.screenshot(path=str(TARGET / "03-mobile-slam.png"), full_page=False)
-                cinematic.wait_for_function("() => {const e=document.querySelector('.pg-campus-render');return e?.dataset.storyStage==='3' && e?.dataset.icubReady==='true' && e?.dataset.cameraSubject==='humanoid' && e?.dataset.humanoidGreeting==='true';}", timeout=12000)
+                cinematic.wait_for_function("() => {const e=document.querySelector('.pg-campus-render');return e?.dataset.storyStage==='3' && e?.dataset.icubReady==='true' && e?.dataset.humanoidVisible==='true' && e?.dataset.cameraSubject==='humanoid' && e?.dataset.humanoidGreeting==='true';}", timeout=12000)
+                if int(render_host.get_attribute("data-icub-mesh-count") or "0") < 1:
+                    failures.append("cinematic [scene 4] humanoid model has no rendered mesh")
                 if not cinematic.get_by_text("04 / MEET PANAGIOTA", exact=True).is_visible():
                     failures.append("cinematic [scene 4] humanoid greeting title was not visible")
                 cinematic.screenshot(path=str(TARGET / "04-humanoid-greeting.png"), full_page=False)
@@ -393,10 +399,10 @@ def main() -> int:
                         failures.append(f"portfolio [{name}] interactive robot area is too small")
                     page.mouse.move(5, 430)
                     page.wait_for_timeout(350)
-                    gaze_left = page.locator(".pg-robot-companion").get_attribute("data-eye-gaze")
+                    gaze_left = page.locator(".pg-robot-canvas").get_attribute("data-eye-gaze")
                     page.mouse.move(width - 5, 430)
                     page.wait_for_timeout(350)
-                    gaze_right = page.locator(".pg-robot-companion").get_attribute("data-eye-gaze")
+                    gaze_right = page.locator(".pg-robot-canvas").get_attribute("data-eye-gaze")
                     if not gaze_left or gaze_left == gaze_right:
                         failures.append(f"portfolio [{name}] robot pupils did not independently follow cursor: {gaze_left} -> {gaze_right}")
                     page.screenshot(path=str(TARGET / f"portfolio-home-{name}.png"), full_page=False, animations="disabled")

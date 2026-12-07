@@ -39,6 +39,8 @@ export function RobotIntro() {
 
   const finish = () => {
     markIntroductionSeen();
+    document.documentElement.dataset.profileHandoff = "true";
+    window.setTimeout(() => { delete document.documentElement.dataset.profileHandoff; }, 540);
     if ("speechSynthesis" in window) window.speechSynthesis.cancel();
     setVoice(false);
     setManual(false);

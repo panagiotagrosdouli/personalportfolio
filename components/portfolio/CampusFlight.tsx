@@ -124,6 +124,7 @@ export function CampusFlight({
   const introMode = useRef(intro);
   const skipButton = useRef<HTMLButtonElement>(null);
   const storyMarker = useRef<HTMLSpanElement>(null);
+  const storyTitle = useRef<HTMLElement>(null);
 
   useEffect(() => { finish.current = onComplete; }, [onComplete]);
   useEffect(() => { introMode.current = intro; }, [intro]);
@@ -287,6 +288,7 @@ export function CampusFlight({
     box(0.16, 0.09, 6.8, 5.86, 3.43, 0, labSteel, lab);
 
     const surfaces: THREE.Mesh[] = [];
+    const architectureSurfaces: THREE.Mesh[] = [];
     const windowPanes: THREE.Matrix4[] = [];
     const windowFrames: THREE.Matrix4[] = [];
     const windowObject = new THREE.Object3D();
@@ -306,7 +308,9 @@ export function CampusFlight({
       [31, 6, 10, 15, 12],
     ]) {
       const building = box(width, height, depth, x, height / 2, z, concrete);
-      surfaces.push(building, box(width + 0.3, 0.3, depth + 0.3, x, height + 0.15, z, roof));
+      const roofMesh = box(width + 0.3, 0.3, depth + 0.3, x, height + 0.15, z, roof);
+      surfaces.push(building, roofMesh);
+      architectureSurfaces.push(building, roofMesh);
       box(width + 0.42, 0.32, depth + 0.42, x, 0.16, z, material(0x899195, 0.08, 0.82));
       const floors = Math.floor(height / 2.8);
       for (let floor = 0; floor < floors; floor += 1) {
@@ -408,6 +412,9 @@ export function CampusFlight({
           drone.add(model);
           drone.visible = true;
           element.dataset.droneReady = "true";
+          let meshCount = 0;
+          model.traverse((node) => { if (node instanceof THREE.Mesh) meshCount += 1; });
+          element.dataset.droneMeshCount = String(meshCount);
           modelReady = true;
           refreshStatic();
         } catch (error) {
@@ -443,6 +450,9 @@ export function CampusFlight({
       });
       scene.add(rig.root);
       element.dataset.icubReady = "true";
+      let meshCount = 0;
+      rig.root.traverse((node) => { if (node instanceof THREE.Mesh) meshCount += 1; });
+      element.dataset.icubMeshCount = String(meshCount);
       refreshStatic();
     }).catch(() => { element.dataset.icubReady = "false"; });
 
@@ -460,6 +470,9 @@ export function CampusFlight({
       robot.add(rig.root);
       robot.visible = true;
       element.dataset.turtlebotReady = "true";
+      let meshCount = 0;
+      rig.root.traverse((node) => { if (node instanceof THREE.Mesh) meshCount += 1; });
+      element.dataset.turtlebotMeshCount = String(meshCount);
       refreshStatic();
     }).catch(() => { element.dataset.turtlebotReady = "false"; });
 
@@ -504,7 +517,7 @@ export function CampusFlight({
     pointGeometry.setDrawRange(0, 0);
     const pointCloud = new THREE.Points(
       pointGeometry,
-      new THREE.PointsMaterial({ color: 0xb3c2ba, size: 0.095, transparent: true, opacity: 0.68, sizeAttenuation: true }),
+      new THREE.PointsMaterial({ color: 0xe7fff7, size: 0.13, transparent: true, opacity: 0.78, sizeAttenuation: true }),
     );
     pointCloud.frustumCulled = false;
     scene.add(pointCloud);
@@ -586,9 +599,10 @@ export function CampusFlight({
         element.dataset.storyScene = progress < 0.48 ? "takeoff" : "perception";
         element.dataset.cameraSubject = "drone";
         if (storyMarker.current) storyMarker.current.textContent = progress < 0.48 ? "01 / THE BEGINNING" : "02 / PERCEIVE";
+        if (storyTitle.current) storyTitle.current.textContent = progress < 0.48 ? "Democritus University of Thrace" : "PERCEIVE";
         const lift = THREE.MathUtils.smoothstep(progress, 0.18, 0.52);
         const travel = THREE.MathUtils.clamp((progress - 0.32) / 0.68, 0, 1);
-        drone.position.set(Math.sin(travel * Math.PI) * 1.6, 0.18 + lift * 7.5, 30 - travel * 45);
+        drone.position.set(-travel * 7 + Math.sin(travel * Math.PI) * 0.8, 0.18 + lift * 7.5, 30 - travel * 42);
         element.dataset.dronePosition = drone.position.toArray().map((value) => value.toFixed(2)).join(",");
         drone.rotation.x = -0.11 * Math.sin(travel * Math.PI);
         const rotorRamp = THREE.MathUtils.smoothstep(progress, 0.06, 0.3);
@@ -654,6 +668,7 @@ export function CampusFlight({
 
       if (humanoid) {
         humanoid.root.visible = !introMode.current && slamActive && introScene === 3;
+        element.dataset.humanoidVisible = String(humanoid.root.visible);
         const elapsed = start ? (now - start) / 1000 : (now - ambientStart) / 1000;
         const chapterAttention = (activeChapter - 2) * 0.08;
         const greeting = introPlayed && introScene === 3;
@@ -666,6 +681,7 @@ export function CampusFlight({
       }
       if (mobileRig) {
         robot.visible = !introMode.current && slamActive && introScene !== 3;
+        element.dataset.turtlebotVisible = String(robot.visible);
         const seconds = motionAllowed ? (now - ambientStart) / 1000 : 0;
         let yaw = 0;
         let moving = false;
@@ -701,12 +717,14 @@ export function CampusFlight({
         lastScan = now;
         for (let index = 0; index < 24; index += 1) {
           const angle = index * Math.PI * 2 / 24 + now * 0.001;
-          const spread = 0.25 + (index % 4) * 0.26;
-          direction.set(Math.cos(angle) * spread, -1, Math.sin(angle) * spread).normalize();
+          const spread = 0.55 + (index % 3) * 0.34;
+          const elevation = [-0.72, -0.38, -0.17, 0.08][index % 4];
+          direction.set(Math.cos(angle) * spread, elevation, Math.sin(angle) * spread).normalize();
           raycaster.set(origin, direction);
           const hits = raycaster.intersectObjects(surfaces, false);
-          if (hits[0]) architectureHits += 1;
-          const point = hits[0]?.point ?? raycaster.ray.intersectPlane(groundPlane, hitPoint);
+          const architectureHit = hits.find((hit) => architectureSurfaces.includes(hit.object as THREE.Mesh));
+          if (architectureHit) architectureHits += 1;
+          const point = architectureHit?.point ?? hits[0]?.point ?? raycaster.ray.intersectPlane(groundPlane, hitPoint);
           if (!point) continue;
           rayData.set([origin.x, origin.y, origin.z, point.x, point.y, point.z], index * 6);
           if (pointCount < maxPoints) {
@@ -795,7 +813,7 @@ export function CampusFlight({
       <div className="pg-campus-render" ref={host} />
       <div className="pg-campus-caption">
         <span ref={storyMarker}>01 / THE BEGINNING</span>
-        <strong>Democritus University of Thrace</strong>
+        <strong ref={storyTitle}>Democritus University of Thrace</strong>
         <p>Where it all began. A quadrotor maps architectural surfaces through computed range observations.</p>
         <small>Illustrative university-inspired simulation · synthetic geometric sensing · not actual DUTH footage</small>
       </div>
