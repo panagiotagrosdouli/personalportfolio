@@ -349,3 +349,11 @@ html,body{background:var(--mode-paper);color:var(--mode-ink)}
 [data-theme="dark"] .pg-campus-flight--ambient{opacity:.34}
 @media(max-width:700px){.pg-campus-flight--ambient{opacity:.13}[data-theme="dark"] .pg-campus-flight--ambient{opacity:.22}}
 @media(prefers-reduced-motion:reduce){.pg-campus-flight--ambient{opacity:.08}[data-theme="dark"] .pg-campus-flight--ambient{opacity:.13}}
+
+
+/* Keep the live 3D scene visible behind the computed indoor map during the handoff. */
+.clean-portfolio .pg-intro-overlay{background:rgba(8,11,15,.74)!important;backdrop-filter:blur(2px)}
+.clean-portfolio .pg-intro-bottom>div{display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end}
+.clean-portfolio .pg-intro-bottom button:focus-visible,.clean-portfolio .pg-drive-controls button:focus-visible,.clean-portfolio .pg-flight-skip:focus-visible{outline:2px solid #c4ad87;outline-offset:3px}
+.clean-portfolio .pg-intro-bottom button{font:11px/1.4 var(--font-inter),Arial,sans-serif;letter-spacing:0}
+@media(max-width:600px){.clean-portfolio .pg-intro-bottom{align-items:flex-start;flex-direction:column}.clean-portfolio .pg-intro-bottom>div{width:100%;justify-content:space-between}.clean-portfolio .pg-intro-overlay{backdrop-filter:blur(1px)}}
