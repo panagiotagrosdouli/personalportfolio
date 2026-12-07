@@ -3,6 +3,7 @@
 import { useEffect, useRef } from "react";
 import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
+import { RGBELoader } from "three/addons/loaders/RGBELoader.js";
 import {
   animateICub,
   animateTurtlebot3,
@@ -148,7 +149,23 @@ export function CampusFlight({
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     element.appendChild(renderer.domElement);
 
+    const basePath = process.env.GITHUB_ACTIONS === "true" ? "/personalportfolio" : "";
     const scene = new THREE.Scene();
+    let environmentTexture: THREE.DataTexture | undefined;
+    element.dataset.environmentReady = "loading";
+    new RGBELoader().load(
+      basePath + "/env/university_workshop_1k.hdr",
+      (texture) => {
+        environmentTexture = texture;
+        texture.mapping = THREE.EquirectangularReflectionMapping;
+        scene.environment = texture;
+        scene.environmentIntensity = 0.75;
+        element.dataset.environmentReady = "true";
+        refreshStatic();
+      },
+      undefined,
+      () => { element.dataset.environmentReady = "false"; },
+    );
     scene.fog = new THREE.Fog(0x9cb6c5, 35, 100);
     const camera = new THREE.PerspectiveCamera(60, 1, 0.1, 180);
     camera.position.set(0, 3.8, 11);
@@ -318,8 +335,6 @@ export function CampusFlight({
     let slamActive = false;
     let introScene = 0;
     const rotorParts: THREE.Object3D[] = [];
-    const basePath = process.env.GITHUB_ACTIONS === "true" ? "/personalportfolio" : "";
-
     const loader = new GLTFLoader();
     loader.load(
       basePath + "/models/drone/drone.glb",
@@ -684,6 +699,7 @@ export function CampusFlight({
         for (const value of Object.values(mat)) if (value instanceof THREE.Texture) value.dispose();
         mat.dispose();
       });
+      environmentTexture?.dispose();
       renderer.dispose();
       renderer.domElement.remove();
     };

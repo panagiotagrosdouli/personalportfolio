@@ -245,6 +245,7 @@ def main() -> int:
                 cinematic.locator(".pg-flight-skip").wait_for(state="visible", timeout=12000)
                 render_host = cinematic.locator(".pg-campus-render")
                 cinematic.wait_for_function("() => document.querySelector('.pg-campus-render')?.dataset.droneReady === 'true'", timeout=10000)
+                cinematic.wait_for_function("() => document.querySelector('.pg-campus-render')?.dataset.environmentReady === 'true'", timeout=10000)
                 if not cinematic.get_by_text("Where it all began.", exact=False).is_visible():
                     failures.append("cinematic [scene 1] DUTH introduction caption is missing")
                 cinematic.wait_for_timeout(100)
@@ -307,7 +308,7 @@ def main() -> int:
             try:
                 mobile.goto(origin + "/", wait_until="domcontentloaded", timeout=25000)
                 mobile.wait_for_function(
-                    "() => { const e=document.querySelector('.pg-campus-render'); return e?.dataset.droneReady==='true' && e?.dataset.turtlebotReady==='true' && e?.dataset.icubReady==='true'; }",
+                    "() => { const e=document.querySelector('.pg-campus-render'); return e?.dataset.droneReady==='true' && e?.dataset.turtlebotReady==='true' && e?.dataset.icubReady==='true' && e?.dataset.environmentReady==='true'; }",
                     timeout=25000,
                 )
                 before = mobile.evaluate("const e=document.querySelector('.pg-campus-render'); return [e.dataset.dronePosition,e.dataset.turtlebotPosition]")
