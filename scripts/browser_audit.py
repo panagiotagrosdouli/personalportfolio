@@ -20,7 +20,13 @@ from playwright.sync_api import sync_playwright
 ROOT = Path(__file__).resolve().parents[1]
 OUT = ROOT / "out"
 TARGET = ROOT / "docs" / "screenshots"
-SIZES = {"small-mobile": 320, "mobile": 390, "tablet": 768, "laptop": 1280, "desktop": 1440}
+SIZES = {"small-mobile": 320, "mobile": 390, "tablet": 768, "tablet-landscape": 1024, "laptop": 1280, "desktop": 1440, "wide": 1920}
+PUBLIC_PROJECTS = {"safecrossai", "dynnav"}
+EXCLUDED_PROJECTS = {
+    "aegis-vio", "adaptive-multimodal-slam", "openuwoc-ai", "urban-segmentation-delivery-robot",
+    "risk-aware-uav-return-to-home", "real-time-driving-scene-segmentation", "neuromorphic-robot-snn",
+    "formula-1-race-simulation", "uncertainty-aware-navigation", "aether",
+}
 CAPTURE = {
     "/": "home",
     "/projects/": "projects",
@@ -29,6 +35,7 @@ CAPTURE = {
     "/cv/": "cv",
     "/contact/": "contact",
     "/projects/safecrossai/": "safecrossai",
+    "/projects/dynnav/": "dynnav",
 }
 
 
@@ -66,6 +73,15 @@ def main() -> int:
     if not OUT.exists():
         raise FileNotFoundError("Static build missing; run npm run build first")
     TARGET.mkdir(parents=True, exist_ok=True)
+    for excluded in EXCLUDED_PROJECTS:
+        if (OUT / "projects" / excluded).exists():
+            raise AssertionError(f"Excluded project route was emitted: /projects/{excluded}")
+    generated_project_routes = {path.name for path in (OUT / "projects").iterdir() if path.is_dir()}
+    if generated_project_routes != PUBLIC_PROJECTS | {"diploma-thesis"}:
+        raise AssertionError(f"Unexpected generated project routes: {sorted(generated_project_routes)}")
+    published_project_media = {path.name for path in (OUT / "project-media").glob("*")}
+    if published_project_media != {"dynnav-routes.png", "dynnav-returnability.png"}:
+        raise AssertionError(f"Unexpected project media in static export: {sorted(published_project_media)}")
     tested_commit = os.environ.get("TESTED_COMMIT", "local-unverified-commit")
     handler = partial(LocalHandler, directory=str(OUT))
     server = ThreadingHTTPServer(("127.0.0.1", 0), handler)
@@ -101,6 +117,10 @@ def main() -> int:
                         title = page.title()
                         if "the magic of panagiota" in page.locator("html").inner_html().lower():
                             failures.append(f"{route} [{width}] retired branding remains in page text or metadata")
+                        rendered = page.locator("body").inner_text().lower()
+                        for excluded in ("aegis-vio", "adaptive multi-modal slam", "uncertainty-aware navigation", "openuwoc-ai", "aether"):
+                            if excluded in rendered or excluded in title.lower():
+                                failures.append(f"{route} [{width}] excluded research content is visible: {excluded}")
                         scroll_width = page.evaluate("document.documentElement.scrollWidth")
                         viewport_width = page.evaluate("window.innerWidth")
                         broken_images = page.locator("img").evaluate_all(
@@ -114,6 +134,8 @@ def main() -> int:
                         if errors: failures.append(f"{route} [{width}] JavaScript errors: {errors[:2]}")
                         if route in CAPTURE and name in ("mobile", "desktop"):
                             page.screenshot(path=str(TARGET / f"{CAPTURE[route]}-{name}.png"), full_page=True, animations="disabled")
+                        if route == "/" and page.locator(".pg-campus-flight").count() != 0:
+                            failures.append(f"{route} [{width}] robotics experience launched before visitor activation")
                         toggle = page.get_by_role("button", name="Dark mode")
                         if toggle.count() != 1:
                             failures.append(f"{route} [{width}] missing theme toggle")
@@ -135,12 +157,26 @@ def main() -> int:
                             failures.append(f"{route} [{width}] portfolio search failed")
                         page.keyboard.press("Escape")
                         dialog.wait_for(state="hidden")
-                        page.get_by_role("button", name="Ask my portfolio", exact=True).click()
+                        page.get_by_role("button", name="Search portfolio").click()
+                        dialog.wait_for(state="visible")
+                        dialog.get_by_role("textbox", name="Find a page").fill("DynNav")
+                        if not dialog.get_by_role("link", name="DynNav", exact=True).is_visible():
+                            failures.append(f"{route} [{width}] DynNav is missing from portfolio search")
+                        page.keyboard.press("Escape")
+                        dialog.wait_for(state="hidden")
+                        page.get_by_role("button", name="Ask about this portfolio", exact=True).click()
                         dialog.wait_for(state="visible")
                         dialog.get_by_role("textbox", name="Ask a question").fill("thesis grade")
                         dialog.get_by_role("button", name="Ask", exact=True).click()
                         if not dialog.get_by_text("The diploma thesis was graded 10/10.", exact=True).is_visible():
                             failures.append(f"{route} [{width}] documented answer missing")
+                        page.keyboard.press("Escape")
+                        dialog.wait_for(state="hidden")
+                        page.get_by_role("button", name="Search portfolio").click()
+                        dialog.wait_for(state="visible")
+                        dialog.get_by_role("textbox", name="Find a page").fill("AEGIS-VIO")
+                        if dialog.get_by_role("link").count() != 0:
+                            failures.append(f"{route} [{width}] search exposes an excluded project")
                         page.keyboard.press("Escape")
                         dialog.wait_for(state="hidden")
                         page.keyboard.press("Control+k")
@@ -157,6 +193,20 @@ def main() -> int:
                         failures.append(f"{route} [{width}] browser exception: {exc}")
                     finally:
                         page.close()
+            for route, label in (("/", "home"), ("/projects/dynnav/", "dynnav")):
+                page = browser.new_page(viewport={"width": 844, "height": 390}, device_scale_factor=1, reduced_motion="reduce")
+                try:
+                    response = page.goto(origin + route, wait_until="domcontentloaded", timeout=25000)
+                    if not response or response.status != 200:
+                        failures.append(f"{route} [mobile landscape] HTTP {response.status if response else 0}")
+                    width = page.evaluate("document.documentElement.scrollWidth")
+                    if width > 847:
+                        failures.append(f"{route} [mobile landscape] horizontal overflow: {width} > 844")
+                    page.screenshot(path=str(TARGET / f"{label}-mobile-landscape.png"), full_page=True, animations="disabled")
+                except Exception as exc:
+                    failures.append(f"{route} [mobile landscape] browser exception: {exc}")
+                finally:
+                    page.close()
             # Compare the three genuine homepage directions in the same Chromium run.
             # The preview uses the repository's original portrait and real project assets;
             # all project artwork retains its explicit provenance caption.
@@ -181,17 +231,64 @@ def main() -> int:
                     response = page.goto(origin + "/", wait_until="domcontentloaded", timeout=25000)
                     if not response or response.status != 200:
                         failures.append(f"robotics [{name}] homepage did not return HTTP 200")
-                    page.get_by_role("button", name="Explore robotics simulation").click()
-                    page.get_by_role("heading", name="Beyond the Map").wait_for(state="visible")
-                    page.wait_for_timeout(1200)
+                    page.get_by_role("button", name="Explore my robotics world").click()
+                    page.locator(".pg-campus-flight").wait_for(state="visible")
+                    page.wait_for_timeout(700)
+                    page.screenshot(path=str(TARGET / f"robotics-flight-1-{name}.png"), full_page=False, animations="disabled")
+                    # The 3D model can finish its intro asynchronously while its
+                    # assets load. Use synchronous DOM clicks and accept a flight
+                    # that has already transitioned to the SLAM chapter.
+                    pause_state = page.evaluate("""() => {
+                      const button = document.querySelector('.pg-flight-pause');
+                      if (!button) return 'ended';
+                      button.click();
+                      return 'clicked';
+                    }""")
+                    if pause_state == "clicked":
+                        page.wait_for_timeout(120)
+                        paused = page.evaluate("""() => {
+                          const button = document.querySelector('.pg-flight-pause');
+                          return !button || button.getAttribute('aria-pressed') === 'true';
+                        }""")
+                        if not paused:
+                            failures.append(f"robotics [{name}] flight pause state did not update")
+                        page.screenshot(path=str(TARGET / f"robotics-flight-paused-{name}.png"), full_page=False, animations="disabled")
+                        page.evaluate("""() => {
+                          const button = document.querySelector('.pg-flight-pause');
+                          if (button && button.textContent.includes('Resume')) button.click();
+                        }""")
+                    page.wait_for_timeout(1900)
+                    page.screenshot(path=str(TARGET / f"robotics-flight-3-{name}.png"), full_page=False, animations="disabled")
+                    page.wait_for_timeout(1900)
+                    page.screenshot(path=str(TARGET / f"robotics-flight-5-{name}.png"), full_page=False, animations="disabled")
+                    page.locator(".pg-intro-overlay").wait_for(state="visible", timeout=12000)
+                    page.get_by_role("heading", name="Beyond the Map").wait_for(state="visible", timeout=3000)
                     if not page.get_by_text("SYNTHETIC 2D SLAM", exact=False).is_visible():
                         failures.append(f"robotics [{name}] SLAM diagnostics are not visible")
                     page.screenshot(path=str(TARGET / f"robotics-slam-{name}.png"), full_page=False, animations="disabled")
-                    page.get_by_role("button", name="Drive simulation", exact=True).click()
-                    if not page.get_by_role("button", name="Autonomous demo").is_visible():
+                    # Keep the simulation open while checking its controls. The
+                    # autonomous route can finish on its own on faster machines.
+                    manual = page.evaluate("""() => {
+                      const button = [...document.querySelectorAll('.pg-intro-bottom button')]
+                        .find(candidate => candidate.textContent.includes('Drive simulation'));
+                      if (!button) return false;
+                      button.click();
+                      return true;
+                    }""")
+                    if manual:
+                        page.wait_for_function("""() => [...document.querySelectorAll('.pg-intro-bottom button')]
+                          .some(button => button.textContent.includes('Autonomous demo'))""", timeout=3000)
+                    if not manual or not page.get_by_role("button", name="Autonomous demo").is_visible():
                         failures.append(f"robotics [{name}] manual driving toggle failed")
-                    page.get_by_role("button", name="Open portfolio", exact=True).click()
-                    page.get_by_role("button", name="Open SLAM simulator").wait_for(state="visible")
+                    opened = page.evaluate("""() => {
+                      const button = document.querySelector('.pg-intro-top button');
+                      if (!button) return false;
+                      button.click();
+                      return true;
+                    }""")
+                    if not opened:
+                        failures.append(f"robotics [{name}] portfolio shortcut disappeared before activation")
+                    page.get_by_role("button", name="Open portfolio profile guide").wait_for(state="visible")
                     mission = page.get_by_role("heading", name="Engineering, in motion.")
                     mission.scroll_into_view_if_needed()
                     play = page.get_by_role("button", name="Pause motion")
@@ -199,6 +296,10 @@ def main() -> int:
                     page.locator(".pg-model-status").wait_for(state="hidden", timeout=15000)
                     page.wait_for_timeout(1200)
                     page.screenshot(path=str(TARGET / f"robotics-arm-{name}.png"), full_page=False, animations="disabled")
+                    page.get_by_role("button", name="Exit robotics experience").click()
+                    page.wait_for_timeout(200)
+                    if page.locator(".pg-campus-flight").count() != 0:
+                        failures.append(f"robotics [{name}] exit did not dispose the optional 3D experience")
                     if errors:
                         failures.append(f"robotics [{name}] JavaScript errors: {errors[:2]}")
                 except Exception as exc:

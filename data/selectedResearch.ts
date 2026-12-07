@@ -1,7 +1,6 @@
-export const selectedProjectSlugs = ["safecrossai", "dynnav", "aegis-vio", "adaptive-multimodal-slam"] as const;
-export const independentProjectSlugs = selectedProjectSlugs.slice(1);
+/** The only research case studies intended for public presentation. */
+export const selectedProjectSlugs = ["safecrossai", "dynnav"] as const;
 export const researchAxes = [
-  { title: "Predictive perception", question: "How can autonomous systems anticipate human motion under uncertainty?", methods: "Trajectory forecasting · multimodal context · probabilistic prediction", slugs: ["safecrossai"] },
-  { title: "Reliable state estimation", question: "How can robots detect estimator degradation and adapt to unreliable sensing?", methods: "Visual–inertial odometry · consistency diagnostics · adaptive sensor fusion", slugs: ["aegis-vio", "adaptive-multimodal-slam"] },
-  { title: "Recoverability-aware navigation", question: "How can planners preserve feasible retreat and recovery options as environments change?", methods: "Online replanning · risk · recoverability", slugs: ["dynnav"] },
+  { title: "Human motion forecasting", question: "How can an autonomous system anticipate a vulnerable road user's motion from trajectory history and scene context?", methods: "Deep learning · multimodal context · deterministic and probabilistic forecasting", slugs: ["safecrossai"] },
+  { title: "Recoverability-aware navigation", question: "How does executed action history change a robot's ability to return when future topology can change?", methods: "History-conditioned planning · online replanning · risk and recoverability", slugs: ["dynnav"] },
 ] as const;

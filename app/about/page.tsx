@@ -3,8 +3,9 @@ import Image from "next/image";
 import Link from "next/link";
 import { SiteNav } from "@/components/portfolio/SiteNav";
 import { Footer } from "@/components/portfolio/Footer";
+import { canonicalUrl } from "@/lib/site";
 
-export const metadata: Metadata = { title: "About", description: "Education and professional background of Panagiota Grosdouli." };
+export const metadata: Metadata = { title: "About", description: "Education and professional background of Panagiota Grosdouli.", alternates: { canonical: canonicalUrl("/about/") } };
 const base = process.env.GITHUB_ACTIONS === "true" ? "/personalportfolio" : "";
 
 export default function AboutPage() {

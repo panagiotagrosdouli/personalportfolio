@@ -1,22 +1,22 @@
 import { describe, expect, it } from "vitest";
 import { featuredStudies } from "../data/featuredResearch";
 import { projectMedia } from "../data/projectMedia";
-import { projectMap, projects } from "../data/projects";
+import { projects } from "../data/projects";
+import { dynNavEvidence, publicResearch } from "../data/publicResearch";
+import { selectedProjectSlugs } from "../data/selectedResearch";
 
 describe("portfolio research integrity", () => {
-  it("uses a unique four-study editorial selection", () => {
-    expect(featuredStudies).toHaveLength(4);
+  it("publishes only the diploma thesis and DynNav", () => {
+    expect(selectedProjectSlugs).toEqual(["safecrossai", "dynnav"]);
+    expect(publicResearch.map((study) => study.slug)).toEqual(["safecrossai", "dynnav"]);
+    expect(featuredStudies.map((study) => study.href)).toEqual(["/projects/safecrossai", "/projects/dynnav"]);
     expect(new Set(featuredStudies.map(study => study.href)).size).toBe(featuredStudies.length);
   });
-  it("links only to supported static research routes", () => {
-    const fixedRoutes = new Set([
-      "/projects/predictive-ros2-delivery-robot",
-      "/projects/ros2-risk-aware-navigation",
-    ]);
+  it("links featured studies only to the two public routes", () => {
     for (const study of featuredStudies) {
       expect(study.href.startsWith("/projects/")).toBe(true);
       const slug = study.href.split("/")[2];
-      expect(projectMap[slug] || fixedRoutes.has(study.href)).toBeTruthy();
+      expect(selectedProjectSlugs.includes(slug as (typeof selectedProjectSlugs)[number])).toBe(true);
       expect(study.image.startsWith("/")).toBe(true);
       expect(study.alt.length).toBeGreaterThan(15);
       expect(study.provenance.length).toBeGreaterThan(10);
@@ -41,5 +41,11 @@ describe("portfolio research integrity", () => {
       expect(project.scientificQuestion.length).toBeGreaterThan(15);
       expect(project.limitations.length).toBeGreaterThan(0);
     }
+  });
+  it("states DynNav evidence boundaries alongside computational results", () => {
+    expect(dynNavEvidence.findings).toHaveLength(3);
+    expect(dynNavEvidence.findingsNote).toMatch(/synthetic/i);
+    expect(dynNavEvidence.limitations.join(" ")).toMatch(/physical-robot efficacy/i);
+    expect(dynNavEvidence.limitations.join(" ")).toMatch(/safety guarantee/i);
   });
 });
