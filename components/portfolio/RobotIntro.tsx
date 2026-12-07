@@ -186,7 +186,7 @@ export function RobotIntro() {
         scanned=advanceCourtyardSimulation(sim,command)||scanned;
         accumulator-=SLAM_DT;
       }
-      const {truth,estimate,biasedOdometry,beams,trail}=sim;
+      const {truth,estimate,rawOdometry:biasedOdometry,beams,trail}=sim;
       window.dispatchEvent(new CustomEvent("pg-slam-motion",{detail:{...truth}}));
       window.dispatchEvent(new CustomEvent("pg-slam-wheels",{detail:{left:sim.leftWheel,right:sim.rightWheel}}));
       // Keep each range scan fixed at its own acquisition pose.
@@ -211,7 +211,7 @@ export function RobotIntro() {
       }
       if(sim.time-lastTelemetry>=.25||(nextStage===3&&lastTelemetry<sim.time)){
         lastTelemetry=sim.time;
-        setStats({scans:sim.scans,cells:observedCells,error:Math.hypot(estimate.x-sim.scanPose.x,estimate.y-sim.scanPose.y),drift:Math.hypot(biasedOdometry.x-truth.x,biasedOdometry.y-truth.y),edges:edgeCount,velocity:sim.linearVelocity,limited:sim.limited,rmse:simulationDiagnostics(sim).positionRmse,baselineRmse:simulationDiagnostics(sim).baselineRmse,headingRmse:simulationDiagnostics(sim).headingRmseDeg,waypoint:Math.min(sim.waypoint-1,route.length-1),simTime:sim.time,blocked:sim.blockedSteps,support:sim.scanSupport,observability:sim.observability,recovery:sim.recoveryAttempts,recovering:sim.recoveryTicks>0});
+        setStats({scans:sim.scans,cells:observedCells,error:Math.hypot(estimate.x-sim.scanPose.x,estimate.y-sim.scanPose.y),drift:Math.hypot(biasedOdometry.x-truth.x,biasedOdometry.y-truth.y),edges:edgeCount,velocity:sim.linearVelocity,limited:sim.limited,rmse:simulationDiagnostics(sim).positionRmse,baselineRmse:simulationDiagnostics(sim).rawOdometryRmse,headingRmse:simulationDiagnostics(sim).headingRmseDeg,waypoint:Math.min(sim.waypoint-1,route.length-1),simTime:sim.time,blocked:sim.blockedSteps,support:sim.scanSupport,observability:sim.observability,recovery:sim.recoveryAttempts,recovering:sim.recoveryTicks>0});
       }
 
       if (mapDirty && occupancyContext) {
@@ -227,6 +227,13 @@ export function RobotIntro() {
         mapDirty = false;
       }
       context.drawImage(occupancyCanvas, 0, 0);
+      // Keep diagnostic trajectories distinct from occupancy probabilities.
+      if(engineeringRef.current){
+        for(const [poses,color,dash] of [[sim.truthTrail,"#e8ebee",[6,5]],[sim.rawTrail,"#e6ad68",[3,5]]] as const){
+          context.save();context.strokeStyle=color;context.lineWidth=1.6;context.setLineDash([...dash]);context.beginPath();
+          poses.forEach((p,i)=>i?context.lineTo(p.x,p.y):context.moveTo(p.x,p.y));context.stroke();context.restore();
+        }
+      }
       context.strokeStyle = "#4bc7d7";
       context.lineWidth = 2;
       context.beginPath();
@@ -399,9 +406,9 @@ export function RobotIntro() {
           <div><span>SLAM POSITION ERROR</span><strong>{(stats.error*SCENE_SCALE).toFixed(3)} m*</strong></div>
           <div><span>ODOMETRY BASELINE ERROR</span><strong>{(stats.drift*SCENE_SCALE).toFixed(3)} m*</strong></div>
           <div><span>SOBEL EDGE PIXELS</span><strong>{stats.edges}</strong></div>
-          <div><span>SLAM POSITION RMSE</span><strong>{stats.rmse.toFixed(3)} m*</strong></div>
-           <div><span>ODOMETRY POSITION RMSE</span><strong>{stats.baselineRmse.toFixed(3)} m*</strong></div>
-           <div><span>HEADING RMSE</span><strong>{stats.headingRmse.toFixed(2)}°</strong></div>
+          <div><span>SLAM POSITION RMSE</span><strong>{stats.scans?`${stats.rmse.toFixed(3)} m*`:"—"}</strong></div>
+           <div><span>ODOMETRY POSITION RMSE</span><strong>{stats.scans?`${stats.baselineRmse.toFixed(3)} m*`:"—"}</strong></div>
+           <div><span>HEADING RMSE</span><strong>{stats.scans?`${stats.headingRmse.toFixed(2)}°`:"—"}</strong></div>
            <div><span>SCAN SAMPLES</span><strong>{stats.scans}</strong></div>
           <div><span>LINEAR SPEED</span><strong>{stats.velocity.toFixed(1)} u/s</strong></div>
           <div><span>LiDAR BRAKING</span><strong>{stats.limited ? "LIMITING" : "CLEAR"}</strong></div>
@@ -412,7 +419,7 @@ export function RobotIntro() {
           <div><span>RECOVERY ATTEMPTS</span><strong>{stats.recovery}{stats.recovering ? " · TURNING" : ""}</strong></div>
           <div><span>SIMULATION TIME</span><strong>{stats.simTime.toFixed(1)} s</strong></div>
         </div>
-        <p className="pg-sim-legend">Map and pose marker: SLAM estimate · white outline: simulated ground truth · amber: biased odometry baseline. * Metres use the illustrative rendering scale (1 u = 0.012 m), not surveyed distances. RMSE is sampled at scan updates in the known initial frame. The biased odometry baseline has deliberately larger drift; this is a demonstration, not a controlled comparison of identical odometry inputs. Camera imagery is synthetic. The 3D TurtleBot shows simulated ground truth; the map marker shows the estimated pose. Cyan 3D rays show noisy LiDAR measurements in the shared courtyard geometry, inspired by a campus photograph; dimensions are illustrative.</p>
+        <p className="pg-sim-legend">Map and pose marker: SLAM estimate · white outline: simulated ground truth · amber: uncorrected odometry baseline. * Metres use the illustrative rendering scale (1 u = 0.012 m), not surveyed distances. RMSE is sampled at scan updates in the known initial frame. The uncorrected odometry baseline integrates the same biased encoder increments as the scan-corrected estimator, without scan updates. Dashed white and amber paths indicate simulated truth and uncorrected odometry. Camera imagery is synthetic. The 3D TurtleBot shows simulated ground truth; the map marker shows the estimated pose. Cyan 3D rays show noisy LiDAR measurements in the shared courtyard geometry, inspired by a campus photograph; dimensions are illustrative.</p>
       </>}
       {stage!==3 && <div className="pg-camera-panel" aria-label="SLAM camera controls">
         <span>CAMERA VIEW</span>

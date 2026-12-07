@@ -180,7 +180,7 @@ export function createCourtyardSimulation(seed=2026) {
   const random=()=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296;};
   const map=new Float32Array(NX*NY),beams=noisyScan(truth,random);
   integrate(map,truth,beams); // known initial pose, not subsequent ground truth
-  return {truth,estimate:{...truth},odometry:{...truth},biasedOdometry:{...truth},
+  return {truth,estimate:{...truth},odometry:{...truth},biasedOdometry:{...truth},rawOdometry:{...truth},truthTrail:[{...truth}] as Pose[],rawTrail:[{...truth}] as Pose[],rawSquaredError:0,
     scanPose:{...truth},map,beams,random,trail:[{...truth}] as Pose[],
     waypoint:1,scans:0,steps:0,time:0,squaredError:0,baselineSquaredError:0,headingSquaredError:0,linearVelocity:0,
     angularVelocity:0,leftWheel:0,rightWheel:0,blockedSteps:0,limited:false,
@@ -224,6 +224,7 @@ export function advanceCourtyardSimulation(sim:CourtyardSimulation,command?:Driv
   if(!moved){sim.linearVelocity=0;sim.blockedSteps++;}
   const distance=moved?requestedDistance:0;
   sim.biasedOdometry=advancePose(sim.biasedOdometry,distance*1.045,yawDelta*1.06);
+  sim.rawOdometry=advancePose(sim.rawOdometry,distance*1.012,yawDelta*1.018);
   sim.odometry=advancePose(sim.odometry,distance*1.012,yawDelta*1.018);
   const wheels=wheelTravel(distance*SCENE_SCALE,yawDelta,.17,.72);
   sim.leftWheel+=wheels.left;sim.rightWheel+=wheels.right;
@@ -238,9 +239,12 @@ export function advanceCourtyardSimulation(sim:CourtyardSimulation,command?:Driv
   sim.observability=scanObservability(sim.map,sim.estimate,sim.beams);
   integrate(sim.map,sim.estimate,sim.beams);
   sim.trail.push({...sim.estimate});
+  sim.truthTrail.push({...sim.truth});sim.rawTrail.push({...sim.rawOdometry});
+  if(sim.truthTrail.length>180)sim.truthTrail.shift();if(sim.rawTrail.length>180)sim.rawTrail.shift();
   if(sim.trail.length>180)sim.trail.shift();
   sim.scans++;
   sim.squaredError+=(sim.estimate.x-sim.truth.x)**2+(sim.estimate.y-sim.truth.y)**2;
+  sim.rawSquaredError+=(sim.rawOdometry.x-sim.truth.x)**2+(sim.rawOdometry.y-sim.truth.y)**2;
   sim.baselineSquaredError+=(sim.biasedOdometry.x-sim.truth.x)**2+(sim.biasedOdometry.y-sim.truth.y)**2;
   sim.headingSquaredError+=angleResidual(sim.estimate.a,sim.truth.a)**2;
   return true;
@@ -252,5 +256,5 @@ export function courtyardRouteComplete(sim:CourtyardSimulation){
 // Online ground-truth diagnostics, in the shared initial coordinate frame (no alignment fit).
 export function simulationDiagnostics(sim: CourtyardSimulation) {
   const n=Math.max(1,sim.scans);
-  return { samples:sim.scans, positionRmse:Math.sqrt(sim.squaredError/n)*SCENE_SCALE, baselineRmse:Math.sqrt(sim.baselineSquaredError/n)*SCENE_SCALE, headingRmseDeg:Math.sqrt(sim.headingSquaredError/n)*180/Math.PI };
+  return { samples:sim.scans, positionRmse:Math.sqrt(sim.squaredError/n)*SCENE_SCALE, rawOdometryRmse:Math.sqrt(sim.rawSquaredError/n)*SCENE_SCALE, baselineRmse:Math.sqrt(sim.baselineSquaredError/n)*SCENE_SCALE, headingRmseDeg:Math.sqrt(sim.headingSquaredError/n)*180/Math.PI };
 }
