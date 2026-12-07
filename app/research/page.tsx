@@ -6,11 +6,10 @@ import { projectMap } from "@/data/projects";
 
 export const metadata: Metadata = {
   title: "Research",
-  description: "Diploma thesis on vulnerable road-user trajectory prediction and DynNav, a recoverability-aware navigation project.",
+  description: "Research in human-motion forecasting, robotic perception and recoverability-aware navigation.",
 };
 
-const thesis = projectMap["safecrossai"];
-const dynnav = projectMap["dynnav"];
+const selected = [projectMap.safecrossai, projectMap.dynnav];
 
 export default function ResearchPage() {
   return (
@@ -18,27 +17,22 @@ export default function ResearchPage() {
       <SiteNav />
       <article className="clean-wrap clean-projects-body">
         <header className="clean-projects-head">
-          <p className="clean-label">Research work</p>
-          <h1 className="clean-page-title">Research</h1>
-          <p className="max-w-3xl text-sm leading-7 text-[var(--clean-muted)]">
-            Two projects connect prediction about people with planning that preserves a robot’s options.
-          </p>
+          <p className="clean-label">Research direction / Autonomous systems</p>
+          <h1 className="clean-page-title">Reasoning under uncertainty.</h1>
+          <p className="pg-case-lead">My research connects prediction about people with planning that preserves a robot’s options. I am interested in transparent evaluation and autonomy that remains reliable when observations or routes change.</p>
+          <div className="pg-research-flow" aria-label="Research themes"><div><span>01</span><strong>Perceive</strong><p>Extract meaningful observations from a changing environment.</p></div><div><span>02</span><strong>Predict</strong><p>Forecast human motion and represent uncertainty.</p></div><div><span>03</span><strong>Plan</strong><p>Account for risk and recoverability before committing to a route.</p></div></div>
         </header>
-
-        <section className="clean-section" aria-labelledby="thesis-project-title">
-          <p className="clean-label">Diploma thesis · Completed 2026</p>
-          <h2 id="thesis-project-title" className="mt-3 font-serif text-3xl font-semibold">{thesis.title}</h2>
-          <p className="mt-4 max-w-3xl text-sm leading-7 text-[var(--clean-muted)]">{thesis.overview}</p>
-          <Link className="clean-link mt-5 inline-block" href="/projects/safecrossai">Thesis details ↗</Link>
-        </section>
-
-        <section className="clean-section" aria-labelledby="dynnav-project-title">
-          <p className="clean-label">Independent robotics research · 2025–present</p>
-          <h2 id="dynnav-project-title" className="mt-3 font-serif text-3xl font-semibold">{dynnav.shortTitle}</h2>
-          <p className="mt-4 max-w-3xl text-sm leading-7 text-[var(--clean-muted)]">{dynnav.overview}</p>
-          <p className="mt-4 max-w-3xl text-sm leading-7 text-[var(--clean-muted)]">{dynnav.scientificQuestion}</p>
-          <a className="clean-link mt-5 inline-block" href={dynnav.repositoryUrl} target="_blank" rel="noreferrer">DynNav repository ↗</a>
-        </section>
+        {selected.map((project, index) => (
+          <section className="clean-section pg-research-highlight" key={project.slug} aria-labelledby={project.slug + "-title"}>
+            <div className="pg-case-kicker"><p className="clean-label">0{index + 1} / {project.year}</p><span className="pg-status">{project.status}</span></div>
+            <h2 id={project.slug + "-title"} className="font-serif text-3xl font-semibold">{project.title}</h2>
+            <p className="pg-case-lead">{project.overview}</p>
+            <h3 className="pg-mini-heading">Scientific question</h3><p className="pg-case-lead">{project.scientificQuestion}</p>
+            <div className="pg-tag-list">{project.methodology.map(method => <span key={method}>{method}</span>)}</div>
+            <div className="clean-actions"><Link className="clean-primary" href={"/projects/" + project.slug}>Read case study ↗</Link>{project.repositoryUrl && <a className="clean-link" href={project.repositoryUrl} target="_blank" rel="noreferrer">Source repository ↗</a>}</div>
+          </section>
+        ))}
+        <section className="clean-section"><p className="clean-label">Research opportunities</p><h2 className="font-serif text-3xl font-semibold">Build reliable systems together.</h2><p className="pg-case-lead">I am seeking opportunities to contribute to robotics, machine learning and computer vision research.</p><div className="clean-actions"><Link className="clean-primary" href="/contact">Get in touch ↗</Link><Link className="clean-link" href="/cv">Curriculum vitae ↗</Link></div></section>
       </article>
       <Footer />
     </main>
