@@ -6,7 +6,7 @@ import { CampusFlight } from "./CampusFlight";
 
 // Reset on a new document visit, not on internal client-side navigation.
 let introductionSeen = false;
-const WELCOME = "Meet Panagiota Grosdouli, an Electrical and Computer Engineer passionate about robotics, artificial intelligence, machine learning and computer vision. Welcome to her world.";
+const WELCOME = "Every journey begins somewhere. Mine began at Democritus University of Thrace, known as DUTH, a public university in Greece, where I studied Electrical and Computer Engineering in Xanthi. Through engineering, I discovered the fascinating relationship between perception, intelligence and motion. My studies led to practical experience in robotics and computer vision during my internship in 2025. After completing my five-year Integrated MEng in 2026, I carry that same curiosity into the next chapter of my professional journey. Welcome to my world.";
 const phases = [
   "03 / UNDERSTAND · DUTH courtyard · simulated SLAM",
   "03 / UNDERSTAND · geometric LiDAR and noisy odometry",
@@ -436,10 +436,10 @@ export function RobotIntro() {
         <p className="clean-label">A reduced-motion introduction</p>
         <h2 id="reduced-story-title">A journey through robotics</h2>
         <ol>
-          <li><strong>Where it all began.</strong> A drone takes off in a university-inspired setting.</li>
+          <li><strong>Where it all began.</strong> The journey begins in Xanthi, Greece, in a simulated environment inspired by the engineering campus of Democritus University of Thrace (DUTH).</li>
           <li><strong>Perceive.</strong> Geometric range observations reveal the surrounding architecture.</li>
           <li><strong>Understand.</strong> A mobile robot builds a map and estimates its position.</li>
-          <li><strong>Meet Panagiota.</strong> A friendly humanoid introduces her work and welcomes you in.</li>
+          <li><strong>Meet Panagiota.</strong> A friendly humanoid connects her academic journey, industry experience and passion for robotics.</li>
         </ol>
         <button ref={summaryClose} type="button" onClick={finish}>Continue to portfolio</button>
         <button type="button" onClick={toggleNarration}>{voice ? "Stop narration" : "Listen to the welcome"}</button>
