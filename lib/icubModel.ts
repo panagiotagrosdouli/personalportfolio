@@ -77,6 +77,13 @@ async function loadUrdfRobot(basePath: string, model: "icub" | "turtlebot3", lab
   const gltf = new GLTFLoader();
   const stl = new STLLoader();
   const pending: Promise<void>[] = [];
+  const optimizedMeshes=new Set<string>();
+  if(model==="turtlebot3"){
+    try{
+      const manifest=await fetch(basePath+"/models/turtlebot3/meshes/meshes/optimized-meshes.json");
+      if(manifest.ok){const entries:unknown=await manifest.json();if(Array.isArray(entries))for(const entry of entries)if(typeof entry==="string")optimizedMeshes.add(entry);}
+    }catch{ /* Source STL remains available on every deployment. */ }
+  }
   for (const link of Array.from(document.querySelectorAll("link"))) {
     const name = link.getAttribute("name");
     if (!name) continue;
@@ -101,16 +108,18 @@ async function loadUrdfRobot(basePath: string, model: "icub" | "turtlebot3", lab
       const material = linkMaterial(visual, materials) ?? new THREE.MeshStandardMaterial({ color: 0x87939b, metalness: 0.28, roughness: 0.56 });
       const extension = convertedModel ? "glb" : sourceExtension;
       if (extension === "stl") {
-        pending.push(gltf.loadAsync(url.replace(/\.stl$/i,".glb")).then((asset)=>{
-          asset.scene.traverse(object=>{if(object instanceof THREE.Mesh){object.material=material;object.castShadow=true;object.receiveShadow=true;}});
-          visualGroup.add(asset.scene);
-        }).catch(()=>stl.loadAsync(url).then((geometry) => {
+        const loadOriginal=()=>stl.loadAsync(url).then((geometry)=>{
           if (!geometry.getAttribute("normal")) geometry.computeVertexNormals();
           const object = new THREE.Mesh(geometry, material);
           object.castShadow = true;
           object.receiveShadow = true;
           visualGroup.add(object);
-        })));
+        });
+        const relative=url.split("/meshes/meshes/").pop()??"";
+        pending.push(optimizedMeshes.has(relative)?gltf.loadAsync(url.replace(/\.stl$/i,".glb")).then((asset)=>{
+          asset.scene.traverse(object=>{if(object instanceof THREE.Mesh){object.material=material;object.castShadow=true;object.receiveShadow=true;}});
+          visualGroup.add(asset.scene);
+        }).catch(loadOriginal):loadOriginal());
       } else if (extension === "glb") {
         pending.push(gltf.loadAsync(url).then((asset) => {
           asset.scene.traverse((object) => {
