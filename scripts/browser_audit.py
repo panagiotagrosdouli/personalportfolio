@@ -204,13 +204,16 @@ def main() -> int:
                     if not response or response.status != 200:
                         failures.append(f"robotics [{name}] homepage did not return HTTP 200")
                     page.get_by_role("button", name="Replay the cinematic experience").click()
-                    page.locator(".pg-intro-overlay").wait_for(state="visible", timeout=20000)
-                    # Pin the SLAM route in manual mode before inspecting its
-                    # controls, so the autonomous route cannot unmount mid-click.
-                    drive = page.get_by_role("button", name="Drive simulation", exact=True)
-                    drive.wait_for(state="visible", timeout=10000)
-                    drive.evaluate("el => el.click()")
-                    page.get_by_role("button", name="Autonomous demo", exact=True).wait_for(state="visible", timeout=3000)
+                    # Pin the route the first browser frame it becomes available;
+                    # the autonomous demo must not disappear during control QA.
+                    page.wait_for_function("""() => {
+                      const button = [...document.querySelectorAll('.pg-intro-bottom button')]
+                        .find(el => el.textContent.trim() === 'Drive simulation');
+                      if (!button) return false;
+                      button.click();
+                      return true;
+                    }""", timeout=22000)
+                    page.wait_for_function("() => [...document.querySelectorAll('.pg-intro-bottom button')].some(el => el.textContent.trim() === 'Autonomous demo')", timeout=2000)
                     if not page.get_by_text("SYNTHETIC 2D SLAM", exact=False).is_visible():
                         failures.append(f"robotics [{name}] SLAM diagnostics are not visible")
                     engineering = page.get_by_role("button", name="Engineering details", exact=True)
@@ -298,16 +301,16 @@ def main() -> int:
                 render_host = cinematic.locator(".pg-campus-render")
                 # Poll model readiness and scene phase together. Starting a
                 # second wait after the GLB finishes can miss a short scene.
-                cinematic.wait_for_function("() => {const e=document.querySelector('.pg-campus-render');return e?.dataset.droneReady==='true' && e?.dataset.storyScene==='takeoff' && Number(e?.dataset.flightProgress || 1)<0.54 && Boolean(e?.dataset.dronePosition);}", timeout=20000)
+                cinematic.wait_for_function("() => {const e=document.querySelector('.pg-campus-render');const progress=Number(e?.dataset.flightProgress ?? 1);return e?.dataset.droneReady==='true' && e?.dataset.storyScene==='takeoff' && progress>=0 && progress<0.12 && Boolean(e?.dataset.dronePosition);}", timeout=20000)
                 if render_host.get_attribute("data-drone-ready") != "true":
                     failures.append("cinematic [desktop] local drone model failed to load")
                 if int(render_host.get_attribute("data-drone-mesh-count") or "0") < 1:
                     failures.append("cinematic [desktop] drone model has no rendered mesh")
-                cinematic.screenshot(path=str(TARGET / "00-automatic-introduction.png"), full_page=False)
+                cinematic.screenshot(path=str(TARGET / "00-automatic-introduction.png"), full_page=False, animations="disabled", timeout=5000)
                 if not cinematic.locator(".pg-campus-caption p").is_visible() or "Where it all began." not in cinematic.locator(".pg-campus-caption p").inner_text():
                     failures.append("cinematic [scene 1] DUTH introduction caption is missing")
                 takeoff_position = cinematic.locator(".pg-campus-render").get_attribute("data-drone-position")
-                cinematic.screenshot(path=str(TARGET / "01-duth-takeoff.png"), full_page=False)
+                cinematic.screenshot(path=str(TARGET / "01-duth-takeoff.png"), full_page=False, animations="disabled", timeout=5000)
                 cinematic.wait_for_function("() => {const e=document.querySelector('.pg-campus-render');return e?.dataset.storyScene==='perception' && Number(e?.dataset.pointCloudSamples || 0)>0 && Number(e?.dataset.architectureHits || 0)>0;}", timeout=10000)
                 if not cinematic.evaluate("Number(document.querySelector('.pg-campus-render')?.dataset.pointCloudSamples || 0) > 0"):
                     failures.append("cinematic [aerial] point cloud did not receive any geometric hits")
@@ -318,20 +321,20 @@ def main() -> int:
                     failures.append(f"cinematic [aerial] drone did not move from takeoff: {takeoff_position} -> {flight_position}")
                 if cinematic.locator(".pg-campus-render").get_attribute("data-environment-ready") != "true":
                     failures.append(f"cinematic [HDRI] environment failed to load; asset responses: {cinematic_asset_responses}")
-                cinematic.screenshot(path=str(TARGET / "02-aerial-perception.png"), full_page=False)
+                cinematic.screenshot(path=str(TARGET / "02-aerial-perception.png"), full_page=False, animations="disabled", timeout=5000)
                 cinematic.locator(".pg-intro-overlay").wait_for(state="visible", timeout=12000)
                 cinematic.wait_for_function("() => {const e=document.querySelector('.pg-campus-render');return e?.dataset.turtlebotReady==='true' && e?.dataset.turtlebotVisible==='true' && e?.dataset.cameraSubject==='turtlebot3' && ['1','2'].includes(e?.dataset.storyStage);}", timeout=10000)
                 if int(render_host.get_attribute("data-turtlebot-mesh-count") or "0") < 1:
                     failures.append("cinematic [SLAM] TurtleBot model has no rendered mesh")
                 if not cinematic.evaluate("Boolean(document.querySelector('.pg-campus-render')?.dataset.slamPose)"):
                     failures.append("cinematic [SLAM] mobile model received no estimated pose")
-                cinematic.screenshot(path=str(TARGET / "03-mobile-slam.png"), full_page=False)
+                cinematic.screenshot(path=str(TARGET / "03-mobile-slam.png"), full_page=False, animations="disabled", timeout=5000)
                 cinematic.wait_for_function("() => {const e=document.querySelector('.pg-campus-render');return e?.dataset.storyStage==='3' && e?.dataset.icubReady==='true' && e?.dataset.humanoidVisible==='true' && e?.dataset.cameraSubject==='humanoid' && e?.dataset.humanoidGreeting==='true';}", timeout=12000)
                 if int(render_host.get_attribute("data-icub-mesh-count") or "0") < 1:
                     failures.append("cinematic [scene 4] humanoid model has no rendered mesh")
                 if not cinematic.get_by_text("04 / MEET PANAGIOTA", exact=True).is_visible():
                     failures.append("cinematic [scene 4] humanoid greeting title was not visible")
-                cinematic.screenshot(path=str(TARGET / "04-humanoid-greeting.png"), full_page=False)
+                cinematic.screenshot(path=str(TARGET / "04-humanoid-greeting.png"), full_page=False, animations="disabled", timeout=5000)
                 cinematic.locator(".pg-intro-overlay").wait_for(state="hidden", timeout=7000)
                 cinematic.wait_for_function("() => !document.querySelector('.pg-campus-render')", timeout=5000)
                 elapsed = cinematic.evaluate("(performance.now() - window.__introStartedAt) / 1000")
@@ -344,7 +347,7 @@ def main() -> int:
                     failures.append("cinematic [handoff] authentic portrait or persistent robot was missing")
                 if cinematic.locator(".pg-campus-flight, .pg-live-map, .pg-intro-overlay").count():
                     failures.append("cinematic [handoff] campus, SLAM map or cinematic overlay remained on the portfolio")
-                cinematic.screenshot(path=str(TARGET / "05-professional-homepage.png"), full_page=False)
+                cinematic.screenshot(path=str(TARGET / "05-professional-homepage.png"), full_page=False, animations="disabled", timeout=5000)
                 if cinematic_errors:
                     failures.append(f"cinematic [desktop] JavaScript errors: {cinematic_errors[:3]}")
             except Exception as exc:

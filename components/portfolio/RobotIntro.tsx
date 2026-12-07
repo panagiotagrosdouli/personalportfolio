@@ -193,7 +193,8 @@ export function RobotIntro() {
         setStats({ scans, cells: map.reduce((count, value) => count + (Math.abs(value) > 0.2 ? 1 : 0), 0), error: Math.hypot(estimate.x - truth.x, estimate.y - truth.y), drift: Math.hypot(biasedOdometry.x - truth.x, biasedOdometry.y - truth.y), edges: edgeCount });
       }
 
-      if ((waypoint >= route.length || now - startedAt > 7500) && !manualRef.current && !doneAtRef.current) {
+      const elapsedRoute = now - startedAt;
+      if (((waypoint >= route.length && elapsedRoute > 4200) || elapsedRoute > 5200) && !manualRef.current && !doneAtRef.current) {
         doneAtRef.current = now;
         setStage(3);
       } else if (!doneAtRef.current && frames++ % 60 === 0) {
@@ -272,7 +273,7 @@ export function RobotIntro() {
       context.arc(truth.x, truth.y, 7, 0, Math.PI * 2);
       context.stroke();
 
-      if (doneAtRef.current && now - doneAtRef.current > 2400 && !manualRef.current) {
+      if (doneAtRef.current && now - doneAtRef.current > 4000 && !manualRef.current) {
         markIntroductionSeen();
         setActive(false);
         setFlight(false);

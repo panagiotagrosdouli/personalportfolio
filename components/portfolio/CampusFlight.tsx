@@ -596,12 +596,12 @@ export function CampusFlight({
         if (!start && modelReady) start = now;
         // Give the opening tableau enough time for the loaded aircraft to be
         // seen before the perception pass begins, even on a busy first render.
-        progress = motionAllowed && start ? Math.min(1, (now - start) / 8000) : 0;
+        progress = motionAllowed && start ? Math.min(1, (now - start) / 10500) : 0;
         element.dataset.flightProgress = progress.toFixed(3);
-        element.dataset.storyScene = progress < 0.54 ? "takeoff" : "perception";
+        element.dataset.storyScene = progress < 0.52 ? "takeoff" : "perception";
         element.dataset.cameraSubject = "drone";
-        if (storyMarker.current) storyMarker.current.textContent = progress < 0.54 ? "01 / THE BEGINNING" : "02 / PERCEIVE";
-        if (storyTitle.current) storyTitle.current.textContent = progress < 0.54 ? "Democritus University of Thrace" : "PERCEIVE";
+        if (storyMarker.current) storyMarker.current.textContent = progress < 0.52 ? "01 / THE BEGINNING" : "02 / PERCEIVE";
+        if (storyTitle.current) storyTitle.current.textContent = progress < 0.52 ? "Democritus University of Thrace" : "PERCEIVE";
         const lift = THREE.MathUtils.smoothstep(progress, 0.18, 0.52);
         const travel = THREE.MathUtils.clamp((progress - 0.32) / 0.68, 0, 1);
         drone.position.set(-travel * 7 + Math.sin(travel * Math.PI) * 0.8, 0.18 + lift * 7.5, 30 - travel * 42);
