@@ -134,7 +134,7 @@ export const researchNodes: ResearchNode[] = [
   },
   {
     id: "diploma-thesis",
-    label: "diploma-thesis",
+    label: "Diploma thesis",
     kind: "project",
     status: "Active",
     x: 86,
@@ -143,7 +143,7 @@ export const researchNodes: ResearchNode[] = [
     question: "Can infrastructure AI expose trajectory uncertainty for safer intersection decisions?",
     contribution: "Prediction, social-interaction, and risk utilities for intersection safety.",
     projectSlug: "diploma-thesis",
-    repoUrl: "https://github.com/panagiotagrosdouli/diploma-thesis",
+    repoUrl: "https://panagiotagrosdouli.github.io/personalportfolio/projects/diploma-thesis/",
     tags: ["Autonomous Driving", "Risk", "Human / Urban Interaction"],
     futureWork: ["Add public dataset loaders.", "Calibrate uncertainty in prediction outputs."],
   },
