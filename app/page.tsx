@@ -22,12 +22,12 @@ export default function Home() {
       <div className="clean-wrap">
         <section className="clean-intro cinematic-hero pg-narrative-hero">
           <div className="pg-hero-copy">
-            <p className="clean-label pg-edition">INDEPENDENT ENGINEERING &amp; RESEARCH</p>
+            <p className="clean-label pg-edition">ROBOTICS / INTELLIGENT SYSTEMS</p>
             <h1>Panagiota Grosdouli</h1>
             <p className="clean-lead">Electrical &amp; Computer Engineer</p>
-            <p className="pg-narrative-line">Engineering intelligence for the physical world.</p>
+            <p className="pg-narrative-line">Driven by curiosity. Inspired by robotics.</p>
             
-            <p className="research-intro">I am an Electrical and Computer Engineer with an Integrated MEng from Democritus University of Thrace (2026). My work brings together machine learning, computer vision and robotic perception.</p>
+            <p className="research-intro">I am an Electrical and Computer Engineer with an Integrated MEng from Democritus University of Thrace (2026). I am fascinated by how machines perceive, learn, move and interact with the physical world. Robotics brings my interests in software, mathematics, machine learning and computer vision together.</p>
             <div className="pg-sensor-strip" aria-label="Engineering fields"><span>Robotics</span><span>AI</span><span>Machine learning</span><span>Computer vision</span></div>
             <div className="clean-actions">
               <Link className="clean-primary" href="/projects/safecrossai">Explore my diploma thesis <span aria-hidden="true">↗</span></Link>
@@ -48,11 +48,11 @@ export default function Home() {
           </div>
         </section>
         <nav className="pg-world-index" aria-label="Explore the portfolio">
-          <Link href="/projects/safecrossai"><span>01 / SCIENTIFIC METHODOLOGY</span><strong>Understanding uncertainty</strong><small>Multimodal trajectory prediction ↗</small></Link>
+          <Link href="/about"><span>01 / MOTIVATION</span><strong>Why robotics fascinates me</strong><small>Perception, intelligence and motion ↗</small></Link>
           <Link href="/projects/safecrossai"><span>02 / DIPLOMA THESIS</span><strong>Predicting motion, improving safety</strong><small>Trajectory forecasting at smart intersections ↗</small></Link>
           <Link href="/about"><span>03 / BACKGROUND</span><strong>The person behind the work</strong><small>Education &amp; experience ↗</small></Link>
         </nav>
-        <section className="clean-section personal-practice" aria-labelledby="practice-heading"><div className="clean-section-title"><h2 id="practice-heading">What I do</h2></div><div className="practice-grid"><article><span aria-hidden="true">01</span><h3>Software engineering</h3><p>Python, C/C++, data processing and reproducible development workflows.</p></article><article><span aria-hidden="true">02</span><h3>Machine learning &amp; vision</h3><p>Model development, trajectory forecasting, image segmentation and evaluation.</p></article><article><span aria-hidden="true">03</span><h3>Robotic perception</h3><p>Applying computer vision to scene understanding for autonomous systems.</p></article></div></section>
+        <section className="clean-section personal-practice" aria-labelledby="practice-heading"><div className="clean-section-title"><h2 id="practice-heading">The disciplines behind robotics</h2></div><div className="practice-grid"><article><span aria-hidden="true">01</span><h3>Software engineering</h3><p>Python, C/C++, data processing and reproducible development workflows.</p></article><article><span aria-hidden="true">02</span><h3>Machine learning &amp; vision</h3><p>Model development, trajectory forecasting, image segmentation and evaluation.</p></article><article><span aria-hidden="true">03</span><h3>Robotic perception</h3><p>Applying computer vision to scene understanding for autonomous systems.</p></article></div></section>
         <section className="clean-section" aria-labelledby="thesis-heading">
           <div className="clean-section-title"><h2 id="thesis-heading">Diploma thesis</h2></div>
           <Link className="clean-thesis" href="/projects/safecrossai">
@@ -68,7 +68,7 @@ export default function Home() {
 
         <section className="clean-section clean-experience"><h2 className="font-serif text-3xl font-semibold">Experience</h2><div><h3 className="text-base font-semibold">OZZIE Robotics</h3><p className="mt-1 text-sm text-[var(--clean-muted)]">Robotics and Computer Vision Intern · July–August 2025</p><p className="mt-3 text-sm leading-7 text-[var(--clean-muted)]">Dataset preparation, annotation and evaluation of a YOLO-based semantic segmentation model for an autonomous delivery robot.</p></div></section>
 
-        <section className="clean-section pg-contact-band"><div><p className="clean-label">Next chapter</p><h2>Research, engineering &amp; collaboration.</h2><p>Explore my diploma thesis, engineering background and professional collaboration.</p></div><Link href="/contact" className="clean-primary">Get in touch ↗</Link></section>
+        <section className="clean-section pg-contact-band"><div><p className="clean-label">Next chapter</p><h2>Building intelligence for the physical world.</h2><p>I welcome conversations about robotics, perception, autonomous systems and scientific collaboration.</p></div><Link href="/contact" className="clean-primary">Get in touch ↗</Link></section>
       </div>
       <Footer />
       <RobotIntro />
