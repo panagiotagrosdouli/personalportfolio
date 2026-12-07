@@ -588,6 +588,7 @@ export function CampusFlight({
     // Mapped horizontal geometry, with an explicitly assumed vertical extent.
     // The local placement relative to the synthetic courtyard is not surveyed.
     let mappedReady=false;
+    const distantCampusGroups: THREE.Object3D[]=[];
     let flightLimit=42;
     const footprintAbort=new AbortController();
     element.dataset.campusGeometry="loading";
@@ -628,7 +629,7 @@ export function CampusFlight({
           }
           return out;
         };
-        const buildingGroup=new THREE.Group();buildingGroup.name="Mapped ECE wings and elevated connector";scene.add(buildingGroup);
+        const buildingGroup=new THREE.Group();buildingGroup.name="Mapped ECE wings and elevated connector";scene.add(buildingGroup);distantCampusGroups.push(buildingGroup);
         const bridgeMat=material(0xe4e6e1,.05,.79);
         let routeFootprintOverlap=false;
         const addPrism=(poly:THREE.Vector2[],bottom:number,top:number,name:string)=>{
@@ -703,7 +704,7 @@ export function CampusFlight({
         // spacing, floor elevations and facade dimensions are illustrative.
         const facadeGroup=new THREE.Group();
         facadeGroup.name="ECE reference-inspired architectural elevations";
-        scene.add(facadeGroup);
+        scene.add(facadeGroup);distantCampusGroups.push(facadeGroup);
         const glazing=new THREE.MeshPhysicalMaterial({color:0x71858c,metalness:.12,roughness:.19,clearcoat:.65,clearcoatRoughness:.16,envMapIntensity:1.15});
         const recessMat=material(0x353c3e,.05,.79);
         const frameMat=material(0x55595a,.45,.48);
@@ -1497,6 +1498,12 @@ export function CampusFlight({
       }
 
       const showSlamLab = !introMode.current && slamActive && introScene !== 3;
+      // Preserve the full aerial campus and normal-GPU rendering. On persistently
+      // constrained renderers, the independent local courtyard geometry is enough
+      // for SLAM and greeting; avoid drawing the distant decorative campus.
+      const localDetailOnly=!introMode.current&&slamActive&&reducedResolution&&slowFrames>=12;
+      for(const group of distantCampusGroups)group.visible=!localDetailOnly;
+      element.dataset.campusDetail=localDetailOnly?"local-courtyard":"full-campus";
       lab.visible = false;
       slamLab.visible = true;
       slamRays.visible = showSlamLab && Boolean(scanPose) && sensorBeams.length > 0;

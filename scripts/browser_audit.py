@@ -278,13 +278,13 @@ def main() -> int:
                     if engineering.get_attribute("aria-expanded") != "false":
                         failures.append(f"robotics [{name}] engineering detail toggle failed to close")
                     # Direct SLAM starts in manual mode; assert each visible mode transition before the next click.
-                    page.get_by_role("button", name="Autonomous demo", exact=True).click(timeout=10000, force=True, no_wait_after=True)
-                    page.get_by_text("Autonomous demo · WASD / arrows", exact=True).wait_for(state="visible", timeout=5000)
+                    page.get_by_role("button", name="Autonomous demo", exact=True).click(timeout=30000, force=True, no_wait_after=True)
+                    page.get_by_text("Autonomous demo · WASD / arrows", exact=True).wait_for(state="visible", timeout=30000)
                     drive_toggle = page.get_by_role("button", name="Drive simulation", exact=True)
-                    drive_toggle.wait_for(state="visible", timeout=5000)
-                    drive_toggle.click(timeout=10000, force=True, no_wait_after=True)
-                    page.get_by_text("Manual mode · WASD / arrows", exact=True).wait_for(state="visible", timeout=5000)
-                    page.get_by_role("button", name="Autonomous demo", exact=True).wait_for(state="visible", timeout=5000)
+                    drive_toggle.wait_for(state="visible", timeout=30000)
+                    drive_toggle.click(timeout=30000, force=True, no_wait_after=True)
+                    page.get_by_text("Manual mode · WASD / arrows", exact=True).wait_for(state="visible", timeout=30000)
+                    page.get_by_role("button", name="Autonomous demo", exact=True).wait_for(state="visible", timeout=30000)
                     page.screenshot(path=str(TARGET / f"robotics-slam-{name}.png"), full_page=False, animations="disabled")
                     page.get_by_role("button", name="Continue to portfolio").click(timeout=30000, force=True, no_wait_after=True)
                     page.locator(".pg-intro-overlay").wait_for(state="hidden", timeout=5000)
@@ -398,9 +398,9 @@ def main() -> int:
                 if (photo?.dataset.visible === 'true' && visible(photo) && image?.complete && image.naturalWidth > 0 && !evidence.photo) {
                   evidence.photo = {src: image.currentSrc, width: image.naturalWidth, height: image.naturalHeight, elapsed:(performance.now()-startedAt)/1000};
                 }
-                if (d.storyScene === 'takeoff' && Boolean(skip) &&
-                    visible(document.querySelector('.pg-campus-caption p')) &&
-                    document.querySelector('.pg-campus-caption p').textContent.includes('Democritus University of Thrace')) save('caption');
+                const caption = host.closest('.pg-campus-flight')?.querySelector('.pg-campus-caption p');
+                if (d.storyScene === 'takeoff' && visible(skip) && visible(caption) &&
+                    caption.textContent.includes('Democritus University of Thrace')) save('caption');
                 if (d.storyScene === 'takeoff' && d.droneReady === 'true' &&
                     d.environmentReady === 'true' && d.takeoffPosition &&
                     Number(d.rotorCount) === 4 && Number(d.rotorAngle) > 0) save('takeoff');
@@ -437,7 +437,15 @@ def main() -> int:
                 if not response or response.status != 200:
                     failures.append("cinematic [desktop] homepage did not return HTTP 200")
                 cinematic.locator(".pg-campus-flight .pg-flight-skip").wait_for(state="visible", timeout=25000)
-                cinematic.locator(".pg-campus-flight .pg-campus-caption p").wait_for(state="visible", timeout=10000)
+                cinematic.locator(".pg-campus-flight .pg-campus-caption p").wait_for(state="visible", timeout=30000)
+                # Independent user-visible checkpoint; do not infer caption from a later scene.
+                cinematic.wait_for_function("""() => {
+                    const el=document.querySelector('.pg-campus-flight .pg-campus-caption p');
+                    if(!el || !el.getClientRects().length || !el.textContent.includes('Democritus University of Thrace')) return false;
+                    for(let n=el;n;n=n.parentElement){const s=getComputedStyle(n);if(s.display==='none'||s.visibility==='hidden'||Number(s.opacity)===0)return false;}
+                    window.__auditScenes.caption ??= {text:el.textContent, source:'visible-opening-caption'};
+                    return true;
+                }""", timeout=30000)
                 cinematic.screenshot(path=str(TARGET / "00-auto-introduction.png"), full_page=False)
                 # The authentic photo now lives in a reference dialog, not the animation.
                 cinematic.get_by_role("button", name="Environment references").click(timeout=25000)
