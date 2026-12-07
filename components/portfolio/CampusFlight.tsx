@@ -259,12 +259,14 @@ export function CampusFlight({
     type CampusObstacle={name:string;bounds:THREE.Box3;triangle?:THREE.Triangle};
     const obstacles: CampusObstacle[] = [];
     // Exact triangle-vs-box narrow phase for the mapped polygon extrusion.
-    const intersectsObstacle=(bounds:THREE.Box3, obstacle:CampusObstacle)=>bounds.intersectsBox(obstacle.bounds)&&(!obstacle.triangle||new THREE.Box3(new THREE.Vector3(bounds.min.x-.08,-.01,bounds.min.z-.08),new THREE.Vector3(bounds.max.x+.08,.01,bounds.max.z+.08)).intersectsTriangle(obstacle.triangle));
+    const intersectsObstacle=(bounds:THREE.Box3, obstacle:CampusObstacle)=>bounds.intersectsBox(obstacle.bounds)&&(!obstacle.triangle||collisionFootprint.set(new THREE.Vector3(bounds.min.x-.08,-.01,bounds.min.z-.08),new THREE.Vector3(bounds.max.x+.08,.01,bounds.max.z+.08)).intersectsTriangle(obstacle.triangle));
     const cameraCollisionBox=new THREE.Box3();
+    const collisionFootprint=new THREE.Box3();
+    const cameraCollisionSize=new THREE.Vector3();
     const cameraIntersectsObstacle=(sphere:THREE.Sphere,obstacle:CampusObstacle)=>{
       if(!sphere.intersectsBox(obstacle.bounds))return false;
       if(!obstacle.triangle)return true;
-      return intersectsObstacle(cameraCollisionBox.setFromCenterAndSize(sphere.center,new THREE.Vector3().setScalar(sphere.radius*2)),obstacle);
+      return intersectsObstacle(cameraCollisionBox.setFromCenterAndSize(sphere.center,cameraCollisionSize.setScalar(sphere.radius*2)),obstacle);
     };
     const registerObstacle = (name: string, mesh: THREE.Mesh, clearance = 0.08) => {
       mesh.updateMatrixWorld(true);
@@ -272,7 +274,11 @@ export function CampusFlight({
       obstacles.push({ name, bounds: new THREE.Box3().setFromObject(mesh).expandByScalar(clearance) });
     };
 
-    box(110, 0.25, 110, 0, -0.15, 0, grass);
+    // One continuous world-space ground surface, shared by both campus layouts.
+    const continuousGround=new THREE.Mesh(new THREE.PlaneGeometry(2000,2000),grass);
+    continuousGround.rotation.x=-Math.PI/2;continuousGround.position.y=-.025;
+    continuousGround.receiveShadow=true;scene.add(continuousGround);
+    for(const tex of [grass.map,grass.bumpMap])if(tex){tex.repeat.set(90,90);tex.needsUpdate=true;}
     box(12, 0.04, 90, 0, 0, 0, road);
     box(85, 0.04, 6, 0, 0.01, 6, road);
     box(3.2,0.07,70, -5.8,0.03,0,material(0xb6b0a1));
@@ -851,9 +857,7 @@ export function CampusFlight({
         element.dataset.roadGeometry="study-guide-schematic";
         element.dataset.facadeGeometry="reference-inspired-unmeasured";
         const groundExtent=Math.max(110,bounds.getSize(new THREE.Vector2()).length()*2+40);
-        box(groundExtent,.15,groundExtent,0,-.23,0,grass);
-        const horizon=new THREE.Mesh(new THREE.PlaneGeometry(20000,20000),new THREE.MeshStandardMaterial({color:0x858d61,roughness:1}));
-        horizon.rotation.x=-Math.PI/2;horizon.position.y=-.32;horizon.receiveShadow=true;scene.add(horizon);
+        // The shared terrain already covers the mapped campus and horizon.
         // Paved central circulation zone, inferred from the aerial image.
         const plaza=box(19,.035,16,0,.005,0,paving);surfaces.push(plaza);
         const joints:number[]=[];
@@ -1171,6 +1175,8 @@ export function CampusFlight({
     const campusFramingBounds=new THREE.Box3();
     const projectedCorner=new THREE.Vector3();
     let campusOverviewRadius=0;
+    const overviewEye=new THREE.Vector3();
+    let overviewAspect=-1,overviewRadius=-1;
     const cinematicTarget=new THREE.Vector3(0,1.3,0);
     const cinematicLook=new THREE.Vector3();
     let slamCameraMode = document.querySelector(".pg-camera-panel button[aria-pressed=true]")?.textContent?.trim().toLowerCase() || "orbit";
@@ -1346,7 +1352,7 @@ export function CampusFlight({
       lastRenderFrame = now;
       // Keep the scripted flight on elapsed time when software rendering is slow.
       // The survey collision check below covers the full swept drone bounds.
-      const dt = Math.min(0.4, frameMs / 1000);
+      const dt = Math.min(0.05, frameMs / 1000);
       if (frameMs > 50) slowFrames += 1; else slowFrames = Math.max(0, slowFrames - 1);
       if (!reducedResolution && slowFrames >= 3) {
         reducedResolution = true; renderer.setPixelRatio(0.65); resize();
@@ -1374,7 +1380,7 @@ export function CampusFlight({
         const photoFinished=true;
         if (!start && photoFinished && modelReady && (element.dataset.campusGeometry!=="loading" || now-ambientStart>5000) && (element.dataset.environmentReady !== "loading" || now - ambientStart > 4000)) start = now;
         if (start && motionAllowed && !pilotRef.current && !referenceDialog.current?.open) {
-          if (lastFlightFrame) flightElapsed += Math.min(400,Math.max(0, now - lastFlightFrame));
+          if (lastFlightFrame) flightElapsed += Math.min(50,Math.max(0, now - lastFlightFrame));
           lastFlightFrame = now;
         }else lastFlightFrame=0;
         // Continuous, monotonic narrative progress, rather than discrete waypoint jumps.
@@ -1683,13 +1689,16 @@ export function CampusFlight({
         cinematicLook.set(drone.position.x,drone.position.y+THREE.MathUtils.lerp(-.45,.18,opening),drone.position.z);
         if(!cameraInitialized&&modelReady&&cameraClear(cameraGoal)){camera.position.copy(cameraGoal);cinematicTarget.copy(cinematicLook);}
         if(blend>0){
-          const distance=campusFrameDistance(campusOverviewRadius,camera.fov,camera.aspect);
-          // Portrait screens require a much higher eye position than desktop.
-          const requiredFar=distance+campusOverviewRadius*3;
-          if(camera.far<requiredFar){camera.far=requiredFar;camera.updateProjectionMatrix();}
-          const angle=-Math.PI*.32+progress*Math.PI*.46;
-          const eye=new THREE.Vector3(campusOverview.x+Math.cos(angle)*distance*.65,campusOverview.y+distance*Math.sqrt(1-.65**2),campusOverview.z+Math.sin(angle)*distance*.65);
-          cameraGoal.lerp(eye,blend);
+          // Fit once per viewport/geometry change, rather than orbiting the target each frame.
+          if(overviewAspect!==camera.aspect||overviewRadius!==campusOverviewRadius){
+            overviewAspect=camera.aspect;overviewRadius=campusOverviewRadius;
+            const distance=campusFrameDistance(campusOverviewRadius,camera.fov,camera.aspect);
+            const requiredFar=distance+campusOverviewRadius*3;
+            if(camera.far<requiredFar){camera.far=requiredFar;camera.updateProjectionMatrix();}
+            const angle=-Math.PI*.32;
+            overviewEye.set(campusOverview.x+Math.cos(angle)*distance*.78,campusOverview.y+distance*Math.sqrt(1-.78**2),campusOverview.z+Math.sin(angle)*distance*.78);
+          }
+          cameraGoal.lerp(overviewEye,blend);
           cinematicLook.lerp(campusOverview,blend);
         }
         if(cameraClear(cameraGoal))camera.position.lerp(cameraGoal,1-Math.exp(-1.85*dt));
@@ -1757,7 +1766,9 @@ export function CampusFlight({
           if (!cameraClear(cameraSample)) { camera.position.lerpVectors(previousCamera, candidate, (step - 1) / steps); break; }
         }
       }
-      if (!cameraClear(camera.position)) camera.position.set(0, 4.5, 9.5);
+      if (!cameraClear(camera.position)&&cameraClear(previousCamera)) camera.position.copy(previousCamera);
+      // Collision correction changes the eye position; update orientation before drawing.
+      if(introMode.current&&!pilotRef.current)camera.lookAt(cinematicTarget);
       previousCamera.copy(camera.position);
       cameraInitialized = true;
       cameraProbe.center.copy(camera.position);
@@ -1766,7 +1777,7 @@ export function CampusFlight({
       element.dataset.droneCollision = droneCollision;
       element.dataset.cameraCollision = cameraCollision;
       element.dataset.collisionFrames = String(collisionFrames);
-      renderer.shadowMap.needsUpdate = renderer.shadowMap.enabled&&now-lastShadowUpdate>=(reducedResolution?4000:100);
+      renderer.shadowMap.needsUpdate = renderer.shadowMap.enabled&&now-lastShadowUpdate>=(reducedResolution?4000:350);
       if(renderer.shadowMap.needsUpdate)lastShadowUpdate=now;
       if(introMode.current&&mappedReady&&element.dataset.flightCamera==="campus-overview"){
         camera.updateMatrixWorld(true);
