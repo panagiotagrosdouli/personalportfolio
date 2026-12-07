@@ -14,6 +14,98 @@ import {
 
 type Pose = { x: number; y: number; a: number };
 
+function extractQuadrotorPropellers(root: THREE.Object3D) {
+  let mesh: THREE.Mesh | undefined;
+  root.traverse((object) => { if (!mesh && object instanceof THREE.Mesh) mesh = object; });
+  if (!mesh?.geometry.index) return [] as THREE.Object3D[];
+  const geometry = mesh.geometry;
+  const position = geometry.getAttribute("position");
+  const source = geometry.index.array;
+  const parent = new Int32Array(position.count);
+  for (let index = 0; index < parent.length; index += 1) parent[index] = index;
+  const find = (value: number): number => {
+    while (parent[value] !== value) {
+      parent[value] = parent[parent[value]];
+      value = parent[value];
+    }
+    return value;
+  };
+  const union = (left: number, right: number) => {
+    const a = find(left);
+    const b = find(right);
+    if (a !== b) parent[b] = a;
+  };
+  for (let offset = 0; offset < source.length; offset += 3) {
+    union(source[offset], source[offset + 1]);
+    union(source[offset + 1], source[offset + 2]);
+  }
+  type Piece = { indices: number[]; min: THREE.Vector3; max: THREE.Vector3 };
+  const pieces = new Map<number, Piece>();
+  for (let offset = 0; offset < source.length; offset += 3) {
+    const first = source[offset];
+    const second = source[offset + 1];
+    const third = source[offset + 2];
+    const key = find(first);
+    let piece = pieces.get(key);
+    if (!piece) {
+      piece = { indices: [], min: new THREE.Vector3(Infinity, Infinity, Infinity), max: new THREE.Vector3(-Infinity, -Infinity, -Infinity) };
+      pieces.set(key, piece);
+    }
+    for (const index of [first, second, third]) {
+      piece.indices.push(index);
+      piece.min.min(new THREE.Vector3(position.getX(index), position.getY(index), position.getZ(index)));
+      piece.max.max(new THREE.Vector3(position.getX(index), position.getY(index), position.getZ(index)));
+    }
+  }
+
+  const hubs = [
+    { x: -28, y: -34.8, indices: [] as number[], roots: new Set<number>(), zTotal: 0, pieces: 0 },
+    { x: -28, y: 13.85, indices: [] as number[], roots: new Set<number>(), zTotal: 0, pieces: 0 },
+    { x: 21.6, y: -34.8, indices: [] as number[], roots: new Set<number>(), zTotal: 0, pieces: 0 },
+    { x: 21.6, y: 13.85, indices: [] as number[], roots: new Set<number>(), zTotal: 0, pieces: 0 },
+  ];
+  for (const [component, piece] of pieces) {
+    const center = piece.min.clone().add(piece.max).multiplyScalar(0.5);
+    const size = piece.max.clone().sub(piece.min);
+    if (size.x < 6.5 || size.x > 9 || size.y < 6.5 || size.y > 9 || size.z > 0.55 || center.z > -25.4 || center.z < -27.2) continue;
+    const hub = hubs.find((candidate) => Math.abs(center.x - candidate.x) < 1.5 && Math.abs(center.y - candidate.y) < 1.5);
+    if (!hub) continue;
+    hub.indices.push(...piece.indices);
+    hub.roots.add(component);
+    hub.zTotal += center.z;
+    hub.pieces += 1;
+  }
+  const movingFaces = new Set<number>();
+  for (const hub of hubs) for (const rootIndex of hub.roots) movingFaces.add(rootIndex);
+  if (movingFaces.size === 0) return [] as THREE.Object3D[];
+  const baseIndices: number[] = [];
+  for (let offset = 0; offset < source.length; offset += 3) {
+    if (movingFaces.has(find(source[offset]))) continue;
+    baseIndices.push(source[offset], source[offset + 1], source[offset + 2]);
+  }
+  geometry.setIndex(new THREE.BufferAttribute(new Uint32Array(baseIndices), 1));
+
+  const pivots: THREE.Object3D[] = [];
+  for (const hub of hubs) {
+    if (!hub.pieces) continue;
+    const center = new THREE.Vector3(hub.x, hub.y, hub.zTotal / hub.pieces);
+    const partGeometry = geometry.clone();
+    partGeometry.setIndex(new THREE.BufferAttribute(new Uint32Array(hub.indices), 1));
+    partGeometry.translate(-center.x, -center.y, -center.z);
+    const pivot = new THREE.Group();
+    pivot.name = "propeller rotor";
+    pivot.position.copy(center);
+    const propeller = new THREE.Mesh(partGeometry, mesh.material);
+    propeller.castShadow = true;
+    propeller.receiveShadow = true;
+    pivot.add(propeller);
+    mesh.add(pivot);
+    pivots.push(pivot);
+  }
+  return pivots;
+}
+
+
 export function CampusFlight({
   enabled,
   intro,
@@ -99,6 +191,7 @@ export function CampusFlight({
     box(110, 0.25, 110, 0, -0.15, 0, grass);
     box(12, 0.04, 90, 0, 0, 0, road);
     box(85, 0.04, 6, 0, 0.01, 6, road);
+    box(4, 0.18, 4, 0, 0.08, 30, roof);
 
     const surfaces: THREE.Mesh[] = [];
     for (const [x, z, width, depth, height] of [
@@ -157,6 +250,7 @@ export function CampusFlight({
       (gltf) => {
         if (disposed) return;
         const model = gltf.scene;
+        rotorParts.push(...extractQuadrotorPropellers(model));
         model.updateMatrixWorld(true);
         const rawBounds = new THREE.Box3().setFromObject(model);
         const rawSize = rawBounds.getSize(new THREE.Vector3());
@@ -172,7 +266,7 @@ export function CampusFlight({
             node.castShadow = true;
             node.receiveShadow = true;
           }
-          if (/prop|rotor/i.test(node.name)) rotorParts.push(node);
+
         });
         drone.add(model);
         modelReady = true;
@@ -301,6 +395,10 @@ export function CampusFlight({
         const travel = Math.max(0, (progress - 0.15) / 0.85);
         drone.position.set(Math.sin(travel * Math.PI) * 1.6, 0.7 + lift * 13, 30 - travel * 56);
         drone.rotation.x = -0.11 * Math.sin(travel * Math.PI);
+        const rotorRamp = THREE.MathUtils.smoothstep(progress, 0.06, 0.3);
+        if (motionAllowed) rotorParts.forEach((rotor, index) => {
+          rotor.rotation.z = now * 0.045 * rotorRamp * (index % 2 ? -1 : 1);
+        });
         if (progress >= 1 && !completed) {
           completed = true;
           finish.current();
@@ -315,6 +413,20 @@ export function CampusFlight({
         );
         drone.rotation.set(-0.05 * Math.cos(seconds * 0.16), 0.32 + Math.sin(seconds * 0.11) * 0.16, 0.06 * Math.sin(seconds * 0.16));
       }
+
+      const perceptionReveal = introMode.current && motionAllowed ? THREE.MathUtils.smoothstep(progress, 0.48, 0.92) : 0;
+      concrete.transparent = true;
+      concrete.opacity = 1 - perceptionReveal * 0.72;
+      roof.transparent = true;
+      roof.opacity = 1 - perceptionReveal * 0.58;
+      glass.transparent = true;
+      glass.opacity = 1 - perceptionReveal * 0.62;
+      grass.transparent = true;
+      grass.opacity = 1 - perceptionReveal * 0.42;
+      const cloudMaterial = pointCloud.material as THREE.PointsMaterial;
+      cloudMaterial.opacity = 0.22 + perceptionReveal * 0.62;
+      const beamMaterial = beams.material as THREE.LineBasicMaterial;
+      beamMaterial.opacity = 0.08 + perceptionReveal * 0.42;
 
       if (humanoid) {
         const elapsed = start ? (now - start) / 1000 : 0;
