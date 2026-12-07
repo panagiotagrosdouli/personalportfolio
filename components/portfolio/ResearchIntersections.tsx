@@ -8,13 +8,13 @@ const fit = [
   "reproducible experiments",
 ];
 
-export function LabFitStrip() {
+export function ResearchIntersections() {
   return (
     <section className="bg-stone-950 px-6 py-20 md:px-10 lg:px-12">
       <div className="mx-auto max-w-7xl rounded-[2rem] border border-white/10 bg-gradient-to-br from-white/[0.06] to-white/[0.02] p-8 md:p-10">
         <div className="grid gap-10 lg:grid-cols-[0.36fr_0.64fr]">
           <div>
-            <p className="mb-4 text-xs font-bold uppercase tracking-[0.26em] text-emerald-400">Lab Fit</p>
+            <p className="mb-4 text-xs font-bold uppercase tracking-[0.26em] text-emerald-400">Research intersections</p>
             <h2 className="font-serif text-4xl leading-[0.95] tracking-[-0.04em] text-white md:text-5xl">
               Built for robotics labs that value disciplined research.
             </h2>

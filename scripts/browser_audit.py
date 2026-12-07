@@ -175,9 +175,6 @@ def main() -> int:
                             if page.evaluate("document.documentElement.dataset.theme") != expected:
                                 failures.append(f"{route} [{width}] theme toggle failed")
                             page.reload(wait_until="domcontentloaded")
-                            # A new document intentionally starts the introduction again.
-                            if route == "/":
-                                dismiss_initial_intro(page)
                             if page.evaluate("document.documentElement.dataset.theme") != expected:
                                 failures.append(f"{route} [{width}] theme persistence failed")
                         search = page.get_by_role("button", name="Search portfolio")
@@ -293,16 +290,19 @@ def main() -> int:
                     page.close()
             # Verify that replay remounts the full experience and Skip unmounts it.
             controls = browser.new_page(viewport={"width": 1280, "height": 800}, reduced_motion="no-preference")
-            controls.add_init_script('try{localStorage.setItem("pg-cinematic-intro-v1","done")}catch{}')
+            controls.add_init_script('try{if(!sessionStorage.getItem("pg-intro-audit-reset")){localStorage.removeItem("pg-cinematic-intro-v1");sessionStorage.setItem("pg-intro-audit-reset","1")}}catch{}')
             try:
                 controls.goto(origin + "/", wait_until="domcontentloaded", timeout=25000)
                 controls.locator(".pg-flight-skip").wait_for(state="visible", timeout=12000)
                 controls.locator(".pg-flight-skip").evaluate("el => el.click()")
                 controls.wait_for_function("() => !document.querySelector('.pg-campus-render')", timeout=5000)
+                if controls.evaluate("localStorage.getItem('pg-cinematic-intro-v1')") != "done":
+                    failures.append("cinematic [first-visit] completion was not persisted")
                 controls.reload(wait_until="domcontentloaded", timeout=25000)
-                controls.locator(".pg-flight-skip").wait_for(state="visible", timeout=12000)
-                controls.locator(".pg-flight-skip").evaluate("el => el.click()")
-                controls.wait_for_function("() => !document.querySelector('.pg-campus-render')", timeout=5000)
+                controls.wait_for_function("() => document.documentElement.dataset.cinematicIntroReady === 'true'", timeout=10000)
+                if controls.locator(".pg-campus-render, .pg-flight-skip, .pg-intro-overlay, .pg-reduced-summary").count():
+                    failures.append("cinematic [first-visit] replayed automatically after its completed state was persisted")
+                controls.locator("#world-replay").wait_for(state="visible", timeout=5000)
                 controls.locator("#world-replay").evaluate("el => el.click()")
                 controls.locator(".pg-flight-skip").wait_for(state="visible", timeout=10000)
                 controls.locator(".pg-flight-skip").evaluate("el => el.click()")
@@ -345,7 +345,7 @@ def main() -> int:
             cinematic_context.add_init_script('try{localStorage.removeItem("pg-cinematic-intro-v1")}catch{}')
             # Record actual rendered states in the page, independently of slow CI
             # screenshots and Playwright round trips. Each checkpoint is retained.
-            cinematic_context.add_init_script("""(() => {() => {
+            cinematic_context.add_init_script("""(() => {
               const evidence = window.__auditScenes = {};
               let startedAt;
               const visible = el => {
@@ -424,9 +424,16 @@ def main() -> int:
                             failures.append(f"cinematic [{key}] {field}: {checkpoint.get(field)}")
                     # Do not mislabel a later scene as an earlier screenshot.
                     # The complete video is retained even if a still is missed.
-                    if cinematic.locator(".pg-campus-render").get_attribute("data-story-scene") == key:
+                    scene_is_current = cinematic.evaluate(
+                        "(key) => document.querySelector('.pg-campus-render')?.dataset.storyScene === key",
+                        key,
+                    )
+                    if scene_is_current:
                         cinematic.screenshot(path=str(TARGET / filename), full_page=False)
-                        if cinematic.locator(".pg-campus-render").get_attribute("data-story-scene") != key:
+                        if not cinematic.evaluate(
+                            "(key) => document.querySelector('.pg-campus-render')?.dataset.storyScene === key",
+                            key,
+                        ):
                             (TARGET / filename).unlink(missing_ok=True)
                 evidence = cinematic.evaluate("window.__auditScenes")
                 (TARGET / "cinematic-checkpoints.json").write_text(json.dumps(evidence, indent=2), encoding="utf-8")

@@ -24,7 +24,7 @@ export function Hero() {
       <div className="relative mx-auto grid max-w-7xl items-center gap-14 px-6 pb-24 pt-14 md:grid-cols-[1fr_390px] md:px-10 md:pb-32 md:pt-20 lg:px-12">
         <div>
           <div className="mb-7 inline-flex items-center rounded-full border border-white/10 bg-white/[0.035] px-4 py-2 text-[11px] font-semibold uppercase tracking-[0.22em] text-emerald-300">
-            MEng Student · Robotics Research · PhD Track
+            Electrical &amp; Computer Engineer · Robotics &amp; Intelligent Systems
           </div>
 
           <p className="font-mono text-xs uppercase tracking-[0.28em] text-stone-500">Panagiota Grosdouli</p>
@@ -48,8 +48,8 @@ export function Hero() {
             <Link href="/research" className="inline-flex items-center rounded-full bg-emerald-400 px-5 py-3 text-sm font-semibold text-stone-950 transition hover:bg-emerald-300">
               Research Direction
             </Link>
-            <Link href="/phd-fit" className="inline-flex items-center rounded-full border border-white/15 px-5 py-3 text-sm font-medium text-stone-100 transition hover:border-emerald-400 hover:text-emerald-300">
-              PhD Fit
+            <Link href="/research" className="inline-flex items-center rounded-full border border-white/15 px-5 py-3 text-sm font-medium text-stone-100 transition hover:border-emerald-400 hover:text-emerald-300">
+              Research Work
             </Link>
             <Link href="/cv" className="inline-flex items-center rounded-full px-5 py-3 text-sm font-medium text-stone-400 transition hover:text-white">
               Academic CV

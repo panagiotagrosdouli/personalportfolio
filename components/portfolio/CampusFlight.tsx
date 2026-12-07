@@ -1172,6 +1172,7 @@ export function CampusFlight({
     const pilotTarget=new THREE.Vector3();
     const pilotCandidate=new THREE.Vector3();
     const pilotBounds=new THREE.Box3();
+    const sweptDroneBounds=new THREE.Box3();
     const keyDown=(event:KeyboardEvent)=>{
       if(referenceDialog.current?.open||!introMode.current||!pilotRef.current||event.altKey||event.ctrlKey||event.metaKey)return;
       if(event.target instanceof HTMLElement&&event.target.closest("input,textarea,select,[contenteditable=true]"))return;
@@ -1247,7 +1248,9 @@ export function CampusFlight({
       if (!ambientStart) ambientStart = now;
       const frameMs = lastRenderFrame ? Math.max(0, now - lastRenderFrame) : 16.7;
       lastRenderFrame = now;
-      const dt = Math.min(0.1, frameMs / 1000);
+      // Keep the scripted flight on elapsed time when software rendering is slow.
+      // The survey collision check below covers the full swept drone bounds.
+      const dt = Math.min(0.4, frameMs / 1000);
       if (frameMs > 50) slowFrames += 1; else slowFrames = Math.max(0, slowFrames - 1);
       if (!reducedResolution && slowFrames >= 3) {
         reducedResolution = true; renderer.setPixelRatio(0.65); resize();
@@ -1296,11 +1299,17 @@ export function CampusFlight({
               surveyIndex++;
               surveyVelocity.set(0,0,0);
             }else{
-              surveyDelta.multiplyScalar(Math.min(5, distance*2)/Math.max(distance,1e-6));
+              surveyDelta.multiplyScalar(Math.min(7.5, distance*2)/Math.max(distance,1e-6));
               surveyVelocity.lerp(surveyDelta,1-Math.exp(-3*dt));
               pilotCandidate.copy(drone.position).addScaledVector(surveyVelocity,dt);
-              if(droneLocalBounds)pilotBounds.copy(droneLocalBounds).translate(pilotCandidate).expandByScalar(.15);
-              else pilotBounds.setFromCenterAndSize(pilotCandidate,new THREE.Vector3(2,1,2));
+              if(droneLocalBounds){
+                pilotBounds.copy(droneLocalBounds).translate(drone.position);
+                sweptDroneBounds.copy(droneLocalBounds).translate(pilotCandidate);
+              }else{
+                pilotBounds.setFromCenterAndSize(drone.position,new THREE.Vector3(2,1,2));
+                sweptDroneBounds.setFromCenterAndSize(pilotCandidate,new THREE.Vector3(2,1,2));
+              }
+              pilotBounds.union(sweptDroneBounds).expandByScalar(.15);
               // The launch pad is the intentional support surface during vertical lift-off.
               surveyBlocked=obstacles.some(obstacle=>!(surveyIndex===1&&obstacle.name==="takeoff-pad-roof")&&intersectsObstacle(pilotBounds,obstacle));
               if(!surveyBlocked){drone.position.copy(pilotCandidate);surveyBlockedTime=0;}

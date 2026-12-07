@@ -15,13 +15,13 @@ const gatewayItems = [
     title: "CV",
     href: "/cv",
     label: "Academic profile",
-    description: "Education, experience, research toolkit, and technical preparation for graduate research.",
+    description: "Education, experience, research interests, and engineering practice.",
   },
   {
     title: "Contact",
     href: "/contact",
     label: "Opportunities",
-    description: "For PhD opportunities, research internships, collaborations, and robotics-related conversations.",
+    description: "For research internships, collaborations, and robotics-related conversations.",
   },
 ];
 

@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { ColladaLoader } from "three/addons/loaders/ColladaLoader.js";
+import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { STLLoader } from "three/addons/loaders/STLLoader.js";
 
 export type RobotJoint = {
@@ -50,7 +51,7 @@ function meshUrl(basePath: string, model: "icub" | "turtlebot3", filename: strin
       : normalized.split("/").pop() ?? normalized;
   return model === "turtlebot3"
     ? basePath + "/models/turtlebot3/meshes/meshes/" + relative
-    : basePath + "/models/icub/meshes/" + relative;
+    : basePath + "/models/icub/meshes/" + (relative.endsWith(".glb") ? "glb/" : "") + relative;
 }
 async function loadUrdfRobot(basePath: string, model: "icub" | "turtlebot3", label: string): Promise<RobotRig> {
   const response = await fetch(basePath + "/models/" + model + "/model.urdf");
@@ -73,6 +74,7 @@ async function loadUrdfRobot(basePath: string, model: "icub" | "turtlebot3", lab
   }
 
   const collada = new ColladaLoader();
+  const gltf = new GLTFLoader();
   const stl = new STLLoader();
   const pending: Promise<void>[] = [];
   for (const link of Array.from(document.querySelectorAll("link"))) {
@@ -92,9 +94,12 @@ async function loadUrdfRobot(basePath: string, model: "icub" | "turtlebot3", lab
       const [sx, sy, sz] = vector(mesh.getAttribute("scale"), [1, 1, 1]);
       visualGroup.scale.set(sx, sy, sz);
       linkGroup.add(visualGroup);
-      const url = meshUrl(basePath, model, sourcePath);
+      const sourceExtension = sourcePath.split(".").pop()?.toLowerCase();
+      const convertedModel = model === "icub" && sourceExtension === "dae";
+      const path = convertedModel ? sourcePath.replace(/\.dae$/i, ".glb") : sourcePath;
+      const url = meshUrl(basePath, model, path);
       const material = linkMaterial(visual, materials) ?? new THREE.MeshStandardMaterial({ color: 0x87939b, metalness: 0.28, roughness: 0.56 });
-      const extension = sourcePath.split(".").pop()?.toLowerCase();
+      const extension = convertedModel ? "glb" : sourceExtension;
       if (extension === "stl") {
         pending.push(stl.loadAsync(url).then((geometry) => {
           if (!geometry.getAttribute("normal")) geometry.computeVertexNormals();
@@ -102,6 +107,16 @@ async function loadUrdfRobot(basePath: string, model: "icub" | "turtlebot3", lab
           object.castShadow = true;
           object.receiveShadow = true;
           visualGroup.add(object);
+        }));
+      } else if (extension === "glb") {
+        pending.push(gltf.loadAsync(url).then((asset) => {
+          asset.scene.traverse((object) => {
+            if (!(object instanceof THREE.Mesh)) return;
+            object.castShadow = true;
+            object.receiveShadow = true;
+            if (visual.querySelector("material")) object.material = material;
+          });
+          visualGroup.add(asset.scene);
         }));
       } else {
         pending.push(collada.loadAsync(url).then((asset) => {

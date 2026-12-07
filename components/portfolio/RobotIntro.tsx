@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { createCourtyardSimulation, advanceCourtyardSimulation, courtyardRouteComplete, SLAM_DT, occupancyProbability, route, cameraFrame, W, H, CELL, NX, NY } from "@/lib/portfolioSlam";
 import { CampusFlight } from "./CampusFlight";
 
-// Reset on a new document visit, not on internal client-side navigation.
+const INTRO_STORAGE_KEY = "pg-cinematic-intro-v1";
 let introductionSeen = false;
 const WELCOME = "Every journey begins somewhere. Mine began at Democritus University of Thrace, known as DUTH, a public university in Greece, where I studied Electrical and Computer Engineering in Xanthi. Through engineering, I discovered the fascinating relationship between perception, intelligence and motion. My studies led to practical experience in robotics and computer vision during my internship in 2025. After completing my five-year Integrated MEng in 2026, I carry that same curiosity into the next chapter of my professional journey. Welcome to my world.";
 const phases = [
@@ -16,6 +16,20 @@ const phases = [
 
 function markIntroductionSeen() {
   introductionSeen = true;
+  try {
+    window.localStorage.setItem(INTRO_STORAGE_KEY, "done");
+  } catch {
+    // Keep the in-memory fallback when browser storage is unavailable.
+  }
+}
+
+function hasSeenIntroduction() {
+  if (introductionSeen) return true;
+  try {
+    return window.localStorage.getItem(INTRO_STORAGE_KEY) === "done";
+  } catch {
+    return false;
+  }
 }
 
 export function RobotIntro() {
@@ -59,6 +73,7 @@ export function RobotIntro() {
   };
 
   useEffect(() => {
+    document.documentElement.dataset.cinematicIntroReady = "true";
     let timer = 0;
     const begin = () => {
       if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
@@ -71,8 +86,11 @@ export function RobotIntro() {
         setFlight(true);
       }
     };
-    if (!introductionSeen) timer = window.setTimeout(begin, 0);
-    return () => window.clearTimeout(timer);
+    if (!hasSeenIntroduction()) timer = window.setTimeout(begin, 0);
+    return () => {
+      window.clearTimeout(timer);
+      delete document.documentElement.dataset.cinematicIntroReady;
+    };
   }, []);
 
   useEffect(() => {

@@ -11,8 +11,8 @@ const stages = [
   },
   {
     label: "Then",
-    title: "Robotics PhD applications",
-    text: "A focused application narrative around prediction, perception, uncertainty, and safe autonomous decision making.",
+    title: "Broader research practice",
+    text: "Strengthening prediction, perception, uncertainty analysis, and safe decision making through careful, reproducible work.",
   },
 ];
 

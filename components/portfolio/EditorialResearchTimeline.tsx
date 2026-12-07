@@ -21,7 +21,7 @@ const timeline = [
   },
   {
     year: "2026",
-    title: "PhD applications",
+    title: "Research direction",
     text: "Preparing a focused research profile around prediction, perception, uncertainty, and safe autonomous systems.",
   },
 ];
@@ -33,7 +33,7 @@ export function EditorialResearchTimeline() {
         <div>
           <p className="mb-4 text-xs font-bold uppercase tracking-[0.26em] text-emerald-400">Research Timeline</p>
           <h2 className="font-serif text-5xl leading-[0.92] tracking-[-0.055em] text-white md:text-6xl">
-            From engineering foundations to PhD research direction.
+            From engineering foundations to research questions.
           </h2>
         </div>
 
