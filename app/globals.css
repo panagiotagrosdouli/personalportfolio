@@ -635,3 +635,7 @@ body:has(.pg-opening-cover),body:has(.pg-campus-flight){overflow:hidden}
 .clean-portfolio.pg-signature-home .pg-companion-guide .pg-guide-button{border-radius:8px!important;display:flex;flex-direction:row}
 @media(max-width:400px){.clean-portfolio.pg-signature-home .pg-hero-media .pg-robot-slot{grid-template-columns:minmax(85px,.75fr) minmax(0,1fr);gap:8px;padding:8px}.clean-portfolio.pg-signature-home .pg-robot-companion{height:158px}.clean-portfolio.pg-signature-home .pg-companion-guide .pg-guide-button{font-size:12px}}
 @media print{.clean-portfolio.pg-signature-home .pg-hero-media .pg-robot-slot{display:none}}
+
+/* Premium companion stage: a quiet product-study presentation. */
+.clean-portfolio.pg-signature-home .pg-robot-slot .pg-robot-companion{background:radial-gradient(ellipse at 50% 77%,#8aaba32b 0%,transparent 68%)}
+.clean-portfolio.pg-signature-home .pg-companion-guide .pg-guide-button{background:var(--mode-paper);border-color:var(--teal);font-weight:600}

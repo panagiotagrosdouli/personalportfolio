@@ -5,7 +5,7 @@ import * as THREE from "three";
 import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
 import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
 
-type EyeRig = { eye: THREE.Group; iris: THREE.Group; side: number };
+type EyeRig = { eye: THREE.Group; iris: THREE.Group; lid: THREE.Mesh; side: number };
 
 function makeCompanion() {
   const root = new THREE.Group();
@@ -40,7 +40,8 @@ function makeCompanion() {
   sphere(root, 0.28, [0, 1.28, 0], shell, [0.92, 1.08, 0.55]);
   box(root, [0.32, 0.13, 0.22], [0, 0.98, 0], trim, 0.055);
   box(root, [0.3, 0.12, 0.22], [0, 0.86, 0], shell, 0.055);
-  const core = sphere(root, 0.073, [0, 1.28, 0.151], lightMaterial, [1, 1, 0.3]);
+  sphere(root, 0.084, [0, 1.28, 0.147], trim, [1,1,.24]);
+  const core = sphere(root, 0.073, [0, 1.28, 0.163], lightMaterial, [1, 1, 0.3]);
 
   const head = new THREE.Group();
   head.position.set(0, 1.82, 0);
@@ -59,10 +60,15 @@ function makeCompanion() {
     sphere(iris, 0.023, [0, 0, 0], irisMaterial, [0.92, 1, 0.44]);
     sphere(iris, 0.013, [0, 0, 0.008], pupilMaterial, [0.9, 1, 0.36]);
     sphere(iris, 0.0045, [-0.006, 0.008, 0.014], glintMaterial, [1, 1, 0.5]);
-    eyes.push({ eye, iris, side });
+    // Curved shell-coloured eyelid, independent of the ocular assembly.
+    const lid=new THREE.Mesh(new THREE.SphereGeometry(.049,24,16,0,Math.PI*2,0,Math.PI/2),shell);
+    lid.scale.set(.98,1.05,1);lid.position.z=.006;lid.rotation.x=-Math.PI*.78;
+    lid.visible=false;eye.add(lid);
+    eyes.push({ eye, iris, lid, side });
   }
   for (const side of [-1, 1]) {
     sphere(head, 0.052, [side * 0.183, 0, 0], trim, [0.72, 0.9, 0.7]);
+    sphere(head, 0.038, [side * 0.207, 0, 0], ceramic, [0.35, 0.92, 0.92]);
     sphere(head, 0.014, [side * 0.115, 0.019, 0.18], lightMaterial, [1, 1, 0.5]);
   }
 
@@ -79,7 +85,10 @@ function makeCompanion() {
     shoulder.add(elbow);
     sphere(elbow, 0.064, [0, 0, 0], trim);
     box(elbow, [0.13, 0.28, 0.135], [0, -0.15, 0], shell, 0.055);
-    sphere(elbow, 0.066, [0, -0.32, 0.012], ceramic, [1, 0.7, 0.8]);
+    sphere(elbow, 0.045, [0, -0.303, 0], trim, [1,.75,1]);
+    box(elbow,[.095,.105,.065],[0,-.375,.012],ceramic,.028);
+    for(let digit=0;digit<4;digit++)box(elbow,[.018,.046,.039],[(digit-1.5)*.021,-.438,.016],ceramic,.008);
+    box(elbow,[.024,.065,.044],[side*-.062,-.383,.018],ceramic,.01);
     shoulders.push(shoulder);
     elbows.push(elbow);
     sphere(root, 0.11, [side * 0.14, 0.82, 0], trim, [1, 0.9, 0.9]);
@@ -216,8 +225,8 @@ export function PortfolioRobot() {
     studio.dispose();
     pmrem.dispose();
     const camera = new THREE.PerspectiveCamera(33, 1, 0.1, 30);
-    camera.position.set(0.65, 1.65, 5.7);
-    camera.lookAt(0, 1.18, 0);
+    camera.position.set(0.45, 1.42, 4.65);
+    camera.lookAt(0, 1.04, 0);
     scene.add(new THREE.HemisphereLight(0xf6f5ee, 0x777777, 0.65));
     const key = new THREE.DirectionalLight(0xfff5e8, 2.1);
     key.position.set(-3.5, 5, 4.5);
@@ -344,7 +353,8 @@ export function PortfolioRobot() {
         const blink = !reducedMotion.matches && blinkPhase > 0 && blinkPhase < 0.17
           ? (blinkPhase<.065?THREE.MathUtils.smootherstep(blinkPhase,0,.065):1-THREE.MathUtils.smootherstep(blinkPhase,.065,.17))
           : 0;
-        eye.eye.scale.y = 1 - blink * 0.91;
+        eye.lid.visible=blink>.015;
+        eye.lid.rotation.x=-Math.PI*.78+blink*Math.PI*.78;
       }
       const gaze = robot.eyes.map((eye) => `${eye.iris.position.x.toFixed(4)},${eye.iris.position.y.toFixed(4)}`).join(";");
       element.dataset.eyeGaze = gaze;
