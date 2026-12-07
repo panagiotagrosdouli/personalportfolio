@@ -107,6 +107,47 @@ export function PortfolioRobot() {
   const host = useRef<HTMLDivElement>(null);
   const [unavailable, setUnavailable] = useState(false);
   const waveRequest = useRef(0);
+  const [guide, setGuide] = useState(false);
+  const [message, setMessage] = useState(0);
+  const [voice, setVoice] = useState(false);
+  const guideButton = useRef<HTMLButtonElement>(null);
+  const messages = [
+    { title: "Meet Panagiota", body: "Welcome to my world. Meet Panagiota Grosdouli, an Electrical and Computer Engineer who completed her five-year Integrated MEng at Democritus University of Thrace in 2026. Her passion is robotics and intelligent systems." },
+    { title: "What she does", body: "Her background combines artificial intelligence, machine learning, computer vision and hands-on robotic perception." },
+    { title: "Explore her research", body: "Her diploma thesis investigates trajectory prediction of vulnerable road users. DynNav explores recoverability-aware robot navigation." },
+    { title: "What she is looking for", body: "Panagiota is seeking PhD opportunities, research positions and AI engineering roles. Get in touch through the Contact page." },
+  ];
+  function stopVoice() {
+    if ("speechSynthesis" in window) window.speechSynthesis.cancel();
+    setVoice(false);
+  }
+  function openGuide() {
+    waveRequest.current += 1;
+    setGuide(true);
+  }
+  function closeGuide() {
+    stopVoice();
+    setGuide(false);
+    guideButton.current?.focus();
+  }
+  function listen() {
+    if (!("speechSynthesis" in window)) return;
+    if (voice) { stopVoice(); return; }
+    window.speechSynthesis.cancel();
+    const utterance = new SpeechSynthesisUtterance(messages[message].body);
+    utterance.lang = "en-US";
+    utterance.rate = 0.92;
+    utterance.onend = utterance.onerror = () => setVoice(false);
+    setVoice(true);
+    window.speechSynthesis.speak(utterance);
+  }
+  useEffect(() => () => { if ("speechSynthesis" in window) window.speechSynthesis.cancel(); }, []);
+  useEffect(() => {
+    const hide = () => { if ("speechSynthesis" in window) window.speechSynthesis.cancel(); setVoice(false); setGuide(false); };
+    window.addEventListener("pg-launch-world", hide);
+    window.addEventListener("pg-replay-intro", hide);
+    return () => { window.removeEventListener("pg-launch-world", hide); window.removeEventListener("pg-replay-intro", hide); };
+  }, []);
 
   useEffect(() => {
     const element = host.current;
@@ -237,9 +278,28 @@ export function PortfolioRobot() {
   }, []);
 
   return (
-    <div className="pg-robot-companion" role="button" tabIndex={0} style={{ cursor: "pointer", pointerEvents: "auto" }} aria-label="Interactive robot companion. Activate to wave." onClick={() => { waveRequest.current += 1; }} onKeyDown={(event) => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); waveRequest.current += 1; } }}>
+    <>
+    <div className="pg-robot-companion" role="button" tabIndex={0} style={{ cursor: "pointer", pointerEvents: "auto" }} aria-label="Interactive robot companion. Activate to meet Panagiota." aria-expanded={guide} onClick={openGuide} onKeyDown={(event) => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); openGuide(); } }}>
       <div ref={host} className="pg-robot-canvas" aria-hidden="true" />
       {unavailable && <p className="pg-robot-fallback">Interactive 3D is unavailable in this browser.</p>}
     </div>
+    <aside className="pg-guide pg-companion-guide" aria-label="Portfolio profile guide" onKeyDown={(event) => { if (event.key === "Escape" && guide) closeGuide(); }}>
+      {guide && <section id="pg-companion-guide-panel" className="pg-guide-panel" aria-labelledby="pg-guide-title">
+        <div className="pg-guide-head"><span>PG / PROFILE GUIDE</span><button type="button" onClick={closeGuide} aria-label="Close guide">×</button></div>
+        <strong id="pg-guide-title">{messages[message].title}</strong>
+        <p aria-live="polite">{messages[message].body}</p>
+        <div className="pg-guide-actions">
+          <button type="button" onClick={() => { stopVoice(); setMessage(n => (n + 1) % messages.length); waveRequest.current += 1; }}>Next ↗</button>
+          <button type="button" onClick={listen}>{voice ? "Stop voice" : "Listen"}</button>
+          <button type="button" onClick={() => { closeGuide(); window.dispatchEvent(new Event("pg-open-slam")); }}>SLAM demo</button>
+        </div>
+      </section>}
+      <button type="button" className="pg-world-replay" onClick={() => { closeGuide(); window.dispatchEvent(new Event("pg-open-slam")); }}>Open SLAM simulator ↗</button>
+      <button ref={guideButton} type="button" className="pg-guide-button" aria-expanded={guide} aria-controls={guide ? "pg-companion-guide-panel" : undefined} onClick={() => guide ? closeGuide() : openGuide()}>
+        <svg width="34" height="34" viewBox="0 0 34 34" aria-hidden="true"><rect x="5" y="6" width="24" height="22" rx="10" fill="#e9ece8" stroke="#71878a"/><circle cx="12" cy="16" r="2.5" fill="#273c43"/><circle cx="22" cy="16" r="2.5" fill="#273c43"/><path d="M14 22q3 2 6 0" fill="none" stroke="#418c8b" strokeWidth="1.5"/></svg>
+        <span>Meet me</span>
+      </button>
+    </aside>
+    </>
   );
 }
