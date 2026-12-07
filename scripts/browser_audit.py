@@ -79,10 +79,9 @@ def assert_scene_clear(page, stage: str, failures: list[str]) -> None:
 
 
 def dismiss_initial_intro(page) -> None:
-    """Dismiss the actual hydrated first-visit dialog before page-only checks."""
-    button = page.locator(".pg-flight-skip, .pg-reduced-summary button:first-of-type, .pg-intro-top button").first
-    button.wait_for(state="visible", timeout=20000)
-    button.click(timeout=15000)
+    """Verify that the first visit exposes the profile without launching a tour."""
+    page.wait_for_function("() => document.documentElement.dataset.cinematicIntroReady === 'true'", timeout=10000)
+    page.get_by_role("heading", name="Panagiota Grosdouli", exact=True).wait_for(state="visible", timeout=10000)
     page.wait_for_function("() => !document.querySelector('.pg-campus-render,.pg-intro-overlay,.pg-reduced-summary')", timeout=10000)
 
 
@@ -293,6 +292,8 @@ def main() -> int:
             controls.add_init_script('try{if(!sessionStorage.getItem("pg-intro-audit-reset")){localStorage.removeItem("pg-cinematic-intro-v1");sessionStorage.setItem("pg-intro-audit-reset","1")}}catch{}')
             try:
                 controls.goto(origin + "/", wait_until="domcontentloaded", timeout=25000)
+                dismiss_initial_intro(controls)
+                controls.locator("#world-replay").click()
                 controls.locator(".pg-flight-skip").wait_for(state="visible", timeout=12000)
                 controls.locator(".pg-flight-skip").evaluate("el => el.click()")
                 controls.wait_for_function("() => !document.querySelector('.pg-campus-render')", timeout=5000)
@@ -373,7 +374,7 @@ def main() -> int:
                 }
                 if (d.storyScene === 'takeoff' && visible(skip) &&
                     visible(document.querySelector('.pg-campus-caption p')) &&
-                    document.querySelector('.pg-campus-caption p').textContent.includes('Where it all began.')) save('caption');
+                    document.querySelector('.pg-campus-caption p').textContent.includes('Democritus University of Thrace')) save('caption');
                 if (d.storyScene === 'takeoff' && d.droneReady === 'true' &&
                     d.environmentReady === 'true' && d.takeoffPosition &&
                     Number(d.rotorCount) === 4 && Number(d.rotorAngle) > 0) save('takeoff');
@@ -405,8 +406,22 @@ def main() -> int:
                 response = cinematic.goto(origin + "/", wait_until="domcontentloaded", timeout=25000)
                 if not response or response.status != 200:
                     failures.append("cinematic [desktop] homepage did not return HTTP 200")
+                dismiss_initial_intro(cinematic)
+                cinematic.locator("#world-replay").click()
                 cinematic.locator(".pg-flight-skip").wait_for(state="visible", timeout=25000)
-                cinematic.screenshot(path=str(TARGET / "00-automatic-introduction.png"), full_page=False)
+                cinematic.screenshot(path=str(TARGET / "00-opt-in-introduction.png"), full_page=False)
+                # The authentic photo now lives in a reference dialog, not the animation.
+                cinematic.get_by_role("button", name="Environment references").click(timeout=25000)
+                reference = cinematic.get_by_role("dialog", name="Electrical and Computer Engineering · Xanthi")
+                reference.wait_for(state="visible")
+                image = reference.get_by_role("img", name="Kimmeria campus aerial photograph, with Electrical and Computer Engineering in the right background")
+                image.wait_for(state="visible")
+                image.evaluate("el => el.decode()")
+                photo = image.evaluate("el => ({src:el.currentSrc,width:el.naturalWidth,height:el.naturalHeight})")
+                if not photo["src"].endswith("/media/duth-campus-2026.jpg") or photo["width"] != 3829:
+                    failures.append(f"cinematic [photo] verified local photograph did not render: {photo}")
+                cinematic.screenshot(path=str(TARGET / "00-campus-reference.png"), full_page=False)
+                reference.get_by_role("button", name="Return to simulation").click()
                 # Retained checkpoints cannot be missed while a screenshot is encoding.
                 for key, filename in (
                     ("takeoff", "01-duth-takeoff.png"),
@@ -415,7 +430,7 @@ def main() -> int:
                     ("humanoid", "04-humanoid-greeting.png"),
                 ):
                     cinematic.wait_for_function(
-                        "(key) => Boolean(window.__auditScenes?.[key])", arg=key, timeout=120000
+                        "(key) => Boolean(window.__auditScenes?.[key])", arg=key, timeout=180000
                     )
                     checkpoint = cinematic.evaluate("(key) => window.__auditScenes[key]", key)
                     for field in ("droneCollision", "cameraCollision", "collisionFrames"):
@@ -444,10 +459,7 @@ def main() -> int:
                 if takeoff_position == flight_position:
                     failures.append(f"cinematic [aerial] drone did not move from takeoff: {takeoff_position} -> {flight_position}")
                 elapsed = evidence["humanoid"]["elapsed"]
-                performance["first_visit_intro_seconds"] = float(elapsed)
-                photo = evidence.get("photo", {})
-                if not str(photo.get("src", "")).endswith("/media/duth-campus-2026.jpg") or photo.get("width") != 3829:
-                    failures.append(f"cinematic [photo] verified local photograph did not render: {photo}")
+                performance["opt_in_tour_wall_seconds"] = float(elapsed)
                 final = evidence["humanoid"]
                 if final.get("routeComplete") != "true" or final.get("waypoint") != "8" or final.get("blockedSteps") != "0":
                     failures.append(f"cinematic [route] autonomous loop did not finish safely: {final}")
@@ -455,10 +467,9 @@ def main() -> int:
                 performance["courtyard_simulated_seconds"] = sim_time
                 if not 12 <= sim_time <= 25:
                     failures.append(f"cinematic [simulation duration] full loop took {sim_time:.1f}s")
-                # A verified photo, waypoint-driven flight, and the complete fixed-step
-                # courtyard loop now take longer than the old timed teaser.
-                if not 20 <= elapsed <= 120:
-                    failures.append(f"cinematic [duration] first-visit experience lasted {elapsed:.1f}s")
+                # The tour is optional and its wall time includes reference-dialog
+                # inspection and software-rendered CI. Keep the simulated-time
+                # bound above and the bounded checkpoint waits as correctness gates.
                 # Verify automatic handoff without clicking Continue.
                 cinematic.locator(".pg-intro-overlay").wait_for(state="hidden", timeout=15000)
                 cinematic.wait_for_function("() => !document.querySelector('.pg-campus-render')", timeout=5000)
@@ -550,6 +561,8 @@ def main() -> int:
             reduced = browser.new_page(viewport={"width": 390, "height": 844}, reduced_motion="reduce")
             try:
                 reduced.goto(origin + "/", wait_until="domcontentloaded", timeout=25000)
+                dismiss_initial_intro(reduced)
+                reduced.locator("#world-replay").click()
                 reduced.get_by_role("dialog", name="A journey through robotics").wait_for(state="visible", timeout=8000)
                 if reduced.locator(".pg-campus-render, .pg-campus-flight").count():
                     failures.append("cinematic [reduced-motion] 3D renderer started despite reduced-motion preference")

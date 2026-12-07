@@ -2,10 +2,11 @@
 
 import { useEffect, useRef, useState } from "react";
 import { createCourtyardSimulation, advanceCourtyardSimulation, courtyardRouteComplete, SLAM_DT, occupancyProbability, route, cameraFrame, W, H, CELL, NX, NY } from "@/lib/portfolioSlam";
-import { CampusFlight } from "./CampusFlight";
+import dynamic from "next/dynamic";
+
+const CampusFlight = dynamic(() => import("./CampusFlight").then(module => module.CampusFlight), { ssr: false });
 
 const INTRO_STORAGE_KEY = "pg-cinematic-intro-v1";
-let introductionSeen = false;
 const WELCOME = "Every journey begins somewhere. Mine began at Democritus University of Thrace, known as DUTH, a public university in Greece, where I studied Electrical and Computer Engineering in Xanthi. Through engineering, I discovered the fascinating relationship between perception, intelligence and motion. My studies led to practical experience in robotics and computer vision during my internship in 2025. After completing my five-year Integrated MEng in 2026, I carry that same curiosity into the next chapter of my professional journey. Welcome to my world.";
 const phases = [
   "03 / UNDERSTAND · DUTH courtyard · simulated SLAM",
@@ -15,20 +16,10 @@ const phases = [
 ];
 
 function markIntroductionSeen() {
-  introductionSeen = true;
   try {
     window.localStorage.setItem(INTRO_STORAGE_KEY, "done");
   } catch {
     // Keep the in-memory fallback when browser storage is unavailable.
-  }
-}
-
-function hasSeenIntroduction() {
-  if (introductionSeen) return true;
-  try {
-    return window.localStorage.getItem(INTRO_STORAGE_KEY) === "done";
-  } catch {
-    return false;
   }
 }
 
@@ -74,28 +65,15 @@ export function RobotIntro() {
 
   useEffect(() => {
     document.documentElement.dataset.cinematicIntroReady = "true";
-    let timer = 0;
-    const begin = () => {
-      if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
-        markIntroductionSeen();
-        summaryReturnFocus.current = true;
-        setSummary(true);
-      } else {
-        setAutomatic(true);
-        flightPending.current = true;
-        setFlight(true);
-      }
-    };
-    if (!hasSeenIntroduction()) timer = window.setTimeout(begin, 0);
+    // The research portfolio is immediately available; the tour is opt-in.
     return () => {
-      window.clearTimeout(timer);
       delete document.documentElement.dataset.cinematicIntroReady;
     };
   }, []);
 
   useEffect(() => {
     const launch = () => {
-      setAutomatic(false);
+      setAutomatic(true);
       if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
         summaryReturnFocus.current = true;
         setSummary(true);
@@ -431,7 +409,7 @@ export function RobotIntro() {
           <div><span>RECOVERY ATTEMPTS</span><strong>{stats.recovery}{stats.recovering ? " · TURNING" : ""}</strong></div>
           <div><span>SIMULATION TIME</span><strong>{stats.simTime.toFixed(1)} s</strong></div>
         </div>
-        <p className="pg-sim-legend">Map and pose marker: SLAM estimate · white outline: simulated ground truth · amber: biased odometry baseline. Units are simulator units; camera imagery is synthetic. The 3D TurtleBot shows simulated ground truth; the map marker shows the estimated pose. Cyan 3D rays show noisy LiDAR measurements in the shared courtyard geometry, inspired by a campus photograph; dimensions are illustrative.</p>
+        <p className="pg-sim-legend">Map and pose marker: SLAM estimate · white outline: simulated ground truth · amber: biased odometry baseline. Units are simulator units (1 u = 0.012 m in the illustrative rendering scale, not a surveyed distance); camera imagery is synthetic. The 3D TurtleBot shows simulated ground truth; the map marker shows the estimated pose. Cyan 3D rays show noisy LiDAR measurements in the shared courtyard geometry, inspired by a campus photograph; dimensions are illustrative.</p>
       </>}
       {stage!==3 && <div className="pg-camera-panel" aria-label="SLAM camera controls">
         <span>CAMERA VIEW</span>
