@@ -35,3 +35,27 @@ poly=" ".join(f"{x:.2f},{y:.2f}" for x,y in pts)
 bar=10*scale
 svg=f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 410" role="img" aria-label="Mapped ECE building footprint, north up"><rect width="720" height="410" fill="#f3f1e9"/><polygon points="{poly}" fill="#b9c9c0" stroke="#293e38" stroke-width="2"/><path d="M690 65V25l-6 10m6-10 6 10" stroke="#293e38" fill="none" stroke-width="2"/><text x="690" y="18" text-anchor="middle" font-family="sans-serif" font-size="12">N</text><path d="M45 355h{bar:.2f}" stroke="#293e38" stroke-width="3"/><text x="45" y="373" font-family="sans-serif" font-size="12">10 m</text><text x="45" y="395" font-family="sans-serif" font-size="12">© OpenStreetMap contributors · ODbL 1.0 · mapped footprint, not surveyed</text></svg>'
 path.with_name("duth-ece-footprint.svg").write_text(svg)
+
+# Orthographic axonometric view from the same measured plan.
+# Vertical extent is a visualization assumption, not measured height.
+height=9.0
+cx=(xmin+xmax)/2
+cy=(ymin+ymax)/2
+def axon(x,y,h):
+    return ((x-cx)-(y-cy))*0.866, ((x-cx)+(y-cy))*0.5-h
+projected=[axon(x,y,h) for x,y in xy for h in (0,height)]
+lo_x=min(x for x,y in projected); hi_x=max(x for x,y in projected)
+lo_y=min(y for x,y in projected); hi_y=max(y for x,y in projected)
+s=min(650/max(hi_x-lo_x,1),295/max(hi_y-lo_y,1))
+def screen(x,y,h):
+    a,b=axon(x,y,h)
+    return 35+(a-lo_x)*s,25+(b-lo_y)*s
+def points(coords):
+    return " ".join(f"{a:.2f},{b:.2f}" for a,b in coords)
+faces=[]
+for (x,y),(X,Y) in zip(xy,xy[1:]):
+    faces.append(((x+y+X+Y)/2,points([screen(x,y,0),screen(X,Y,0),screen(X,Y,height),screen(x,y,height)])))
+walls_svg="".join(f'<polygon points="{p}" fill="#b9b8af" stroke="#74776e" stroke-width=".6"/>' for _,p in sorted(faces))
+roof_svg=points([screen(x,y,height) for x,y in xy])
+svg=f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 380" role="img" aria-label="Axonometric volume based on mapped ECE footprint; assumed height"><rect width="720" height="380" fill="#f3f1e9"/>{walls_svg}<polygon points="{roof_svg}" fill="#e1dfd4" stroke="#535c56" stroke-width="1"/><text x="35" y="346" font-family="sans-serif" font-size="12">Mapped plan · illustrative 9 m extrusion · not measured facade or roof</text><text x="35" y="365" font-family="sans-serif" font-size="12">© OpenStreetMap contributors · ODbL 1.0</text></svg>'
+path.with_name("duth-ece-axonometric.svg").write_text(svg)
