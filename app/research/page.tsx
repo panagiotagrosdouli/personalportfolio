@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import Image from "next/image";
 import { SiteNav } from "@/components/portfolio/SiteNav";
 import { Footer } from "@/components/portfolio/Footer";
 import { projectMap } from "@/data/projects";
@@ -9,6 +10,7 @@ export const metadata: Metadata = {
   description: "Diploma thesis on vulnerable road-user trajectory prediction and DynNav, a recoverability-aware navigation project.",
 };
 
+const base = process.env.GITHUB_ACTIONS === "true" ? "/personalportfolio" : "";
 const thesis = projectMap["safecrossai"];
 const dynnav = projectMap["dynnav"];
 
@@ -46,6 +48,10 @@ export default function ResearchPage() {
               <path d="M202 42l16 16m0-16l-16 16" stroke="#b65c4d" strokeWidth="3" strokeLinecap="round"/>
             </svg>
             <figcaption id="history-caption">Conceptual illustration of history-conditioned recoverability, not an experimental result. Executed actions may activate future topology hazards; geometric position alone cannot distinguish the two histories.</figcaption>
+          </figure>
+          <figure className="mt-6">
+            <Image src={base + "/project-media/dynnav-routes.png"} width={960} height={540} className="w-full h-auto" alt="DynNav grid-world simulation comparing hard-constraint and soft-penalty routes" />
+            <figcaption className="mt-2 text-sm text-[var(--clean-muted)]">Recorded software-simulation artefact from DynNav, contributions/04_irreversibility_returnability/results/path_overlay_hard_vs_soft.png. Not a physical robot experiment.</figcaption>
           </figure>
           <div className="pg-evidence-note"><strong>Research status</strong><p>Active research prototype. Controlled synthetic and geometric evaluations do not establish physical-robot safety or universal planner superiority.</p></div>
           <a className="clean-link mt-5 inline-block" href={dynnav.repositoryUrl} target="_blank" rel="noreferrer">DynNav repository ↗</a>

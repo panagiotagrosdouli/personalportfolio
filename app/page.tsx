@@ -36,7 +36,7 @@ export default function Home() {
               
               <Link className="clean-link" href="/contact">Contact</Link>
             </div>
-            <p className="pg-experience-note">Drone flight / LiDAR / SLAM · Interactive simulation</p>
+            <p className="pg-experience-note">Optional interactive lab · synthetic drone flight, LiDAR and SLAM · campus geometry is approximate.</p>
           </div>
           <div className="pg-hero-media">
           <div className="pg-robot-slot"><PortfolioRobot /></div>
