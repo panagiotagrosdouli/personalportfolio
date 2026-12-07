@@ -137,6 +137,8 @@ export function CampusFlight({
   const [flightHud,setFlightHud]=useState("Ready for takeoff");
   const chooseFlightCamera=(mode:string)=>{cameraRef.current=mode;setFlightCamera(mode);};
   const takeControl=()=>{pilotRef.current=true;setPilot(true);flightKeys.current.clear();};
+  const freeOrbit=useRef({yaw:0,pitch:0.45});
+  const orbitDrag=useRef<{x:number;y:number}|null>(null);
   const photoStatus=useRef<"loading"|"ready"|"failed">("loading");
   const photoLoadedAt=useRef(0);
   const photoClosed=useRef(false);
@@ -1023,11 +1025,17 @@ export function CampusFlight({
           }else pilotBounds.setFromCenterAndSize(pilotCandidate,new THREE.Vector3(2,1,2));
           if(!obstacles.some(obstacle=>pilotBounds.intersectsBox(obstacle.bounds)))drone.position.copy(pilotCandidate);
           else pilotVelocity.set(0,0,0);
-          if(now-lastHud>250){lastHud=now;setFlightHud("Altitude "+drone.position.y.toFixed(1)+" scene units · Speed "+pilotVelocity.length().toFixed(1)+" u/s");}
+
         }
         if(photoFinished&&modelReady&&!element.dataset.pilotAvailable){element.dataset.pilotAvailable="true";setFlightReady(true);}
         element.dataset.dronePosition = drone.position.toArray().map((value) => value.toFixed(2)).join(",");
         const velocity=pilotRef.current?pilotVelocity:surveyVelocity;
+        if(!pilotRef.current && Math.hypot(velocity.x,velocity.z)>.1){
+          const desiredYaw=Math.atan2(-velocity.x,-velocity.z);
+          const delta=Math.atan2(Math.sin(desiredYaw-drone.rotation.y),Math.cos(desiredYaw-drone.rotation.y));
+          drone.rotation.y+=THREE.MathUtils.clamp(delta,-1.2*dt,1.2*dt);
+        }
+        if(now-lastHud>250){lastHud=now;setFlightHud(`Altitude ${drone.position.y.toFixed(1)} u · Speed ${velocity.length().toFixed(1)} u/s · Yaw ${THREE.MathUtils.radToDeg(drone.rotation.y).toFixed(0)}°`);}
         drone.rotation.x = THREE.MathUtils.clamp(velocity.z*.035,-.2,.2);
         drone.rotation.z = THREE.MathUtils.clamp(-velocity.x*.035,-.2,.2);
         const rotorRamp = THREE.MathUtils.smoothstep(flightElapsed, 0, 700);
@@ -1175,10 +1183,18 @@ export function CampusFlight({
       if (introMode.current && pilotRef.current) {
         const mode=cameraRef.current;
         if(mode==="orbit")pilotOrbit+=dt*.48;
-        else pilotOrbit=pilotYaw+Math.PI/2;
+        else if(mode==="front")pilotOrbit=-pilotYaw-Math.PI/2;
+        else if(mode==="left")pilotOrbit=Math.PI-pilotYaw;
+        else if(mode==="right")pilotOrbit=-pilotYaw;
+        else if(mode==="free")pilotOrbit=freeOrbit.current.yaw;
+        else pilotOrbit=Math.PI/2-pilotYaw;
         if(mode==="top")cameraGoal.set(drone.position.x,drone.position.y+15,drone.position.z+.01);
         else if(mode==="onboard")cameraGoal.set(drone.position.x,drone.position.y+.35,drone.position.z);
-        else cameraGoal.set(drone.position.x+Math.cos(pilotOrbit)*8,drone.position.y+3.5,drone.position.z+Math.sin(pilotOrbit)*8);
+        else {
+          const pitch=mode==="free"?freeOrbit.current.pitch:0.42;
+          const radius=mode==="third"?4.5:8;
+          cameraGoal.set(drone.position.x+Math.cos(pilotOrbit)*radius*Math.cos(pitch),drone.position.y+radius*Math.sin(pitch),drone.position.z+Math.sin(pilotOrbit)*radius*Math.cos(pitch));
+        }
         if(cameraClear(cameraGoal))camera.position.lerp(cameraGoal,1-Math.exp(-5*dt));
         if(mode==="onboard")camera.lookAt(drone.position.x-Math.sin(pilotYaw)*10,drone.position.y-.8,drone.position.z-Math.cos(pilotYaw)*10);
         else camera.lookAt(drone.position.x,drone.position.y,drone.position.z);
@@ -1321,8 +1337,9 @@ export function CampusFlight({
       {intro && flightReady && <aside className="pg-flight-console" aria-label="Drone flight controls">
         {!pilot ? <button type="button" onClick={takeControl}>Explore campus · Fly the drone</button> : <>
           <strong>MANUAL FLIGHT</strong><span aria-live="off">{flightHud}</span>
-          <div className="pg-flight-views">{["follow","orbit","top","onboard"].map(mode=><button type="button" key={mode} aria-pressed={flightCamera===mode} onClick={()=>chooseFlightCamera(mode)}>{mode[0].toUpperCase()+mode.slice(1)}</button>)}</div>
-          <div className="pg-flight-pad">{[["w","Forward"],["a","Left"],["s","Back"],["d","Right"],["e","Ascend"],["q","Descend"],["arrowleft","Yaw left"],["arrowright","Yaw right"]].map(([key,label])=><button type="button" key={key} onPointerDown={event=>{event.currentTarget.setPointerCapture(event.pointerId);flightKeys.current.add(key);}} onPointerUp={()=>flightKeys.current.delete(key)} onPointerCancel={()=>flightKeys.current.delete(key)} onLostPointerCapture={()=>flightKeys.current.delete(key)}>{label}</button>)}</div>
+          <div className="pg-flight-views">{["follow","third","orbit","top","onboard","front","rear","left","right","free"].map(mode=><button type="button" key={mode} aria-pressed={flightCamera===mode} onClick={()=>chooseFlightCamera(mode)}>{mode[0].toUpperCase()+mode.slice(1)}</button>)}</div>
+          {flightCamera==="free" && <button type="button" aria-label="Rotate drone camera with arrow keys or drag" onKeyDown={event=>{const delta:Record<string,[number,number]>={ArrowLeft:[-.15,0],ArrowRight:[.15,0],ArrowUp:[0,.12],ArrowDown:[0,-.12]};if(!delta[event.key])return;event.preventDefault();event.stopPropagation();freeOrbit.current.yaw+=delta[event.key][0];freeOrbit.current.pitch=THREE.MathUtils.clamp(freeOrbit.current.pitch+delta[event.key][1],.1,1.4);}} onPointerDown={event=>{event.currentTarget.setPointerCapture(event.pointerId);orbitDrag.current={x:event.clientX,y:event.clientY};}} onPointerMove={event=>{if(!orbitDrag.current)return;freeOrbit.current.yaw+=(event.clientX-orbitDrag.current.x)*.012;freeOrbit.current.pitch=THREE.MathUtils.clamp(freeOrbit.current.pitch+(event.clientY-orbitDrag.current.y)*.008,.1,1.4);orbitDrag.current={x:event.clientX,y:event.clientY};}} onPointerUp={()=>{orbitDrag.current=null;}} onPointerCancel={()=>{orbitDrag.current=null;}} onLostPointerCapture={()=>{orbitDrag.current=null;}}>Rotate camera ↔</button>}
+          <div className="pg-flight-pad">{[["w","Forward"],["a","Left"],["s","Back"],["d","Right"],["e","Ascend"],["q","Descend"],["arrowleft","Yaw left"],["arrowright","Yaw right"],[" ","Brake"]].map(([key,label])=><button type="button" key={key} onPointerDown={event=>{event.currentTarget.setPointerCapture(event.pointerId);flightKeys.current.add(key);}} onPointerUp={()=>flightKeys.current.delete(key)} onPointerCancel={()=>flightKeys.current.delete(key)} onLostPointerCapture={()=>flightKeys.current.delete(key)}>{label}</button>)}</div>
           <small>WASD · Q/E altitude · ←/→ yaw · Space brake</small>
           <button type="button" onClick={()=>{flightKeys.current.clear();finish.current();}}>Continue to courtyard SLAM ↗</button>
         </>}
