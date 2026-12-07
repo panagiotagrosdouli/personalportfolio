@@ -390,6 +390,7 @@ def main() -> int:
             cinematic.on("requestfailed", lambda request: cinematic_request_failures.append(f"{request.url}: {request.failure}"))
             cinematic.on("response", lambda response: cinematic_asset_responses.append((response.url, response.status, response.headers.get("content-type", ""))) if "/models/" in response.url or response.url.endswith("university_workshop_1k.hdr") else None)
             video = cinematic.video
+            key = "initial-load"
             try:
                 response = cinematic.goto(origin + "/", wait_until="domcontentloaded", timeout=25000)
                 if not response or response.status != 200:
@@ -437,7 +438,7 @@ def main() -> int:
                 performance["courtyard_simulated_seconds"] = sim_time
                 if not 12 <= sim_time <= 25:
                     failures.append(f"cinematic [simulation duration] full loop took {sim_time:.1f}s")
-                # A verified photo, 6.5 s flight, and the complete fixed-step
+                # A verified photo, waypoint-driven flight, and the complete fixed-step
                 # courtyard loop now take longer than the old timed teaser.
                 if not 20 <= elapsed <= 120:
                     failures.append(f"cinematic [duration] first-visit experience lasted {elapsed:.1f}s")
@@ -454,6 +455,8 @@ def main() -> int:
                 if cinematic_errors:
                     failures.append(f"cinematic [desktop] JavaScript errors: {cinematic_errors[:3]}")
             except Exception as exc:
+                partial_evidence = cinematic.evaluate("window.__auditScenes || {}")
+                (TARGET / "cinematic-checkpoints.json").write_text(json.dumps(partial_evidence, indent=2), encoding="utf-8")
                 state = cinematic.evaluate("""() => {
                   const host = document.querySelector('.pg-campus-render');
                   return {flight: Boolean(document.querySelector('.pg-flight-skip')),
@@ -461,9 +464,9 @@ def main() -> int:
                     drone: host?.dataset.droneReady || 'missing', humanoid: host?.dataset.icubReady || 'missing',
                     greeting: host?.dataset.humanoidGreeting || 'missing',
                     scene: host?.dataset.storyScene || 'none', stage: host?.dataset.storyStage || 'none',
-                    environment: host?.dataset.environmentReady || 'missing', storage: localStorage.getItem('pg-cinematic-intro-v1')};
+                    environment: host?.dataset.environmentReady || 'missing', telemetry: host ? {...host.dataset} : null, storage: localStorage.getItem('pg-cinematic-intro-v1')};
                 }""")
-                failures.append(f"cinematic [desktop] interaction exception: {exc}; state: {state}; assets: {cinematic_asset_responses}; failed requests: {cinematic_request_failures[:12]}; errors: {cinematic_errors[:2]}")
+                failures.append(f"cinematic [desktop] checkpoint {key} interaction exception: {exc}; captured: {list(partial_evidence)}; state: {state}; assets: {cinematic_asset_responses}; failed requests: {cinematic_request_failures[:12]}; errors: {cinematic_errors[:2]}")
             finally:
                 cinematic.close()
                 if video:
