@@ -38,6 +38,16 @@ export default function ResearchPage() {
           <h2 id="dynnav-project-title" className="mt-3 font-serif text-3xl font-semibold">{dynnav.shortTitle}</h2>
           <p className="mt-4 max-w-3xl text-sm leading-7 text-[var(--clean-muted)]">{dynnav.overview}</p>
           <p className="mt-4 max-w-3xl text-sm leading-7 text-[var(--clean-muted)]">{dynnav.scientificQuestion}</p>
+          <figure className="pg-history-diagram" aria-labelledby="history-caption">
+            <svg viewBox="0 0 640 220" role="img" aria-label="Two executed histories reach the same location but activate different hazard states, leading to different safe-return possibilities.">
+              <g fill="none" stroke="currentColor" strokeWidth="2"><path d="M75 110 L210 50 L365 110 L525 50" strokeDasharray="6 5"/><path d="M75 110 L210 170 L365 110 L525 170"/></g>
+              <g fill="var(--paper)" stroke="currentColor" strokeWidth="2"><circle cx="75" cy="110" r="13"/><circle cx="365" cy="110" r="17"/><circle cx="525" cy="50" r="12"/><circle cx="525" cy="170" r="12"/></g>
+              <g fill="currentColor" fontSize="13" textAnchor="middle"><text x="75" y="146">Start</text><text x="210" y="30">History A: trigger</text><text x="210" y="200">History B: detour</text><text x="365" y="145">Same position x</text><text x="525" y="30">Return at risk</text><text x="525" y="200">Return option retained</text></g>
+              <path d="M202 42l16 16m0-16l-16 16" stroke="#b65c4d" strokeWidth="3" strokeLinecap="round"/>
+            </svg>
+            <figcaption id="history-caption">Conceptual illustration of history-conditioned recoverability, not an experimental result. Executed actions may activate future topology hazards; geometric position alone cannot distinguish the two histories.</figcaption>
+          </figure>
+          <div className="pg-evidence-note"><strong>Research status</strong><p>Active research prototype. Controlled synthetic and geometric evaluations do not establish physical-robot safety or universal planner superiority.</p></div>
           <a className="clean-link mt-5 inline-block" href={dynnav.repositoryUrl} target="_blank" rel="noreferrer">DynNav repository ↗</a>
         </section>
       </article>

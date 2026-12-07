@@ -508,3 +508,21 @@ html,body{background:var(--mode-paper);color:var(--mode-ink)}
 }
 @media(prefers-reduced-motion:reduce){.clean-portfolio .clean-primary,.clean-portfolio .pg-world-index a,.clean-portfolio .folio-nav-links a{transition:none}.clean-portfolio .clean-primary:hover{transform:none}}
 @media print{.clean-portfolio .clean-wrap{width:100%}}
+
+/* PG signature: a personal introduction and an intentionally quiet research language. */
+.clean-portfolio.pg-signature-home .pg-hero-copy .pg-signature-launch{margin:0;min-height:50px;padding:14px 22px;background:var(--ink);color:var(--paper);border:1px solid var(--ink);font-weight:600;letter-spacing:0;display:inline-flex;align-items:center;gap:26px}
+.clean-portfolio.pg-signature-home .pg-hero-copy .pg-signature-launch:hover{background:var(--teal);border-color:var(--teal);color:#fff}
+.pg-signature-home .pg-experience-note{font-size:11px;line-height:1.55;color:var(--clean-muted);margin-top:14px}
+.clean-portfolio.pg-signature-home .pg-narrative-hero{align-items:center;grid-template-columns:minmax(0,1.1fr) minmax(0,.9fr)}
+.clean-portfolio.pg-signature-home .pg-narrative-hero h1{max-width:11ch;text-wrap:initial}
+.clean-portfolio.pg-signature-home .pg-narrative-line{margin-block:14px 18px;font-size:clamp(23px,2.7vw,35px);line-height:1.17}
+.clean-portfolio.pg-signature-home .pg-hero-media .pg-profile-portrait img{aspect-ratio:4/4.7}
+.clean-portfolio.pg-signature-home .pg-world-index{margin-bottom:0}
+.pg-experience-record{align-items:start}
+.pg-history-diagram{margin:28px 0;max-width:720px;padding:clamp(12px,3vw,26px);border:1px solid var(--world-border);color:var(--teal)}
+.pg-history-diagram svg{display:block;width:100%;height:auto}
+.pg-history-diagram figcaption{font-size:12px;line-height:1.65;color:var(--clean-muted);margin-top:14px}
+.pg-evidence-note{max-width:720px;padding:16px 0;border-block:1px solid var(--world-border);color:var(--clean-muted);font-size:13px;line-height:1.7}
+.pg-evidence-note strong{color:var(--ink);font-weight:600}
+.pg-evidence-note p{margin:6px 0 0}
+@media(max-width:760px){.clean-portfolio.pg-signature-home .pg-narrative-hero{grid-template-columns:1fr}.clean-portfolio.pg-signature-home .pg-narrative-hero h1{max-width:none}.clean-portfolio.pg-signature-home .pg-hero-copy .pg-signature-launch{width:auto}.pg-history-diagram{padding:10px}.pg-history-diagram figcaption{font-size:11px}}
