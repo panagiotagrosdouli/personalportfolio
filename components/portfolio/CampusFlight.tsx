@@ -128,7 +128,6 @@ export function CampusFlight({
   const introMode = useRef(intro);
   const skipButton = useRef<HTMLButtonElement>(null);
   const storyMarker = useRef<HTMLSpanElement>(null);
-  const photoRef=useRef<HTMLElement>(null);
   const referenceDialog=useRef<HTMLDialogElement>(null);
   const [pilot,setPilot]=useState(false);
   const pilotRef=useRef(false);
@@ -141,11 +140,7 @@ export function CampusFlight({
   const takeControl=()=>{pilotRef.current=true;setPilot(true);flightKeys.current.clear();};
   const freeOrbit=useRef({yaw:0,pitch:0.45});
   const orbitDrag=useRef<{x:number;y:number}|null>(null);
-  const photoStatus=useRef<"loading"|"ready"|"failed">("loading");
-  const photoLoadedAt=useRef(0);
-  const photoClosed=useRef(false);
-  const remotePhoto="https://upload.wikimedia.org/wikipedia/commons/3/3f/Democritus_University_of_Thrace_buildings_in_Xanthi.jpg";
-  const [photoSrc,setPhotoSrc]=useState((process.env.GITHUB_ACTIONS==="true"?"/personalportfolio":"")+"/media/duth-campus-2026.jpg");
+  const photoSrc=(process.env.GITHUB_ACTIONS==="true"?"/personalportfolio":"")+"/media/duth-campus-2026.jpg";
 
   useEffect(() => { finish.current = onComplete; }, [onComplete]);
   useEffect(() => { introMode.current = intro; }, [intro]);
@@ -156,22 +151,13 @@ export function CampusFlight({
     const element = host.current;
     if (!element) return;
 
-    const photoGate=(now:number,started:number)=>{
-      if(photoClosed.current)return true;
-      if(photoStatus.current==="failed"||(photoStatus.current==="ready"&&now-photoLoadedAt.current>=2400)||(photoStatus.current==="loading"&&now-started>=5000)){
-        photoClosed.current=true;
-        photoRef.current?.setAttribute("data-visible","false");
-        element.dataset.photoGate=photoStatus.current==="ready"?"complete":"unavailable";
-      }
-      return photoClosed.current;
-    };
+    element.dataset.photoGate="disabled";
     let renderer: THREE.WebGLRenderer;
     try {
       renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false });
     } catch {
       let frame=0;
-      let began: number | undefined;
-      const tick=(now:number)=>{began ??= now;if(!introMode.current||photoGate(now,began))finish.current();else frame=requestAnimationFrame(tick);};
+      const tick=()=>finish.current();
       frame=requestAnimationFrame(tick);
       return ()=>cancelAnimationFrame(frame);
     }
@@ -1049,7 +1035,7 @@ export function CampusFlight({
         beams.visible = true;
         // Hold the opening tableau until the licensed aircraft is actually in the
         // scene. The GLB load must never consume the takeoff or hide its subject.
-        const photoFinished=photoGate(now,ambientStart);
+        const photoFinished=true;
         if (!start && photoFinished && modelReady && (element.dataset.campusGeometry!=="loading" || now-ambientStart>5000) && (element.dataset.environmentReady !== "loading" || now - ambientStart > 4000)) start = now;
         if (start && motionAllowed && !pilotRef.current && !referenceDialog.current?.open) {
           if (lastFlightFrame) flightElapsed += Math.max(0, now - lastFlightFrame);
@@ -1407,15 +1393,11 @@ export function CampusFlight({
       aria-hidden={intro ? "false" : "true"}
     >
       <div className="pg-campus-render" ref={host} />
-      {intro && <figure ref={photoRef} className="pg-campus-real-photo" data-visible="false" aria-label="Actual aerial photograph of Kimmeria campus">
-        <Image src={photoSrc} alt="Actual aerial photograph of Kimmeria campus; the ECE building is in the background on the right" fill unoptimized priority sizes="100vw" className="pg-campus-real-photo-image" onLoad={()=>{photoStatus.current="ready";photoLoadedAt.current=performance.now();if(!photoClosed.current)photoRef.current?.setAttribute("data-visible","true");}} onError={()=>{if(photoSrc!==remotePhoto)setPhotoSrc(remotePhoto);else photoStatus.current="failed";}} />
-        <figcaption>Actual campus · September 2026 · <a href="https://commons.wikimedia.org/wiki/File:Democritus_University_of_Thrace_buildings_in_Xanthi.jpg" target="_blank" rel="noreferrer">Gepsimos / CC0 ↗</a></figcaption>
-      </figure>}
       <div className="pg-campus-caption">
         <span ref={storyMarker}>01 / THE BEGINNING</span>
-        <strong>Democritus University of Thrace</strong>
-        <p>Where it all began. Kimmeria campus, Xanthi — actual aerial photography and a reconstructed quadrotor scene.</p>
-        <small>Original photography · mapped footprint when available; assumed height and illustrative courtyard</small>
+        <strong>Autonomous robotics</strong>
+        <p>From aerial perception to ground navigation: a simulated robotics mission.</p>
+        <small>Simulation · mapped geometry with assumed height and illustrative courtyard</small>
       </div>
       {intro && <dialog ref={referenceDialog} aria-labelledby="campus-reference-title" onClose={()=>flightKeys.current.clear()} style={{width:"min(92vw, 900px)",maxHeight:"86dvh",overflow:"auto",background:"#f5f4ef",color:"#222",border:"1px solid #aaa",borderRadius:8,padding:20}}>
         <button type="button" onClick={()=>referenceDialog.current?.close()} style={{float:"right"}}>Return to simulation</button>
@@ -1435,7 +1417,7 @@ export function CampusFlight({
         <p><a href="https://www.ee.duth.gr/en/the-department/facilities/" target="_blank" rel="noreferrer">Official ECE facilities and building layouts</a></p>
       </dialog>}
       {intro && flightReady && <aside className="pg-flight-console" aria-label="Drone flight controls">
-        <button type="button" onClick={()=>{flightKeys.current.clear();referenceDialog.current?.showModal();}}>View ECE building references</button>
+        <button type="button" onClick={()=>{flightKeys.current.clear();referenceDialog.current?.showModal();}}>Environment references</button>
         {!pilot ? <button type="button" onClick={takeControl}>Explore campus · Fly the drone</button> : <>
           <strong>MANUAL FLIGHT</strong><span aria-live="off">{flightHud}</span>
           <button type="button" onClick={()=>{flightKeys.current.clear();pilotRef.current=false;setPilot(false);}}>Resume autonomous survey</button>
