@@ -17,7 +17,7 @@ import {
   type RobotRig,
 } from "@/lib/icubModel";
 
-import { walls, lawn, mapToScene, type Beam, type Pose } from "@/lib/portfolioSlam";
+import { walls, lawns, mapToScene, type Beam, type Pose } from "@/lib/portfolioSlam";
 
 function extractQuadrotorPropellers(root: THREE.Object3D) {
   let mesh: THREE.Mesh | undefined;
@@ -344,11 +344,13 @@ export function CampusFlight({
     slamLab.add(slamFloor);
     const wallMaterial = new THREE.MeshStandardMaterial({color:0xe9e7df,roughness:0.85,side:THREE.DoubleSide});
     const curbMaterial = new THREE.MeshStandardMaterial({color:0x9b9e91,roughness:0.9,side:THREE.DoubleSide});
-    const lawnShape = new THREE.Shape();
-    lawn.forEach(([x,y],k)=>{const a=mapToScene(x,y);if(k===0)lawnShape.moveTo(a.x,-a.z);else lawnShape.lineTo(a.x,-a.z);});
-    lawnShape.closePath();
-    const lawnMesh=new THREE.Mesh(new THREE.ShapeGeometry(lawnShape),material(0x697d42,0,0.98));
-    lawnMesh.rotation.x=-Math.PI/2;lawnMesh.position.y=0.075;lawnMesh.receiveShadow=true;slamLab.add(lawnMesh);
+    for(const lawn of lawns){
+      const lawnShape = new THREE.Shape();
+      lawn.forEach(([x,y],k)=>{const a=mapToScene(x,y);if(k===0)lawnShape.moveTo(a.x,-a.z);else lawnShape.lineTo(a.x,-a.z);});
+      lawnShape.closePath();
+      const lawnMesh=new THREE.Mesh(new THREE.ShapeGeometry(lawnShape),material(0x697d42,0,0.98));
+      lawnMesh.rotation.x=-Math.PI/2;lawnMesh.position.y=0.075;lawnMesh.receiveShadow=true;slamLab.add(lawnMesh);
+    }
     const courtyardJoints:number[]=[];
     for(let x=-5.4;x<=5.4;x+=0.48)courtyardJoints.push(x,0.05,-3,x,0.05,3);
     for(let z=-3;z<=3;z+=0.48)courtyardJoints.push(-5.4,0.05,z,5.4,0.05,z);
