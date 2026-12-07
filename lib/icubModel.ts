@@ -283,11 +283,12 @@ export function animateICub(rig: ICubRig, elapsedSeconds: number, pointerX = 0, 
     joint.node.quaternion.slerp(desired, 0.12);
   }
 }
-export function animateTurtlebot3(rig: RobotRig, seconds: number, moving: boolean) {
+export function animateTurtlebot3(rig: RobotRig, seconds: number, moving: boolean, angles?: {left:number;right:number}) {
   const speed = moving ? seconds * 7.5 : 0;
   for (const [name, joint] of rig.joints) {
     if (!/wheel_(left|right)_joint/.test(name)) continue;
     const direction = name.includes("right") ? -1 : 1;
-    joint.node.quaternion.setFromAxisAngle(joint.axis, speed * direction);
+    const angle = angles ? (name.includes("right") ? angles.right : angles.left) : speed;
+    joint.node.quaternion.setFromAxisAngle(joint.axis, angle * direction);
   }
 }

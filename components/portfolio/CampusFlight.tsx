@@ -620,6 +620,12 @@ export function CampusFlight({
         element.dataset.slamPose = `${detail.x.toFixed(2)},${detail.y.toFixed(2)},${detail.a.toFixed(2)}`;
       }
     };
+    let wheelAngles = {left:0, right:0};
+    const wheelsListener = (event: Event) => {
+      const detail = (event as CustomEvent<{left:number;right:number}>).detail;
+      if (Number.isFinite(detail?.left) && Number.isFinite(detail?.right)) wheelAngles = detail;
+    };
+    window.addEventListener("pg-slam-wheels", wheelsListener);
     const stateListener = (event: Event) => {
       slamActive = Boolean((event as CustomEvent<{ active: boolean }>).detail?.active);
     };
@@ -761,8 +767,8 @@ export function CampusFlight({
         if (modelReady && progress < 0.48 && !element.dataset.takeoffPosition) element.dataset.takeoffPosition = drone.position.toArray().map(value => value.toFixed(2)).join(",");
         if (storyMarker.current) storyMarker.current.textContent = progress < 0.48 ? "01 / THE BEGINNING" : "02 / PERCEIVE";
         const lift = THREE.MathUtils.smoothstep(progress, 0.18, 0.52);
-        const travel = THREE.MathUtils.smoothstep(progress, 0.42, 1);
-        drone.position.set(Math.sin(travel * Math.PI) * 1.6, 0.18 + lift * 7.5, 30 - travel * 45);
+        const travel = THREE.MathUtils.smootherstep(progress, 0.42, 0.88);
+        drone.position.set(Math.sin(travel * Math.PI) * 1.6, 0.18 + lift * 7.5, 30 - travel * 23);
         element.dataset.dronePosition = drone.position.toArray().map((value) => value.toFixed(2)).join(",");
         drone.rotation.x = -0.11 * Math.sin(travel * Math.PI);
         const rotorRamp = THREE.MathUtils.smoothstep(progress, 0.015, 0.18);
@@ -855,7 +861,7 @@ export function CampusFlight({
         robotEuler.set(0, yaw, 0);
         robotQuaternion.setFromEuler(robotEuler);
         robot.quaternion.slerp(robotQuaternion, 1 - Math.exp(-(slamActive ? 12 : 3.4) * dt));
-        if (robot.visible) animateTurtlebot3(mobileRig, seconds, moving);
+        if (robot.visible) animateTurtlebot3(mobileRig, seconds, moving, slamActive ? wheelAngles : undefined);
       }
 
       pointCloud.visible = introMode.current;
@@ -892,10 +898,10 @@ export function CampusFlight({
       if (introMode.current) {
         camera.position.set(
           drone.position.x + 3 * (1 - progress),
-          drone.position.y + 1.6 + 2 * progress,
+          drone.position.y + 1.6 + 0.8 * progress,
           drone.position.z + 4 + 4.5 * progress,
         );
-        camera.lookAt(drone.position.x, Math.max(1, drone.position.y - 1.7), drone.position.z - 4);
+        camera.lookAt(drone.position.x, Math.max(1, drone.position.y - 0.65), drone.position.z - 0.8);
       } else if (slamActive && introScene === 3 && humanoid) {
         element.dataset.storyScene = "humanoid";
         element.dataset.cameraSubject = "humanoid";
@@ -959,6 +965,7 @@ export function CampusFlight({
       window.clearTimeout(mobileFallbackTimer);
       window.removeEventListener("pointermove", onPointerMove);
       window.removeEventListener("pg-slam-pose", poseListener);
+      window.removeEventListener("pg-slam-wheels", wheelsListener);
       window.removeEventListener("pg-slam-state", stateListener);
       window.removeEventListener("pg-intro-stage", sceneListener);
       document.removeEventListener("visibilitychange", resume);

@@ -36,3 +36,22 @@ export function cameraFrame(p:Pose,width=160,height=80){
   }
   return {rgb,edges,features,width,height};
 }
+
+// Exact constant-twist integration in simulator units (not calibrated hardware).
+export function advancePose(p: Pose, distance: number, turn: number): Pose {
+  const half = turn / 2;
+  const scale = Math.abs(half) < 1e-8 ? 1 : Math.sin(half) / half;
+  return {x:p.x + distance * scale * Math.cos(p.a + half), y:p.y + distance * scale * Math.sin(p.a + half), a:p.a + turn};
+}
+export function wheelTravel(distance: number, turn: number, radius: number, separation: number) {
+  return {left:(distance + separation * turn / 2) / radius, right:(distance - separation * turn / 2) / radius};
+}
+// Seeded Gaussian range noise, independent of the estimator. No-return beams stay no-return.
+export function noisyScan(p: Pose, random: () => number, sigma = 1.2): Beam[] {
+  return scan(p).map(b => {
+    if (!b.hit) return b;
+    const z = Math.sqrt(-2 * Math.log(Math.max(1e-12, random()))) * Math.cos(2 * Math.PI * random());
+    const r = Math.max(0, Math.min(RANGE, b.r + sigma * z));
+    return {...b, r, hit:r < RANGE};
+  });
+}

@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { scan, integrate, match, canMove, route, cameraFrame, W, H, CELL, NX, NY, type Pose } from "@/lib/portfolioSlam";
+import { noisyScan, advancePose, wheelTravel, integrate, match, canMove, route, cameraFrame, W, H, CELL, NX, NY, type Pose } from "@/lib/portfolioSlam";
 import { CampusFlight } from "./CampusFlight";
 
 // Reset on a new document visit, not on internal client-side navigation.
@@ -150,7 +150,10 @@ export function RobotIntro() {
     let startedAt = 0;
     let lastFrame = 0;
     let lastScan = 0;
-    let beams = scan(truth);
+    let seed = 2026;
+    const random = () => { seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0; return seed / 4294967296; };
+    let beams = noisyScan(truth, random);
+    let leftWheel = 0, rightWheel = 0;
     const trail: Pose[] = [{ ...estimate }];
     let scans = 0;
     let linearVelocity = 0;
@@ -210,17 +213,24 @@ export function RobotIntro() {
       angularVelocity += Math.max(-12 * deltaTime, Math.min(12 * deltaTime, turn - angularVelocity));
       speed = linearVelocity;
       turn = angularVelocity;
-      const angle = truth.a + turn * deltaTime;
-      const next = { x: truth.x + Math.cos(angle) * speed * deltaTime, y: truth.y + Math.sin(angle) * speed * deltaTime, a: angle };
-      const moved = canMove(next) && canMove({ x: (truth.x + next.x) / 2, y: (truth.y + next.y) / 2, a: angle });
-      truth = moved ? next : { ...truth, a: angle };
-      const distance = moved ? speed * deltaTime : 0;
-      biasedOdometry = { x: biasedOdometry.x + Math.cos(biasedOdometry.a + turn * deltaTime) * distance * 1.045, y: biasedOdometry.y + Math.sin(biasedOdometry.a + turn * deltaTime) * distance * 1.045, a: biasedOdometry.a + turn * deltaTime * 1.06 };
-      odometry = { x: odometry.x + Math.cos(odometry.a + turn * deltaTime) * distance * 1.012, y: odometry.y + Math.sin(odometry.a + turn * deltaTime) * distance * 1.012, a: odometry.a + turn * deltaTime * 1.018 };
+      const yawDelta = turn * deltaTime;
+      const requestedDistance = speed * deltaTime;
+      const next = advancePose(truth, requestedDistance, yawDelta);
+      const moved = canMove(next) && canMove(advancePose(truth, requestedDistance / 2, yawDelta / 2));
+      truth = moved ? next : advancePose(truth, 0, yawDelta);
+      if (!moved) linearVelocity = 0;
+      const distance = moved ? requestedDistance : 0;
+      biasedOdometry = advancePose(biasedOdometry, distance * 1.045, yawDelta * 1.06);
+      odometry = advancePose(odometry, distance * 1.012, yawDelta * 1.018);
+      // Simulator-to-scene scale is 0.012; wheel geometry is illustrative.
+      const wheels = wheelTravel(distance * 0.012, yawDelta, 0.17, 0.72);
+      leftWheel += wheels.left;
+      rightWheel += wheels.right;
+      window.dispatchEvent(new CustomEvent("pg-slam-wheels", {detail:{left:leftWheel, right:rightWheel}}));
 
       if (simulatedTime - lastScan >= 125) {
         lastScan = simulatedTime;
-        beams = scan(truth);
+        beams = noisyScan(truth, random);
         estimate = match(map, odometry, beams);
         odometry = { ...estimate };
         integrate(map, estimate, beams);
