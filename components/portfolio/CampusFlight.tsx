@@ -144,6 +144,7 @@ export function CampusFlight({
   const [flightHud,setFlightHud]=useState("Ready for takeoff");
   const chooseFlightCamera=(mode:string)=>{cameraRef.current=mode;setFlightCamera(mode);};
   const takeControl=()=>{pilotRef.current=true;setPilot(true);flightKeys.current.clear();};
+  const viewCampus=()=>{takeControl();chooseFlightCamera("campus");};
   const freeOrbit=useRef({yaw:0,pitch:0.45});
   const orbitDrag=useRef<{x:number;y:number}|null>(null);
   const photoSrc=(process.env.GITHUB_ACTIONS==="true"?"/personalportfolio":"")+"/media/duth-campus-2026.jpg";
@@ -1620,7 +1621,12 @@ export function CampusFlight({
         else if(mode==="right")pilotOrbit=-pilotYaw;
         else if(mode==="free")pilotOrbit=freeOrbit.current.yaw;
         else pilotOrbit=Math.PI/2-pilotYaw;
-        if(mode==="top")cameraGoal.set(drone.position.x,drone.position.y+Math.max(15,mappedReady?flightLimit*.85:15),drone.position.z+.01);
+        if(mode==="campus"&&mappedReady){
+          const distance=campusFrameDistance(campusOverviewRadius,camera.fov,camera.aspect);
+          const requiredFar=distance+campusOverviewRadius*3;
+          if(camera.far<requiredFar){camera.far=requiredFar;camera.updateProjectionMatrix();}
+          cameraGoal.set(campusOverview.x,campusOverview.y+distance,campusOverview.z+.01);
+        }else if(mode==="top"||mode==="campus")cameraGoal.set(drone.position.x,drone.position.y+Math.max(15,mappedReady?flightLimit*.85:15),drone.position.z+.01);
         else if(mode==="onboard")cameraGoal.set(drone.position.x,drone.position.y+.35,drone.position.z);
         else {
           const pitch=mode==="free"?freeOrbit.current.pitch:0.42;
@@ -1629,8 +1635,10 @@ export function CampusFlight({
         }
         if(cameraClear(cameraGoal))camera.position.lerp(cameraGoal,1-Math.exp(-5*dt));
         if(mode==="onboard")camera.lookAt(drone.position.x-Math.sin(pilotYaw)*10,drone.position.y-.8,drone.position.z-Math.cos(pilotYaw)*10);
+        else if(mode==="campus"&&mappedReady)camera.lookAt(campusOverview);
         else camera.lookAt(drone.position.x,drone.position.y,drone.position.z);
-        element.dataset.flightCamera=mode;
+        element.dataset.flightCamera=mode==="campus"&&mappedReady?"campus-overview":mode;
+        element.closest(".pg-campus-flight")?.setAttribute("data-camera-composition",mode==="campus"&&mappedReady?"campus-overview":"aircraft-follow");
         element.dataset.flightControl="manual";
       } else if (introMode.current) {
         // Follow the takeoff and landing, but during the survey use a wide
@@ -1840,6 +1848,7 @@ export function CampusFlight({
       </dialog>}
       {intro && flightReady && <aside className="pg-flight-console" aria-label="Drone flight controls">
         <button type="button" onClick={()=>{flightKeys.current.clear();referenceDialog.current?.showModal();}}>Environment references</button>
+        <button type="button" aria-pressed={pilot&&flightCamera==="campus"} onClick={viewCampus}>Full campus · overhead view</button>
         {!pilot ? <button type="button" onClick={takeControl}>Explore campus · Fly the drone</button> : <>
           <strong>MANUAL FLIGHT</strong><span aria-live="off">{flightHud}</span>
           <button type="button" onClick={()=>{flightKeys.current.clear();pilotRef.current=false;setPilot(false);}}>Resume autonomous survey</button>
