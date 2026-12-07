@@ -424,9 +424,16 @@ def main() -> int:
                             failures.append(f"cinematic [{key}] {field}: {checkpoint.get(field)}")
                     # Do not mislabel a later scene as an earlier screenshot.
                     # The complete video is retained even if a still is missed.
-                    if cinematic.locator(".pg-campus-render").get_attribute("data-story-scene") == key:
+                    scene_is_current = cinematic.evaluate(
+                        "(key) => document.querySelector('.pg-campus-render')?.dataset.storyScene === key",
+                        key,
+                    )
+                    if scene_is_current:
                         cinematic.screenshot(path=str(TARGET / filename), full_page=False)
-                        if cinematic.locator(".pg-campus-render").get_attribute("data-story-scene") != key:
+                        if not cinematic.evaluate(
+                            "(key) => document.querySelector('.pg-campus-render')?.dataset.storyScene === key",
+                            key,
+                        ):
                             (TARGET / filename).unlink(missing_ok=True)
                 evidence = cinematic.evaluate("window.__auditScenes")
                 (TARGET / "cinematic-checkpoints.json").write_text(json.dumps(evidence, indent=2), encoding="utf-8")
