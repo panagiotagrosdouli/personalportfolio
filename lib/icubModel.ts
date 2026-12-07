@@ -1,25 +1,23 @@
 import * as THREE from "three";
 import { ColladaLoader } from "three/addons/loaders/ColladaLoader.js";
+import { STLLoader } from "three/addons/loaders/STLLoader.js";
 
-export type ICubJoint = {
+export type RobotJoint = {
   name: string;
   node: THREE.Object3D;
   axis: THREE.Vector3;
   lower: number;
   upper: number;
 };
-
-export type ICubRig = {
-  root: THREE.Group;
-  joints: Map<string, ICubJoint>;
-};
+export type RobotRig = { root: THREE.Group; joints: Map<string, RobotJoint> };
+export type ICubJoint = RobotJoint;
+export type ICubRig = RobotRig;
 
 function vector(value: string | null, fallback = [0, 0, 0]) {
   if (!value) return fallback;
   const parsed = value.trim().split(/\\s+/).map(Number);
   return parsed.length === 3 && parsed.every(Number.isFinite) ? parsed : fallback;
 }
-
 function applyOrigin(object: THREE.Object3D, origin: Element | null) {
   if (!origin) return;
   const [x, y, z] = vector(origin.getAttribute("xyz"));
@@ -27,7 +25,6 @@ function applyOrigin(object: THREE.Object3D, origin: Element | null) {
   object.position.set(x, y, z);
   object.quaternion.setFromEuler(new THREE.Euler(roll, pitch, yaw, "ZYX"));
 }
-
 function linkMaterial(visual: Element, materials: Map<string, Element>) {
   const local = visual.querySelector("material");
   const name = local?.getAttribute("name");
@@ -38,22 +35,28 @@ function linkMaterial(visual: Element, materials: Map<string, Element>) {
   if (values.length < 3 || !values.slice(0, 3).every(Number.isFinite)) return null;
   return new THREE.MeshStandardMaterial({
     color: new THREE.Color(values[0], values[1], values[2]),
-    transparent: values[3] < 1,
+    transparent: (values[3] ?? 1) < 1,
     opacity: values[3] ?? 1,
-    metalness: 0.34,
-    roughness: 0.48,
+    metalness: 0.28,
+    roughness: 0.52,
   });
 }
-
-export async function loadICub(basePath: string): Promise<ICubRig> {
-  const response = await fetch(basePath + "/models/icub/model.urdf");
-  if (!response.ok) throw new Error("Unable to load the locally bundled iCub URDF");
+function meshUrl(basePath: string, model: "icub" | "turtlebot3", filename: string) {
+  const normalized = filename.replace(/\\\\/g, "/");
+  const relative = normalized.includes("meshes/")
+    ? normalized.slice(normalized.lastIndexOf("meshes/") + "meshes/".length)
+    : normalized.split("/").pop() ?? normalized;
+  return basePath + "/models/" + model + "/meshes/" + relative;
+}
+async function loadUrdfRobot(basePath: string, model: "icub" | "turtlebot3", label: string): Promise<RobotRig> {
+  const response = await fetch(basePath + "/models/" + model + "/model.urdf");
+  if (!response.ok) throw new Error("Unable to load the locally bundled " + label + " URDF");
   const source = await response.text();
   const document = new DOMParser().parseFromString(source, "application/xml");
-  if (document.querySelector("parsererror")) throw new Error("The iCub URDF could not be parsed");
+  if (document.querySelector("parsererror")) throw new Error("The " + label + " URDF could not be parsed");
 
   const root = new THREE.Group();
-  root.name = "iCub Genova03";
+  root.name = label;
   root.rotation.x = -Math.PI / 2;
   const links = new Map<string, THREE.Group>();
   const materials = new Map<string, Element>();
@@ -65,7 +68,8 @@ export async function loadICub(basePath: string): Promise<ICubRig> {
     }
   }
 
-  const loader = new ColladaLoader();
+  const collada = new ColladaLoader();
+  const stl = new STLLoader();
   const pending: Promise<void>[] = [];
   for (const link of Array.from(document.querySelectorAll("link"))) {
     const name = link.getAttribute("name");
@@ -77,30 +81,39 @@ export async function loadICub(basePath: string): Promise<ICubRig> {
     for (const visual of Array.from(link.querySelectorAll(":scope > visual"))) {
       const mesh = visual.querySelector("geometry mesh");
       const sourcePath = mesh?.getAttribute("filename");
-      const filename = sourcePath?.split("/").pop();
-      if (!filename) continue;
-
+      if (!sourcePath) continue;
       const visualGroup = new THREE.Group();
       visualGroup.name = name + " visual";
       applyOrigin(visualGroup, visual.querySelector("origin"));
       const [sx, sy, sz] = vector(mesh.getAttribute("scale"), [1, 1, 1]);
       visualGroup.scale.set(sx, sy, sz);
       linkGroup.add(visualGroup);
-
-      pending.push(loader.loadAsync(basePath + "/models/icub/meshes/" + filename).then((collada) => {
-        collada.scene.traverse((object) => {
-          if (!(object instanceof THREE.Mesh)) return;
+      const url = meshUrl(basePath, model, sourcePath);
+      const material = linkMaterial(visual, materials) ?? new THREE.MeshStandardMaterial({ color: 0x87939b, metalness: 0.28, roughness: 0.56 });
+      const extension = sourcePath.split(".").pop()?.toLowerCase();
+      if (extension === "stl") {
+        pending.push(stl.loadAsync(url).then((geometry) => {
+          if (!geometry.getAttribute("normal")) geometry.computeVertexNormals();
+          const object = new THREE.Mesh(geometry, material);
           object.castShadow = true;
           object.receiveShadow = true;
-          const material = linkMaterial(visual, materials);
-          if (material) object.material = material;
-        });
-        visualGroup.add(collada.scene);
-      }));
+          visualGroup.add(object);
+        }));
+      } else {
+        pending.push(collada.loadAsync(url).then((asset) => {
+          asset.scene.traverse((object) => {
+            if (!(object instanceof THREE.Mesh)) return;
+            object.castShadow = true;
+            object.receiveShadow = true;
+            if (visual.querySelector("material")) object.material = material;
+          });
+          visualGroup.add(asset.scene);
+        }));
+      }
     }
   }
 
-  const joints = new Map<string, ICubJoint>();
+  const joints = new Map<string, RobotJoint>();
   const children = new Map<string, Element[]>();
   const childNames = new Set<string>();
   for (const joint of Array.from(document.querySelectorAll("joint"))) {
@@ -112,7 +125,6 @@ export async function loadICub(basePath: string): Promise<ICubRig> {
     children.set(parentName, list);
     childNames.add(childName);
   }
-
   const attached = new Set<string>();
   const attach = (linkName: string, parent: THREE.Object3D) => {
     const link = links.get(linkName);
@@ -143,7 +155,6 @@ export async function loadICub(basePath: string): Promise<ICubRig> {
       attach(childName, pivot);
     }
   };
-
   const roots = [...links.keys()].filter((name) => !childNames.has(name));
   for (const name of roots) attach(name, root);
   for (const name of links.keys()) if (!attached.has(name)) attach(name, root);
@@ -152,6 +163,12 @@ export async function loadICub(basePath: string): Promise<ICubRig> {
   return { root, joints };
 }
 
+export function loadICub(basePath: string) {
+  return loadUrdfRobot(basePath, "icub", "iCub Genova03");
+}
+export function loadTurtlebot3(basePath: string) {
+  return loadUrdfRobot(basePath, "turtlebot3", "TurtleBot3 Burger");
+}
 export function animateICub(rig: ICubRig, elapsedSeconds: number, pointerX = 0, greeting = false) {
   const wave = greeting ? Math.max(0, Math.min(1, (elapsedSeconds - 5) / 2)) : 0;
   const motion = greeting && wave > 0 ? Math.sin(elapsedSeconds * 7) * wave : 0;
@@ -167,5 +184,13 @@ export function animateICub(rig: ICubRig, elapsedSeconds: number, pointerX = 0, 
   for (const [name, joint] of rig.joints) {
     const angle = THREE.MathUtils.clamp(poses[name] ?? 0, joint.lower, joint.upper);
     joint.node.quaternion.setFromAxisAngle(joint.axis, angle);
+  }
+}
+export function animateTurtlebot3(rig: RobotRig, seconds: number, moving: boolean) {
+  const speed = moving ? seconds * 7.5 : 0;
+  for (const [name, joint] of rig.joints) {
+    if (!/wheel_(left|right)_joint/.test(name)) continue;
+    const direction = name.includes("right") ? -1 : 1;
+    joint.node.quaternion.setFromAxisAngle(joint.axis, speed * direction);
   }
 }
