@@ -1393,7 +1393,7 @@ export function CampusFlight({
         }
         if(!pilotRef.current){
           if(previouslyManual){surveyVelocity.copy(pilotVelocity);pilotInitialized=false;previouslyManual=false;}
-          if(start && motionAllowed && !referenceDialog.current?.open && flightElapsed > 700 && surveyIndex < surveyRoute.length){
+          if(start && motionAllowed && !referenceDialog.current?.open && flightElapsed > 1500 && surveyIndex < surveyRoute.length){
             surveyDelta.subVectors(surveyRoute[surveyIndex],drone.position);
             const distance=surveyDelta.length();
             const next=surveyRoute[surveyIndex+1];
@@ -1409,7 +1409,7 @@ export function CampusFlight({
               // Acceleration limiting provides the continuous turn into the next leg.
               surveyDelta.multiplyScalar(surveyTargetSpeed(distance,canBlend,Math.abs(surveyDelta.y)));
               surveyPreviousVelocity.copy(surveyVelocity);
-              limitVelocityStep(surveyVelocity,surveyDelta,dt,6);
+              limitVelocityStep(surveyVelocity,surveyDelta,dt,verticalGate?2.5:5);
               surveyAcceleration.copy(surveyVelocity).sub(surveyPreviousVelocity).multiplyScalar(1/Math.max(dt,.001));
               pilotCandidate.copy(drone.position).addScaledVector(surveyVelocity,dt);
               if(droneLocalBounds){
@@ -1467,7 +1467,7 @@ export function CampusFlight({
         localVelocity.copy(velocity).applyAxisAngle(new THREE.Vector3(0,1,0), -drone.rotation.y);
         drone.rotation.x = THREE.MathUtils.lerp(drone.rotation.x, THREE.MathUtils.clamp(localVelocity.z*.035,-.2,.2), 1-Math.exp(-5*dt));
         drone.rotation.z = THREE.MathUtils.lerp(drone.rotation.z, THREE.MathUtils.clamp(-localVelocity.x*.035,-.2,.2), 1-Math.exp(-5*dt));
-        const rotorRamp = THREE.MathUtils.smoothstep(flightElapsed,0,1100);
+        const rotorRamp = THREE.MathUtils.smootherstep(flightElapsed,0,1350);
         const thrustCue=THREE.MathUtils.clamp(.78+velocity.y*.045+(pilotRef.current?0:surveyAcceleration.y*.018),.65,1.15);
         if(motionAllowed)spinRotors(now,(pilotRef.current?1:rotorRamp)*thrustCue);
         if (progress >= 0.48 && modelReady) element.dataset.perceptionPosition = drone.position.toArray().map(value => value.toFixed(2)).join(",");
@@ -1586,8 +1586,8 @@ export function CampusFlight({
         if (robot.visible) animateTurtlebot3(mobileRig, seconds, moving, slamActive ? wheelAngles : undefined);
       }
 
-      pointCloud.visible = introMode.current;
-      beams.visible = introMode.current;
+      pointCloud.visible = introMode.current && (progress>=.43||pilotRef.current);
+      beams.visible = introMode.current && (progress>=.43||pilotRef.current);
       if (!introMode.current && ambientDroneFlying && motionAllowed) spinRotors(now, 1);
       else if (!introMode.current) rotorLastFrame = 0;
 
@@ -1660,13 +1660,18 @@ export function CampusFlight({
         // Follow the takeoff and landing, but during the survey use a wide
         // aerial composition derived from the actual mapped bounds and aspect.
         const blend=mappedReady?campusOverviewWeight(progress):0;
+        const opening=1-THREE.MathUtils.smootherstep(progress,.025,.13);
         // Chase from the actual direction of travel. During vertical segments retain the last heading.
         if(Math.hypot(surveyVelocity.x,surveyVelocity.z)>.4){
           nextDirection.set(-surveyVelocity.x,0,-surveyVelocity.z).normalize();
           cameraHeading.lerp(nextDirection,1-Math.exp(-1.6*dt)).normalize();
         }
-        cameraGoal.set(drone.position.x+cameraHeading.x*6+cameraHeading.z*1.6,drone.position.y+2.6,drone.position.z+cameraHeading.z*6-cameraHeading.x*1.6);
-        cinematicLook.set(drone.position.x,Math.max(1,drone.position.y-.65),drone.position.z-.8);
+        const chaseDistance=THREE.MathUtils.lerp(6,3.8,opening);
+        const chaseHeight=THREE.MathUtils.lerp(2.6,1.35,opening);
+        const sideOffset=THREE.MathUtils.lerp(1.6,1.15,opening);
+        cameraGoal.set(drone.position.x+cameraHeading.x*chaseDistance+cameraHeading.z*sideOffset,drone.position.y+chaseHeight,drone.position.z+cameraHeading.z*chaseDistance-cameraHeading.x*sideOffset);
+        cinematicLook.set(drone.position.x,drone.position.y+THREE.MathUtils.lerp(-.45,.18,opening),drone.position.z);
+        if(!cameraInitialized&&modelReady&&cameraClear(cameraGoal)){camera.position.copy(cameraGoal);cinematicTarget.copy(cinematicLook);}
         if(blend>0){
           const distance=campusFrameDistance(campusOverviewRadius,camera.fov,camera.aspect);
           // Portrait screens require a much higher eye position than desktop.
