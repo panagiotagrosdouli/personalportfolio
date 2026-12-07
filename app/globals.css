@@ -623,3 +623,15 @@ body:has(.pg-opening-cover),body:has(.pg-campus-flight){overflow:hidden}
  .pg-signature-home .clean-section{content-visibility:auto;contain-intrinsic-size:auto 480px;}
 }
 @media (prefers-reduced-motion:reduce){html{scroll-behavior:auto!important;}}
+
+/* Companion exhibit: keep portrait, robot and actions in independent layout cells. */
+.clean-portfolio.pg-signature-home .pg-hero-media{display:grid;grid-template-columns:minmax(0,1fr);padding:0;gap:20px;align-items:start}
+.clean-portfolio.pg-signature-home .pg-hero-media .pg-profile-portrait{grid-area:auto;max-width:none;min-width:0}
+.clean-portfolio.pg-signature-home .pg-hero-media .pg-robot-slot{grid-area:auto;transform:none;margin:0;width:100%;height:auto;min-width:0;display:grid;grid-template-columns:minmax(112px,.85fr) minmax(0,1fr);align-items:center;gap:16px;padding:12px 16px;border:1px solid var(--world-border);background:var(--mode-paper);border-radius:12px;isolation:isolate;position:relative}
+.clean-portfolio.pg-signature-home .pg-robot-companion{height:clamp(170px,19vw,230px);min-height:0;overflow:hidden;background:radial-gradient(ellipse at 50% 70%,#849e941c,transparent 70%)}
+.clean-portfolio.pg-signature-home .pg-companion-guide{position:static;inset:auto;z-index:auto;display:flex;align-items:stretch;gap:10px;min-width:0}
+.clean-portfolio.pg-signature-home .pg-companion-guide .pg-guide-panel{position:static;width:100%;max-height:300px;padding:12px;box-sizing:border-box;overflow:auto}
+.clean-portfolio.pg-signature-home .pg-companion-guide .pg-guide-button,.clean-portfolio.pg-signature-home .pg-companion-guide .pg-world-replay{min-height:44px;width:100%;white-space:normal;justify-content:center;line-height:1.35;text-align:center;padding:8px;box-sizing:border-box}
+.clean-portfolio.pg-signature-home .pg-companion-guide .pg-guide-button{border-radius:8px!important;display:flex;flex-direction:row}
+@media(max-width:400px){.clean-portfolio.pg-signature-home .pg-hero-media .pg-robot-slot{grid-template-columns:minmax(85px,.75fr) minmax(0,1fr);gap:8px;padding:8px}.clean-portfolio.pg-signature-home .pg-robot-companion{height:158px}.clean-portfolio.pg-signature-home .pg-companion-guide .pg-guide-button{font-size:12px}}
+@media print{.clean-portfolio.pg-signature-home .pg-hero-media .pg-robot-slot{display:none}}
