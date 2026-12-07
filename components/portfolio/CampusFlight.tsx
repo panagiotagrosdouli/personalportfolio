@@ -242,6 +242,7 @@ export function CampusFlight({
     const obstacles: { name: string; bounds: THREE.Box3 }[] = [];
     const registerObstacle = (name: string, mesh: THREE.Mesh, clearance = 0.08) => {
       mesh.updateMatrixWorld(true);
+      if (name.startsWith("lab-")) return;
       obstacles.push({ name, bounds: new THREE.Box3().setFromObject(mesh).expandByScalar(clearance) });
     };
 
@@ -256,6 +257,8 @@ export function CampusFlight({
     const lab = new THREE.Group();
     lab.name = "Illustrative research lab";
     scene.add(lab);
+    // Retired illustrative indoor set: never display it over the courtyard.
+    lab.visible = false;
     const concreteTextureCanvas = document.createElement("canvas");
     concreteTextureCanvas.width = 128;
     concreteTextureCanvas.height = 128;
@@ -332,7 +335,8 @@ export function CampusFlight({
     // Photo-inspired DUTH courtyard, built in the same frame as the simulated LiDAR.
     const slamLab = new THREE.Group();
     slamLab.name = "DUTH courtyard simulation";
-    slamLab.visible = false;
+    // The courtyard is a persistent part of the approximate campus scene.
+    slamLab.visible = true;
     scene.add(slamLab);
     const slamFloor = new THREE.Mesh(new THREE.PlaneGeometry(10.8, 6), material(0xb9b7ac,0,0.9));
     slamFloor.rotation.x = -Math.PI / 2;
@@ -381,6 +385,14 @@ export function CampusFlight({
     slamLab.add(slamRays);
 
     const surfaces: THREE.Mesh[] = [];
+    slamLab.traverse(object => {
+      if (object instanceof THREE.Mesh) {
+        surfaces.push(object);
+        if (object.geometry instanceof THREE.PlaneGeometry && object.position.y > 0.1) {
+          registerObstacle("courtyard-surface-" + object.id, object);
+        }
+      }
+    });
     const windowPanes: THREE.Matrix4[] = [];
     const windowFrames: THREE.Matrix4[] = [];
     const windowObject = new THREE.Object3D();
@@ -930,7 +942,7 @@ export function CampusFlight({
       const dt = Math.min(0.1, frameMs / 1000);
       if (frameMs > 50) slowFrames += 1; else slowFrames = Math.max(0, slowFrames - 1);
       if (!reducedResolution && slowFrames >= 3) { reducedResolution = true; renderer.setPixelRatio(0.65); resize(); }
-      if (wasFlight && !introMode.current) { camera.position.set(0, 2.85, 8.5); camera.lookAt(0, 0.9, 0); cameraInitialized = false; }
+      if (wasFlight && !introMode.current) { pilotVelocity.set(0,0,0); }
       wasFlight = introMode.current;
       let progress = 0;
       if (introMode.current) {
@@ -984,6 +996,7 @@ export function CampusFlight({
         if(photoFinished&&modelReady&&!element.dataset.pilotAvailable){element.dataset.pilotAvailable="true";setFlightReady(true);}
         element.dataset.dronePosition = drone.position.toArray().map((value) => value.toFixed(2)).join(",");
         drone.rotation.x = pilotRef.current?THREE.MathUtils.clamp(pilotVelocity.z*.035,-.2,.2):-0.11 * Math.sin(travel * Math.PI);
+        drone.rotation.z = pilotRef.current?THREE.MathUtils.clamp(-pilotVelocity.x*.035,-.2,.2):0;
         const rotorRamp = THREE.MathUtils.smoothstep(progress, 0.015, 0.18);
         if (motionAllowed) spinRotors(now, pilotRef.current?1:rotorRamp);
         if (progress >= 0.48 && modelReady) element.dataset.perceptionPosition = drone.position.toArray().map(value => value.toFixed(2)).join(",");
@@ -1023,8 +1036,8 @@ export function CampusFlight({
       }
 
       const showSlamLab = !introMode.current && slamActive && introScene !== 3;
-      lab.visible = !showSlamLab;
-      slamLab.visible = showSlamLab;
+      lab.visible = false;
+      slamLab.visible = true;
       slamRays.visible = showSlamLab && Boolean(scanPose) && sensorBeams.length > 0;
       if (slamRays.visible && scanPose) {
         const p = scanPose;
@@ -1101,15 +1114,14 @@ export function CampusFlight({
       if (!introMode.current && ambientDroneFlying && motionAllowed) spinRotors(now, 1);
       else if (!introMode.current) rotorLastFrame = 0;
 
-      origin.copy(drone.position);
-      origin.y += 0.24;
+      origin.set(0, 0.24, 0).applyQuaternion(drone.quaternion).add(drone.position);
       scene.updateMatrixWorld(true);
-      if (introMode.current && now - lastScan > 100 && (motionAllowed || pointCount === 0)) {
+      if (introMode.current && modelReady && now - lastScan > 100 && (motionAllowed || pointCount === 0)) {
         lastScan = now;
         for (let index = 0; index < 24; index += 1) {
-          const angle = index * Math.PI * 2 / 24 + now * 0.001;
+          const angle = index * Math.PI * 2 / 24;
           const spread = 0.25 + (index % 4) * 0.26;
-          direction.set(Math.cos(angle) * spread, -1, Math.sin(angle) * spread).normalize();
+          direction.set(Math.cos(angle) * spread, -1, Math.sin(angle) * spread).normalize().applyQuaternion(drone.quaternion);
           raycaster.set(origin, direction);
           const hits = raycaster.intersectObjects(surfaces, false);
           if (hits[0]) architectureHits += 1;
