@@ -19,3 +19,12 @@ npm run build
 ```
 
 The static export in `out/` is deployed using GitHub Actions. In repository Settings → Pages, select GitHub Actions as the deployment source.
+
+## Research case studies
+
+- VRU trajectory prediction: completed diploma thesis, methods and evaluation scope.
+- DynNav: recoverability-aware planning, retained commissioning evidence, limitations and future experiments.
+
+## Quality checks
+
+Run `npm run lint`, `npm run typecheck`, `npm test` and `npm run build` before merging. The CI workflow also runs a Chromium browser audit across multiple viewport sizes. Numerical research claims must be tied to retained evidence; commissioning runs are not statistical validation.
