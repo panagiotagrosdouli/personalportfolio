@@ -176,13 +176,13 @@ export function angleResidual(a:number,b:number) { return Math.atan2(Math.sin(a-
 export const SLAM_DT=1/60;
 export const SLAM_SCAN_TICKS=8;
 export type DriveCommand={speed:number;turn:number};
-export function createCourtyardSimulation(seed=2026,rangeSigma=1.2) {
+export function createCourtyardSimulation(seed=2026,rangeSigma=1.2,enableLoopClosure=true) {
   const truth:Pose={...route[0],a:-1.2};
   const random=()=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296;};
   const map=new Float32Array(NX*NY),beams=noisyScan(truth,random,rangeSigma);
   integrate(map,truth,beams); // known initial pose, not subsequent ground truth
   return {truth,estimate:{...truth},odometry:{...truth},biasedOdometry:{...truth},rawOdometry:{...truth},truthTrail:[{...truth}] as Pose[],rawTrail:[{...truth}] as Pose[],rawSquaredError:0,
-    scanPose:{...truth},map,beams,random,rangeSigma,keyframes:[{pose:{...truth},beams,scan:0}] as Keyframe[],loopClosures:0,lastLoopScan:-60,rpeSquared:0,rpeAngleSquared:0,rpeSamples:0,trail:[{...truth}] as Pose[],
+    scanPose:{...truth},map,beams,random,rangeSigma,enableLoopClosure,keyframes:[{pose:{...truth},beams,scan:0}] as Keyframe[],loopClosures:0,lastLoopScan:-60,rpeSquared:0,rpeAngleSquared:0,rpeSamples:0,trail:[{...truth}] as Pose[],
     waypoint:1,scans:0,steps:0,time:0,squaredError:0,baselineSquaredError:0,headingSquaredError:0,linearVelocity:0,
     angularVelocity:0,leftWheel:0,rightWheel:0,blockedSteps:0,limited:false,
     scanSupport:0,scanHits:0,observability:0,stalledTicks:0,recoveryTicks:0,recoveryAttempts:0,recoveryTurn:1};
@@ -243,7 +243,7 @@ export function advanceCourtyardSimulation(sim:CourtyardSimulation,command?:Driv
   if(prev&&prevTruth){const e=relativeError(prev,sim.estimate,prevTruth,sim.truth);sim.rpeSquared+=e.translation**2;sim.rpeAngleSquared+=e.rotation**2;sim.rpeSamples++;}
   // Keyframe registration is deliberately infrequent and bounded for browser use.
   if(sim.scans%12===0){
-    const closure=sim.scans-sim.lastLoopScan>=60?detectRevisit(sim.keyframes,sim.estimate,sim.beams,sim.scans+1):undefined;
+    const closure=sim.enableLoopClosure&&sim.scans-sim.lastLoopScan>=60?detectRevisit(sim.keyframes,sim.estimate,sim.beams,sim.scans+1):undefined;
     if(closure){
       const corrected=correctChain([...sim.keyframes.map(k=>k.pose),sim.estimate],closure.index,closure.pose);
       sim.keyframes.forEach((k,i)=>{k.pose=corrected[i];});
