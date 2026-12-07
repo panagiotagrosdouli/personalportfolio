@@ -160,7 +160,7 @@ export function CampusFlight({
     if(introMode.current){element.dataset.storyScene="takeoff";element.dataset.cameraSubject="drone";element.dataset.flightCamera="cinematic-follow";}
     let renderer: THREE.WebGLRenderer;
     try {
-      renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false });
+      renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false, powerPreference: "high-performance" });
     } catch {
       let frame=0;
       const tick=()=>finish.current();
@@ -754,7 +754,9 @@ export function CampusFlight({
           });
           instanced.instanceMatrix.needsUpdate=true;instanced.computeBoundingSphere();
           instanced.castShadow=false;instanced.receiveShadow=true;facadeGroup.add(instanced);
-          instanced.updateWorldMatrix(true,false);surfaces.push(instanced);
+          // The opaque mapped wall prisms represent the facade in the synthetic sensor.
+          // Decorative mullions and window instances are excluded from expensive per-beam intersections.
+          instanced.updateWorldMatrix(true,false);
         }
         // One east-facing representative entrance: inspired by the documented
         // white canopy and terracotta cylindrical columns, not a surveyed gate.
@@ -1319,6 +1321,10 @@ export function CampusFlight({
         renderer.shadowMap.needsUpdate=true;
         element.dataset.renderQuality="adaptive-low";
       }
+      if(reducedResolution&&slowFrames>=12&&frameMs>180&&renderer.shadowMap.enabled){
+        renderer.shadowMap.enabled=false;
+        element.dataset.renderQuality="adaptive-essential";
+      }
       frameHistory[frameHistoryIndex]=frameMs;frameHistoryIndex=(frameHistoryIndex+1)%frameHistory.length;frameHistoryCount=Math.min(frameHistoryCount+1,frameHistory.length);
       if (wasFlight && !introMode.current) { pilotVelocity.set(0,0,0); }
       wasFlight = introMode.current;
@@ -1555,16 +1561,17 @@ export function CampusFlight({
 
       origin.set(0, 0.24, 0).applyQuaternion(drone.quaternion).add(drone.position);
       scene.updateMatrixWorld(true);
-      if (introMode.current && modelReady && now - lastScan > 100 && (motionAllowed || pointCount === 0)) {
+      if (introMode.current && modelReady && now - lastScan > (reducedResolution?250:100) && (motionAllowed || pointCount === 0)) {
         lastScan = now;
         scanNumber++;
+        const scanSurfaces=surfaces.filter(surface=>surface.visible);
         for (let index = 0; index < beamsPerScan; index += 1) {
           // Interleaved downward channels with rotating azimuth, not a certified hardware model.
           const angle = (Math.floor(index/scanChannels)*scanChannels+index%scanChannels)*Math.PI*2/beamsPerScan + scanNumber*.381966;
           const spread = [0.18,.42,.75,1.15][index%scanChannels];
           direction.set(Math.cos(angle) * spread, -1, Math.sin(angle) * spread).normalize().applyQuaternion(drone.quaternion);
           raycaster.set(origin, direction);
-          const hits = raycaster.intersectObjects(surfaces.filter(surface=>surface.visible), false);
+          const hits = raycaster.intersectObjects(scanSurfaces, false);
           if (hits[0]) architectureHits += 1;
           const point = hits[0]?.point ?? raycaster.ray.intersectPlane(groundPlane, hitPoint);
           if (!point || origin.distanceTo(point) > AERIAL_SENSOR_RANGE || origin.distanceTo(point)<.12) {
@@ -1705,7 +1712,7 @@ export function CampusFlight({
       element.dataset.droneCollision = droneCollision;
       element.dataset.cameraCollision = cameraCollision;
       element.dataset.collisionFrames = String(collisionFrames);
-      renderer.shadowMap.needsUpdate = now-lastShadowUpdate>=(reducedResolution?1250:100);
+      renderer.shadowMap.needsUpdate = renderer.shadowMap.enabled&&now-lastShadowUpdate>=(reducedResolution?4000:100);
       if(renderer.shadowMap.needsUpdate)lastShadowUpdate=now;
       if(introMode.current&&mappedReady&&element.dataset.flightCamera==="campus-overview"){
         camera.updateMatrixWorld(true);
@@ -1722,6 +1729,7 @@ export function CampusFlight({
         element.dataset.campusFullyFramed=String(allInFront&&maxX<.95&&maxY<.95);
       }else element.dataset.campusFullyFramed="false";
       renderer.render(scene, camera);
+      element.dispatchEvent(new CustomEvent('pg-rendered-frame',{bubbles:true}));
       element.dataset.frameMs = frameMs.toFixed(1);
       if(now-lastMetricsUpdate>=1000){
         lastMetricsUpdate=now;
