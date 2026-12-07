@@ -915,13 +915,16 @@ export function CampusFlight({
       new THREE.Vector3(-29, 12, -16),
       new THREE.Vector3(-12, 12, -30),
       new THREE.Vector3(5, 12, -16),
-      new THREE.Vector3(5, 10, 4),
+      new THREE.Vector3(5, 12, 4),
+      new THREE.Vector3(0, 12, 4),
       new THREE.Vector3(0, 4, 4),
     ];
     const surveyVelocity = new THREE.Vector3();
     const surveyDelta = new THREE.Vector3();
     let surveyIndex = 1;
     let surveyBlocked = false;
+    let surveyBlockedTime = 0;
+    let previouslyManual = false;
     let lastFlightFrame = 0;
     let lastRenderFrame = 0;
     let slowFrames = 0;
@@ -983,6 +986,7 @@ export function CampusFlight({
         if (modelReady && progress < 0.48 && !element.dataset.takeoffPosition) element.dataset.takeoffPosition = drone.position.toArray().map(value => value.toFixed(2)).join(",");
         if (storyMarker.current) storyMarker.current.textContent = progress < 0.48 ? "01 / THE BEGINNING" : "02 / PERCEIVE";
         if(!pilotRef.current){
+          if(previouslyManual){surveyVelocity.copy(pilotVelocity);pilotInitialized=false;previouslyManual=false;}
           if(start && motionAllowed && flightElapsed > 700 && surveyIndex < surveyRoute.length){
             surveyDelta.subVectors(surveyRoute[surveyIndex],drone.position);
             const distance=surveyDelta.length();
@@ -997,13 +1001,15 @@ export function CampusFlight({
               else pilotBounds.setFromCenterAndSize(pilotCandidate,new THREE.Vector3(2,1,2));
               // The launch pad is the intentional support surface during vertical lift-off.
               surveyBlocked=obstacles.some(obstacle=>!(surveyIndex===1&&obstacle.name==="takeoff-pad-roof")&&pilotBounds.intersectsBox(obstacle.bounds));
-              if(!surveyBlocked)drone.position.copy(pilotCandidate);
-              else surveyVelocity.set(0,0,0);
+              if(!surveyBlocked){drone.position.copy(pilotCandidate);surveyBlockedTime=0;}
+              else {surveyVelocity.set(0,0,0);surveyBlockedTime+=dt;}
+              if(surveyBlockedTime>2){pilotRef.current=true;setPilot(true);setFlightHud("Survey blocked · Manual recovery required");surveyBlockedTime=0;}
             }
           }
           element.dataset.surveyWaypoint=String(surveyIndex-1);
           element.dataset.surveyBlocked=String(surveyBlocked);
         }else if(photoFinished&&modelReady){
+          previouslyManual=true;
           if(!pilotInitialized){pilotInitialized=true;pilotYaw=drone.rotation.y;pilotVelocity.copy(surveyVelocity);}
           const keys=flightKeys.current;
           const forward=Number(keys.has("w")||keys.has("arrowup"))-Number(keys.has("s")||keys.has("arrowdown"));
@@ -1337,6 +1343,7 @@ export function CampusFlight({
       {intro && flightReady && <aside className="pg-flight-console" aria-label="Drone flight controls">
         {!pilot ? <button type="button" onClick={takeControl}>Explore campus · Fly the drone</button> : <>
           <strong>MANUAL FLIGHT</strong><span aria-live="off">{flightHud}</span>
+          <button type="button" onClick={()=>{flightKeys.current.clear();pilotRef.current=false;setPilot(false);}}>Resume autonomous survey</button>
           <div className="pg-flight-views">{["follow","third","orbit","top","onboard","front","rear","left","right","free"].map(mode=><button type="button" key={mode} aria-pressed={flightCamera===mode} onClick={()=>chooseFlightCamera(mode)}>{mode[0].toUpperCase()+mode.slice(1)}</button>)}</div>
           {flightCamera==="free" && <button type="button" aria-label="Rotate drone camera with arrow keys or drag" onKeyDown={event=>{const delta:Record<string,[number,number]>={ArrowLeft:[-.15,0],ArrowRight:[.15,0],ArrowUp:[0,.12],ArrowDown:[0,-.12]};if(!delta[event.key])return;event.preventDefault();event.stopPropagation();freeOrbit.current.yaw+=delta[event.key][0];freeOrbit.current.pitch=THREE.MathUtils.clamp(freeOrbit.current.pitch+delta[event.key][1],.1,1.4);}} onPointerDown={event=>{event.currentTarget.setPointerCapture(event.pointerId);orbitDrag.current={x:event.clientX,y:event.clientY};}} onPointerMove={event=>{if(!orbitDrag.current)return;freeOrbit.current.yaw+=(event.clientX-orbitDrag.current.x)*.012;freeOrbit.current.pitch=THREE.MathUtils.clamp(freeOrbit.current.pitch+(event.clientY-orbitDrag.current.y)*.008,.1,1.4);orbitDrag.current={x:event.clientX,y:event.clientY};}} onPointerUp={()=>{orbitDrag.current=null;}} onPointerCancel={()=>{orbitDrag.current=null;}} onLostPointerCapture={()=>{orbitDrag.current=null;}}>Rotate camera ↔</button>}
           <div className="pg-flight-pad">{[["w","Forward"],["a","Left"],["s","Back"],["d","Right"],["e","Ascend"],["q","Descend"],["arrowleft","Yaw left"],["arrowright","Yaw right"],[" ","Brake"]].map(([key,label])=><button type="button" key={key} onPointerDown={event=>{event.currentTarget.setPointerCapture(event.pointerId);flightKeys.current.add(key);}} onPointerUp={()=>flightKeys.current.delete(key)} onPointerCancel={()=>flightKeys.current.delete(key)} onLostPointerCapture={()=>flightKeys.current.delete(key)}>{label}</button>)}</div>
