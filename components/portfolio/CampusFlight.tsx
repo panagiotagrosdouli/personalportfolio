@@ -361,6 +361,8 @@ export function CampusFlight({
     }
 
     const drone = new THREE.Group();
+    drone.position.set(0, 0.18, 30);
+    drone.visible = false;
     scene.add(drone);
     const robot = new THREE.Group();
     robot.visible = false;
@@ -390,7 +392,7 @@ export function CampusFlight({
           model.updateMatrixWorld(true);
           const rawBounds = new THREE.Box3().setFromObject(model);
           const rawSize = rawBounds.getSize(new THREE.Vector3());
-          model.scale.setScalar(1.35 / Math.max(rawSize.x, rawSize.y, rawSize.z));
+          model.scale.setScalar(1.65 / Math.max(rawSize.x, rawSize.y, rawSize.z));
           model.updateMatrixWorld(true);
           const bounds = new THREE.Box3().setFromObject(model);
           const center = bounds.getCenter(new THREE.Vector3());
@@ -404,6 +406,7 @@ export function CampusFlight({
             }
           });
           drone.add(model);
+          drone.visible = true;
           element.dataset.droneReady = "true";
           modelReady = true;
           refreshStatic();
@@ -513,6 +516,7 @@ export function CampusFlight({
     if (ground instanceof THREE.Mesh) surfaces.push(ground);
     const groundPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
     let pointCount = 0;
+    let architectureHits = 0;
     let lastScan = 0;
     const hitPoint = new THREE.Vector3();
     const rayData = new Float32Array(24 * 6);
@@ -568,14 +572,24 @@ export function CampusFlight({
       if (!ambientStart) ambientStart = now;
       let progress = 0;
       if (introMode.current) {
+        drone.visible = modelReady && element.dataset.droneReady === "true";
+        robot.visible = false;
+        if (humanoid) humanoid.root.visible = false;
+        pointCloud.visible = true;
+        beams.visible = true;
         introPlayed = true;
-        if (!start) start = now;
-        progress = motionAllowed ? Math.min(1, (now - start) / 6500) : 0;
+        // Hold the opening tableau until the licensed aircraft is actually in the
+        // scene. The GLB load must never consume the takeoff or hide its subject.
+        if (!start && modelReady) start = now;
+        progress = motionAllowed && start ? Math.min(1, (now - start) / 6500) : 0;
         element.dataset.flightProgress = progress.toFixed(3);
+        element.dataset.storyScene = progress < 0.48 ? "takeoff" : "perception";
+        element.dataset.cameraSubject = "drone";
         if (storyMarker.current) storyMarker.current.textContent = progress < 0.48 ? "01 / THE BEGINNING" : "02 / PERCEIVE";
         const lift = THREE.MathUtils.smoothstep(progress, 0.18, 0.52);
         const travel = THREE.MathUtils.clamp((progress - 0.32) / 0.68, 0, 1);
         drone.position.set(Math.sin(travel * Math.PI) * 1.6, 0.18 + lift * 7.5, 30 - travel * 45);
+        element.dataset.dronePosition = drone.position.toArray().map((value) => value.toFixed(2)).join(",");
         drone.rotation.x = -0.11 * Math.sin(travel * Math.PI);
         const rotorRamp = THREE.MathUtils.smoothstep(progress, 0.06, 0.3);
         if (motionAllowed) rotorParts.forEach((rotor, index) => {
@@ -586,6 +600,7 @@ export function CampusFlight({
           finish.current();
         }
       } else {
+        drone.visible = false;
         const seconds = motionAllowed ? (now - ambientStart) / 1000 : 0;
         const scrollOffset = motionAllowed ? window.scrollY * 0.00022 : 0;
         const cycle = seconds % 26;
@@ -638,9 +653,11 @@ export function CampusFlight({
       beamMaterial.opacity = 0.08 + perceptionReveal * 0.42;
 
       if (humanoid) {
+        humanoid.root.visible = !introMode.current && slamActive && introScene === 3;
         const elapsed = start ? (now - start) / 1000 : (now - ambientStart) / 1000;
         const chapterAttention = (activeChapter - 2) * 0.08;
         const greeting = introPlayed && introScene === 3;
+        element.dataset.humanoidGreeting = greeting ? "true" : "false";
         animateICub(humanoid, elapsed, motionAllowed ? pointerX * 0.65 + chapterAttention : 0, greeting);
         const head = humanoid.joints.get("neck_yaw")?.node;
         element.dataset.humanoidPosition = humanoid.root.position.toArray().map((value) => value.toFixed(2)).join(",");
@@ -648,6 +665,7 @@ export function CampusFlight({
         element.dataset.humanoidAttention = head?.quaternion.toArray().map((value) => value.toFixed(3)).join(",") ?? "untracked";
       }
       if (mobileRig) {
+        robot.visible = !introMode.current && slamActive && introScene !== 3;
         const seconds = motionAllowed ? (now - ambientStart) / 1000 : 0;
         let yaw = 0;
         let moving = false;
@@ -670,6 +688,8 @@ export function CampusFlight({
         animateTurtlebot3(mobileRig, seconds, moving);
       }
 
+      pointCloud.visible = introMode.current;
+      beams.visible = introMode.current;
       if (!introMode.current && ambientDroneFlying) rotorParts.forEach((rotor, index) => {
         rotor.rotation.z = now * 0.045 * (index % 2 ? -1 : 1);
       });
@@ -685,6 +705,7 @@ export function CampusFlight({
           direction.set(Math.cos(angle) * spread, -1, Math.sin(angle) * spread).normalize();
           raycaster.set(origin, direction);
           const hits = raycaster.intersectObjects(surfaces, false);
+          if (hits[0]) architectureHits += 1;
           const point = hits[0]?.point ?? raycaster.ray.intersectPlane(groundPlane, hitPoint);
           if (!point) continue;
           rayData.set([origin.x, origin.y, origin.z, point.x, point.y, point.z], index * 6);
@@ -696,6 +717,7 @@ export function CampusFlight({
         pointGeometry.attributes.position.needsUpdate = true;
         pointGeometry.setDrawRange(0, pointCount);
         element.dataset.pointCloudSamples = String(pointCount);
+        element.dataset.architectureHits = String(architectureHits);
         rayGeometry.attributes.position.needsUpdate = true;
       }
       if (introMode.current) {
@@ -721,6 +743,7 @@ export function CampusFlight({
         sun.intensity = 2.75;
       } else {
         element.dataset.storyScene = "homepage";
+        element.dataset.cameraSubject = "campus";
         const perspective = (activeChapter - 2) * 0.22;
         cameraGoal.set(perspective, 3.8, 11);
         camera.position.lerp(cameraGoal, 0.025);
@@ -766,7 +789,7 @@ export function CampusFlight({
 
   return (
     <div
-      className={enabled ? (intro ? "pg-campus-flight" : "pg-campus-flight--ambient") : "pg-campus-flight--idle"}
+      className={enabled ? (intro ? "pg-campus-flight" : "pg-campus-flight--story") : "pg-campus-flight--idle"}
       aria-hidden={intro ? "false" : "true"}
     >
       <div className="pg-campus-render" ref={host} />

@@ -321,36 +321,51 @@ html,body{background:var(--mode-paper);color:var(--mode-ink)}
 @media(max-width:600px){.pg-campus-caption{padding:24px 20px 34px}.pg-campus-caption>strong{max-width:16ch}.pg-flight-skip{right:14px;top:14px}}
 @media(prefers-reduced-motion:reduce){.pg-campus-flight canvas{animation:none!important}}
 
-/* The same campus simulation remains beneath the homepage after the opening. */
+/* The cinematic lab remains visible only while its SLAM scene is active. */
 .clean-portfolio{position:relative;isolation:isolate;background:transparent}
 .clean-portfolio>.clean-wrap,.clean-portfolio>footer{position:relative;z-index:1}
-.pg-campus-flight--ambient{position:fixed;inset:0;z-index:0;width:100vw;height:100dvh;max-width:none;overflow:hidden;border:0;border-radius:0;background:#c8d0cf;opacity:.20;pointer-events:none}
-.pg-campus-flight--ambient .pg-campus-render{position:absolute;inset:0}
-.pg-campus-flight--ambient .pg-campus-render canvas{width:100%;height:100%;display:block}
-.pg-campus-flight--ambient .pg-campus-caption,.pg-campus-flight--ambient .pg-flight-skip,.pg-campus-flight--idle{display:none}
-[data-theme="dark"] .pg-campus-flight--ambient{opacity:.34}
-@media(max-width:700px){.pg-campus-flight--ambient{opacity:.13}[data-theme="dark"] .pg-campus-flight--ambient{opacity:.22}}
-@media(prefers-reduced-motion:reduce){.pg-campus-flight--ambient{opacity:.08}[data-theme="dark"] .pg-campus-flight--ambient{opacity:.13}}
+.pg-campus-flight--story{position:fixed;inset:0;z-index:0;width:100vw;height:100dvh;max-width:none;overflow:hidden;border:0;border-radius:0;background:#c8d0cf;opacity:.62;pointer-events:none}
+.pg-campus-flight--story .pg-campus-render,.pg-campus-flight--story .pg-campus-render canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
+.pg-campus-flight--story .pg-campus-caption,.pg-campus-flight--story .pg-flight-skip,.pg-campus-flight--idle{display:none}
+@media(max-width:700px){.pg-campus-flight--story{opacity:.48}}
 
 
-/* Keep the live 3D scene visible behind the computed indoor map during the handoff. */
+/* Layer the computed indoor map over the cinematic lab while SLAM is active. */
 .clean-portfolio .pg-intro-overlay{background:rgba(8,11,15,.52)!important;backdrop-filter:blur(1px)}
 .clean-portfolio .pg-intro-bottom>div{display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end}
 .clean-portfolio .pg-intro-bottom button:focus-visible,.clean-portfolio .pg-drive-controls button:focus-visible,.clean-portfolio .pg-flight-skip:focus-visible{outline:2px solid #c4ad87;outline-offset:3px}
 .clean-portfolio .pg-intro-bottom button{font:11px/1.4 var(--font-inter),Arial,sans-serif;letter-spacing:0}
 @media(max-width:600px){.clean-portfolio .pg-intro-bottom{align-items:flex-start;flex-direction:column}.clean-portfolio .pg-intro-bottom>div{width:100%;justify-content:space-between}.clean-portfolio .pg-intro-overlay{backdrop-filter:blur(1px)}}
 
-/* Keep the shared robotics scene legible as a real background subject. */
-.pg-campus-flight--ambient{opacity:.62}
-[data-theme="dark"] .pg-campus-flight--ambient{opacity:.54}
+/* Preserve the physical robot view around the optional SLAM map. */
 .clean-portfolio .pg-intro-overlay{background:rgba(8,11,15,.34)!important;backdrop-filter:blur(.35px)}
 .clean-portfolio .pg-intro-scene{background:transparent;border:0}
 .clean-portfolio .pg-live-map{inset:0 auto 0 0;width:min(46%,540px);background:rgba(7,18,31,.84);border-right:1px solid #b3c2ba55;border-radius:0}
 .clean-portfolio .pg-intro-overlay[data-stage="3"] .pg-live-map{display:none}
 .clean-portfolio .pg-intro-reveal{inset:auto auto 5% 4%;width:min(54%,560px);align-items:flex-start;text-align:left;background:rgba(8,11,15,.82);border-left:2px solid #c4ad87;padding:clamp(12px,2vw,24px);backdrop-filter:blur(8px)}
-@media(max-width:700px){.pg-campus-flight--ambient{opacity:.48}[data-theme="dark"] .pg-campus-flight--ambient{opacity:.52}}
 @media(max-width:600px){.clean-portfolio .pg-live-map{width:58%}.clean-portfolio .pg-intro-reveal{width:57%;padding:10px;gap:6px}.clean-portfolio .pg-intro-reveal strong{font-size:clamp(18px,6vw,24px)}.clean-portfolio .pg-intro-reveal .pg-narration-caption{font-size:10px;line-height:1.4}}
-@media(prefers-reduced-motion:reduce){.pg-campus-flight--ambient{opacity:.12}[data-theme="dark"] .pg-campus-flight--ambient{opacity:.16}}
 
 
 .clean-portfolio .pg-intro-reveal .pg-narration-caption{max-width:70ch;margin:4px auto 0;font:400 clamp(11px,1.35vw,15px)/1.55 var(--font-inter),Arial,sans-serif;color:#e0e5e1;letter-spacing:0}
+.clean-portfolio .cinematic-hero{grid-template-columns:minmax(0,1.2fr) minmax(0,.8fr);gap:clamp(24px,4.2vw,58px)}
+.clean-portfolio .pg-hero-media{display:grid;grid-template-columns:minmax(118px,.74fr) minmax(0,1fr);align-items:center;gap:clamp(12px,1.8vw,22px);min-width:0}
+.clean-portfolio .pg-robot-slot{height:clamp(205px,27vw,330px);min-width:0;display:grid;place-items:center}
+.pg-robot-companion{position:relative;width:100%;height:100%;min-height:180px}
+.pg-robot-canvas,.pg-robot-canvas canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
+.pg-robot-fallback{position:absolute;inset:auto 0 0;margin:0;text-align:center;font-size:10px;line-height:1.5;color:var(--clean-muted)}
+.clean-portfolio .pg-profile-portrait{width:100%;max-width:none;min-width:0;margin:0;padding:5px;background:var(--world-glass);border:1px solid var(--world-border);border-radius:14px;box-shadow:0 16px 42px var(--world-shadow)}
+.clean-portfolio .pg-profile-portrait img{display:block;width:100%;height:auto;border-radius:9px;object-fit:cover}
+.clean-portfolio .pg-world-launch{font:500 11px/1.4 var(--font-inter),Arial,sans-serif;letter-spacing:.015em;text-transform:none;padding:8px 12px;border-color:var(--world-border);border-radius:999px}
+.clean-portfolio .pg-world-launch:focus-visible{outline:2px solid var(--teal);outline-offset:3px}
+.clean-portfolio .pg-intro-overlay .pg-narration-caption{max-width:62ch;color:#e3e7e2;font:400 clamp(11px,1.2vw,14px)/1.55 var(--font-inter),Arial,sans-serif}
+.clean-portfolio .pg-intro-reveal{gap:9px}
+.pg-reduced-summary{position:fixed;z-index:110;inset:0;display:grid;place-content:center;gap:16px;padding:24px;background:rgba(15,21,21,.94);color:#f4f1e8}
+.pg-reduced-summary>div{width:min(720px,92vw);padding:clamp(20px,4vw,36px);background:#1d2928;border:1px solid #71837a;border-radius:12px}
+.pg-reduced-summary h2{margin:0 0 10px;font:600 clamp(24px,4vw,38px)/1.1 var(--font-cormorant),Georgia,serif}
+.pg-reduced-summary ol{display:grid;gap:10px;margin:18px 0;padding-left:22px;font-size:14px;line-height:1.55}
+.pg-reduced-summary button{margin-right:8px;padding:9px 13px;border:1px solid #94aba0;border-radius:999px;background:#243632;color:#f4f1e8;cursor:pointer}
+.pg-reduced-summary button:focus-visible{outline:2px solid #c8d6ac;outline-offset:3px}
+@media(max-width:900px){.clean-portfolio .cinematic-hero{grid-template-columns:minmax(0,1.15fr) minmax(0,.85fr);gap:28px}.clean-portfolio .pg-hero-media{grid-template-columns:minmax(105px,.7fr) minmax(0,1fr)}}
+@media(max-width:760px){.clean-portfolio .cinematic-hero{grid-template-columns:1fr;padding:48px 0 50px;gap:26px}.clean-portfolio .pg-hero-media{grid-template-columns:minmax(116px,.7fr) minmax(0,1fr);gap:18px;width:min(100%,520px)}.clean-portfolio .pg-robot-slot{height:clamp(210px,52vw,280px)}.clean-portfolio .pg-profile-portrait{max-width:280px}}
+@media(max-width:400px){.clean-portfolio .pg-hero-media{grid-template-columns:minmax(100px,.68fr) minmax(0,1fr);gap:10px}.clean-portfolio .pg-robot-slot{height:205px}}
+@media(prefers-reduced-motion:reduce){.clean-portfolio .pg-robot-companion *{animation:none!important;scroll-behavior:auto!important}}
