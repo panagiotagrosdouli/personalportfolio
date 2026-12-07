@@ -29,6 +29,7 @@ function ThemeToggle() {
 
 const links = [
   { label: "Research", href: "/research" },
+  { label: "Labs", href: "/labs" },
   { label: "Projects", href: "/projects" },
   { label: "Creative", href: "/creative" },
   { label: "CV", href: "/cv" },
