@@ -547,6 +547,7 @@ export function CampusFlight({
         const x = THREE.MathUtils.lerp(startX, endX, progress) + scrollOffset;
         const z = THREE.MathUtils.lerp(startZ, endZ, progress);
         drone.position.set(x, 3.7 + Math.sin(progress * Math.PI) * 0.28, z);
+        element.dataset.dronePosition = [drone.position.x, drone.position.y, drone.position.z].map((v) => v.toFixed(2)).join(",");
         drone.rotation.set(-0.07 * (1 - 2 * progress), 0.32 + progress * 0.25, 0.08 * Math.sin(progress * Math.PI * 2));
       }
 
@@ -591,6 +592,7 @@ export function CampusFlight({
           yaw = moving ? -Math.atan2(robotTarget.x - robot.position.x, robotTarget.z - robot.position.z) : robot.rotation.y;
         }
         robot.position.lerp(robotTarget, slamActive ? 0.28 : 0.055);
+        element.dataset.turtlebotPosition = [robot.position.x, robot.position.y, robot.position.z].map((v) => v.toFixed(2)).join(",");
         robotEuler.set(0, yaw, 0);
         robotQuaternion.setFromEuler(robotEuler);
         robot.quaternion.slerp(robotQuaternion, slamActive ? 0.28 : 0.055);
@@ -633,11 +635,13 @@ export function CampusFlight({
         );
         camera.lookAt(drone.position.x, Math.max(1, drone.position.y - 2.1), drone.position.z - 4);
       } else if (slamActive && introScene === 3 && humanoid) {
+        element.dataset.cameraSubject = "humanoid";
         cameraGoal.set(humanoid.root.position.x + 3.2, 2.7, humanoid.root.position.z + 4.7);
         camera.position.lerp(cameraGoal, 0.065);
         camera.lookAt(humanoid.root.position.x, 1.05, humanoid.root.position.z);
         sun.intensity = 2.9;
       } else if (slamActive && mobileRig) {
+        element.dataset.cameraSubject = "turtlebot3";
         cameraGoal.set(robot.position.x + 3.1, 2.65, robot.position.z + 4.8);
         camera.position.lerp(cameraGoal, 0.055);
         camera.lookAt(robot.position.x, 0.88, robot.position.z);
