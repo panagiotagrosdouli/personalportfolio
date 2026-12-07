@@ -16,3 +16,10 @@ export function surveyTargetSpeed(distance:number,blendCorner:boolean,verticalFr
   const remaining=Math.max(0,distance);
   return Math.min(cruise,blendCorner?Math.sqrt(2*4*remaining+9):Math.min(remaining*2,Math.sqrt(2*4*remaining)));
 }
+
+// Deterministic independent noise stream for repeatable synthetic range experiments.
+export function createRangeNoise(seed:number,sigma:number){
+ let state=seed>>>0;
+ const uniform=()=>{state=(Math.imul(state,1664525)+1013904223)>>>0;return (state+.5)/4294967296;};
+ return ()=>Math.sqrt(-2*Math.log(uniform()))*Math.cos(2*Math.PI*uniform())*Math.max(0,sigma);
+}

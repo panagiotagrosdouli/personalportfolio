@@ -18,7 +18,7 @@ import {
   type RobotRig,
 } from "@/lib/icubModel";
 
-import { surveyTargetSpeed, limitVelocityStep, AERIAL_SENSOR_RANGE, } from "@/lib/dronePhysics";
+import { createRangeNoise, surveyTargetSpeed, limitVelocityStep, AERIAL_SENSOR_RANGE, } from "@/lib/dronePhysics";
 import { walls, lawns, mapToScene, sceneToMap, routeIntersectsFootprint, type Beam, type Pose } from "@/lib/portfolioSlam";
 
 function extractQuadrotorPropellers(root: THREE.Object3D) {
@@ -169,7 +169,7 @@ export function CampusFlight({
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.setClearColor(0xb9cbd4);
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.05;
+    renderer.toneMappingExposure = .91;
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     renderer.shadowMap.autoUpdate = false;
@@ -207,8 +207,8 @@ export function CampusFlight({
     const camera = new THREE.PerspectiveCamera(60, 1, 0.1, 180);
     camera.position.set(0, 3.8, 11);
     camera.lookAt(0, 1.3, 0);
-    scene.add(new THREE.HemisphereLight(0xe1edff, 0x8c8270, 0.85));
-    const sun = new THREE.DirectionalLight(0xffeed9, 3.1);
+    scene.add(new THREE.HemisphereLight(0xdce9ff, 0x817761, 0.64));
+    const sun = new THREE.DirectionalLight(0xffe7c7, 2.65);
     sun.position.set(-28, 38, 19);
     sun.castShadow = true;
     sun.shadow.mapSize.set(window.innerWidth>=900?2048:1024,window.innerWidth>=900?2048:1024);
@@ -230,8 +230,8 @@ export function CampusFlight({
     const concreteMaps=createSurfaceMaps("concrete",5,renderer.capabilities.getMaxAnisotropy());
     const asphaltMaps=createSurfaceMaps("asphalt",11,renderer.capabilities.getMaxAnisotropy());
     const grassMaps=createSurfaceMaps("grass",13,renderer.capabilities.getMaxAnisotropy());
-    applySurfaceMaps(road,asphaltMaps,18,.035);
-    applySurfaceMaps(grass,grassMaps,28,.045);
+    applySurfaceMaps(road,asphaltMaps,3,.012);
+    applySurfaceMaps(grass,grassMaps,5,.008);
     applySurfaceMaps(roof,concreteMaps,5,.018);
     const box = (
       width: number,
@@ -713,7 +713,7 @@ export function CampusFlight({
           if(length<.35||isBridge(a.clone().lerp(b,.5))||i===22)continue;
           const tx=dx/length,tz=dz/length;
           // The map Y axis becomes negative world Z: account for this reflection.
-          const nx=(clockwise?1:-1)*tz,nz=(clockwise?1:-1)*-tx;
+          const nx=(clockwise?-1:1)*tz,nz=(clockwise?-1:1)*-tx;
           const angle=-Math.atan2(tz,tx);
           const cx=(a.x+b.x)/2,cz=-(a.y+b.y)/2;
           const band=(y:number,h:number,offset:number,depth:number,mat:THREE.Material)=>addPanel(length,h,depth,cx+nx*offset,y,cz+nz*offset,angle,mat);
@@ -752,6 +752,7 @@ export function CampusFlight({
           });
           instanced.instanceMatrix.needsUpdate=true;instanced.computeBoundingSphere();
           instanced.castShadow=false;instanced.receiveShadow=true;facadeGroup.add(instanced);
+          instanced.updateWorldMatrix(true,false);surfaces.push(instanced);
         }
         // One east-facing representative entrance: inspired by the documented
         // white canopy and terracotta cylindrical columns, not a surveyed gate.
@@ -1147,6 +1148,10 @@ export function CampusFlight({
     const robotQuaternion = new THREE.Quaternion();
 
     const maxPoints = 12000;
+    const scanChannels=4, beamsPerScan=24;
+    let scanNumber=0, pointCursor=0, missedReturns=0;
+    const measuredPoint=new THREE.Vector3();
+    const rangeNoise=createRangeNoise(2026,.035);
     const pointPositions = new Float32Array(maxPoints * 3);
     const pointColors = new Float32Array(maxPoints * 3);
     const pointColor = new THREE.Color();
@@ -1300,7 +1305,8 @@ export function CampusFlight({
       if (!reducedResolution && slowFrames >= 3) {
         reducedResolution = true; renderer.setPixelRatio(0.65); resize();
         // Software rendering or a constrained GPU: prioritize interaction over dynamic shadows.
-        renderer.shadowMap.enabled=false;
+        // Keep the cached shadow map on constrained GPUs; update it less often below.
+        renderer.shadowMap.needsUpdate=true;
         element.dataset.renderQuality="adaptive-low";
       }
       frameHistory[frameHistoryIndex]=frameMs;frameHistoryIndex=(frameHistoryIndex+1)%frameHistory.length;frameHistoryCount=Math.min(frameHistoryCount+1,frameHistory.length);
@@ -1544,31 +1550,37 @@ export function CampusFlight({
       scene.updateMatrixWorld(true);
       if (introMode.current && modelReady && now - lastScan > 100 && (motionAllowed || pointCount === 0)) {
         lastScan = now;
-        for (let index = 0; index < 24; index += 1) {
-          const angle = index * Math.PI * 2 / 24;
-          const spread = 0.25 + (index % 4) * 0.26;
+        scanNumber++;
+        for (let index = 0; index < beamsPerScan; index += 1) {
+          // Interleaved downward channels with rotating azimuth, not a certified hardware model.
+          const angle = (Math.floor(index/scanChannels)*scanChannels+index%scanChannels)*Math.PI*2/beamsPerScan + scanNumber*.381966;
+          const spread = [0.18,.42,.75,1.15][index%scanChannels];
           direction.set(Math.cos(angle) * spread, -1, Math.sin(angle) * spread).normalize().applyQuaternion(drone.quaternion);
           raycaster.set(origin, direction);
-          const hits = raycaster.intersectObjects(surfaces, false);
+          const hits = raycaster.intersectObjects(surfaces.filter(surface=>surface.visible), false);
           if (hits[0]) architectureHits += 1;
           const point = hits[0]?.point ?? raycaster.ray.intersectPlane(groundPlane, hitPoint);
-          if (!point || origin.distanceTo(point) > AERIAL_SENSOR_RANGE) {
+          if (!point || origin.distanceTo(point) > AERIAL_SENSOR_RANGE || origin.distanceTo(point)<.12) {
+            missedReturns++;
             rayData.set([origin.x,origin.y,origin.z,origin.x,origin.y,origin.z], index*6);
             continue;
           }
-          rayData.set([origin.x, origin.y, origin.z, point.x, point.y, point.z], index * 6);
-          if (pointCount < maxPoints) {
-            pointPositions.set([point.x, point.y, point.z], pointCount * 3);
-            pointColor.setHSL(.52-.39*THREE.MathUtils.clamp(point.y/18,0,1),.68,.56);
-            pointColors.set([pointColor.r,pointColor.g,pointColor.b],pointCount*3);
-            pointCount += 1;
-          }
+          const measuredRange=THREE.MathUtils.clamp(origin.distanceTo(point)+rangeNoise(),.12,AERIAL_SENSOR_RANGE);
+          measuredPoint.copy(origin).addScaledVector(direction,measuredRange);
+          rayData.set([origin.x,origin.y,origin.z,measuredPoint.x,measuredPoint.y,measuredPoint.z],index*6);
+          pointPositions.set([measuredPoint.x,measuredPoint.y,measuredPoint.z],pointCursor*3);
+          pointColor.setHSL(.55-.43*THREE.MathUtils.clamp(measuredPoint.y/18,0,1),.65,.59);
+          pointColors.set([pointColor.r,pointColor.g,pointColor.b],pointCursor*3);
+          pointCursor=(pointCursor+1)%maxPoints;
+          pointCount=Math.min(maxPoints,pointCount+1);
         }
         pointGeometry.attributes.position.needsUpdate = true;
         pointGeometry.attributes.color.needsUpdate = true;
         pointGeometry.setDrawRange(0, pointCount);
         element.dataset.pointCloudSamples = String(pointCount);
         element.dataset.architectureHits = String(architectureHits);
+        element.dataset.lidarMissedReturns=String(missedReturns);
+        element.dataset.lidarScanCount=String(scanNumber);
         rayGeometry.attributes.position.needsUpdate = true;
       }
       if (introMode.current && pilotRef.current) {
@@ -1595,7 +1607,7 @@ export function CampusFlight({
         // Follow the takeoff and landing, but during the survey use a wide
         // aerial composition derived from the actual mapped bounds and aspect.
         const overview=mappedReady?Math.min(1,Math.max(0,(progress-.06)/.16),Math.max(0,(.94-progress)/.14)):0;
-        const blend=THREE.MathUtils.smootherstep(overview,0,1)*.78;
+        const blend=THREE.MathUtils.smootherstep(overview,0,1)*.52;
         // Chase from the actual direction of travel. During vertical segments retain the last heading.
         if(Math.hypot(surveyVelocity.x,surveyVelocity.z)>.4){
           nextDirection.set(-surveyVelocity.x,0,-surveyVelocity.z).normalize();
@@ -1618,7 +1630,7 @@ export function CampusFlight({
         if(cameraClear(cameraGoal))camera.position.lerp(cameraGoal,1-Math.exp(-1.85*dt));
         cinematicTarget.lerp(cinematicLook,1-Math.exp(-3*dt));
         camera.lookAt(cinematicTarget);
-        element.dataset.flightCamera=blend>.65?"campus-overview":"cinematic-follow";
+        element.dataset.flightCamera=blend>.45?"campus-overview":"cinematic-follow";
       } else if (slamActive && introScene === 3 && humanoid) {
         element.dataset.storyScene = "humanoid";
         element.dataset.cameraSubject = "humanoid";
@@ -1638,8 +1650,8 @@ export function CampusFlight({
         else if(slamCameraMode==="right")orbitAngle=heading+Math.PI/2;
         if(slamCameraMode==="top")cameraGoal.set(robot.position.x,10.5,robot.position.z+0.01);
         else {
-          const pitch=slamCameraMode==="free"?orbitPitch:0.72;
-          const radius=5.8;
+          const pitch=slamCameraMode==="free"?orbitPitch:0.52;
+          const radius=slamCameraMode==="follow"||slamCameraMode==="rear"?3.5:4.2;
           cameraGoal.set(robot.position.x+Math.cos(orbitAngle)*Math.cos(pitch)*radius,0.7+Math.sin(pitch)*radius,robot.position.z+Math.sin(orbitAngle)*Math.cos(pitch)*radius);
         }
         // Keep the eye above the courtyard facade when traversing the north side.
@@ -1687,7 +1699,7 @@ export function CampusFlight({
       element.dataset.droneCollision = droneCollision;
       element.dataset.cameraCollision = cameraCollision;
       element.dataset.collisionFrames = String(collisionFrames);
-      renderer.shadowMap.needsUpdate = !reducedResolution && now-lastShadowUpdate>=100;
+      renderer.shadowMap.needsUpdate = now-lastShadowUpdate>=(reducedResolution?1250:100);
       if(renderer.shadowMap.needsUpdate)lastShadowUpdate=now;
       renderer.render(scene, camera);
       element.dataset.frameMs = frameMs.toFixed(1);
@@ -1759,7 +1771,7 @@ export function CampusFlight({
         <span ref={storyMarker}>01 / THE BEGINNING</span>
         <strong ref={storyTitle}>Every journey begins somewhere.</strong>
         <p ref={storyText} aria-live="polite">Mine began at Democritus University of Thrace (DUTH), a public university in Greece, where I studied Electrical and Computer Engineering in Xanthi.</p>
-        <small>Educational simulation · mapped footprint where available · approximate heights · kinematic flight · finite-range synthetic LiDAR</small>
+        <small>Educational simulation · mapped footprint where available · approximate heights · kinematic flight · finite-range synthetic LiDAR with illustrative range noise</small>
       </div>
       {intro && <dialog ref={referenceDialog} aria-labelledby="campus-reference-title" onClose={()=>flightKeys.current.clear()} style={{width:"min(92vw, 900px)",maxHeight:"86dvh",overflow:"auto",background:"#f5f4ef",color:"#222",border:"1px solid #aaa",borderRadius:8,padding:20}}>
         <button type="button" onClick={()=>referenceDialog.current?.close()} style={{float:"right"}}>Return to simulation</button>
