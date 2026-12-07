@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import Image from "next/image";
+import MappedEceView from "./MappedEceView";
 import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { RGBELoader } from "three/addons/loaders/RGBELoader.js";
@@ -1350,6 +1351,7 @@ export function CampusFlight({
           <figcaption>Gepsimos, September 2026 · <a href="https://commons.wikimedia.org/wiki/File:Democritus_University_of_Thrace_buildings_in_Xanthi.jpg" target="_blank" rel="noreferrer">Original photograph</a> · <a href="https://creativecommons.org/publicdomain/zero/1.0/" target="_blank" rel="noreferrer">CC0 1.0</a></figcaption>
         </figure>
         <h3>Mapped building footprint</h3>
+        <MappedEceView />
         <p>Original OpenStreetMap polygon projected into a local metric frame. Building heights and facade details are not derived from this data.</p>
         <figure style={{margin:"16px 0"}}>
           <Image src={(process.env.GITHUB_ACTIONS==="true"?"/personalportfolio":"")+"/media/duth-ece-footprint.svg"} alt="North-up plan of the actual mapped Electrical and Computer Engineering building footprint with a ten metre scale bar" width={720} height={410} unoptimized loading="lazy" style={{width:"100%",height:"auto"}} />
