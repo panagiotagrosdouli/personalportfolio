@@ -130,7 +130,8 @@ export async function loadICub(basePath: string): Promise<ICubRig> {
       const pivot = new THREE.Group();
       pivot.name = jointName;
       frame.add(pivot);
-      const axisValues = vector(joint.querySelector("axis")?.getAttribute("xyz"), [1, 0, 0]);\n      const axis = new THREE.Vector3(axisValues[0], axisValues[1], axisValues[2]).normalize();
+      const axisValues = vector(joint.querySelector("axis")?.getAttribute("xyz"), [1, 0, 0]);
+      const axis = new THREE.Vector3(axisValues[0], axisValues[1], axisValues[2]).normalize();
       const limit = joint.querySelector("limit");
       joints.set(jointName, {
         name: jointName,
