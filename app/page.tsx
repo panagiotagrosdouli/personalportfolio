@@ -30,9 +30,10 @@ export default function Home() {
             
             <p className="research-intro">I completed my five-year Integrated MEng in Electrical and Computer Engineering at Democritus University of Thrace in 2026. My background combines artificial intelligence, machine learning and computer vision, with hands-on experience in robotic perception.</p>
             <div className="pg-opportunities"><p className="clean-label"><span aria-hidden="true" className="pg-availability-dot"/>Open to opportunities</p><p>I am seeking PhD opportunities, research positions and AI engineering roles in artificial intelligence, machine learning and computer vision. </p></div>
-            <div className="pg-sensor-strip" aria-label="Engineering fields"><span>Robotics</span><span>AI</span><span>Computer vision</span></div>
+            <div className="pg-sensor-strip" aria-label="Engineering fields"><span>Robotics</span><span>AI</span><span>Machine learning</span><span>Computer vision</span></div>
             <div className="clean-actions">
               <Link className="clean-primary" href="/cv">Curriculum vitae <span aria-hidden="true">↗</span></Link>
+              <Link className="clean-link" href="/projects/safecrossai">Diploma thesis ↗</Link>
               <Link className="clean-link" href="/creative">Creative work ↗</Link>
               <Link className="clean-link" href="/contact">Contact</Link>
             </div>
