@@ -6,19 +6,25 @@ import { SiteNav } from "@/components/portfolio/SiteNav";
 import { Footer } from "@/components/portfolio/Footer";
 import { projectMap } from "@/data/projects";
 import { projectMedia } from "@/data/projectMedia";
+import { publicProjectSlugs } from "@/data/publicRoutes";
+import { OtherResearchCase } from "@/components/portfolio/OtherResearchCase";
+import { featuredStudies } from "@/data/featuredResearch";
 
 const base = process.env.GITHUB_ACTIONS === "true" ? "/personalportfolio" : "";
 const siteUrl = (process.env.NEXT_PUBLIC_SITE_URL ?? "https://panagiotagrosdouli.github.io/personalportfolio").replace(/\/$/, "");
-export function generateStaticParams() { return [{ slug: "safecrossai" }]; }
+export function generateStaticParams() { return publicProjectSlugs.map(slug => ({slug})); }
 export async function generateMetadata({params}:{params:Promise<{slug:string}>}):Promise<Metadata> {
   const {slug} = await params;
   const project = projectMap[slug];
-  return { title: project?.title ?? "Diploma thesis", description: project?.scientificQuestion ?? "Research project", alternates: { canonical: siteUrl + "/projects/" + slug + "/" } };
+  const study = featuredStudies.find(item=>item.href===`/projects/${slug}`);
+  return { title: project?.title ?? study?.title ?? "Research project", description: project?.scientificQuestion ?? study?.description ?? "Research project", alternates: { canonical: siteUrl + "/projects/" + slug + "/" } };
 }
 export default async function ProjectDetailPage({params}:{params:Promise<{slug:string}>}) {
   const {slug} = await params;
   const project = projectMap[slug];
-  if(!project || slug !== "safecrossai") notFound();
+  if (!publicProjectSlugs.some(value=>value===slug)) notFound();
+  if (slug !== "safecrossai") return <OtherResearchCase slug={slug} />;
+  if(!project) notFound();
   const media = projectMedia[slug];
   return <main className="folio clean-portfolio pg-inner pg-thesis-study"><SiteNav />
       <article className="clean-wrap clean-projects-body">

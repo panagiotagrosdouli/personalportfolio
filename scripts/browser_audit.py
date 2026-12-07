@@ -12,7 +12,7 @@ import threading
 from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from urllib.parse import urlparse
+from urllib.parse import urlparse, unquote
 import xml.etree.ElementTree as ET
 
 from playwright.sync_api import sync_playwright
@@ -156,6 +156,15 @@ def main() -> int:
                         broken_images = page.locator("img").evaluate_all(
                             "(els) => els.filter(img => img.complete && img.naturalWidth === 0).map(img => img.currentSrc || img.src)"
                         )
+                        # Check the emitted static files, not merely the content registry.
+                        for href in page.locator("a[href]").evaluate_all("(links) => links.map(a => a.href)"):
+                            parsed = urlparse(href)
+                            if parsed.netloc != urlparse(origin).netloc or not parsed.path.startswith("/personalportfolio/"):
+                                continue
+                            relative = unquote(parsed.path[len("/personalportfolio/"):])
+                            candidate = OUT / relative
+                            if not (candidate.is_file() or (candidate / "index.html").is_file() or candidate.with_suffix(".html").is_file()):
+                                failures.append(f"{route} [{width}] missing internal target: {parsed.path}")
                         if status != 200: failures.append(f"{route} [{width}] HTTP {status}")
                         if h1 != 1: failures.append(f"{route} [{width}] expected one h1, got {h1}")
                         if not title: failures.append(f"{route} [{width}] missing document title")

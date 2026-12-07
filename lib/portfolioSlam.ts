@@ -170,7 +170,7 @@ export function scanObservability(map:Float32Array,p:Pose,beams:Beam[]){
 export function occupancyProbability(logOdds:number) { return 1/(1+Math.exp(-logOdds)); }
 export function angleResidual(a:number,b:number) { return Math.atan2(Math.sin(a-b),Math.cos(a-b)); }
 
-// Fixed-step simulation: controller uses encoder-predicted SLAM pose, never
+// Fixed-step simulation: controller uses the encoder-propagated, scan-corrected pose, never
 // ground truth. The sensor is sampled every eight 60 Hz physics ticks.
 export const SLAM_DT=1/60;
 export const SLAM_SCAN_TICKS=8;
@@ -182,7 +182,7 @@ export function createCourtyardSimulation(seed=2026) {
   integrate(map,truth,beams); // known initial pose, not subsequent ground truth
   return {truth,estimate:{...truth},odometry:{...truth},biasedOdometry:{...truth},
     scanPose:{...truth},map,beams,random,trail:[{...truth}] as Pose[],
-    waypoint:1,scans:0,steps:0,time:0,squaredError:0,linearVelocity:0,
+    waypoint:1,scans:0,steps:0,time:0,squaredError:0,baselineSquaredError:0,headingSquaredError:0,linearVelocity:0,
     angularVelocity:0,leftWheel:0,rightWheel:0,blockedSteps:0,limited:false,
     scanSupport:0,scanHits:0,observability:0,stalledTicks:0,recoveryTicks:0,recoveryAttempts:0,recoveryTurn:1};
 }
@@ -241,8 +241,16 @@ export function advanceCourtyardSimulation(sim:CourtyardSimulation,command?:Driv
   if(sim.trail.length>180)sim.trail.shift();
   sim.scans++;
   sim.squaredError+=(sim.estimate.x-sim.truth.x)**2+(sim.estimate.y-sim.truth.y)**2;
+  sim.baselineSquaredError+=(sim.biasedOdometry.x-sim.truth.x)**2+(sim.biasedOdometry.y-sim.truth.y)**2;
+  sim.headingSquaredError+=angleResidual(sim.estimate.a,sim.truth.a)**2;
   return true;
 }
 export function courtyardRouteComplete(sim:CourtyardSimulation){
   return sim.recoveryTicks===0&&sim.waypoint>=route.length&&Math.abs(sim.linearVelocity)<2&&Math.abs(sim.angularVelocity)<.05&&sim.scans>=12;
+}
+
+// Online ground-truth diagnostics, in the shared initial coordinate frame (no alignment fit).
+export function simulationDiagnostics(sim: CourtyardSimulation) {
+  const n=Math.max(1,sim.scans);
+  return { samples:sim.scans, positionRmse:Math.sqrt(sim.squaredError/n)*SCENE_SCALE, baselineRmse:Math.sqrt(sim.baselineSquaredError/n)*SCENE_SCALE, headingRmseDeg:Math.sqrt(sim.headingSquaredError/n)*180/Math.PI };
 }

@@ -17,6 +17,7 @@ import {
   type RobotRig,
 } from "@/lib/icubModel";
 
+import { limitVelocityStep, AERIAL_SENSOR_RANGE, } from "@/lib/dronePhysics";
 import { walls, lawns, mapToScene, sceneToMap, routeIntersectsFootprint, type Beam, type Pose } from "@/lib/portfolioSlam";
 
 function extractQuadrotorPropellers(root: THREE.Object3D) {
@@ -1123,6 +1124,7 @@ export function CampusFlight({
     scene.add(pointCloud);
 
     const raycaster = new THREE.Raycaster();
+    raycaster.far = AERIAL_SENSOR_RANGE;
     const droneBounds = new THREE.Box3();
     const cameraProbe = new THREE.Sphere(new THREE.Vector3(), 0.18);
     const previousCamera = new THREE.Vector3();
@@ -1133,13 +1135,13 @@ export function CampusFlight({
     let collisionFrames = 0;
     const origin = new THREE.Vector3();
     const direction = new THREE.Vector3();
-    const ground = scene.children[2];
-    if (ground instanceof THREE.Mesh) surfaces.push(ground);
+    // The analytical ground plane below is the explicit fallback surface.
     const groundPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
     let pointCount = 0;
     let architectureHits = 0;
     let lastScan = 0;
     const hitPoint = new THREE.Vector3();
+    const localVelocity = new THREE.Vector3();
     const rayData = new Float32Array(24 * 6);
     const rayGeometry = new THREE.BufferGeometry();
     rayGeometry.setAttribute("position", new THREE.BufferAttribute(rayData, 3));
@@ -1300,7 +1302,7 @@ export function CampusFlight({
               surveyVelocity.set(0,0,0);
             }else{
               surveyDelta.multiplyScalar(Math.min(7.5, distance*2)/Math.max(distance,1e-6));
-              surveyVelocity.lerp(surveyDelta,1-Math.exp(-3*dt));
+              limitVelocityStep(surveyVelocity, surveyDelta, dt, 18);
               pilotCandidate.copy(drone.position).addScaledVector(surveyVelocity,dt);
               if(droneLocalBounds){
                 pilotBounds.copy(droneLocalBounds).translate(drone.position);
@@ -1331,7 +1333,7 @@ export function CampusFlight({
           pilotTarget.set(side,vertical,-forward).applyAxisAngle(new THREE.Vector3(0,1,0),pilotYaw);
           if(pilotTarget.length()>1)pilotTarget.normalize();
           pilotTarget.multiplyScalar(keys.has(" ")?0:5);
-          pilotVelocity.lerp(pilotTarget,1-Math.exp(-5*dt));
+          limitVelocityStep(pilotVelocity, pilotTarget, dt, 12);
           pilotCandidate.copy(drone.position).addScaledVector(pilotVelocity,dt);
           pilotCandidate.x=THREE.MathUtils.clamp(pilotCandidate.x,-flightLimit,flightLimit);
           pilotCandidate.y=THREE.MathUtils.clamp(pilotCandidate.y,Math.min(1.8,drone.position.y),28);
@@ -1353,8 +1355,10 @@ export function CampusFlight({
           drone.rotation.y+=THREE.MathUtils.clamp(delta,-1.2*dt,1.2*dt);
         }
         if(now-lastHud>250){lastHud=now;setFlightHud(`Altitude ${drone.position.y.toFixed(1)} u · Speed ${velocity.length().toFixed(1)} u/s · Yaw ${THREE.MathUtils.radToDeg(drone.rotation.y).toFixed(0)}°`);}
-        drone.rotation.x = THREE.MathUtils.clamp(velocity.z*.035,-.2,.2);
-        drone.rotation.z = THREE.MathUtils.clamp(-velocity.x*.035,-.2,.2);
+        // Tilt in the vehicle frame, not world coordinates; illustrative kinematic flight.
+        localVelocity.copy(velocity).applyAxisAngle(new THREE.Vector3(0,1,0), -drone.rotation.y);
+        drone.rotation.x = THREE.MathUtils.lerp(drone.rotation.x, THREE.MathUtils.clamp(localVelocity.z*.035,-.2,.2), 1-Math.exp(-5*dt));
+        drone.rotation.z = THREE.MathUtils.lerp(drone.rotation.z, THREE.MathUtils.clamp(-localVelocity.x*.035,-.2,.2), 1-Math.exp(-5*dt));
         const rotorRamp = THREE.MathUtils.smoothstep(flightElapsed, 0, 700);
         if (motionAllowed) spinRotors(now, pilotRef.current?1:rotorRamp);
         if (progress >= 0.48 && modelReady) element.dataset.perceptionPosition = drone.position.toArray().map(value => value.toFixed(2)).join(",");
@@ -1484,10 +1488,13 @@ export function CampusFlight({
           const hits = raycaster.intersectObjects(surfaces, false);
           if (hits[0]) architectureHits += 1;
           const point = hits[0]?.point ?? raycaster.ray.intersectPlane(groundPlane, hitPoint);
-          if (!point) continue;
+          if (!point || origin.distanceTo(point) > AERIAL_SENSOR_RANGE) {
+            rayData.set([origin.x,origin.y,origin.z,origin.x,origin.y,origin.z], index*6);
+            continue;
+          }
           rayData.set([origin.x, origin.y, origin.z, point.x, point.y, point.z], index * 6);
           if (pointCount < maxPoints) {
-            pointPositions.set([point.x, point.y + 0.05, point.z], pointCount * 3);
+            pointPositions.set([point.x, point.y, point.z], pointCount * 3);
             pointCount += 1;
           }
         }
@@ -1677,7 +1684,7 @@ export function CampusFlight({
         <span ref={storyMarker}>01 / THE BEGINNING</span>
         <strong ref={storyTitle}>Every journey begins somewhere.</strong>
         <p ref={storyText} aria-live="polite">Mine began at Democritus University of Thrace (DUTH), a public university in Greece, where I studied Electrical and Computer Engineering in Xanthi.</p>
-        <small>Educational simulation · OpenStreetMap footprint where available · estimated heights, illustrative courtyard and synthetic sensor data</small>
+        <small>Educational simulation · mapped footprint where available · approximate heights · kinematic flight · finite-range synthetic LiDAR</small>
       </div>
       {intro && <dialog ref={referenceDialog} aria-labelledby="campus-reference-title" onClose={()=>flightKeys.current.clear()} style={{width:"min(92vw, 900px)",maxHeight:"86dvh",overflow:"auto",background:"#f5f4ef",color:"#222",border:"1px solid #aaa",borderRadius:8,padding:20}}>
         <button type="button" onClick={()=>referenceDialog.current?.close()} style={{float:"right"}}>Return to simulation</button>
