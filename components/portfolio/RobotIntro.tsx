@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { createCourtyardSimulation, advanceCourtyardSimulation, courtyardRouteComplete, SLAM_DT, SCENE_SCALE, simulationDiagnostics, occupancyProbability, route, cameraFrame, W, H, CELL, NX, NY } from "@/lib/portfolioSlam";
 import dynamic from "next/dynamic";
+import {planKnownPath,followKnownPath,type Goal} from "@/lib/slamNavigation";
 
 const CampusFlight = dynamic(() => import("./CampusFlight").then(module => module.CampusFlight), { ssr: false });
 
@@ -41,6 +42,9 @@ export function RobotIntro() {
   const doneAtRef = useRef(0);
   const flightPending = useRef(false);
   const briefPreview=useRef(false);
+  const goalRef=useRef<Goal|null>(null);
+  const [goalMode,setGoalMode]=useState(false);
+  const [goalStatus,setGoalStatus]=useState("");
   const [stats, setStats] = useState({ scans: 0, cells: 0, error: 0, drift: 0, edges: 0, velocity: 0, limited: false, rmse: 0, baselineRmse: 0, headingRmse: 0, loops:0, rpe:0, waypoint: 0, simTime: 0, blocked: 0, support: 0, observability: 0, recovery: 0, recovering: false, routeComplete:false });
   const keys = useRef(new Set<string>());
   const manualRef = useRef(false);
@@ -50,6 +54,7 @@ export function RobotIntro() {
   useEffect(() => { engineeringRef.current = engineering; }, [engineering]);
 
   const finish = () => {
+    goalRef.current=null;setGoalMode(false);setGoalStatus("");
     flightPending.current = false;
     markIntroductionSeen();
     if ("speechSynthesis" in window) window.speechSynthesis.cancel();
@@ -97,6 +102,7 @@ export function RobotIntro() {
 
   useEffect(() => {
     const launch = () => {
+      goalRef.current=null;setGoalMode(false);setGoalStatus("");
       briefPreview.current=true;
       setAutomatic(true);
       if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
@@ -117,6 +123,7 @@ export function RobotIntro() {
       setFlight(true);
     };
     const launchSlam = () => {
+      goalRef.current=null;setGoalMode(false);setGoalStatus("");
       briefPreview.current=false;
       setAutomatic(false);
       flightPending.current = false;
@@ -170,6 +177,7 @@ export function RobotIntro() {
     let accumulator=0;
     let lastTelemetry=-1;
     let lastStage=0;
+    let planned:Goal[]=[];let lastPlan=-Infinity;let plannedGoal:Goal|null=null;
     const occupancyCanvas = document.createElement("canvas");
     occupancyCanvas.width = W;
     occupancyCanvas.height = H;
@@ -184,6 +192,7 @@ export function RobotIntro() {
       if (event.altKey || event.ctrlKey || event.metaKey || (event.target instanceof HTMLElement && event.target.closest("input,textarea,select,[contenteditable=true]"))) return;
       if (["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "w", "a", "s", "d"].includes(event.key)) {
         event.preventDefault();
+        goalRef.current=null;setGoalMode(false);setGoalStatus("");
         briefPreview.current=false;
         manualRef.current = true;
         setAutomatic(false);
@@ -204,7 +213,13 @@ export function RobotIntro() {
       const elapsed=Math.max(0,Math.min(.25,(now-(lastFrame||now))/1000));
       lastFrame=now;
       accumulator+=elapsed;
-      const command=manualRef.current?{
+      const goal=goalRef.current;
+      if(goal&&(goal!==plannedGoal||sim.time-lastPlan>=.5)){
+        plannedGoal=goal;lastPlan=sim.time;
+        planned=planKnownPath(map,sim.odometry,goal);
+        setGoalStatus(Math.hypot(goal.x-sim.odometry.x,goal.y-sim.odometry.y)<12?"Goal reached (estimated pose)":planned.length?"Navigating observed free space":"No known safe path · choose a mapped free point");
+      }
+      const command=goal?(Math.hypot(goal.x-sim.odometry.x,goal.y-sim.odometry.y)<12?{speed:0,turn:0}:followKnownPath(sim.odometry,planned)):manualRef.current?{
         speed:(pressed.has("ArrowUp")||pressed.has("w")?105:0)-(pressed.has("ArrowDown")||pressed.has("s")?75:0),
         turn:(pressed.has("ArrowRight")||pressed.has("d")?2.3:0)-(pressed.has("ArrowLeft")||pressed.has("a")?2.3:0)
       }:doneAtRef.current||(briefPreview.current&&sim.time>=9.5)?{speed:0,turn:0}:undefined;
@@ -255,6 +270,9 @@ export function RobotIntro() {
         mapDirty = false;
       }
       context.drawImage(occupancyCanvas, 0, 0);
+      if(goal){
+        context.save();context.strokeStyle="#f3b77b";context.lineWidth=2;context.setLineDash([5,4]);context.beginPath();context.moveTo(sim.odometry.x,sim.odometry.y);planned.forEach(p=>context.lineTo(p.x,p.y));context.stroke();context.setLineDash([]);context.beginPath();context.arc(goal.x,goal.y,9,0,Math.PI*2);context.stroke();context.restore();
+      }
       // Keep diagnostic trajectories distinct from occupancy probabilities.
       if(engineeringRef.current){
         for(const [poses,color,dash] of [[sim.truthTrail,"#e8ebee",[6,5]],[sim.rawTrail,"#e6ad68",[3,5]]] as const){
@@ -383,6 +401,7 @@ export function RobotIntro() {
   };
 
   const setManualMode = (enabled: boolean) => {
+    goalRef.current=null;setGoalMode(false);setGoalStatus("");
     briefPreview.current=false;
     setAutomatic(false);
     manualRef.current = enabled;
@@ -416,7 +435,12 @@ export function RobotIntro() {
         <button type="button" onClick={finish}>Continue to portfolio ↗</button>
       </div>
       <div className="pg-intro-scene">
-        <div className="pg-live-map"><canvas ref={canvas} width={900} height={500} aria-hidden="true" /></div>
+        <div className="pg-live-map"><canvas ref={canvas} width={900} height={500} aria-label="SLAM occupancy map" style={{cursor:goalMode?"crosshair":undefined}} onClick={event=>{
+          if(!goalMode)return;
+          const rect=event.currentTarget.getBoundingClientRect();
+          goalRef.current={x:(event.clientX-rect.left)*W/rect.width,y:(event.clientY-rect.top)*H/rect.height};
+          setGoalStatus("Planning from observed map…");
+        }}/></div>
         <div className="pg-intro-scan-label"><i />{phases[stage]}</div>
         {stage === 3 && <div className="pg-intro-reveal">
           <strong>Panagiota Grosdouli</strong>
@@ -430,9 +454,11 @@ export function RobotIntro() {
         <span>SYNTHETIC 2D SLAM · {stats.scans} scans · {stats.cells} observed cells · {stats.waypoint}/{route.length-1} waypoints</span>
         <div>
           <button type="button" onClick={() => { briefPreview.current=false; setAutomatic(false); engineeringRef.current = !engineeringRef.current; doneAtRef.current = 0; setEngineering(engineeringRef.current); }} aria-expanded={engineering}>{engineering ? "Hide engineering details" : "Engineering details"}</button>
+          {!automatic&&<button type="button" aria-pressed={goalMode} onClick={()=>{if(goalMode){goalRef.current=null;setGoalMode(false);setGoalStatus("");}else{setManualMode(true);setGoalMode(true);setGoalStatus("Click a mapped free point");}}}>{goalMode?"Cancel goal":"Set goal"}</button>}
           <button type="button" onClick={() => setManualMode(!manualRef.current)}>{manual ? "Autonomous demo" : "Drive simulation"}</button>
         </div>
       </div>
+      {goalMode&&<p role="status" className="pg-sim-legend">{goalStatus}</p>}
       {engineering && <>
         <div className="pg-telemetry" aria-label="Live simulation diagnostics">
           <div><span>MAP OBSERVED</span><strong>{(stats.cells / (NX * NY) * 100).toFixed(1)}%</strong></div>
