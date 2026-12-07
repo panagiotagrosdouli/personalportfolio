@@ -6,6 +6,11 @@ on:
   pull_request:
     branches: [main]
 
+# Superseded commits must not compete for browser resources or publish stale evidence.
+concurrency:
+  group: portfolio-ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   quality:
     runs-on: ubuntu-latest
