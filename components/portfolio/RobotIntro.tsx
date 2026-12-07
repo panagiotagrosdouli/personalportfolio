@@ -4,7 +4,8 @@ import { useEffect, useRef, useState } from "react";
 import { scan, integrate, match, canMove, route, cameraFrame, W, H, CELL, NX, NY, type Pose } from "@/lib/portfolioSlam";
 import { CampusFlight } from "./CampusFlight";
 
-const STORAGE_KEY = "pg-cinematic-intro-v1";
+// Reset on a new document visit, not on internal client-side navigation.
+let introductionSeen = false;
 const WELCOME = "Meet Panagiota Grosdouli, an Electrical and Computer Engineer passionate about robotics, artificial intelligence, machine learning and computer vision. Welcome to her world.";
 const phases = [
   "03 / UNDERSTAND · simulated indoor research route",
@@ -14,12 +15,13 @@ const phases = [
 ];
 
 function markIntroductionSeen() {
-  try { localStorage.setItem(STORAGE_KEY, "done"); } catch { /* Continue in memory when browser storage is disabled. */ }
+  introductionSeen = true;
 }
 
 export function RobotIntro() {
   const canvas = useRef<HTMLCanvasElement>(null);
   const [active, setActive] = useState(false);
+  const [automatic, setAutomatic] = useState(false);
   const [flight, setFlight] = useState(false);
   const [summary, setSummary] = useState(false);
   const [run, setRun] = useState(0);
@@ -43,6 +45,7 @@ export function RobotIntro() {
     markIntroductionSeen();
     if ("speechSynthesis" in window) window.speechSynthesis.cancel();
     setVoice(false);
+    setAutomatic(false);
     setManual(false);
     keys.current.clear();
     manualRef.current = false;
@@ -61,18 +64,18 @@ export function RobotIntro() {
         summaryReturnFocus.current = true;
         setSummary(true);
       } else {
+        setAutomatic(true);
         flightPending.current = true;
         setFlight(true);
       }
     };
-    try {
-      if (localStorage.getItem(STORAGE_KEY) !== "done") timer = window.setTimeout(begin, 0);
-    } catch { timer = window.setTimeout(begin, 0); }
+    if (!introductionSeen) timer = window.setTimeout(begin, 0);
     return () => window.clearTimeout(timer);
   }, []);
 
   useEffect(() => {
     const launch = () => {
+      setAutomatic(false);
       if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
         summaryReturnFocus.current = true;
         setSummary(true);
@@ -91,6 +94,7 @@ export function RobotIntro() {
       setFlight(true);
     };
     const launchSlam = () => {
+      setAutomatic(false);
       flightPending.current = false;
       if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
         summaryReturnFocus.current = true;
@@ -339,6 +343,20 @@ export function RobotIntro() {
     return () => { window.dispatchEvent(new CustomEvent("pg-slam-state", { detail: { active: false } })); };
   }, [active]);
   useEffect(() => { window.dispatchEvent(new CustomEvent("pg-intro-stage", { detail: { stage } })); }, [stage]);
+  useEffect(() => {
+    if (!active || !automatic || stage !== 3) return;
+    const timer = window.setTimeout(() => {
+      markIntroductionSeen();
+      setAutomatic(false);
+      setActive(false);
+      setEngineering(false);
+      setVoice(false);
+      keys.current.clear();
+      if ("speechSynthesis" in window) window.speechSynthesis.cancel();
+      requestAnimationFrame(() => document.getElementById("world-replay")?.focus());
+    }, 5000);
+    return () => window.clearTimeout(timer);
+  }, [active, automatic, stage]);
   useEffect(() => () => { if ("speechSynthesis" in window) window.speechSynthesis.cancel(); }, []);
   useEffect(() => {
     if (!summary || !summaryReturnFocus.current) return;
@@ -353,6 +371,7 @@ export function RobotIntro() {
       setVoice(false);
       return;
     }
+    setAutomatic(false);
     const utterance = new SpeechSynthesisUtterance(WELCOME);
     utterance.lang = "en-US";
     utterance.rate = 0.92;
@@ -363,6 +382,7 @@ export function RobotIntro() {
   };
 
   const setManualMode = (enabled: boolean) => {
+    setAutomatic(false);
     manualRef.current = enabled;
     if (enabled) doneAtRef.current = 0;
     setManual(enabled);
@@ -402,7 +422,7 @@ export function RobotIntro() {
       <div className="pg-intro-bottom">
         <span>SYNTHETIC 2D SLAM · {stats.scans} scans · {stats.cells} observed cells</span>
         <div>
-          <button type="button" onClick={() => { engineeringRef.current = !engineeringRef.current; doneAtRef.current = 0; setEngineering(engineeringRef.current); }} aria-expanded={engineering}>{engineering ? "Hide engineering details" : "Engineering details"}</button>
+          <button type="button" onClick={() => { setAutomatic(false); engineeringRef.current = !engineeringRef.current; doneAtRef.current = 0; setEngineering(engineeringRef.current); }} aria-expanded={engineering}>{engineering ? "Hide engineering details" : "Engineering details"}</button>
           <button type="button" onClick={() => setManualMode(!manualRef.current)}>{manual ? "Autonomous demo" : "Drive simulation"}</button>
         </div>
       </div>

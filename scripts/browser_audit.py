@@ -113,7 +113,14 @@ def main() -> int:
                     page = browser.new_page(viewport={"width": width, "height": 860}, device_scale_factor=1, reduced_motion="reduce")
                     # The route matrix measures page controls, not the first-visit
                     # onboarding overlay. Dedicated tests below cover that flow.
-                    page.add_init_script('try{localStorage.setItem("pg-cinematic-intro-v1","done")}catch{}')
+                    page.add_init_script("""() => {
+                      const dismiss = () => {
+                        const button = document.querySelector('.pg-flight-skip, .pg-reduced-summary button, .pg-intro-top button');
+                        if (button) { button.click(); observer.disconnect(); }
+                      };
+                      const observer = new MutationObserver(dismiss);
+                      observer.observe(document, {subtree: true, childList: true});
+                    }""")
                     errors: list[str] = []
                     page.on("pageerror", lambda exc: errors.append(str(exc)))
                     response = None
@@ -217,7 +224,14 @@ def main() -> int:
             for name, width in (("desktop", 1440), ("mobile", 390)):
                 page = browser.new_page(viewport={"width": width, "height": 860}, device_scale_factor=1, reduced_motion="no-preference")
                 errors: list[str] = []
-                page.add_init_script('try{localStorage.setItem("pg-cinematic-intro-v1","done")}catch{}')
+                page.add_init_script("""() => {
+                      const dismiss = () => {
+                        const button = document.querySelector('.pg-flight-skip, .pg-reduced-summary button, .pg-intro-top button');
+                        if (button) { button.click(); observer.disconnect(); }
+                      };
+                      const observer = new MutationObserver(dismiss);
+                      observer.observe(document, {subtree: true, childList: true});
+                    }""")
                 page.on("pageerror", lambda exc: errors.append(str(exc)))
                 try:
                     response = page.goto(origin + "/", wait_until="domcontentloaded", timeout=25000)
@@ -278,8 +292,13 @@ def main() -> int:
             controls.add_init_script('try{localStorage.setItem("pg-cinematic-intro-v1","done")}catch{}')
             try:
                 controls.goto(origin + "/", wait_until="domcontentloaded", timeout=25000)
-                if controls.locator(".pg-campus-render").count():
-                    failures.append("cinematic [handoff] renderer remained mounted on the normal first page")
+                controls.locator(".pg-flight-skip").wait_for(state="visible", timeout=12000)
+                controls.locator(".pg-flight-skip").evaluate("el => el.click()")
+                controls.wait_for_function("() => !document.querySelector('.pg-campus-render')", timeout=5000)
+                controls.reload(wait_until="domcontentloaded", timeout=25000)
+                controls.locator(".pg-flight-skip").wait_for(state="visible", timeout=12000)
+                controls.locator(".pg-flight-skip").evaluate("el => el.click()")
+                controls.wait_for_function("() => !document.querySelector('.pg-campus-render')", timeout=5000)
                 controls.locator("#world-replay").evaluate("el => el.click()")
                 controls.locator(".pg-flight-skip").wait_for(state="visible", timeout=10000)
                 controls.locator(".pg-flight-skip").evaluate("el => el.click()")
@@ -401,8 +420,8 @@ def main() -> int:
                 performance["first_visit_intro_seconds"] = float(elapsed)
                 if not 12 <= elapsed <= 20:
                     failures.append(f"cinematic [duration] first-visit experience lasted {elapsed:.1f}s (expected 12–20s)")
-                cinematic.get_by_role("button", name="Continue to portfolio").click(timeout=5000, force=True)
-                cinematic.locator(".pg-intro-overlay").wait_for(state="hidden", timeout=7000)
+                # Verify automatic handoff without clicking Continue.
+                cinematic.locator(".pg-intro-overlay").wait_for(state="hidden", timeout=15000)
                 cinematic.wait_for_function("() => !document.querySelector('.pg-campus-render')", timeout=5000)
                 if not cinematic.get_by_role("heading", name="Panagiota Grosdouli").is_visible():
                     failures.append("cinematic [handoff] professional name was not visible after the experience")
@@ -434,7 +453,14 @@ def main() -> int:
                 cinematic_context.close()
 
             chapters = browser.new_page(viewport={"width": 1440, "height": 900}, reduced_motion="reduce")
-            chapters.add_init_script('try{localStorage.setItem("pg-cinematic-intro-v1","done")}catch{}')
+            chapters.add_init_script("""() => {
+                      const dismiss = () => {
+                        const button = document.querySelector('.pg-flight-skip, .pg-reduced-summary button, .pg-intro-top button');
+                        if (button) { button.click(); observer.disconnect(); }
+                      };
+                      const observer = new MutationObserver(dismiss);
+                      observer.observe(document, {subtree: true, childList: true});
+                    }""")
             try:
                 chapters.goto(origin + "/", wait_until="domcontentloaded", timeout=25000)
                 chapters.get_by_role("heading", name="Diploma thesis").scroll_into_view_if_needed()
@@ -452,7 +478,14 @@ def main() -> int:
             # cursor-aware companion. The cinematic renderer must not persist.
             for name, width in (("desktop", 1440), ("mobile", 390)):
                 page = browser.new_page(viewport={"width": width, "height": 860}, reduced_motion="no-preference")
-                page.add_init_script('try{localStorage.setItem("pg-cinematic-intro-v1","done")}catch{}')
+                page.add_init_script("""() => {
+                      const dismiss = () => {
+                        const button = document.querySelector('.pg-flight-skip, .pg-reduced-summary button, .pg-intro-top button');
+                        if (button) { button.click(); observer.disconnect(); }
+                      };
+                      const observer = new MutationObserver(dismiss);
+                      observer.observe(document, {subtree: true, childList: true});
+                    }""")
                 page_errors: list[str] = []
                 page.on("pageerror", lambda exc: page_errors.append(str(exc)))
                 try:
@@ -515,7 +548,14 @@ def main() -> int:
                   };
                 })();
             """)
-            fallback.add_init_script('try{localStorage.setItem("pg-cinematic-intro-v1","done")}catch{}')
+            fallback.add_init_script("""() => {
+                      const dismiss = () => {
+                        const button = document.querySelector('.pg-flight-skip, .pg-reduced-summary button, .pg-intro-top button');
+                        if (button) { button.click(); observer.disconnect(); }
+                      };
+                      const observer = new MutationObserver(dismiss);
+                      observer.observe(document, {subtree: true, childList: true});
+                    }""")
             try:
                 fallback.goto(origin + "/", wait_until="domcontentloaded", timeout=25000)
                 fallback.get_by_text("Interactive 3D is unavailable in this browser.").wait_for(state="visible", timeout=8000)
