@@ -561,6 +561,7 @@ export function CampusFlight({
     // Mapped horizontal geometry, with an explicitly assumed vertical extent.
     // The local placement relative to the synthetic courtyard is not surveyed.
     let mappedReady=false;
+    let flightLimit=42;
     const footprintAbort=new AbortController();
     element.dataset.campusGeometry="loading";
     void fetch(basePath+"/media/duth-ece-footprint.geojson",{signal:footprintAbort.signal})
@@ -585,6 +586,23 @@ export function CampusFlight({
         box(groundExtent,.15,groundExtent,-groundExtent/4,-.23,0,grass);
         camera.far=Math.max(180,groundExtent*2);camera.updateProjectionMatrix();
         scene.fog=new THREE.Fog(0xb9cbd4,Math.max(75,groundExtent*.65),Math.max(170,groundExtent*1.6));
+        mesh.geometry.computeBoundingBox();
+        const mappedBounds=new THREE.Box3().setFromObject(mesh);
+        const west=mappedBounds.min.x-8,east=mappedBounds.max.x+8;
+        const north=mappedBounds.min.z-8,south=mappedBounds.max.z+8;
+        const altitude=mappedBounds.max.y+9;
+        flightLimit=Math.max(42,Math.abs(west)+10,Math.abs(north)+10,Math.abs(south)+10);
+        surveyRoute.splice(0,surveyRoute.length,
+          new THREE.Vector3(0,.18,30),
+          new THREE.Vector3(0,altitude,30),
+          new THREE.Vector3(east,altitude,south),
+          new THREE.Vector3(west,altitude,south),
+          new THREE.Vector3(west,altitude,north),
+          new THREE.Vector3(east,altitude,north),
+          new THREE.Vector3(east,altitude,4),
+          new THREE.Vector3(0,altitude,4),
+          new THREE.Vector3(0,4,4));
+        element.dataset.surveyGeometry="mapped-bounds";
         mappedReady=true;element.dataset.campusGeometry="osm-footprint-assumed-height";refreshStatic();
       }).catch(()=>{if(!disposed)element.dataset.campusGeometry="illustrative-fallback";});
 
@@ -1060,9 +1078,9 @@ export function CampusFlight({
           pilotTarget.multiplyScalar(keys.has(" ")?0:5);
           pilotVelocity.lerp(pilotTarget,1-Math.exp(-5*dt));
           pilotCandidate.copy(drone.position).addScaledVector(pilotVelocity,dt);
-          pilotCandidate.x=THREE.MathUtils.clamp(pilotCandidate.x,-42,42);
+          pilotCandidate.x=THREE.MathUtils.clamp(pilotCandidate.x,-flightLimit,flightLimit);
           pilotCandidate.y=THREE.MathUtils.clamp(pilotCandidate.y,Math.min(1.8,drone.position.y),28);
-          pilotCandidate.z=THREE.MathUtils.clamp(pilotCandidate.z,-42,42);
+          pilotCandidate.z=THREE.MathUtils.clamp(pilotCandidate.z,-flightLimit,flightLimit);
           if(droneLocalBounds){
             pilotBounds.copy(droneLocalBounds).translate(pilotCandidate);
             pilotBounds.expandByScalar(.35);
