@@ -74,10 +74,10 @@ export function RobotIntro(){
   function restart(){manualRef.current=false;setManual(false);setStats({scans:0,cells:0,error:0,drift:0,edges:0});setStage(0);setRun(n=>n+1);setActive(true);setGuide(false);requestAnimationFrame(()=>skip.current?.focus());}
   const phases=["Simulation ready","Synthetic LiDAR / odometry","Occupancy mapping / scan matching","Simulation complete"];
   const messages=[
-    {title:"Meet Panagiota",body:"Welcome to my world. Meet Panagiota Grosdouli, an Electrical and Computer Engineer who completed her five-year Integrated MEng at Democritus University of Thrace in 2026. Her passion is robotics and intelligent systems."},
+    {title:"Meet Panagiota",body:"Meet Panagiota Grosdouli, an Electrical and Computer Engineer passionate about robotics, artificial intelligence, machine learning and computer vision. Welcome to her world."},
     {title:"What she does",body:"Her background combines artificial intelligence, machine learning, computer vision and hands-on robotic perception."},
     {title:"What she is looking for",body:"Panagiota is seeking PhD opportunities, research positions and AI engineering roles in artificial intelligence, machine learning and computer vision. Get in touch through the Contact page."},
-    {title:"Beyond engineering",body:"She founded EYLO AI, writes fiction and creates music. Explore the Creative page to discover her work."},
+    {title:"Explore the work",body:"Continue below to see her completed diploma thesis, professional experience and computational robotics demonstrations."},
   ];
   return <>
     <CampusFlight enabled={flight||ambient} intro={flight} onComplete={()=>{setFlight(false);setAmbient(true);setStage(0);setRun(n=>n+1);setActive(true);}} onSkip={()=>{setFlight(false);setAmbient(true);setActive(false);setGuide(false);}}/>
