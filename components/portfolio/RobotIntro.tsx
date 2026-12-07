@@ -87,7 +87,7 @@ export function RobotIntro() {
       doneAtRef.current = 0;
       setManual(false);
       setEngineering(false);
-      setStats({ scans: 0, cells: 0, error: 0, drift: 0, edges: 0, velocity: 0, limited: false, rmse: 0, waypoint: 0, simTime: 0, blocked: 0, support: 0, recovery: 0, recovering: false });
+      setStats({ scans: 0, cells: 0, error: 0, drift: 0, edges: 0, velocity: 0, limited: false, rmse: 0, waypoint: 0, simTime: 0, blocked: 0, support: 0, observability: 0, recovery: 0, recovering: false });
       setStage(0);
       keys.current.clear();
       setSummary(false);
@@ -108,7 +108,7 @@ export function RobotIntro() {
       setManual(true);
       setEngineering(false);
       keys.current.clear();
-      setStats({ scans: 0, cells: 0, error: 0, drift: 0, edges: 0, velocity: 0, limited: false, rmse: 0, waypoint: 0, simTime: 0, blocked: 0, support: 0, recovery: 0, recovering: false });
+      setStats({ scans: 0, cells: 0, error: 0, drift: 0, edges: 0, velocity: 0, limited: false, rmse: 0, waypoint: 0, simTime: 0, blocked: 0, support: 0, observability: 0, recovery: 0, recovering: false });
       setStage(0);
       setSummary(false);
       setFlight(false);
