@@ -28,7 +28,8 @@ function ThemeToggle() {
 }
 
 const links = [
-  { label: "Diploma thesis", href: "/projects/safecrossai" },
+  { label: "Research", href: "/research" },
+  { label: "Projects", href: "/projects" },
   { label: "About", href: "/about" },
   { label: "Creative", href: "/creative" },
   { label: "CV", href: "/cv" },
