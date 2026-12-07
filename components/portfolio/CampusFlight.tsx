@@ -150,6 +150,8 @@ export function CampusFlight({
     renderer.toneMappingExposure = 1.05;
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.shadowMap.autoUpdate = false;
+    renderer.shadowMap.needsUpdate = true;
     element.appendChild(renderer.domElement);
 
     const basePath = process.env.GITHUB_ACTIONS === "true" ? "/personalportfolio" : "";
@@ -255,8 +257,8 @@ export function CampusFlight({
     concrete.bumpScale = 0.008;
     concrete.needsUpdate = true;
     const labFloor = new THREE.MeshStandardMaterial({ color: 0x929996, map: concreteTexture, bumpMap: concreteTexture, bumpScale: 0.012, metalness: 0.08, roughness: 0.72 });
-    const labGlass = new THREE.MeshPhysicalMaterial({ color: 0x45646a, metalness: 0.24, roughness: 0.18, transmission: 0.12, transparent: true, opacity: 0.7, side: THREE.DoubleSide });
-    const facadeGlass = new THREE.MeshPhysicalMaterial({ color: 0x7f989b, metalness: 0.34, roughness: 0.21, transmission: 0.08, transparent: true, opacity: 0.78 });
+    const labGlass = new THREE.MeshPhysicalMaterial({ color: 0x45646a, metalness: 0.24, roughness: 0.18, transmission: 0, transparent: true, opacity: 0.7, side: THREE.DoubleSide });
+    const facadeGlass = new THREE.MeshPhysicalMaterial({ color: 0x7f989b, metalness: 0.34, roughness: 0.21, transmission: 0, transparent: true, opacity: 0.78 });
     const labSteel = material(0x687579, 0.68, 0.34);
     const floorPlane = new THREE.Mesh(new THREE.PlaneGeometry(11.8, 6.8), labFloor);
     floorPlane.rotation.x = -Math.PI / 2;
@@ -764,7 +766,7 @@ export function CampusFlight({
         drone.position.set(Math.sin(travel * Math.PI) * 1.6, 0.18 + lift * 7.5, 30 - travel * 45);
         element.dataset.dronePosition = drone.position.toArray().map((value) => value.toFixed(2)).join(",");
         drone.rotation.x = -0.11 * Math.sin(travel * Math.PI);
-        const rotorRamp = THREE.MathUtils.smoothstep(progress, 0.06, 0.3);
+        const rotorRamp = THREE.MathUtils.smoothstep(progress, 0.015, 0.18);
         if (motionAllowed) spinRotors(now, rotorRamp);
 
       } else {
@@ -940,7 +942,9 @@ export function CampusFlight({
       element.dataset.droneCollision = droneCollision;
       element.dataset.cameraCollision = cameraCollision;
       element.dataset.collisionFrames = String(collisionFrames);
+      renderer.shadowMap.needsUpdate = !reducedResolution || collisionFrames === 0 && Math.floor(now / 250) !== Math.floor((now - frameMs) / 250);
       renderer.render(scene, camera);
+      element.dataset.frameMs = frameMs.toFixed(1);
       if (introMode.current && progress >= 1 && !completed) { completed = true; finish.current(); }
       if (document.visibilityState === "visible" && (motionAllowed || !modelReady)) frame = requestAnimationFrame(draw);
     };
