@@ -156,6 +156,7 @@ export function CampusFlight({
     if (!element) return;
 
     element.dataset.photoGate="disabled";
+    if(introMode.current){element.dataset.storyScene="takeoff";element.dataset.cameraSubject="drone";element.dataset.flightCamera="cinematic-follow";}
     let renderer: THREE.WebGLRenderer;
     try {
       renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false });
@@ -1266,7 +1267,7 @@ export function CampusFlight({
     let completed = false;
     let lastStoryChapter=-1;
     const flightStory=[
-      {at:0,label:"01 / THE BEGINNING",title:"Every journey begins somewhere.",text:"Mine began at Democritus University of Thrace (DUTH), a public university in Greece, where I studied Electrical and Computer Engineering in Xanthi."},
+      {at:0,label:"01 / THE BEGINNING",title:"Every journey begins somewhere.",text:"Mine began at Democritus University of Thrace (DUTH), where I studied Electrical and Computer Engineering at the Kimmeria campus in Xanthi, Greece."},
       {at:.20,label:"02 / DISCOVERY",title:"Learning to understand the world.",text:"During my studies, I discovered how mathematics, software and artificial intelligence can help machines perceive and interpret their surroundings."},
       {at:.43,label:"03 / FROM THEORY TO PRACTICE",title:"Taking engineering into industry.",text:"In 2025, my robotics and computer vision internship at OZZIE Robotics brought academic knowledge into an industrial setting."},
       {at:.65,label:"04 / A NEW CHAPTER",title:"From university to engineering.",text:"In 2026, I completed my five-year Integrated MEng and diploma thesis on vulnerable road-user trajectory prediction."},
@@ -1770,7 +1771,7 @@ export function CampusFlight({
       <div className="pg-campus-caption">
         <span ref={storyMarker}>01 / THE BEGINNING</span>
         <strong ref={storyTitle}>Every journey begins somewhere.</strong>
-        <p ref={storyText} aria-live="polite">Mine began at Democritus University of Thrace (DUTH), a public university in Greece, where I studied Electrical and Computer Engineering in Xanthi.</p>
+        <p ref={storyText} aria-live="polite">Mine began at Democritus University of Thrace (DUTH), where I studied Electrical and Computer Engineering at the Kimmeria campus in Xanthi, Greece.</p>
         <small>Educational simulation · mapped footprint where available · approximate heights · kinematic flight · finite-range synthetic LiDAR with illustrative range noise</small>
       </div>
       {intro && <dialog ref={referenceDialog} aria-labelledby="campus-reference-title" onClose={()=>flightKeys.current.clear()} style={{width:"min(92vw, 900px)",maxHeight:"86dvh",overflow:"auto",background:"#f5f4ef",color:"#222",border:"1px solid #aaa",borderRadius:8,padding:20}}>

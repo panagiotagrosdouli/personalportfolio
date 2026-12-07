@@ -6,7 +6,7 @@ import dynamic from "next/dynamic";
 
 const CampusFlight = dynamic(() => import("./CampusFlight").then(module => module.CampusFlight), { ssr: false });
 
-const INTRO_STORAGE_KEY = "pg-cinematic-intro-v1";
+const INTRO_STORAGE_KEY = "pg-cinematic-intro-v2";
 const WELCOME = "Every journey begins somewhere. Mine began at Democritus University of Thrace, known as DUTH, a public university in Greece, where I studied Electrical and Computer Engineering in Xanthi. Through engineering, I discovered the fascinating relationship between perception, intelligence and motion. My studies led to practical experience in robotics and computer vision during my internship in 2025. After completing my five-year Integrated MEng in 2026, I carry that same curiosity into the next chapter of my professional journey. Welcome to my world.";
 const phases = [
   "03 / UNDERSTAND · DUTH courtyard · simulated SLAM",
@@ -64,11 +64,20 @@ export function RobotIntro() {
   };
 
   useEffect(() => {
+    let seen=false;
+    try { seen=window.localStorage.getItem(INTRO_STORAGE_KEY)==="done"; } catch { /* storage unavailable */ }
+    if(!seen){
+      if(window.matchMedia("(prefers-reduced-motion: reduce)").matches){
+        summaryReturnFocus.current=true;
+        setSummary(true);
+      }else{
+        flightPending.current=true;
+        setAutomatic(true);
+        setFlight(true);
+      }
+    }
     document.documentElement.dataset.cinematicIntroReady = "true";
-    // The research portfolio is immediately available; the tour is opt-in.
-    return () => {
-      delete document.documentElement.dataset.cinematicIntroReady;
-    };
+    return () => { delete document.documentElement.dataset.cinematicIntroReady; };
   }, []);
 
   useEffect(() => {
@@ -364,6 +373,10 @@ export function RobotIntro() {
   };
 
   return <>
+    {flight && <div className="pg-opening-cover" aria-label="Preparing campus flight">
+      <div className="pg-campus-caption"><span>01 / THE BEGINNING</span><strong>Every journey begins somewhere.</strong><p>Mine began at Democritus University of Thrace (DUTH), where I studied Electrical and Computer Engineering at the Kimmeria campus in Xanthi.</p><small>Preparing the interactive campus reconstruction…</small></div>
+      <button type="button" className="pg-flight-skip" onClick={finish}>Skip intro ↗</button>
+    </div>}
     {(flight || active) && <CampusFlight
       enabled={flight || active}
       intro={flight}
