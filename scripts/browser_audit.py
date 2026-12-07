@@ -245,6 +245,8 @@ def main() -> int:
                 cinematic.locator(".pg-flight-skip").wait_for(state="visible", timeout=12000)
                 render_host = cinematic.locator(".pg-campus-render")
                 cinematic.wait_for_function("() => document.querySelector('.pg-campus-render')?.dataset.droneReady === 'true'", timeout=10000)
+                if not cinematic.get_by_text("Where it all began.", exact=False).is_visible():
+                    failures.append("cinematic [scene 1] DUTH introduction caption is missing")
                 cinematic.wait_for_timeout(100)
                 cinematic.screenshot(path=str(TARGET / "01-drone-before-takeoff.png"), full_page=False)
                 cinematic.wait_for_timeout(1700)
@@ -255,11 +257,13 @@ def main() -> int:
                 cinematic.screenshot(path=str(TARGET / "03-aerial-point-cloud.png"), full_page=False)
                 cinematic.locator(".pg-intro-overlay").wait_for(state="visible", timeout=12000)
                 cinematic.wait_for_function("() => document.querySelector('.pg-campus-render')?.dataset.turtlebotReady === 'true'", timeout=12000)
+                cinematic.wait_for_function("() => document.querySelector('.pg-campus-render')?.dataset.cameraSubject === 'turtlebot3'", timeout=5000)
                 if not cinematic.evaluate("Boolean(document.querySelector('.pg-campus-render')?.dataset.slamPose)"):
                     failures.append("cinematic [SLAM] mobile model received no estimated pose")
                 cinematic.screenshot(path=str(TARGET / "04-turtlebot-slam-mapping.png"), full_page=False)
                 cinematic.get_by_text("04 / MEET PANAGIOTA", exact=True).wait_for(state="visible", timeout=16000)
                 cinematic.wait_for_function("() => document.querySelector('.pg-campus-render')?.dataset.icubReady === 'true'", timeout=12000)
+                cinematic.wait_for_function("() => document.querySelector('.pg-campus-render')?.dataset.cameraSubject === 'humanoid'", timeout=5000)
                 cinematic.screenshot(path=str(TARGET / "05-humanoid-introduction.png"), full_page=False)
                 cinematic.locator(".pg-intro-overlay").wait_for(state="hidden", timeout=5000)
                 cinematic.locator(".pg-campus-flight--ambient canvas").wait_for(state="visible", timeout=12000)
@@ -302,7 +306,17 @@ def main() -> int:
             mobile = mobile_context.new_page()
             try:
                 mobile.goto(origin + "/", wait_until="domcontentloaded", timeout=25000)
-                mobile.wait_for_timeout(1800)
+                mobile.wait_for_function(
+                    "() => { const e=document.querySelector('.pg-campus-render'); return e?.dataset.droneReady==='true' && e?.dataset.turtlebotReady==='true' && e?.dataset.icubReady==='true'; }",
+                    timeout=25000,
+                )
+                before = mobile.evaluate("const e=document.querySelector('.pg-campus-render'); return [e.dataset.dronePosition,e.dataset.turtlebotPosition]")
+                mobile.wait_for_timeout(1200)
+                after = mobile.evaluate("const e=document.querySelector('.pg-campus-render'); return [e.dataset.dronePosition,e.dataset.turtlebotPosition]")
+                if not before[0] or before[0] == after[0]:
+                    failures.append("cinematic [mobile] homepage drone did not move after load")
+                if not before[1] or before[1] == after[1]:
+                    failures.append("cinematic [mobile] homepage TurtleBot did not move after load")
                 mobile.screenshot(path=str(TARGET / "09-living-homepage-mobile.png"), full_page=True)
                 if mobile.evaluate("document.documentElement.scrollWidth > window.innerWidth + 3"):
                     failures.append("cinematic [mobile] homepage overflows the viewport")
