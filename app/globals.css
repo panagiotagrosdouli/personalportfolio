@@ -349,3 +349,11 @@ html,body{background:var(--mode-paper);color:var(--mode-ink)}
 [data-theme="dark"] .pg-campus-flight--ambient{opacity:.34}
 @media(max-width:700px){.pg-campus-flight--ambient{opacity:.13}[data-theme="dark"] .pg-campus-flight--ambient{opacity:.22}}
 @media(prefers-reduced-motion:reduce){.pg-campus-flight--ambient{opacity:.08}[data-theme="dark"] .pg-campus-flight--ambient{opacity:.13}}
+
+/* Reveal the existing campus scene while its articulated iCub guide is active. */
+.clean-portfolio:has(.pg-guide-panel) .pg-campus-flight--ambient{opacity:.82;transition:opacity .35s ease}
+.clean-portfolio:has(.pg-guide-panel) .pg-campus-flight--ambient .pg-campus-render{inset:0 0 0 0}
+.clean-portfolio:has(.pg-guide-panel) .pg-hero-copy,.clean-portfolio:has(.pg-guide-panel) .clean-section{background:color-mix(in srgb,var(--paper) 92%,transparent);border-radius:8px}
+.clean-portfolio .pg-guide{position:fixed;z-index:75}
+@media(max-width:700px){.clean-portfolio:has(.pg-guide-panel) .pg-campus-flight--ambient{opacity:.42}}
+@media(prefers-reduced-motion:reduce){.clean-portfolio:has(.pg-guide-panel) .pg-campus-flight--ambient{transition:none}}
