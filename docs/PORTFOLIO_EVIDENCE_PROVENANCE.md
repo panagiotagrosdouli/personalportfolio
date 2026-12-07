@@ -57,3 +57,10 @@ The architectural set is a **university-inspired illustrative simulation**, not 
 ## Locally bundled articulated humanoid
 
 The homepage and introduction now load the iCub Genova03 URDF visual model from the official [robotology/icub-models](https://github.com/robotology/icub-models/tree/dca8c618c264be70ce285bad38040411725e3551/iCub/robots/iCubGenova03) repository. The URDF-referenced COLLADA meshes and original model description are stored locally under `public/models/icub/`; the upstream license is **CC BY-SA 4.0**, with the complete license included beside the model. The browser loader applies URDF link visuals, origins, joint axes and limits; head attention uses pointer position only, and the greeting is a software-animated joint pose. This is a licensed digital reference, not a physical robot owned or operated by Panagiota.
+
+
+## Locally bundled TurtleBot3 Burger mobile robot
+
+The mobile robot scene uses the Burger visual description and chassis, wheel, LDS-01 LiDAR and RealSense R200 camera meshes from [ROBOTIS-GIT/turtlebot3](https://github.com/ROBOTIS-GIT/turtlebot3/tree/main/turtlebot3_description). The repository's Apache License 2.0 is included in `public/models/turtlebot3/LICENSE.txt`; asset source and modifications are recorded in the adjacent README. The camera visual and fixed joint are taken from the same upstream repository's Waffle description and added to the Burger URDF. Local URDF mesh paths are resolved at runtime; no upstream asset URL is fetched.
+
+The Three.js model uses the computed SLAM estimate to position and orient the visual robot in the introduction, while the independent 2D software simulation computes synthetic LiDAR, occupancy updates, scan matching, odometry and collision checks. Ambient homepage motion is a scroll-responsive illustrative trajectory. The mapping is not a physical run, measured sensor record, or claim that Panagiota owns or has operated a TurtleBot.
