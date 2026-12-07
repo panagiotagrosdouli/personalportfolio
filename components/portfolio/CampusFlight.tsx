@@ -777,39 +777,44 @@ export function CampusFlight({
         }
         // One east-facing representative entrance: inspired by the documented
         // white canopy and terracotta cylindrical columns, not a surveyed gate.
-        const eastEdges=vertices.map((a,i)=>({a,b:vertices[(i+1)%vertices.length]})).filter(({a,b})=>Math.abs(a.x-b.x)<1.2&&Math.abs(a.y-b.y)>7);
-        eastEdges.sort((p,q)=>(q.a.x+q.b.x)-(p.a.x+p.b.x));
+        const eastEdges=vertices.map((a,i)=>{
+          const b=vertices[(i+1)%vertices.length],dx=b.x-a.x,dz=a.y-b.y,length=Math.hypot(dx,dz);
+          return {a,b,length,normal:facadeOutwardNormal(dx/Math.max(length,.001),dz/Math.max(length,.001),clockwise)};
+        }).filter(({a,b,length,normal})=>length>8&&normal.x>.65&&a.y+b.y>0&&!isBridge(a.clone().lerp(b,.5)));
+        eastEdges.sort((p,q)=>q.length*q.normal.x-p.length*p.normal.x);
         const entry=eastEdges[0];
         if(entry){
           const x=(entry.a.x+entry.b.x)/2,z=-(entry.a.y+entry.b.y)/2;
-          const width=Math.min(8,Math.abs(entry.a.y-entry.b.y)-1);
+          const width=Math.min(8,entry.length-1);
+          const entryGroup=new THREE.Group();entryGroup.position.set(x,0,z);entryGroup.rotation.y=-Math.atan2(entry.normal.z,entry.normal.x);facadeGroup.add(entryGroup);
+          const entryBox=(w:number,h:number,d:number,X:number,Y:number,Z:number,mat:THREE.Material)=>box(w,h,d,X-x,Y,Z-z,mat,entryGroup);
           // Cover of the official 2010–11 study guide: full-height glazed lobby,
           // deep white upper-storey overhang and broad shallow entrance steps.
           // Dimensions and placement remain illustrative, not photogrammetric.
           const entryGlass=material(0x465b63,.22,.21);
-          const canopy=box(3.4,.48,width,x+1.7,4.4,z,slabMat,facadeGroup);
-          const upper=box(3.1,4.0,width,x+1.55,6.6,z,slabMat,facadeGroup);
-          const ribbon=box(.08,1.35,width-.32,x+3.12,6.78,z,glazing,facadeGroup);
-          const lobby=box(.12,3.8,width-.5,x+.12,2.1,z,entryGlass,facadeGroup);
+          const canopy=entryBox(3.4,.48,width,x+1.7,4.4,z,slabMat);
+          const upper=entryBox(3.1,4.0,width,x+1.55,6.6,z,slabMat);
+          const ribbon=entryBox(.08,1.35,width-.32,x+3.12,6.78,z,glazing);
+          const lobby=entryBox(.12,3.8,width-.5,x+.12,2.1,z,entryGlass);
           const entryParts=[canopy,upper,ribbon,lobby];
           for(let step=0;step<3;step++){
             const depth=3.9-step*.38;
-            entryParts.push(box(depth,.12*(step+1),width+.65-step*.18,x+depth/2,.06*(step+1),z,plinthMat,facadeGroup));
+            entryParts.push(entryBox(depth,.12*(step+1),width+.65-step*.18,x+depth/2,.06*(step+1),z,plinthMat));
           }
           for(let j=0;j<=8;j++){
             const p=z-width/2+.24+(width-.48)*j/8;
-            entryParts.push(box(.10,1.43,.055,x+3.18,6.78,p,frameMat,facadeGroup));
-            entryParts.push(box(.10,3.78,.075,x+.21,2.1,p,frameMat,facadeGroup));
+            entryParts.push(entryBox(.10,1.43,.055,x+3.18,6.78,p,frameMat));
+            entryParts.push(entryBox(.10,3.78,.075,x+.21,2.1,p,frameMat));
           }
           for(const y of [1.1,2.1,3.1]){
-            entryParts.push(box(.12,.06,width-.5,x+.23,y,z,frameMat,facadeGroup));
+            entryParts.push(entryBox(.12,.06,width-.5,x+.23,y,z,frameMat));
           }
           for(const part of entryParts){part.updateWorldMatrix(true,false);surfaces.push(part);}
           for(const part of [canopy,upper,lobby])registerObstacle("reference-entry-structure",part);
           for(const side of [-1,1]){
             const column=new THREE.Mesh(new THREE.CylinderGeometry(.28,.28,3.83,32),columnMat);
-            column.position.set(x+2.7,2.275,z+side*(width/2-.65));column.castShadow=true;column.receiveShadow=true;
-            facadeGroup.add(column);column.updateWorldMatrix(true,false);registerObstacle("reference-entry-column",column);surfaces.push(column);
+            column.position.set(2.7,2.275,side*(width/2-.65));column.castShadow=true;column.receiveShadow=true;
+            entryGroup.add(column);column.updateWorldMatrix(true,false);registerObstacle("reference-entry-column",column);surfaces.push(column);
           }
         }
         // Study guide p.122 shows a road west of both buildings, turning

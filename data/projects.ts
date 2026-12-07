@@ -178,7 +178,7 @@ export const projects: Project[] = [
     pipelineLabel: "Observe · preserve options · replan · report failure",
   },
   {
-    slug: "safecrossai",
+    slug: "diploma-thesis",
     status: "Completed",
     badge: "Diploma Thesis · VRU Forecasting",
     year: "2025–2026",

@@ -5,7 +5,7 @@ import { SiteNav } from "@/components/portfolio/SiteNav";
 import { Footer } from "@/components/portfolio/Footer";
 import { projectMap } from "@/data/projects";
 
-const thesis = projectMap["safecrossai"];
+const thesis = projectMap["diploma-thesis"];
 const dynnav = projectMap["dynnav"];
 export const metadata: Metadata = { title: "Projects", description: "Diploma thesis and DynNav — selected research in prediction and autonomous navigation." };
 const base = process.env.GITHUB_ACTIONS === "true" ? "/personalportfolio" : "";
@@ -21,7 +21,7 @@ export default function ProjectsPage() {
           
         </header>
         <section className="clean-section" aria-label="Diploma thesis">
-          <Link className="clean-thesis" href="/projects/safecrossai">
+          <Link className="clean-thesis" href="/projects/diploma-thesis">
             <div className="clean-thesis-image">
               <Image src={base + "/datasets/imptc/sample_01_overview.jpg"} alt="Smart-intersection dataset sample used in the diploma thesis" fill sizes="(max-width: 760px) 90vw, 460px" />
             </div>

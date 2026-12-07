@@ -1,6 +1,8 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import Link from "next/link";
+import {retrievePortfolioTopic} from "@/lib/portfolioGuide";
 import * as THREE from "three";
 import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
 import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
@@ -123,6 +125,8 @@ export function PortfolioRobot() {
   const guideOpen = useRef(false);
   const [guide, setGuide] = useState(false);
   const [message, setMessage] = useState(0);
+  const [question,setQuestion]=useState("");
+  const [answer,setAnswer]=useState<ReturnType<typeof retrievePortfolioTopic>|undefined>(undefined);
   const [voice, setVoice] = useState(false);
   const guideButton = useRef<HTMLButtonElement>(null);
   const closeButton = useRef<HTMLButtonElement>(null);
@@ -130,7 +134,7 @@ export function PortfolioRobot() {
   const messages = [
     { title: "Meet Panagiota", body: "Welcome to my world. Meet Panagiota Grosdouli, an Electrical and Computer Engineer who completed her five-year Integrated MEng at Democritus University of Thrace, known as DUTH, a public university in Greece, in 2026. Her passion is robotics and intelligent systems." },
     { title: "From university to industry", body: "Her journey began in Xanthi, where she studied electrical and computer engineering. In 2025, she brought her academic knowledge into industry during a robotics and computer vision internship at OZZIE Robotics. After completing her degree in 2026, she is building her career around intelligent systems, perception and robotics." },
-    { title: "Explore her research", body: "Her diploma thesis investigates trajectory prediction of vulnerable road users." },
+    { title: "Explore her research", body: "Her diploma thesis is titled Trajectory Prediction of Vulnerable Road Users at Smart Intersections for Road Safety and Autonomous Driving Applications." },
     { title: "Connect", body: "Connect with Panagiota about robotics and intelligent systems through the Contact page." },
   ];
   function stopVoice() {
@@ -154,7 +158,7 @@ export function PortfolioRobot() {
     if (!("speechSynthesis" in window)) return;
     if (voice) { stopVoice(); return; }
     window.speechSynthesis.cancel();
-    const utterance = new SpeechSynthesisUtterance(messages[message].body);
+    const utterance = new SpeechSynthesisUtterance(answer?.body??messages[message].body);
     utterance.lang = "en-US";
     utterance.rate = 0.92;
     const voices = window.speechSynthesis.getVoices();
@@ -437,6 +441,11 @@ export function PortfolioRobot() {
         <div className="pg-guide-head"><span>PG / PROFILE GUIDE</span><button ref={closeButton} type="button" onClick={closeGuide} aria-label="Close guide">×</button></div>
         <strong id="pg-guide-title">{messages[message].title}</strong>
         <p aria-live="polite">{messages[message].body}</p>
+        <form className="pg-guide-search" onSubmit={event=>{event.preventDefault();stopVoice();setAnswer(retrievePortfolioTopic(question));waveRequest.current+=1;}}>
+          <label htmlFor="pg-guide-question">Ask about my work</label><input id="pg-guide-question" value={question} onChange={event=>setQuestion(event.target.value)} placeholder="Thesis, SLAM, experience…" maxLength={240} required/><button type="submit">Ask ↗</button>
+        </form>
+        {answer!==undefined&&<div className="pg-guide-answer" aria-live="polite">{answer?<><strong>{answer.title}</strong><p>{answer.body}</p><Link className="clean-link" href={answer.href}>Read source ↗</Link></>:<p>I could not match that question. Try thesis, SLAM, education or experience.</p>}</div>}
+        <small>Local portfolio knowledge guide · not generative AI</small>
         <div className="pg-guide-actions">
           <button type="button" onClick={() => { stopVoice(); setMessage(n => (n + 1) % messages.length); waveRequest.current += 1; }}>Next ↗</button>
           <button type="button" onClick={listen}>{voice ? "Stop voice" : "Listen"}</button>

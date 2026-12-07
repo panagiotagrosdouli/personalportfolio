@@ -12,18 +12,20 @@ import { featuredStudies } from "@/data/featuredResearch";
 
 const base = process.env.GITHUB_ACTIONS === "true" ? "/personalportfolio" : "";
 const siteUrl = (process.env.NEXT_PUBLIC_SITE_URL ?? "https://panagiotagrosdouli.github.io/personalportfolio").replace(/\/$/, "");
-export function generateStaticParams() { return publicProjectSlugs.map(slug => ({slug})); }
+export function generateStaticParams() { return [...publicProjectSlugs, "safecrossai"].map(slug => ({slug})); }
 export async function generateMetadata({params}:{params:Promise<{slug:string}>}):Promise<Metadata> {
-  const {slug} = await params;
+  const {slug: requestedSlug} = await params;
+  const slug=requestedSlug==="safecrossai"?"diploma-thesis":requestedSlug;
   const project = projectMap[slug];
   const study = featuredStudies.find(item=>item.href===`/projects/${slug}`);
   return { title: project?.title ?? study?.title ?? "Research project", description: project?.scientificQuestion ?? study?.description ?? "Research project", alternates: { canonical: siteUrl + "/projects/" + slug + "/" } };
 }
 export default async function ProjectDetailPage({params}:{params:Promise<{slug:string}>}) {
-  const {slug} = await params;
+  const {slug: requestedSlug} = await params;
+  const slug=requestedSlug==="safecrossai"?"diploma-thesis":requestedSlug;
   const project = projectMap[slug];
   if (!publicProjectSlugs.some(value=>value===slug)) notFound();
-  if (slug !== "safecrossai") return <OtherResearchCase slug={slug} />;
+  if (slug !== "diploma-thesis") return <OtherResearchCase slug={slug} />;
   if(!project) notFound();
   const media = projectMedia[slug];
   return <main className="folio clean-portfolio pg-inner pg-thesis-study"><SiteNav />
