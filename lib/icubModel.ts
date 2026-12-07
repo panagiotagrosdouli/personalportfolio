@@ -46,7 +46,7 @@ function meshUrl(basePath: string, model: "icub" | "turtlebot3", filename: strin
   const relative = normalized.includes("meshes/")
     ? normalized.slice(normalized.lastIndexOf("meshes/") + "meshes/".length)
     : normalized.split("/").pop() ?? normalized;
-  return basePath + "/models/" + model + "/meshes/" + relative;
+  return model === "turtlebot3"\n    ? basePath + "/models/turtlebot3/meshes/meshes/" + relative\n    : basePath + "/models/icub/meshes/" + relative;
 }
 async function loadUrdfRobot(basePath: string, model: "icub" | "turtlebot3", label: string): Promise<RobotRig> {
   const response = await fetch(basePath + "/models/" + model + "/model.urdf");
