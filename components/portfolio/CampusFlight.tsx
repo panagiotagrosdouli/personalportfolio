@@ -190,8 +190,8 @@ export function CampusFlight({
 
     const material = (color: number, metalness = 0, roughness = 0.7) =>
       new THREE.MeshStandardMaterial({ color, metalness, roughness });
-    const concrete = material(0xd5cfc0, 0, 0.88);
-    const roof = material(0x787c77, 0.05, 0.83);
+    const concrete = material(0xe9e7df, 0, 0.86);
+    const roof = material(0xa6a7a1, 0.05, 0.83);
     const road = material(0x42545b);
     const grass = material(0x597c68);
     const box = (
@@ -417,6 +417,41 @@ export function CampusFlight({
     };
     addCampusSign("ΚΤΙΡΙΟ Α",1.58,-24);
     addCampusSign("ΚΤΙΡΙΟ Β",-5.38,24);
+    // Photo-informed entrance treatment; dimensions remain illustrative.
+    const columnRed = material(0xb24d32,0.06,0.67);
+    const entranceGlass = new THREE.MeshStandardMaterial({color:0x557c88,metalness:0.35,roughness:0.24});
+    const paving = material(0xc9c6bb,0,0.92);
+    box(9,0.06,12,-10.4,0.055,-1.7,paving);
+    const entryCanopy = box(3.2,0.28,7.6,-3.45,3.8,-9,concrete);
+    registerObstacle("A-entry-canopy",entryCanopy);
+    surfaces.push(entryCanopy);
+    for(const z of [-12,-6]){
+      const pillar = new THREE.Mesh(new THREE.CylinderGeometry(0.25,0.25,3.65,24),columnRed);
+      pillar.position.set(-2.2,1.825,z);
+      pillar.castShadow=true;pillar.receiveShadow=true;
+      scene.add(pillar);registerObstacle("A-entry-column-"+z,pillar);surfaces.push(pillar);
+    }
+    const entrance = box(0.06,2.65,5.6,-4.94,1.36,-9,entranceGlass);
+    surfaces.push(entrance);
+    for(const z of [-11.8,-10.4,-9,-7.6,-6.2])box(0.08,2.65,0.05,-4.88,1.36,z,labSteel);
+    box(0.09,0.06,5.6,-4.88,2.7,-9,labSteel);
+    // Flat-roof parapets and rooftop equipment, derived from the campus photo.
+    const roofEquipment = material(0x8c9495,0.16,0.75);
+    for(const [x,z,w,depth] of [[-22,-15,24,8],[-15,24,19,8]]){
+      for(const side of [-1,1]){
+        const edge = box(w,0.28,0.18,x,6.86,z+side*(depth/2-0.1),concrete);
+        registerObstacle("roof-parapet-"+x+"-"+side,edge);surfaces.push(edge);
+      }
+      const unit=box(2.4,0.55,1.2,x-3,6.98,z,roofEquipment);
+      registerObstacle("roof-equipment-"+x,unit);surfaces.push(unit);
+    }
+    // Subtle pavement joints, merged in one line geometry.
+    const joints:number[]=[];
+    for(let x=-28;x<=-5;x+=1.2)joints.push(x,0.065,-2,x,0.065,10);
+    for(let z=-2;z<=10;z+=1.2)joints.push(-28,0.065,z,-5,0.065,z);
+    const pavingGeometry=new THREE.BufferGeometry();
+    pavingGeometry.setAttribute("position",new THREE.Float32BufferAttribute(joints,3));
+    scene.add(new THREE.LineSegments(pavingGeometry,new THREE.LineBasicMaterial({color:0x90928b,transparent:true,opacity:0.5})));
     const treeMaterial = material(0x315e4d);
     const trunkMaterial = material(0x6a5546);
     for (let index = 0; index < 24; index += 1) {
@@ -1085,7 +1120,7 @@ export function CampusFlight({
         <span ref={storyMarker}>01 / THE BEGINNING</span>
         <strong>Democritus University of Thrace</strong>
         <p>Where it all began. Kimmeria campus, Xanthi — a simulated quadrotor surveys the department’s buildings.</p>
-        <small>Reconstructed from the official DUTH site plan · approximate façades and scale · synthetic sensing, not actual footage</small>
+        <small>Inspired by DUTH site plan and archive photographs · approximate geometry · synthetic sensing, not actual footage</small>
       </div>
       {intro && (
         <button ref={skipButton} className="pg-flight-skip" type="button" onClick={onSkip}>
