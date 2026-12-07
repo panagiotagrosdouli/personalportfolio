@@ -1203,6 +1203,10 @@ export function CampusFlight({
     let lastRenderFrame = 0;
     let slowFrames = 0;
     let reducedResolution = false;
+    let lastShadowUpdate=-Infinity;
+    let lastMetricsUpdate=-Infinity;
+    const frameHistory=new Float32Array(120);
+    let frameHistoryCount=0,frameHistoryIndex=0;
     let wasFlight = introMode.current;
     let ambientStart = 0;
     let frame = 0;
@@ -1235,7 +1239,13 @@ export function CampusFlight({
       lastRenderFrame = now;
       const dt = Math.min(0.1, frameMs / 1000);
       if (frameMs > 50) slowFrames += 1; else slowFrames = Math.max(0, slowFrames - 1);
-      if (!reducedResolution && slowFrames >= 3) { reducedResolution = true; renderer.setPixelRatio(0.65); resize(); }
+      if (!reducedResolution && slowFrames >= 3) {
+        reducedResolution = true; renderer.setPixelRatio(0.65); resize();
+        // Software rendering or a constrained GPU: prioritize interaction over dynamic shadows.
+        renderer.shadowMap.enabled=false;
+        element.dataset.renderQuality="adaptive-low";
+      }
+      frameHistory[frameHistoryIndex]=frameMs;frameHistoryIndex=(frameHistoryIndex+1)%frameHistory.length;frameHistoryCount=Math.min(frameHistoryCount+1,frameHistory.length);
       if (wasFlight && !introMode.current) { pilotVelocity.set(0,0,0); }
       wasFlight = introMode.current;
       let progress = 0;
@@ -1568,9 +1578,19 @@ export function CampusFlight({
       element.dataset.droneCollision = droneCollision;
       element.dataset.cameraCollision = cameraCollision;
       element.dataset.collisionFrames = String(collisionFrames);
-      renderer.shadowMap.needsUpdate = !reducedResolution || Math.floor(now / 350) !== Math.floor((now - frameMs) / 350);
+      renderer.shadowMap.needsUpdate = !reducedResolution && now-lastShadowUpdate>=100;
+      if(renderer.shadowMap.needsUpdate)lastShadowUpdate=now;
       renderer.render(scene, camera);
       element.dataset.frameMs = frameMs.toFixed(1);
+      if(now-lastMetricsUpdate>=1000){
+        lastMetricsUpdate=now;
+        const samples=Array.from(frameHistory.subarray(0,frameHistoryCount)).sort((a,b)=>a-b);
+        element.dataset.frameMedianMs=samples[Math.floor((samples.length-1)*.5)].toFixed(1);
+        element.dataset.frameP95Ms=samples[Math.floor((samples.length-1)*.95)].toFixed(1);
+        element.dataset.slowFrameFraction=(samples.filter(t=>t>50).length/samples.length).toFixed(3);
+        element.dataset.drawCalls=String(renderer.info.render.calls);
+        element.dataset.triangles=String(renderer.info.render.triangles);
+      }
       if (introMode.current && !pilotRef.current && surveyIndex >= surveyRoute.length && !completed) { completed = true; finish.current(); }
       if (document.visibilityState === "visible" && (motionAllowed || !modelReady)) frame = requestAnimationFrame(draw);
     };
