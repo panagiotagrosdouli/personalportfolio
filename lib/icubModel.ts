@@ -83,7 +83,7 @@ async function loadUrdfRobot(basePath: string, model: "icub" | "turtlebot3", lab
     for (const visual of Array.from(link.querySelectorAll(":scope > visual"))) {
       const mesh = visual.querySelector("geometry mesh");
       const sourcePath = mesh?.getAttribute("filename");
-      if (!sourcePath) continue;
+      if (!mesh || !sourcePath) continue;
       const visualGroup = new THREE.Group();
       visualGroup.name = name + " visual";
       applyOrigin(visualGroup, visual.querySelector("origin"));
@@ -144,7 +144,7 @@ async function loadUrdfRobot(basePath: string, model: "icub" | "turtlebot3", lab
       const pivot = new THREE.Group();
       pivot.name = jointName;
       frame.add(pivot);
-      const axisValues = vector(joint.querySelector("axis")?.getAttribute("xyz"), [1, 0, 0]);
+      const axisValues = vector(joint.querySelector("axis")?.getAttribute("xyz") ?? null, [1, 0, 0]);
       const axis = new THREE.Vector3(axisValues[0], axisValues[1], axisValues[2]).normalize();
       const limit = joint.querySelector("limit");
       joints.set(jointName, {

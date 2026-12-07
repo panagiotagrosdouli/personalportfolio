@@ -3,17 +3,17 @@ import Image from "next/image";
 import Link from "next/link";
 import { SiteNav } from "@/components/portfolio/SiteNav";
 import { Footer } from "@/components/portfolio/Footer";
-import { RobotIntro } from "@/components/portfolio/RobotIntro";
 import { PortfolioMission } from "@/components/portfolio/PortfolioMission";
 import { WorldLaunch } from "@/components/portfolio/WorldLaunch";
-import { projectMap } from "@/data/projects";
+import { publicResearch } from "@/data/publicResearch";
+import { canonicalUrl } from "@/lib/site";
 
 export const metadata: Metadata = {
   title: "Panagiota Grosdouli | Electrical & Computer Engineer",
   description: "Electrical and Computer Engineer, Integrated MEng 2026. Seeking PhD, research and AI engineering opportunities in robotics, machine learning and computer vision.",
+  alternates: { canonical: canonicalUrl("/") },
 };
 const base = process.env.GITHUB_ACTIONS === "true" ? "/personalportfolio" : "";
-const thesis = projectMap["safecrossai"];
 
 export default function Home() {
   return (
@@ -28,10 +28,12 @@ export default function Home() {
             <p className="clean-lead">Electrical &amp; Computer Engineer</p>
             <p className="pg-narrative-line">I am fascinated by how machines perceive the world, and by the ideas people build from what they see.</p>
             
-            <p className="research-intro">I completed my five-year Integrated MEng in Electrical and Computer Engineering at Democritus University of Thrace in 2026. My background combines artificial intelligence, machine learning and computer vision, with hands-on experience in robotic perception.</p>
+            <p className="research-intro">I completed my five-year Integrated MEng in Electrical and Computer Engineering at Democritus University of Thrace in 2026. I am interested in how intelligent systems perceive, understand and anticipate the world around them, connecting artificial intelligence, computer vision and robotics with safer autonomous systems.</p>
             <div className="pg-opportunities"><p className="clean-label"><span aria-hidden="true" className="pg-availability-dot"/>Open to opportunities</p><p>I am seeking PhD opportunities, research positions and AI engineering roles in artificial intelligence, machine learning and computer vision. </p></div>
             <div className="pg-sensor-strip" aria-label="Engineering fields"><span>Robotics</span><span>AI</span><span>Machine learning</span><span>Computer vision</span></div>
             <div className="clean-actions">
+              <Link className="clean-link" href="/research">Research ↗</Link>
+              <Link className="clean-link" href="/projects">Selected projects ↗</Link>
               <Link className="clean-primary" href="/cv">Curriculum vitae <span aria-hidden="true">↗</span></Link>
               <Link className="clean-link" href="/projects/safecrossai">Diploma thesis ↗</Link>
               <Link className="clean-link" href="/creative">Creative work ↗</Link>
@@ -44,26 +46,22 @@ export default function Home() {
           </figure>
         </section>
         <div className="pg-chapter-divider" aria-hidden="true"><span>PERCEPTION</span><i/><span>INTELLIGENCE</span><i/><span>CREATION</span></div>
-        <PortfolioMission />
-        <section className="clean-section personal-practice" aria-labelledby="practice-heading"><div className="clean-section-title"><h2 id="practice-heading">What I do</h2></div><div className="practice-grid"><article><span aria-hidden="true">01</span><h3>Software engineering</h3><p>Python, C/C++, data processing and reproducible development workflows.</p></article><article><span aria-hidden="true">02</span><h3>Machine learning &amp; vision</h3><p>Model development, trajectory forecasting, image segmentation and evaluation.</p></article><article><span aria-hidden="true">03</span><h3>Robotic perception</h3><p>Applying computer vision to scene understanding for autonomous systems.</p></article></div></section>
-        <section className="clean-section" aria-labelledby="thesis-heading">
-          <div className="clean-section-title"><h2 id="thesis-heading">Diploma thesis</h2></div>
-          <Link className="clean-thesis" href="/projects/safecrossai">
-            <div className="clean-thesis-image"><Image src={base + "/datasets/imptc/sample_01_overview.jpg"} alt="Smart-intersection dataset sample used in the diploma thesis" fill sizes="(max-width: 760px) 90vw, 460px" /></div>
-            <div className="clean-thesis-copy">
-              <p className="clean-label">2026 · Completed</p>
-              <h3>{thesis.title}</h3>
-              <p>Predicting how pedestrians and cyclists move through smart intersections to support safer autonomous driving.</p>
-              <span className="clean-link">Thesis overview ↗</span>
-            </div>
-          </Link>
+        <section className="clean-section" aria-labelledby="selected-research-heading">
+          <div className="clean-section-title"><p className="clean-label">Thesis &amp; independent robotics research</p><h2 id="selected-research-heading">Selected research</h2></div>
+          <div className="home-research-list">{publicResearch.map((study, index) => <Link className="home-research-row" href={study.href} key={study.slug}>
+            <span className="home-research-number">0{index + 1}</span><div className="home-research-image"><Image src={base + study.image} alt={study.alt} fill sizes="(max-width: 760px) 30vw, 180px" /></div><div className="home-research-copy"><p className="clean-label">{study.label}</p><h3>{study.title}</h3><p>{study.summary}</p><span className="clean-link">Open presentation ↗</span></div>
+          </Link>)}</div>
         </section>
+
+        <section className="clean-section home-questions" aria-labelledby="questions-heading"><div className="clean-section-title"><p className="clean-label">Research direction</p><h2 id="questions-heading">Questions I want to explore</h2></div><div className="home-question-grid"><p>How can a system forecast human motion from scene context without hiding uncertainty?</p><p>How should a robot reason about future options when its actions can change the environment?</p><p>How can perception and planning support more understandable, human-centered autonomy?</p></div><Link className="clean-link" href="/research">Read my research interests ↗</Link></section>
 
         <section className="clean-section clean-experience"><h2 className="font-serif text-3xl font-semibold">Experience</h2><div><h3 className="text-base font-semibold">OZZIE Robotics</h3><p className="mt-1 text-sm text-[var(--clean-muted)]">Robotics and Computer Vision Intern · July–August 2025</p><p className="mt-3 text-sm leading-7 text-[var(--clean-muted)]">Dataset preparation, annotation and evaluation of a YOLO-based semantic segmentation model for an autonomous delivery robot.</p></div></section>
 
+        <PortfolioMission />
+        <section className="clean-section home-creative"><p className="clean-label">Beyond engineering</p><h2>Creative work is part of how I see the world.</h2><p>Writing, music and visual ideas sit alongside my technical interests and personal identity.</p><Link className="clean-link" href="/creative">Visit the Creative page ↗</Link></section>
+
       </div>
       <Footer />
-      <RobotIntro />
     </main>
   );
 }

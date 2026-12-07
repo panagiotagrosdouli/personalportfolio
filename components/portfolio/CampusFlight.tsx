@@ -17,21 +17,27 @@ type Pose = { x: number; y: number; a: number };
 export function CampusFlight({
   enabled,
   intro,
+  paused,
+  onPauseToggle,
   onComplete,
   onSkip,
 }: {
   enabled: boolean;
   intro: boolean;
+  paused: boolean;
+  onPauseToggle: () => void;
   onComplete: () => void;
   onSkip: () => void;
 }) {
   const host = useRef<HTMLDivElement>(null);
   const finish = useRef(onComplete);
   const introMode = useRef(intro);
+  const pausedRef = useRef(paused);
   const skipButton = useRef<HTMLButtonElement>(null);
 
   useEffect(() => { finish.current = onComplete; }, [onComplete]);
   useEffect(() => { introMode.current = intro; }, [intro]);
+  useEffect(() => { pausedRef.current = paused; }, [paused]);
   useEffect(() => { if (intro) skipButton.current?.focus(); }, [intro]);
 
   useEffect(() => {
@@ -317,6 +323,7 @@ export function CampusFlight({
     resize();
 
     let start = 0;
+    let pausedAt = 0;
     let ambientStart = 0;
     let frame = 0;
     let completed = false;
@@ -334,6 +341,8 @@ export function CampusFlight({
       let progress = 0;
       if (introMode.current) {
         if (!start) start = now;
+        if (pausedRef.current && !pausedAt) pausedAt = now;
+        if (!pausedRef.current && pausedAt) { start += now - pausedAt; pausedAt = 0; }
         progress = motionAllowed ? Math.min(1, (now - start) / 6500) : 0;
         const smooth = (t: number) => t * t * (3 - 2 * t);
         const lift = smooth(Math.min(1, progress / 0.25));
@@ -467,9 +476,12 @@ export function CampusFlight({
         <small>Illustrative university-inspired simulation · synthetic geometric sensing · not actual DUTH footage</small>
       </div>
       {intro && (
-        <button ref={skipButton} className="pg-flight-skip" type="button" onClick={onSkip}>
-          Skip intro <span aria-hidden="true">↗</span>
-        </button>
+        <>
+          <button ref={skipButton} className="pg-flight-skip" type="button" onClick={onSkip}>
+            Skip intro <span aria-hidden="true">↗</span>
+          </button>
+          <button className="pg-flight-pause" type="button" onClick={onPauseToggle} aria-pressed={paused}>{paused ? "Resume flight" : "Pause flight"}</button>
+        </>
       )}
     </div>
   );

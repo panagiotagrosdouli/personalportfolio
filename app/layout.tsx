@@ -1,20 +1,19 @@
 import type { Metadata } from "next";
 import "./globals.css";
-
-
-const siteUrl = process.env.NEXT_PUBLIC_SITE_URL ?? "https://panagiotagrosdouli.github.io/personalportfolio";
+import { canonicalUrl, siteUrl } from "@/lib/site";
 
 export const metadata: Metadata = {
   metadataBase: new URL(siteUrl + "/"),
+  alternates: { canonical: canonicalUrl("/") },
   title: { default: "Panagiota Grosdouli | Electrical & Computer Engineer", template: "%s | Panagiota Grosdouli" },
-  description: "Research and engineering in human-motion prediction, robotic perception, ROS 2 navigation and reliable autonomous systems.",
+  description: "Panagiota Grosdouli is an Electrical and Computer Engineer interested in artificial intelligence, machine learning, computer vision, robotics and autonomous systems.",
   icons: { icon: (process.env.GITHUB_ACTIONS === "true" ? "/personalportfolio" : "") + "/pg-mark.svg" },
   applicationName: "Panagiota Grosdouli | Electrical & Computer Engineer",
   authors: [{ name: "Panagiota Grosdouli" }],
   creator: "Panagiota Grosdouli",
-  keywords: ["Panagiota Grosdouli", "robotics", "SLAM", "visual-inertial odometry", "sensor fusion", "risk-aware robotics", "UAV autonomy", "computer vision", "AI for robotics", "autonomous systems"],
-  openGraph: { title: "Panagiota Grosdouli | Electrical & Computer Engineer", description: "Portfolio in machine learning, computer vision, robotic perception, trajectory prediction and autonomous systems.", siteName: "Panagiota Grosdouli", images: [{ url: siteUrl + "/opengraph-image", width: 1200, height: 630, alt: "Panagiota Grosdouli | Electrical & Computer Engineer" }], type: "website" },
-  twitter: { card: "summary_large_image", title: "Panagiota Grosdouli | Electrical & Computer Engineer", description: "Machine learning, computer vision, YOLO semantic segmentation, trajectory forecasting, robotics and autonomous systems.", images: [siteUrl + "/opengraph-image"] },
+  keywords: ["Panagiota Grosdouli", "Electrical and Computer Engineer", "artificial intelligence", "machine learning", "computer vision", "robotics", "autonomous systems", "trajectory prediction", "recoverability-aware navigation"],
+  openGraph: { title: "Panagiota Grosdouli | Electrical & Computer Engineer", description: "Academic and engineering portfolio in AI, machine learning, computer vision, robotics and autonomous systems.", siteName: "Panagiota Grosdouli", images: [{ url: siteUrl + "/opengraph-image", width: 1200, height: 630, alt: "Panagiota Grosdouli | Electrical & Computer Engineer" }], type: "website" },
+  twitter: { card: "summary_large_image", title: "Panagiota Grosdouli | Electrical & Computer Engineer", description: "AI, machine learning, computer vision, robotics and autonomous systems.", images: [siteUrl + "/opengraph-image"] },
   robots: { index: true, follow: true },
 };
 
@@ -25,8 +24,9 @@ const jsonLd = {
   email: "mailto:p.g2a15@gmail.com",
   url: siteUrl,
   sameAs: ["https://github.com/panagiotagrosdouli"],
-  knowsAbout: ["Robotics", "SLAM", "Visual-Inertial Odometry", "Sensor Fusion", "Risk-Aware Navigation", "Computer Vision", "AI for Robotics"],
-  affiliation: { "@type": "CollegeOrUniversity", name: "Democritus University of Thrace" },
+  jobTitle: "Electrical and Computer Engineer",
+  knowsAbout: ["Artificial intelligence", "Machine learning", "Computer vision", "Robotics", "Autonomous systems", "Human motion forecasting", "Risk-aware navigation"],
+  alumniOf: { "@type": "CollegeOrUniversity", name: "Democritus University of Thrace" },
 };
 
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
