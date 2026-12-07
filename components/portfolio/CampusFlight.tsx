@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import Image from "next/image";
 import MappedEceView from "./MappedEceView";
+import { campusFrameDistance, campusOverviewWeight } from "@/lib/campusFraming";
 import * as THREE from "three";
 import { createSurfaceMaps, applySurfaceMaps } from "@/lib/campusMaterials";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
@@ -839,7 +840,7 @@ export function CampusFlight({
 
         const mappedBounds=new THREE.Box3().setFromObject(buildingGroup);
         campusOverview.copy(mappedBounds.getCenter(new THREE.Vector3()));
-        campusOverviewRadius=Math.max(mappedBounds.getSize(new THREE.Vector3()).x,mappedBounds.getSize(new THREE.Vector3()).z)/2;
+        campusOverviewRadius=mappedBounds.getSize(new THREE.Vector3()).length()/2;
         const west=mappedBounds.min.x-8,east=mappedBounds.max.x+8;
         const north=mappedBounds.min.z-8,south=mappedBounds.max.z+8;
         const altitude=mappedBounds.max.y+9;
@@ -1609,8 +1610,7 @@ export function CampusFlight({
       } else if (introMode.current) {
         // Follow the takeoff and landing, but during the survey use a wide
         // aerial composition derived from the actual mapped bounds and aspect.
-        const overview=mappedReady?Math.min(1,Math.max(0,(progress-.06)/.16),Math.max(0,(.94-progress)/.14)):0;
-        const blend=THREE.MathUtils.smootherstep(overview,0,1)*.52;
+        const blend=mappedReady?campusOverviewWeight(progress):0;
         // Chase from the actual direction of travel. During vertical segments retain the last heading.
         if(Math.hypot(surveyVelocity.x,surveyVelocity.z)>.4){
           nextDirection.set(-surveyVelocity.x,0,-surveyVelocity.z).normalize();
@@ -1619,21 +1619,21 @@ export function CampusFlight({
         cameraGoal.set(drone.position.x+cameraHeading.x*6+cameraHeading.z*1.6,drone.position.y+2.6,drone.position.z+cameraHeading.z*6-cameraHeading.x*1.6);
         cinematicLook.set(drone.position.x,Math.max(1,drone.position.y-.65),drone.position.z-.8);
         if(blend>0){
-          const halfFov=THREE.MathUtils.degToRad(camera.fov/2);
-          const limitingFov=Math.min(halfFov,Math.atan(Math.tan(halfFov)*camera.aspect));
-          const distance=campusOverviewRadius*1.22/Math.tan(limitingFov);
+          const distance=campusFrameDistance(campusOverviewRadius,camera.fov,camera.aspect);
           // Portrait screens require a much higher eye position than desktop.
           const requiredFar=distance+campusOverviewRadius*3;
           if(camera.far<requiredFar){camera.far=requiredFar;camera.updateProjectionMatrix();}
           const angle=-Math.PI*.32+progress*Math.PI*.46;
-          const eye=new THREE.Vector3(campusOverview.x+Math.cos(angle)*distance*.50,campusOverview.y+distance*.88,campusOverview.z+Math.sin(angle)*distance*.50);
+          const eye=new THREE.Vector3(campusOverview.x+Math.cos(angle)*distance*.38,campusOverview.y+distance*Math.sqrt(1-.38**2),campusOverview.z+Math.sin(angle)*distance*.38);
           cameraGoal.lerp(eye,blend);
           cinematicLook.lerp(campusOverview,blend);
         }
         if(cameraClear(cameraGoal))camera.position.lerp(cameraGoal,1-Math.exp(-1.85*dt));
         cinematicTarget.lerp(cinematicLook,1-Math.exp(-3*dt));
         camera.lookAt(cinematicTarget);
-        element.dataset.flightCamera=blend>.45?"campus-overview":"cinematic-follow";
+        element.dataset.flightCamera=blend>.98?"campus-overview":"cinematic-follow";
+        element.dataset.overviewBlend=blend.toFixed(3);
+        element.parentElement?.setAttribute("data-camera-composition",blend>.98?"campus-overview":"aircraft-follow");
       } else if (slamActive && introScene === 3 && humanoid) {
         element.dataset.storyScene = "humanoid";
         element.dataset.cameraSubject = "humanoid";
