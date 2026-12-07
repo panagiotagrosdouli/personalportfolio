@@ -345,7 +345,7 @@ def main() -> int:
             cinematic_context.add_init_script('try{localStorage.removeItem("pg-cinematic-intro-v1")}catch{}')
             # Record actual rendered states in the page, independently of slow CI
             # screenshots and Playwright round trips. Each checkpoint is retained.
-            cinematic_context.add_init_script("""() => {
+            cinematic_context.add_init_script("""(() => {() => {
               const evidence = window.__auditScenes = {};
               let startedAt;
               const visible = el => {
@@ -391,7 +391,7 @@ def main() -> int:
               new MutationObserver(capture).observe(document, {
                 subtree: true, childList: true, attributes: true
               });
-            }""")
+            })();""")
             cinematic = cinematic_context.new_page()
             cinematic_errors: list[str] = []
             cinematic_asset_responses: list[tuple[str, int, str]] = []
