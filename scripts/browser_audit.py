@@ -175,6 +175,9 @@ def main() -> int:
                             if page.evaluate("document.documentElement.dataset.theme") != expected:
                                 failures.append(f"{route} [{width}] theme toggle failed")
                             page.reload(wait_until="domcontentloaded")
+                            # A new document intentionally starts the introduction again.
+                            if route == "/":
+                                dismiss_initial_intro(page)
                             if page.evaluate("document.documentElement.dataset.theme") != expected:
                                 failures.append(f"{route} [{width}] theme persistence failed")
                         search = page.get_by_role("button", name="Search portfolio")
