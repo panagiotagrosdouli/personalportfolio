@@ -16,6 +16,7 @@
 # next.js
 /.next/
 /out/
+/public/models/icub/meshes/glb/
 
 # production
 /build

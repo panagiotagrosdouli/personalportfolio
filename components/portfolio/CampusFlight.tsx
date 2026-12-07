@@ -433,7 +433,6 @@ export function CampusFlight({
         if (disposed) return;
         try {
           const model = gltf.scene;
-          rotorParts.push(...extractQuadrotorPropellers(model));
           model.updateMatrixWorld(true);
           const rawBounds = new THREE.Box3().setFromObject(model);
           const rawSize = rawBounds.getSize(new THREE.Vector3());
@@ -453,11 +452,27 @@ export function CampusFlight({
           drone.add(model);
           drone.visible = true;
           element.dataset.droneReady = "true";
+          element.dataset.droneLoadedAt = String(performance.now());
           let meshCount = 0;
           model.traverse((node) => { if (node instanceof THREE.Mesh) meshCount += 1; });
           element.dataset.droneMeshCount = String(meshCount);
           modelReady = true;
           refreshStatic();
+          // Mount and show the licensed aircraft before doing optional mesh
+          // analysis. Some browser/GPU combinations make connected-component
+          // extraction expensive enough to starve the story's first frames.
+          // Defer it until the model has rendered and yield again afterwards.
+          window.setTimeout(() => {
+            if (disposed) return;
+            try {
+              const startedAt = performance.now();
+              rotorParts.push(...extractQuadrotorPropellers(model));
+              element.dataset.droneRotorCount = String(rotorParts.length);
+              element.dataset.droneRotorAnalysisMs = String(Math.round(performance.now() - startedAt));
+            } catch (error) {
+              element.dataset.droneRotorError = error instanceof Error ? error.message : String(error);
+            }
+          }, 1200);
         } catch (error) {
           element.dataset.droneReady = "false";
           element.dataset.droneError = error instanceof Error ? error.message : String(error);
@@ -484,7 +499,7 @@ export function CampusFlight({
         if (disposed) return;
         humanoid = rig;
         rig.root.scale.setScalar(1.12);
-        rig.root.position.set(1.05, 0, 4.5);
+        rig.root.position.set(0.9, 0, 0.65);
         rig.root.rotation.y = Math.PI / 2;
         rig.root.traverse((object) => {
           if (object instanceof THREE.Mesh) {
@@ -513,7 +528,7 @@ export function CampusFlight({
         if (disposed) return;
         mobileRig = rig;
         rig.root.scale.setScalar(2.4);
-        rig.root.position.set(-4, 0, 2.5);
+        rig.root.position.set(-2.45, 0, 0.9);
         rig.root.traverse((object) => {
           if (object instanceof THREE.Mesh) {
             object.castShadow = true;
@@ -668,6 +683,8 @@ export function CampusFlight({
         // Give the opening tableau enough time for the loaded aircraft to be
         // seen before the perception pass begins, even on a busy first render.
         progress = motionAllowed && start ? Math.min(1, (now - start) / 9000) : 0;
+        if (progress >= 0.28) loadHumanoidForGreeting();
+        if (progress >= 0.5) loadMobileRobotForMapping();
         element.dataset.flightProgress = progress.toFixed(3);
         element.dataset.storyScene = progress < 0.52 ? "takeoff" : "perception";
         element.dataset.cameraSubject = "drone";
@@ -762,7 +779,7 @@ export function CampusFlight({
         let yaw = 0;
         let moving = false;
         if (slamActive && slamPose) {
-          robotTarget.set((slamPose.x - 450) * 0.012, 0, (slamPose.y - 250) * 0.012);
+          robotTarget.set((slamPose.x - 450) * 0.007, 0, (slamPose.y - 250) * 0.007);
           yaw = -slamPose.a;
           moving = true;
         } else {
@@ -826,16 +843,16 @@ export function CampusFlight({
       } else if (slamActive && introScene === 3 && humanoid) {
         element.dataset.storyScene = "humanoid";
         element.dataset.cameraSubject = "humanoid";
-        cameraGoal.set(humanoid.root.position.x + 3.2, 2.7, humanoid.root.position.z + 4.7);
+        cameraGoal.set(humanoid.root.position.x + 1.45, 1.7, humanoid.root.position.z + 2.35);
         camera.position.lerp(cameraGoal, 0.065);
-        camera.lookAt(humanoid.root.position.x, 1.05, humanoid.root.position.z);
+        camera.lookAt(humanoid.root.position.x, 0.88, humanoid.root.position.z);
         sun.intensity = 2.9;
       } else if (slamActive && mobileRig) {
         element.dataset.storyScene = "slam";
         element.dataset.cameraSubject = "turtlebot3";
-        cameraGoal.set(robot.position.x + 3.1, 2.65, robot.position.z + 4.8);
-        camera.position.lerp(cameraGoal, 0.055);
-        camera.lookAt(robot.position.x, 0.88, robot.position.z);
+        cameraGoal.set(robot.position.x + 1.8, 1.7, robot.position.z + 3.1);
+        camera.position.lerp(cameraGoal, 0.09);
+        camera.lookAt(robot.position.x, 0.48, robot.position.z);
         sun.intensity = 2.75;
       } else {
         element.dataset.storyScene = "homepage";
