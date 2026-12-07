@@ -1,25 +1,41 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { scan, integrate, match, canMove, route, cameraFrame, W, H, CELL, NX, NY, type Pose } from "@/lib/portfolioSlam";
+import { createCourtyardSimulation, advanceCourtyardSimulation, courtyardRouteComplete, SLAM_DT, occupancyProbability, route, cameraFrame, W, H, CELL, NX, NY } from "@/lib/portfolioSlam";
 import { CampusFlight } from "./CampusFlight";
 
-const STORAGE_KEY = "pg-cinematic-intro-v1";
-const WELCOME = "Meet Panagiota Grosdouli, an Electrical and Computer Engineer passionate about robotics, artificial intelligence, machine learning and computer vision. Welcome to her world.";
+const INTRO_STORAGE_KEY = "pg-cinematic-intro-v1";
+let introductionSeen = false;
+const WELCOME = "Every journey begins somewhere. Mine began at Democritus University of Thrace, known as DUTH, a public university in Greece, where I studied Electrical and Computer Engineering in Xanthi. Through engineering, I discovered the fascinating relationship between perception, intelligence and motion. My studies led to practical experience in robotics and computer vision during my internship in 2025. After completing my five-year Integrated MEng in 2026, I carry that same curiosity into the next chapter of my professional journey. Welcome to my world.";
 const phases = [
-  "03 / UNDERSTAND · simulated indoor research route",
+  "03 / UNDERSTAND · DUTH courtyard · simulated SLAM",
   "03 / UNDERSTAND · geometric LiDAR and noisy odometry",
   "03 / UNDERSTAND · occupancy mapping and scan matching",
   "04 / MEET PANAGIOTA",
 ];
 
 function markIntroductionSeen() {
-  try { localStorage.setItem(STORAGE_KEY, "done"); } catch { /* Continue in memory when browser storage is disabled. */ }
+  introductionSeen = true;
+  try {
+    window.localStorage.setItem(INTRO_STORAGE_KEY, "done");
+  } catch {
+    // Keep the in-memory fallback when browser storage is unavailable.
+  }
+}
+
+function hasSeenIntroduction() {
+  if (introductionSeen) return true;
+  try {
+    return window.localStorage.getItem(INTRO_STORAGE_KEY) === "done";
+  } catch {
+    return false;
+  }
 }
 
 export function RobotIntro() {
   const canvas = useRef<HTMLCanvasElement>(null);
   const [active, setActive] = useState(false);
+  const [automatic, setAutomatic] = useState(false);
   const [flight, setFlight] = useState(false);
   const [summary, setSummary] = useState(false);
   const [run, setRun] = useState(0);
@@ -27,11 +43,12 @@ export function RobotIntro() {
   const [voice, setVoice] = useState(false);
   const [manual, setManual] = useState(false);
   const [engineering, setEngineering] = useState(false);
+  const [cameraMode,setCameraMode]=useState("orbit");
+  const cameraDrag=useRef<{x:number;y:number}|null>(null);
   const engineeringRef = useRef(false);
   const doneAtRef = useRef(0);
-  const greetingRequestedRef = useRef(false);
-  const mobileReadyRef = useRef(false);
-  const [stats, setStats] = useState({ scans: 0, cells: 0, error: 0, drift: 0, edges: 0 });
+  const flightPending = useRef(false);
+  const [stats, setStats] = useState({ scans: 0, cells: 0, error: 0, drift: 0, edges: 0, velocity: 0, limited: false, rmse: 0, waypoint: 0, simTime: 0, blocked: 0, support: 0, observability: 0, recovery: 0, recovering: false });
   const keys = useRef(new Set<string>());
   const manualRef = useRef(false);
   const summaryClose = useRef<HTMLButtonElement>(null);
@@ -40,20 +57,23 @@ export function RobotIntro() {
   useEffect(() => { engineeringRef.current = engineering; }, [engineering]);
 
   const finish = () => {
+    flightPending.current = false;
     markIntroductionSeen();
-    document.documentElement.dataset.profileHandoff = "true";
-    window.setTimeout(() => { delete document.documentElement.dataset.profileHandoff; }, 540);
     if ("speechSynthesis" in window) window.speechSynthesis.cancel();
     setVoice(false);
+    setAutomatic(false);
     setManual(false);
+    keys.current.clear();
     manualRef.current = false;
     setFlight(false);
     setActive(false);
     setSummary(false);
+    setEngineering(false);
     requestAnimationFrame(() => document.getElementById("world-replay")?.focus());
   };
 
   useEffect(() => {
+    document.documentElement.dataset.cinematicIntroReady = "true";
     let timer = 0;
     const begin = () => {
       if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
@@ -61,17 +81,21 @@ export function RobotIntro() {
         summaryReturnFocus.current = true;
         setSummary(true);
       } else {
+        setAutomatic(true);
+        flightPending.current = true;
         setFlight(true);
       }
     };
-    try {
-      if (localStorage.getItem(STORAGE_KEY) !== "done") timer = window.setTimeout(begin, 0);
-    } catch { timer = window.setTimeout(begin, 0); }
-    return () => window.clearTimeout(timer);
+    if (!hasSeenIntroduction()) timer = window.setTimeout(begin, 0);
+    return () => {
+      window.clearTimeout(timer);
+      delete document.documentElement.dataset.cinematicIntroReady;
+    };
   }, []);
 
   useEffect(() => {
     const launch = () => {
+      setAutomatic(false);
       if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
         summaryReturnFocus.current = true;
         setSummary(true);
@@ -79,30 +103,30 @@ export function RobotIntro() {
       }
       manualRef.current = false;
       doneAtRef.current = 0;
-      greetingRequestedRef.current = false;
-      mobileReadyRef.current = false;
       setManual(false);
       setEngineering(false);
-      setStats({ scans: 0, cells: 0, error: 0, drift: 0, edges: 0 });
+      setStats({ scans: 0, cells: 0, error: 0, drift: 0, edges: 0, velocity: 0, limited: false, rmse: 0, waypoint: 0, simTime: 0, blocked: 0, support: 0, observability: 0, recovery: 0, recovering: false });
       setStage(0);
+      keys.current.clear();
       setSummary(false);
       setActive(false);
+      flightPending.current = true;
       setFlight(true);
     };
     const launchSlam = () => {
+      setAutomatic(false);
+      flightPending.current = false;
       if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
-        setSummary(true);
         summaryReturnFocus.current = true;
+        setSummary(true);
         return;
       }
       manualRef.current = true;
       doneAtRef.current = 0;
-      greetingRequestedRef.current = false;
-      mobileReadyRef.current = false;
       setManual(true);
       setEngineering(false);
       keys.current.clear();
-      setStats({ scans: 0, cells: 0, error: 0, drift: 0, edges: 0 });
+      setStats({ scans: 0, cells: 0, error: 0, drift: 0, edges: 0, velocity: 0, limited: false, rmse: 0, waypoint: 0, simTime: 0, blocked: 0, support: 0, observability: 0, recovery: 0, recovering: false });
       setStage(0);
       setSummary(false);
       setFlight(false);
@@ -125,11 +149,8 @@ export function RobotIntro() {
     const context = element?.getContext("2d");
     if (!element || !context) return;
 
-    const map = new Float32Array(NX * NY);
-    let truth: Pose = { x: 100, y: 380, a: -1.2 };
-    let estimate = { ...truth };
-    let odometry = { ...truth };
-    let biasedOdometry = { ...truth };
+    const sim=createCourtyardSimulation();
+    const map=sim.map;
     const pressed = keys.current;
     const cameraCanvas = document.createElement("canvas");
     cameraCanvas.width = 160;
@@ -140,21 +161,28 @@ export function RobotIntro() {
     edgeCanvas.height = 80;
     const edgeContext = edgeCanvas.getContext("2d");
     let edgeCount = 0;
-    let waypoint = 1;
-    let frames = 0;
-    let animationFrame = 0;
-    let startedAt = 0;
-    let lastFrame = 0;
-    let lastScan = 0;
-    let beams = scan(truth);
-    const trail: Pose[] = [{ ...estimate }];
-    let scans = 0;
-    integrate(map, estimate, beams);
+    let animationFrame=0;
+    let lastFrame=0;
+    let accumulator=0;
+    let lastTelemetry=-1;
+    let lastStage=0;
+    const occupancyCanvas = document.createElement("canvas");
+    occupancyCanvas.width = W;
+    occupancyCanvas.height = H;
+    const occupancyContext = occupancyCanvas.getContext("2d");
+    let mapDirty = true;
+    let observedCells = 0;
+    const cameraPixels = cameraContext?.createImageData(160, 80);
+    const edgePixels = edgeContext?.createImageData(160, 80);
+
 
     const keyDown = (event: KeyboardEvent) => {
+      if (event.altKey || event.ctrlKey || event.metaKey || (event.target instanceof HTMLElement && event.target.closest("input,textarea,select,[contenteditable=true]"))) return;
       if (["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "w", "a", "s", "d"].includes(event.key)) {
         event.preventDefault();
         manualRef.current = true;
+        setAutomatic(false);
+        doneAtRef.current=0;
         setManual(true);
         pressed.add(event.key);
       }
@@ -166,75 +194,61 @@ export function RobotIntro() {
     window.addEventListener("blur", clearKeys);
 
     const draw = (now: number) => {
-      if (!startedAt) startedAt = now;
-      const deltaTime = Math.min(0.05, (now - (lastFrame || now)) / 1000);
-      lastFrame = now;
-      let speed = 0;
-      let turn = 0;
-      if (manualRef.current) {
-        speed = (pressed.has("ArrowUp") || pressed.has("w") ? 105 : 0) - (pressed.has("ArrowDown") || pressed.has("s") ? 75 : 0);
-        turn = (pressed.has("ArrowRight") || pressed.has("d") ? 2.3 : 0) - (pressed.has("ArrowLeft") || pressed.has("a") ? 2.3 : 0);
-      } else if (waypoint < route.length) {
-        const goal = route[waypoint];
-        const distance = Math.hypot(goal.x - truth.x, goal.y - truth.y);
-        if (distance < 12) waypoint += 1;
-        else {
-          const target = Math.atan2(goal.y - truth.y, goal.x - truth.x);
-          const error = Math.atan2(Math.sin(target - truth.a), Math.cos(target - truth.a));
-          turn = Math.max(-4, Math.min(4, error * 7));
-          speed = Math.abs(error) < 0.45 ? 165 : 0;
+      if (document.hidden) { lastFrame = 0; animationFrame = requestAnimationFrame(draw); return; }
+
+      const elapsed=Math.max(0,Math.min(.25,(now-(lastFrame||now))/1000));
+      lastFrame=now;
+      accumulator+=elapsed;
+      const command=manualRef.current?{
+        speed:(pressed.has("ArrowUp")||pressed.has("w")?105:0)-(pressed.has("ArrowDown")||pressed.has("s")?75:0),
+        turn:(pressed.has("ArrowRight")||pressed.has("d")?2.3:0)-(pressed.has("ArrowLeft")||pressed.has("a")?2.3:0)
+      }:doneAtRef.current?{speed:0,turn:0}:undefined;
+      let scanned=false;
+      while(accumulator+1e-9>=SLAM_DT){
+        scanned=advanceCourtyardSimulation(sim,command)||scanned;
+        accumulator-=SLAM_DT;
+      }
+      const {truth,estimate,biasedOdometry,beams,trail}=sim;
+      window.dispatchEvent(new CustomEvent("pg-slam-motion",{detail:{...truth}}));
+      window.dispatchEvent(new CustomEvent("pg-slam-wheels",{detail:{left:sim.leftWheel,right:sim.rightWheel}}));
+      // Keep each range scan fixed at its own acquisition pose.
+      if(scanned||sim.scans===0){
+        window.dispatchEvent(new CustomEvent("pg-slam-pose",{detail:{...estimate}}));
+        window.dispatchEvent(new CustomEvent("pg-slam-sensor",{detail:{pose:{...sim.scanPose},beams}}));
+        mapDirty=true;
+        observedCells=map.reduce((count,value)=>count+(Math.abs(value)>.2?1:0),0);
+        if(engineeringRef.current){
+          const image=cameraFrame(sim.scanPose);
+          edgeCount=image.features;
+          if(cameraContext&&cameraPixels){cameraPixels.data.set(image.rgb);cameraContext.putImageData(cameraPixels,0,0);}
+          if(edgeContext&&edgePixels){edgePixels.data.set(image.edges);edgeContext.putImageData(edgePixels,0,0);}
         }
       }
+      const routeDone=courtyardRouteComplete(sim);
+      const nextStage=(!manualRef.current&&!engineeringRef.current&&routeDone)||doneAtRef.current?3:sim.scans<8?1:2;
+      if(nextStage!==lastStage){
+        lastStage=nextStage;
+        if(nextStage===3)doneAtRef.current=now;
+        setStage(nextStage);
+      }
+      if(sim.time-lastTelemetry>=.25||(nextStage===3&&lastTelemetry<sim.time)){
+        lastTelemetry=sim.time;
+        setStats({scans:sim.scans,cells:observedCells,error:Math.hypot(estimate.x-sim.scanPose.x,estimate.y-sim.scanPose.y),drift:Math.hypot(biasedOdometry.x-truth.x,biasedOdometry.y-truth.y),edges:edgeCount,velocity:sim.linearVelocity,limited:sim.limited,rmse:Math.sqrt(sim.squaredError/Math.max(1,sim.scans)),waypoint:Math.min(sim.waypoint-1,route.length-1),simTime:sim.time,blocked:sim.blockedSteps,support:sim.scanSupport,observability:sim.observability,recovery:sim.recoveryAttempts,recovering:sim.recoveryTicks>0});
+      }
 
-      const angle = truth.a + turn * deltaTime;
-      const next = { x: truth.x + Math.cos(angle) * speed * deltaTime, y: truth.y + Math.sin(angle) * speed * deltaTime, a: angle };
-      const moved = canMove(next);
-      truth = moved ? next : { ...truth, a: angle };
-      const distance = moved ? speed * deltaTime : 0;
-      biasedOdometry = { x: biasedOdometry.x + Math.cos(biasedOdometry.a + turn * deltaTime) * distance * 1.045, y: biasedOdometry.y + Math.sin(biasedOdometry.a + turn * deltaTime) * distance * 1.045, a: biasedOdometry.a + turn * deltaTime * 1.06 };
-      odometry = { x: odometry.x + Math.cos(odometry.a + turn * deltaTime) * distance * 1.012, y: odometry.y + Math.sin(odometry.a + turn * deltaTime) * distance * 1.012, a: odometry.a + turn * deltaTime * 1.018 };
-
-      if (now - lastScan > 125) {
-        lastScan = now;
-        beams = scan(truth);
-        estimate = match(map, odometry, beams);
-        odometry = { ...estimate };
-        integrate(map, estimate, beams);
-        window.dispatchEvent(new CustomEvent("pg-slam-pose", { detail: estimate }));
-        trail.push({ ...estimate });
-        if (trail.length > 180) trail.shift();
-        scans += 1;
-        const image = cameraFrame(truth);
-        edgeCount = image.features;
-        if (cameraContext) {
-          const pixels = cameraContext.createImageData(image.width, image.height);
-          pixels.data.set(image.rgb);
-          cameraContext.putImageData(pixels, 0, 0);
+      if (mapDirty && occupancyContext) {
+        occupancyContext.fillStyle = "#091a2b";
+        occupancyContext.fillRect(0, 0, W, H);
+        for (let y = 0; y < NY; y += 1) for (let x = 0; x < NX; x += 1) {
+          const value = map[y * NX + x];
+          if (Math.abs(value) < 0.2) continue;
+          const probability = occupancyProbability(value);
+          occupancyContext.fillStyle = value > 0 ? `rgba(111,225,230,${(probability-0.5)*1.9})` : `rgba(42,112,137,${(0.5-probability)*0.8})`;
+          occupancyContext.fillRect(x * CELL + 1, y * CELL + 1, CELL - 2, CELL - 2);
         }
-        if (edgeContext) {
-          const pixels = edgeContext.createImageData(image.width, image.height);
-          pixels.data.set(image.edges);
-          edgeContext.putImageData(pixels, 0, 0);
-        }
-        setStats({ scans, cells: map.reduce((count, value) => count + (Math.abs(value) > 0.2 ? 1 : 0), 0), error: Math.hypot(estimate.x - truth.x, estimate.y - truth.y), drift: Math.hypot(biasedOdometry.x - truth.x, biasedOdometry.y - truth.y), edges: edgeCount });
+        mapDirty = false;
       }
-
-      const elapsedRoute = now - startedAt;
-      if (((waypoint >= route.length && elapsedRoute > 4200) || elapsedRoute > 5200) && mobileReadyRef.current && !manualRef.current && !greetingRequestedRef.current) {
-        greetingRequestedRef.current = true;
-        setStage(3);
-      } else if (!greetingRequestedRef.current && !doneAtRef.current && frames++ % 60 === 0) {
-        setStage(scans < 8 ? 1 : 2);
-      }
-
-      context.fillStyle = "#091a2b";
-      context.fillRect(0, 0, W, H);
-      for (let y = 0; y < NY; y += 1) for (let x = 0; x < NX; x += 1) {
-        const value = map[y * NX + x];
-        if (Math.abs(value) < 0.2) continue;
-        context.fillStyle = value > 0 ? `rgba(111,225,230,${Math.min(0.94, 0.22 + value * 0.19)})` : `rgba(42,112,137,${Math.min(0.38, -value * 0.085)})`;
-        context.fillRect(x * CELL + 1, y * CELL + 1, CELL - 2, CELL - 2);
-      }
+      context.drawImage(occupancyCanvas, 0, 0);
       context.strokeStyle = "#4bc7d7";
       context.lineWidth = 2;
       context.beginPath();
@@ -299,12 +313,6 @@ export function RobotIntro() {
       context.arc(truth.x, truth.y, 7, 0, Math.PI * 2);
       context.stroke();
 
-      if (doneAtRef.current && now - doneAtRef.current > 4000 && !manualRef.current) {
-        markIntroductionSeen();
-        setActive(false);
-        setFlight(false);
-        return;
-      }
       animationFrame = requestAnimationFrame(draw);
     };
 
@@ -322,19 +330,21 @@ export function RobotIntro() {
     window.dispatchEvent(new CustomEvent("pg-slam-state", { detail: { active } }));
     return () => { window.dispatchEvent(new CustomEvent("pg-slam-state", { detail: { active: false } })); };
   }, [active]);
-  useEffect(() => {
-    const mobileReady = () => { mobileReadyRef.current = true; };
-    const ready = () => {
-      if (greetingRequestedRef.current && !doneAtRef.current) doneAtRef.current = performance.now();
-    };
-    window.addEventListener("pg-turtlebot-ready", mobileReady);
-    window.addEventListener("pg-humanoid-ready", ready);
-    return () => {
-      window.removeEventListener("pg-turtlebot-ready", mobileReady);
-      window.removeEventListener("pg-humanoid-ready", ready);
-    };
-  }, []);
   useEffect(() => { window.dispatchEvent(new CustomEvent("pg-intro-stage", { detail: { stage } })); }, [stage]);
+  useEffect(() => {
+    if (!active || !automatic || stage !== 3) return;
+    const timer = window.setTimeout(() => {
+      markIntroductionSeen();
+      setAutomatic(false);
+      setActive(false);
+      setEngineering(false);
+      setVoice(false);
+      keys.current.clear();
+      if ("speechSynthesis" in window) window.speechSynthesis.cancel();
+      requestAnimationFrame(() => document.getElementById("world-replay")?.focus());
+    }, 5000);
+    return () => window.clearTimeout(timer);
+  }, [active, automatic, stage]);
   useEffect(() => () => { if ("speechSynthesis" in window) window.speechSynthesis.cancel(); }, []);
   useEffect(() => {
     if (!summary || !summaryReturnFocus.current) return;
@@ -349,6 +359,7 @@ export function RobotIntro() {
       setVoice(false);
       return;
     }
+    setAutomatic(false);
     const utterance = new SpeechSynthesisUtterance(WELCOME);
     utterance.lang = "en-US";
     utterance.rate = 0.92;
@@ -359,11 +370,10 @@ export function RobotIntro() {
   };
 
   const setManualMode = (enabled: boolean) => {
+    setAutomatic(false);
     manualRef.current = enabled;
-    if (enabled) {
-      doneAtRef.current = 0;
-      greetingRequestedRef.current = false;
-    }
+    doneAtRef.current = 0;
+    if(!enabled){setStage(0);setRun(value=>value+1);setStats({scans:0,cells:0,error:0,drift:0,edges:0,velocity:0,limited:false,rmse:0,waypoint:0,simTime:0,blocked:0,support:0,observability:0,recovery:0,recovering:false});}
     setManual(enabled);
     keys.current.clear();
   };
@@ -373,6 +383,8 @@ export function RobotIntro() {
       enabled={flight || active}
       intro={flight}
       onComplete={() => {
+        if (!flightPending.current) return;
+        flightPending.current = false;
         setFlight(false);
         setStage(0);
         setRun((value) => value + 1);
@@ -380,7 +392,7 @@ export function RobotIntro() {
       }}
       onSkip={finish}
     />}
-    {active && <div className="pg-intro-overlay" data-stage={stage} data-scans={stats.scans} data-observed-cells={stats.cells} role="dialog" aria-labelledby="beyond-map-title" aria-modal="false">
+    {active && <div className="pg-intro-overlay" data-stage={stage} data-waypoint={stats.waypoint} data-sim-time={stats.simTime.toFixed(2)} data-blocked-steps={stats.blocked} data-route-complete={stage===3&&stats.waypoint===route.length-1} role="dialog" aria-labelledby="beyond-map-title" aria-modal="false">
       <div className="pg-intro-top">
         <h2 id="beyond-map-title">Understanding the world</h2>
         <button type="button" onClick={finish}>Continue to portfolio ↗</button>
@@ -397,9 +409,9 @@ export function RobotIntro() {
         </div>}
       </div>
       <div className="pg-intro-bottom">
-        <span>SYNTHETIC 2D SLAM · {stats.scans} scans · {stats.cells} observed cells</span>
+        <span>SYNTHETIC 2D SLAM · {stats.scans} scans · {stats.cells} observed cells · {stats.waypoint}/{route.length-1} waypoints</span>
         <div>
-          <button type="button" onClick={() => setEngineering((value) => !value)} aria-expanded={engineering}>{engineering ? "Hide engineering details" : "Engineering details"}</button>
+          <button type="button" onClick={() => { setAutomatic(false); engineeringRef.current = !engineeringRef.current; doneAtRef.current = 0; setEngineering(engineeringRef.current); }} aria-expanded={engineering}>{engineering ? "Hide engineering details" : "Engineering details"}</button>
           <button type="button" onClick={() => setManualMode(!manualRef.current)}>{manual ? "Autonomous demo" : "Drive simulation"}</button>
         </div>
       </div>
@@ -409,9 +421,23 @@ export function RobotIntro() {
           <div><span>SLAM POSITION ERROR</span><strong>{stats.error.toFixed(1)} u</strong></div>
           <div><span>ODOMETRY BASELINE ERROR</span><strong>{stats.drift.toFixed(1)} u</strong></div>
           <div><span>SOBEL EDGE PIXELS</span><strong>{stats.edges}</strong></div>
+          <div><span>TRAJECTORY RMSE</span><strong>{stats.rmse.toFixed(2)} u</strong></div>
+          <div><span>LINEAR SPEED</span><strong>{stats.velocity.toFixed(1)} u/s</strong></div>
+          <div><span>LiDAR BRAKING</span><strong>{stats.limited ? "LIMITING" : "CLEAR"}</strong></div>
+          <div><span>ROUTE PROGRESS</span><strong>{stats.waypoint}/{route.length-1}</strong></div>
+          <div><span>CONTACT STOPS</span><strong>{stats.blocked}</strong></div>
+          <div><span>SCAN–MAP SUPPORT</span><strong>{(stats.support*100).toFixed(1)}%</strong></div>
+          <div title="Normalized local translational information eigenvalue ratio; not a calibrated covariance"><span>SCAN OBSERVABILITY</span><strong>{stats.observability.toFixed(3)}</strong></div>
+          <div><span>RECOVERY ATTEMPTS</span><strong>{stats.recovery}{stats.recovering ? " · TURNING" : ""}</strong></div>
+          <div><span>SIMULATION TIME</span><strong>{stats.simTime.toFixed(1)} s</strong></div>
         </div>
-        <p className="pg-sim-legend">Map and pose marker: SLAM estimate · white outline: simulated ground truth · amber: biased odometry baseline. Units are simulator units; camera imagery is synthetic. The 3D TurtleBot model follows the live estimated pose.</p>
+        <p className="pg-sim-legend">Map and pose marker: SLAM estimate · white outline: simulated ground truth · amber: biased odometry baseline. Units are simulator units; camera imagery is synthetic. The 3D TurtleBot shows simulated ground truth; the map marker shows the estimated pose. Cyan 3D rays show noisy LiDAR measurements in the shared courtyard geometry, inspired by a campus photograph; dimensions are illustrative.</p>
       </>}
+      {stage!==3 && <div className="pg-camera-panel" aria-label="SLAM camera controls">
+        <span>CAMERA VIEW</span>
+        {["orbit","follow","top","front","left","right","rear"].map(mode=><button type="button" key={mode} aria-pressed={cameraMode===mode} onClick={()=>{setCameraMode(mode);window.dispatchEvent(new CustomEvent("pg-slam-camera",{detail:{mode}}));}}>{mode[0].toUpperCase()+mode.slice(1)}</button>)}
+        <button type="button" className="pg-camera-drag" aria-label="Rotate camera; use arrow keys or drag" aria-pressed={cameraMode==="free"} onKeyDown={event=>{const delta:Record<string,[number,number]>={ArrowLeft:[-15,0],ArrowRight:[15,0],ArrowUp:[0,15],ArrowDown:[0,-15]};if(!delta[event.key])return;event.preventDefault();event.stopPropagation();const [dx,dy]=delta[event.key];setCameraMode("free");window.dispatchEvent(new CustomEvent("pg-slam-camera-rotate",{detail:{dx,dy}}));}} onPointerDown={event=>{event.currentTarget.setPointerCapture(event.pointerId);cameraDrag.current={x:event.clientX,y:event.clientY};}} onPointerMove={event=>{if(!cameraDrag.current)return;const dx=event.clientX-cameraDrag.current.x,dy=event.clientY-cameraDrag.current.y;cameraDrag.current={x:event.clientX,y:event.clientY};setCameraMode("free");window.dispatchEvent(new CustomEvent("pg-slam-camera-rotate",{detail:{dx,dy}}));}} onPointerUp={()=>{cameraDrag.current=null;}} onPointerCancel={()=>{cameraDrag.current=null;}}>Drag to rotate ↔</button>
+      </div>}
       <div className="pg-drive-controls">
         <span>{manual ? "Manual mode" : "Autonomous demo"} · WASD / arrows</span>
         {[["ArrowLeft", "←"], ["ArrowUp", "↑"], ["ArrowDown", "↓"], ["ArrowRight", "→"]].map(([key, label]) =>
@@ -428,12 +454,12 @@ export function RobotIntro() {
         <p className="clean-label">A reduced-motion introduction</p>
         <h2 id="reduced-story-title">A journey through robotics</h2>
         <ol>
-          <li><strong>Where it all began.</strong> A drone takes off in a university-inspired setting.</li>
+          <li><strong>Where it all began.</strong> The journey begins in Xanthi, Greece, in a simulated environment inspired by the engineering campus of Democritus University of Thrace (DUTH).</li>
           <li><strong>Perceive.</strong> Geometric range observations reveal the surrounding architecture.</li>
           <li><strong>Understand.</strong> A mobile robot builds a map and estimates its position.</li>
-          <li><strong>Meet Panagiota.</strong> A friendly humanoid introduces her work and welcomes you in.</li>
+          <li><strong>Meet Panagiota.</strong> A friendly humanoid connects her academic journey, industry experience and passion for robotics.</li>
         </ol>
-        <button ref={summaryClose} type="button" onClick={() => setSummary(false)}>Continue to portfolio</button>
+        <button ref={summaryClose} type="button" onClick={finish}>Continue to portfolio</button>
         <button type="button" onClick={toggleNarration}>{voice ? "Stop narration" : "Listen to the welcome"}</button>
       </div>
     </div>}
