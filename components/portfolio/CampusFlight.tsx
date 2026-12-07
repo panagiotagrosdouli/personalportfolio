@@ -190,8 +190,8 @@ export function CampusFlight({
 
     const material = (color: number, metalness = 0, roughness = 0.7) =>
       new THREE.MeshStandardMaterial({ color, metalness, roughness });
-    const concrete = material(0xb9c4c6);
-    const roof = material(0x485d69);
+    const concrete = material(0xd5cfc0, 0, 0.88);
+    const roof = material(0x787c77, 0.05, 0.83);
     const road = material(0x42545b);
     const grass = material(0x597c68);
     const box = (
@@ -220,6 +220,8 @@ export function CampusFlight({
     box(110, 0.25, 110, 0, -0.15, 0, grass);
     box(12, 0.04, 90, 0, 0, 0, road);
     box(85, 0.04, 6, 0, 0.01, 6, road);
+    box(3.2,0.07,70, -5.8,0.03,0,material(0xb6b0a1));
+    box(25,0.055,12,-16,0.025,4,material(0xb9b3a5));
     const takeoffPad = box(4, 0.18, 4, 0, 0.08, 30, roof);
     registerObstacle("takeoff-pad-roof", takeoffPad, 0.005);
 
@@ -344,12 +346,16 @@ export function CampusFlight({
       target.push(windowObject.matrix.clone());
     };
     for (const [x, z, width, depth, height] of [
-      [-13, -8, 17, 13, 12],
-      [14, -12, 18, 14, 14],
-      [-15, 12, 16, 12, 10],
-      [14, 16, 17, 12, 13],
-      [-29, -15, 10, 14, 11],
-      [31, 6, 10, 15, 12],
+      // Diagram-derived massing, aligned approximately with north along -Z.
+      // A: broad teaching wing, two auditorium volumes and southern wing.
+      [-22, -15, 24, 8, 6.4],
+      [-13, -24, 9, 10, 6.4],
+      [-3.5, -24, 10, 10, 6.4],
+      [-8, -9, 6, 12, 6.4],
+      // B: office/lab base with two north-facing wings.
+      [-15, 24, 19, 8, 6.4],
+      [-19, 16, 5, 10, 6.4],
+      [-11, 16, 5, 10, 6.4],
     ]) {
       const building = box(width, height, depth, x, height / 2, z, concrete);
       const buildingRoof = box(width + 0.3, 0.3, depth + 0.3, x, height + 0.15, z, roof);
@@ -396,6 +402,21 @@ export function CampusFlight({
     frameInstances.receiveShadow = true;
     scene.add(paneInstances, frameInstances);
 
+    // Campus wayfinding: textual labels identify the two documented buildings.
+    const addCampusSign = (label:string,x:number,z:number) => {
+      const canvas = document.createElement("canvas");
+      canvas.width=1024;canvas.height=256;
+      const ctx=canvas.getContext("2d");
+      if (!ctx) return;
+      ctx.fillStyle="#e9e5db";ctx.fillRect(0,0,1024,256);
+      ctx.fillStyle="#20363b";ctx.font="bold 80px sans-serif";ctx.fillText(label,48,105);
+      ctx.font="40px sans-serif";ctx.fillText("ΔΠΘ  ·  ΗΜΜΥ  ·  ΚΙΜΜΕΡΙΑ",48,184);
+      const texture=new THREE.CanvasTexture(canvas);texture.colorSpace=THREE.SRGBColorSpace;
+      const sign=new THREE.Mesh(new THREE.PlaneGeometry(5.2,1.3),new THREE.MeshBasicMaterial({map:texture,side:THREE.DoubleSide}));
+      sign.rotation.y=Math.PI/2;sign.position.set(x,2.4,z);scene.add(sign);
+    };
+    addCampusSign("ΚΤΙΡΙΟ Α",1.58,-24);
+    addCampusSign("ΚΤΙΡΙΟ Β",-5.38,24);
     const treeMaterial = material(0x315e4d);
     const trunkMaterial = material(0x6a5546);
     for (let index = 0; index < 24; index += 1) {
@@ -1063,8 +1084,8 @@ export function CampusFlight({
       <div className="pg-campus-caption">
         <span ref={storyMarker}>01 / THE BEGINNING</span>
         <strong>Democritus University of Thrace</strong>
-        <p>Where it all began. A quadrotor maps architectural surfaces through computed range observations.</p>
-        <small>Illustrative university-inspired simulation · synthetic geometric sensing · not actual DUTH footage</small>
+        <p>Where it all began. Kimmeria campus, Xanthi — a simulated quadrotor surveys the department’s buildings.</p>
+        <small>Reconstructed from the official DUTH site plan · approximate façades and scale · synthetic sensing, not actual footage</small>
       </div>
       {intro && (
         <button ref={skipButton} className="pg-flight-skip" type="button" onClick={onSkip}>
