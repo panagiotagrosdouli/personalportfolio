@@ -11,7 +11,7 @@ export default function MappedEceView(){
   const el=host.current;if(!el)return;
   const abort=new AbortController();
   let renderer:THREE.WebGLRenderer;
-  try{renderer=new THREE.WebGLRenderer({antialias:true});}catch{setStatus("3D unavailable; use the geographic plan below.");return;}
+  try{renderer=new THREE.WebGLRenderer({antialias:true});}catch{const frame=requestAnimationFrame(()=>setStatus("3D unavailable; use the geographic plan below."));return()=>cancelAnimationFrame(frame);}
   renderer.setPixelRatio(Math.min(window.devicePixelRatio,1.5));
   const scene=new THREE.Scene();scene.background=new THREE.Color(0xe4e8e9);
   const camera=new THREE.PerspectiveCamera(42,1,.1,2000);
