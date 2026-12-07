@@ -87,7 +87,7 @@ function extractQuadrotorPropellers(root: THREE.Object3D) {
   }
   const movingFaces = new Set<number>();
   for (const hub of hubs) for (const rootIndex of hub.roots) movingFaces.add(rootIndex);
-  if (movingFaces.size === 0) return [] as THREE.Object3D[];
+  if (hubs.some(hub=>!hub.pieces)) return [] as THREE.Object3D[];
   const baseIndices: number[] = [];
   for (let offset = 0; offset < source.length; offset += 3) {
     if (movingFaces.has(find(source[offset]))) continue;
@@ -109,6 +109,8 @@ function extractQuadrotorPropellers(root: THREE.Object3D) {
     propeller.castShadow = true;
     propeller.receiveShadow = true;
     pivot.add(propeller);
+    const sweep=new THREE.Mesh(new THREE.RingGeometry(1,5.6,48),new THREE.MeshBasicMaterial({color:0x728c92,transparent:true,opacity:0,depthWrite:false,side:THREE.DoubleSide}));
+    sweep.name="rotor-sweep";pivot.add(sweep);
     mesh.add(pivot);
     pivots.push(pivot);
   }
@@ -845,6 +847,8 @@ export function CampusFlight({
         element.dataset.facadeGeometry="reference-inspired-unmeasured";
         const groundExtent=Math.max(110,bounds.getSize(new THREE.Vector2()).length()*2+40);
         box(groundExtent,.15,groundExtent,0,-.23,0,grass);
+        const horizon=new THREE.Mesh(new THREE.PlaneGeometry(20000,20000),new THREE.MeshStandardMaterial({color:0x858d61,roughness:1}));
+        horizon.rotation.x=-Math.PI/2;horizon.position.y=-.32;horizon.receiveShadow=true;scene.add(horizon);
         // Paved central circulation zone, inferred from the aerial image.
         const plaza=box(19,.035,16,0,.005,0,paving);surfaces.push(plaza);
         const joints:number[]=[];
@@ -893,10 +897,14 @@ export function CampusFlight({
     let rotorAngle = 0;
     let rotorLastFrame = 0;
     const spinRotors = (now: number, throttle: number) => {
-      const dt = rotorLastFrame ? Math.min(0.05, Math.max(0, (now - rotorLastFrame) / 1000)) : 0;
+      const dt = rotorLastFrame ? Math.min(0.25, Math.max(0, (now - rotorLastFrame) / 1000)) : 0;
       rotorLastFrame = now;
       rotorAngle = (rotorAngle + dt * 48 * throttle) % (Math.PI * 2);
-      rotorParts.forEach(({ node, axis, direction }) => { node.rotation[axis] = rotorAngle * direction; });
+      rotorParts.forEach(({ node, axis, direction },index) => {
+        node.rotation[axis] = rotorAngle * direction+index*.47;
+        const sweep=node.getObjectByName("rotor-sweep");
+        if(sweep instanceof THREE.Mesh){const mat=sweep.material as THREE.MeshBasicMaterial;mat.opacity=THREE.MathUtils.smoothstep(throttle,.12,.65)*.22;}
+      });
       element.dataset.rotorCount = String(rotorParts.length);
       element.dataset.rotorAngle = rotorAngle.toFixed(3);
     };
@@ -982,10 +990,12 @@ export function CampusFlight({
       mesh(new THREE.BoxGeometry(0.22, 0.07, 0.2), accent, 0, 0.245, -0.02);
       const propellerGeometry = new THREE.BoxGeometry(0.64, 0.018, 0.075);
       for (const x of [-0.52, 0.52]) for (const z of [-0.42, 0.42]) {
-        const arm = mesh(new THREE.BoxGeometry(0.84, 0.055, 0.07), carbon, x * 0.43, 0.09, z * 0.43);
-        arm.rotation.y = Math.atan2(z, x);
+        const arm = mesh(new THREE.BoxGeometry(Math.hypot(x,z)+.08, 0.065, 0.09), carbon, x * 0.5, 0.09, z * 0.5);
+        arm.rotation.y = -Math.atan2(z, x);
         mesh(new THREE.CylinderGeometry(0.055, 0.075, 0.11, 12), carbon, x, 0.12, z);
         const propeller = mesh(propellerGeometry, accent, x, 0.19, z);
+        const sweep=new THREE.Mesh(new THREE.RingGeometry(.045,.32,40),new THREE.MeshBasicMaterial({color:0x649b96,transparent:true,opacity:0,depthWrite:false,side:THREE.DoubleSide}));
+        sweep.rotation.x=-Math.PI/2;sweep.name="rotor-sweep";propeller.add(sweep);
         rotorParts.push({ node: propeller, axis: 'y', direction: Math.sign(x * z) });
       }
       fallbackDrone = fallback;
@@ -999,7 +1009,7 @@ export function CampusFlight({
       element.dataset.droneModel = "procedural-fallback";
       refreshStatic();
     };
-    const fallbackTimer = window.setTimeout(mountFallbackDrone, 2200);
+    const fallbackTimer = window.setTimeout(mountFallbackDrone, 15000);
     loader.load(
       basePath + "/models/drone/drone.glb",
       (gltf) => {
@@ -1673,7 +1683,7 @@ export function CampusFlight({
           const requiredFar=distance+campusOverviewRadius*3;
           if(camera.far<requiredFar){camera.far=requiredFar;camera.updateProjectionMatrix();}
           const angle=-Math.PI*.32+progress*Math.PI*.46;
-          const eye=new THREE.Vector3(campusOverview.x+Math.cos(angle)*distance*.38,campusOverview.y+distance*Math.sqrt(1-.38**2),campusOverview.z+Math.sin(angle)*distance*.38);
+          const eye=new THREE.Vector3(campusOverview.x+Math.cos(angle)*distance*.65,campusOverview.y+distance*Math.sqrt(1-.65**2),campusOverview.z+Math.sin(angle)*distance*.65);
           cameraGoal.lerp(eye,blend);
           cinematicLook.lerp(campusOverview,blend);
         }
