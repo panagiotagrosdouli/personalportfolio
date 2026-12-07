@@ -237,6 +237,8 @@ export function PortfolioRobot() {
     let waveStart = -10;
     let talking = 0;
     let curiosity = 0;
+    let attentionX = 0;
+    let attentionY = 0;
     let beat = 0;
     let lastBeat = speechBeat.current;
     let cinematic = false;
@@ -255,11 +257,13 @@ export function PortfolioRobot() {
       const wave = waveTime >= 0 && waveTime < 2.4 ? Math.min(1, waveTime / 0.4, (2.4 - waveTime) / 0.4) * motion : 0;
       talking = damp(talking, speaking.current ? motion : 0, 5, dt);
       curiosity = damp(curiosity, proximity * motion, 4, dt);
+      attentionX = damp(attentionX, pointer.x, 3.8, dt);
+      attentionY = damp(attentionY, pointer.y, 3.8, dt);
       if (lastBeat !== speechBeat.current) { lastBeat = speechBeat.current; beat = 1; }
       beat = damp(beat, 0, 7, dt);
       const portrait = guideOpen.current && speaking.current && Math.sin(time * 0.65) > 0.7 ? 0.2 : 0;
-      robot.head.rotation.y = damp(robot.head.rotation.y, (pointer.x * 0.43 * (1 - 0.65 * talking) + portrait) * motion, 5, dt);
-      robot.head.rotation.x = damp(robot.head.rotation.x, (pointer.y * 0.22 + talking * (0.025 * Math.sin(time * 3) + 0.035 * beat)) * motion, 5, dt);
+      robot.head.rotation.y = damp(robot.head.rotation.y, (attentionX * 0.43 * (1 - 0.65 * talking) + portrait) * motion, 5, dt);
+      robot.head.rotation.x = damp(robot.head.rotation.x, (attentionY * 0.22 + talking * (0.025 * Math.sin(time * 3) + 0.035 * beat)) * motion, 5, dt);
       robot.head.rotation.z = damp(robot.head.rotation.z, (-pointer.x * 0.055 + curiosity * 0.035) * motion, 4, dt);
       robot.root.position.y = Math.sin(time * 1.1) * 0.005 * motion;
       robot.root.rotation.z = Math.sin(time * 0.7) * 0.012 * motion;

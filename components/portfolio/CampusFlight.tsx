@@ -662,6 +662,7 @@ export function CampusFlight({
     const cameraProbe = new THREE.Sphere(new THREE.Vector3(), 0.18);
     const previousCamera = new THREE.Vector3();
     const cameraSample = new THREE.Vector3();
+    const cameraCandidate = new THREE.Vector3();
     let cameraInitialized = false;
     const cameraClear = (point: THREE.Vector3) => { cameraProbe.center.copy(point); return !obstacles.some(obstacle => cameraProbe.intersectsBox(obstacle.bounds)); };
     let collisionFrames = 0;
@@ -923,7 +924,7 @@ export function CampusFlight({
         droneCollision = obstacles.find((obstacle) => droneBounds.intersectsBox(obstacle.bounds))?.name ?? "none";
       }
       if (cameraInitialized) {
-        const candidate = camera.position.clone();
+        const candidate = cameraCandidate.copy(camera.position);
         const steps = Math.max(1, Math.ceil(previousCamera.distanceTo(candidate) / 0.12));
         for (let step = 1; step <= steps; step += 1) {
           cameraSample.lerpVectors(previousCamera, candidate, step / steps);

@@ -42,10 +42,12 @@ export function RobotIntro() {
     if ("speechSynthesis" in window) window.speechSynthesis.cancel();
     setVoice(false);
     setManual(false);
+    keys.current.clear();
     manualRef.current = false;
     setFlight(false);
     setActive(false);
     setSummary(false);
+    setEngineering(false);
     requestAnimationFrame(() => document.getElementById("world-replay")?.focus());
   };
 
@@ -79,6 +81,7 @@ export function RobotIntro() {
       setEngineering(false);
       setStats({ scans: 0, cells: 0, error: 0, drift: 0, edges: 0 });
       setStage(0);
+      keys.current.clear();
       setSummary(false);
       setActive(false);
       setFlight(true);

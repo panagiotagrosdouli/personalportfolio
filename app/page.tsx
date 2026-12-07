@@ -22,7 +22,6 @@ export default function Home() {
       <div className="clean-wrap">
         <section className="clean-intro cinematic-hero pg-narrative-hero">
           <div className="pg-hero-copy">
-            <WorldLaunch />
             <p className="clean-label">Hello, I’m</p>
             <h1>Panagiota Grosdouli</h1>
             <p className="clean-lead">Electrical &amp; Computer Engineer</p>
@@ -33,10 +32,11 @@ export default function Home() {
             <div className="pg-sensor-strip" aria-label="Engineering fields"><span>Robotics</span><span>AI</span><span>Machine learning</span><span>Computer vision</span></div>
             <div className="clean-actions">
               <Link className="clean-primary" href="/cv">Curriculum vitae <span aria-hidden="true">↗</span></Link>
-              <Link className="clean-link" href="/projects/safecrossai">Diploma thesis ↗</Link>
+              <Link className="clean-link" href="/research">Research ↗</Link>
               <Link className="clean-link" href="/creative">Creative work ↗</Link>
               <Link className="clean-link" href="/contact">Contact</Link>
             </div>
+            <WorldLaunch />
           </div>
           <div className="pg-hero-media">
           <div className="pg-robot-slot"><PortfolioRobot /></div>
@@ -45,7 +45,7 @@ export default function Home() {
           </figure>
           </div>
         </section>
-        <div className="pg-chapter-divider" aria-hidden="true"><span>PERCEPTION</span><span>INTELLIGENCE</span><span>CREATION</span></div>
+        <div className="pg-chapter-divider" aria-hidden="true"><span>PERCEPTION</span><span>UNDERSTANDING</span><span>CREATION</span></div>
         <section className="clean-section personal-practice" aria-labelledby="practice-heading"><div className="clean-section-title"><h2 id="practice-heading">What I do</h2></div><div className="practice-grid"><article><span aria-hidden="true">01</span><h3>Software engineering</h3><p>Python, C/C++, data processing and reproducible development workflows.</p></article><article><span aria-hidden="true">02</span><h3>Machine learning &amp; vision</h3><p>Model development, trajectory forecasting, image segmentation and evaluation.</p></article><article><span aria-hidden="true">03</span><h3>Robotic perception</h3><p>Applying computer vision to scene understanding for autonomous systems.</p></article></div></section>
         <section className="clean-section" aria-labelledby="thesis-heading">
           <div className="clean-section-title"><h2 id="thesis-heading">Diploma thesis</h2></div>

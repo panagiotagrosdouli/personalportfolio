@@ -378,3 +378,27 @@ html,body{background:var(--mode-paper);color:var(--mode-ink)}
 .clean-portfolio .pg-companion-guide{right:max(12px,env(safe-area-inset-right));bottom:max(12px,env(safe-area-inset-bottom))}
 @media(max-width:600px){.clean-portfolio .pg-companion-guide .pg-guide-panel{width:min(310px,calc(100vw - 24px));max-height:55vh}.clean-portfolio .pg-guide-actions button{min-height:44px}}
 @media(prefers-reduced-motion:reduce){.clean-portfolio .pg-companion-guide .pg-guide-panel{animation:none}}
+
+/* Shared editorial rhythm across the existing portfolio; no additional visual layers. */
+.clean-portfolio .clean-wrap{max-width:1120px}
+.clean-portfolio .cinematic-hero{padding-block:clamp(54px,7vw,100px) clamp(42px,6vw,76px);gap:clamp(28px,4.4vw,60px)}
+.clean-portfolio .pg-hero-copy{display:flex;flex-direction:column;align-items:flex-start}
+.clean-portfolio .cinematic-hero h1{max-width:12ch;text-shadow:none;line-height:1.04}
+.clean-portfolio .pg-narrative-line{max-width:35ch;line-height:1.5}
+.clean-portfolio .research-intro{max-width:62ch;line-height:1.75}
+.clean-portfolio .pg-hero-copy .pg-world-launch{margin-top:20px;box-shadow:none;background:transparent;color:var(--clean-muted)}
+.clean-portfolio .pg-hero-media{align-items:center;gap:clamp(12px,2vw,24px)}
+.clean-portfolio .pg-profile-portrait{box-shadow:0 12px 30px var(--world-shadow);border-radius:12px}
+.clean-portfolio .clean-section{padding-block:clamp(32px,4.8vw,60px)}
+.clean-portfolio .clean-projects-head{padding-bottom:clamp(20px,3vw,38px)}
+.clean-portfolio .clean-section-title h2,.clean-portfolio .clean-page-title{line-height:1.13}
+.clean-portfolio .pg-chapter-divider{display:flex;align-items:center;justify-content:space-between;gap:16px;color:var(--clean-muted);border-block:1px solid var(--world-border);padding-block:14px;font-size:10px;letter-spacing:.14em}
+.clean-portfolio .pg-chapter-divider span+span::before{content:"";display:inline-block;width:4px;height:4px;border-radius:50%;background:var(--teal);margin-right:12px;vertical-align:middle}
+.clean-portfolio .clean-thesis,.clean-portfolio .research-card{box-shadow:none;transition:border-color .2s ease,transform .2s ease}
+.clean-portfolio .clean-thesis:hover,.clean-portfolio .research-card:hover{box-shadow:none;transform:translateY(-2px)}
+.clean-portfolio .pg-companion-guide .pg-guide-panel{padding:18px;border-radius:12px;line-height:1.55}
+.clean-portfolio .pg-companion-guide .pg-guide-button{box-shadow:0 4px 16px var(--world-shadow)}
+.clean-portfolio .pg-intro-overlay{animation:pg-story-enter .45s ease-out}
+@keyframes pg-story-enter{from{opacity:0}to{opacity:1}}
+@media(max-width:760px){.clean-portfolio .cinematic-hero{padding-block:44px 36px;gap:28px}.clean-portfolio .pg-hero-media{margin-inline:auto}.clean-portfolio .cinematic-hero h1{max-width:none}.clean-portfolio .pg-chapter-divider{gap:6px;letter-spacing:.06em;font-size:9px}.clean-portfolio .pg-chapter-divider span+span::before{margin-right:5px}}
+@media(prefers-reduced-motion:reduce){.clean-portfolio .pg-intro-overlay,.clean-portfolio .clean-projects-head{animation:none}.clean-portfolio .clean-thesis,.clean-portfolio .research-card{transition:none}.clean-portfolio .clean-thesis:hover,.clean-portfolio .research-card:hover{transform:none}}
