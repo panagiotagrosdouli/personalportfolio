@@ -17,7 +17,7 @@ import {
   type RobotRig,
 } from "@/lib/icubModel";
 
-import { walls, lawns, mapToScene, type Beam, type Pose } from "@/lib/portfolioSlam";
+import { walls, lawns, mapToScene, sceneToMap, routeIntersectsFootprint, type Beam, type Pose } from "@/lib/portfolioSlam";
 
 function extractQuadrotorPropellers(root: THREE.Object3D) {
   let mesh: THREE.Mesh | undefined;
@@ -597,8 +597,10 @@ export function CampusFlight({
         };
         const buildingGroup=new THREE.Group();buildingGroup.name="Mapped ECE wings and elevated connector";scene.add(buildingGroup);
         const bridgeMat=material(0xe4e6e1,.05,.79);
+        let routeFootprintOverlap=false;
         const addPrism=(poly:THREE.Vector2[],bottom:number,top:number,name:string)=>{
           if(poly.length<3||Math.abs(THREE.ShapeUtils.area(poly))<1e-5)return;
+          if(bottom<.5&&routeIntersectsFootprint(poly.map(p=>{const q=sceneToMap(p.x,-p.y);return [q.x,q.y] as const;})))routeFootprintOverlap=true;
           const g=new THREE.ExtrudeGeometry(new THREE.Shape(poly),{depth:top-bottom,bevelEnabled:false});
           g.rotateX(-Math.PI/2);g.translate(0,bottom,0);
           const part=new THREE.Mesh(g,[roof,bottom>0?bridgeMat:concrete]);
@@ -663,6 +665,7 @@ export function CampusFlight({
           }
         }
         element.dataset.connectorGeometry="photo-referenced-elevated-approximation";
+        element.dataset.slamFootprintCheck=routeFootprintOverlap?"route-overlaps-ground-mass":"no-sampled-route-overlap";
         // Reference-inspired facade treatment. The plan is mapped; glazing
         // spacing, floor elevations and facade dimensions are illustrative.
         const facadeGroup=new THREE.Group();
