@@ -588,6 +588,77 @@ export function CampusFlight({
           bounds.max.y=9;bounds.expandByScalar(.08);
           obstacles.push({name:"mapped-ece-solid",bounds,triangle});
         }
+        // Reference-inspired facade treatment. The plan is mapped; glazing
+        // spacing, floor elevations and facade dimensions are illustrative.
+        const facadeGroup=new THREE.Group();
+        facadeGroup.name="ECE reference-inspired architectural elevations";
+        scene.add(facadeGroup);
+        const glazing=material(0x53646b,.35,.24);
+        const frameMat=material(0x55595a,.45,.48);
+        const slabMat=material(0xf0eee5,0,.82);
+        const plinthMat=material(0xaaa79e,0,.91);
+        const columnMat=material(0xb45437,.08,.68);
+        const panels: {width:number;height:number;depth:number;x:number;y:number;z:number;angle:number;mat:THREE.Material}[]=[];
+        const addPanel=(width:number,height:number,depth:number,x:number,y:number,z:number,angle:number,mat:THREE.Material)=>panels.push({width,height,depth,x,y,z,angle,mat});
+        // ShapeUtils determines winding so the facade normal is always outward.
+        const clockwise=THREE.ShapeUtils.isClockWise(vertices);
+        for(let i=0;i<vertices.length;i++){
+          const a=vertices[i],b=vertices[(i+1)%vertices.length];
+          const dx=b.x-a.x,dz=-(b.y-a.y),length=Math.hypot(dx,dz);
+          if(length<.35)continue;
+          const tx=dx/length,tz=dz/length;
+          const nx=(clockwise?1:-1)*tz,nz=(clockwise?1:-1)*-tx;
+          const angle=-Math.atan2(tz,tx);
+          const cx=(a.x+b.x)/2,cz=-(a.y+b.y)/2;
+          const band=(y:number,h:number,offset:number,depth:number,mat:THREE.Material)=>addPanel(length,h,depth,cx+nx*offset,y,cz+nz*offset,angle,mat);
+          band(.22,.44,.03,.12,plinthMat);
+          band(4.5,.42,.12,.28,slabMat);
+          band(8.83,.34,.15,.34,slabMat);
+          if(length<2.8)continue;
+          const count=Math.max(1,Math.floor(length/2.5));
+          const pitch=length/count;
+          for(const y of [2.4,6.65]){
+            for(let j=0;j<count;j++){
+              const along=(j+.5)*pitch-length/2;
+              const px=cx+tx*along,pz=cz+tz*along;
+              addPanel(pitch*.83,2.0,.07,px+nx*.055,y,pz+nz*.055,angle,glazing);
+              addPanel(.065,2.06,.095,px+nx*.085,y,pz+nz*.085,angle,frameMat);
+              addPanel(pitch*.83,.055,.095,px+nx*.085,y-.98,pz+nz*.085,angle,frameMat);
+            }
+          }
+        }
+        // Batch all architectural panels by material for inexpensive draw calls.
+        const transform=new THREE.Object3D();
+        for(const mat of [glazing,frameMat,slabMat,plinthMat]){
+          const batch=panels.filter(p=>p.mat===mat);
+          if(!batch.length)continue;
+          const instanced=new THREE.InstancedMesh(new THREE.BoxGeometry(1,1,1),mat,batch.length);
+          batch.forEach((p,i)=>{
+            transform.position.set(p.x,p.y,p.z);transform.rotation.set(0,p.angle,0);
+            transform.scale.set(p.width,p.height,p.depth);transform.updateMatrix();instanced.setMatrixAt(i,transform.matrix);
+          });
+          instanced.instanceMatrix.needsUpdate=true;instanced.computeBoundingSphere();
+          instanced.castShadow=false;instanced.receiveShadow=true;facadeGroup.add(instanced);
+        }
+        // One east-facing representative entrance: inspired by the documented
+        // white canopy and terracotta cylindrical columns, not a surveyed gate.
+        const eastEdges=vertices.map((a,i)=>({a,b:vertices[(i+1)%vertices.length]})).filter(({a,b})=>Math.abs(a.x-b.x)<1.2&&Math.abs(a.y-b.y)>7);
+        eastEdges.sort((p,q)=>(q.a.x+q.b.x)-(p.a.x+p.b.x));
+        const entry=eastEdges[0];
+        if(entry){
+          const x=(entry.a.x+entry.b.x)/2,z=-(entry.a.y+entry.b.y)/2;
+          const width=Math.min(8,Math.abs(entry.a.y-entry.b.y)-1);
+          const canopy=box(3.2,.35,width,x+1.6,4.35,z,slabMat,facadeGroup);
+          const landing=box(3.4,.15,width,x+1.7,.075,z,plinthMat,facadeGroup);
+          canopy.updateWorldMatrix(true,false);landing.updateWorldMatrix(true,false);
+          registerObstacle("reference-entry-canopy",canopy);surfaces.push(canopy,landing);
+          for(const side of [-1,1]){
+            const column=new THREE.Mesh(new THREE.CylinderGeometry(.24,.24,4.1,20),columnMat);
+            column.position.set(x+2.7,2.2,z+side*(width/2-.65));column.castShadow=true;column.receiveShadow=true;
+            facadeGroup.add(column);column.updateWorldMatrix(true,false);registerObstacle("reference-entry-column",column);surfaces.push(column);
+          }
+        }
+        element.dataset.facadeGeometry="reference-inspired-unmeasured";
         const groundExtent=Math.max(110,bounds.getSize(new THREE.Vector2()).length()*2+40);
         box(groundExtent,.15,groundExtent,-groundExtent/4,-.23,0,grass);
         camera.far=Math.max(180,groundExtent*2);camera.updateProjectionMatrix();
