@@ -682,7 +682,8 @@ export function CampusFlight({
           const dx=b.x-a.x,dz=-(b.y-a.y),length=Math.hypot(dx,dz);
           if(length<.35||isBridge(a.clone().lerp(b,.5))||i===22)continue;
           const tx=dx/length,tz=dz/length;
-          const nx=(clockwise?-1:1)*tz,nz=(clockwise?-1:1)*-tx;
+          // The map Y axis becomes negative world Z: account for this reflection.
+          const nx=(clockwise?1:-1)*tz,nz=(clockwise?1:-1)*-tx;
           const angle=-Math.atan2(tz,tx);
           const cx=(a.x+b.x)/2,cz=-(a.y+b.y)/2;
           const band=(y:number,h:number,offset:number,depth:number,mat:THREE.Material)=>addPanel(length,h,depth,cx+nx*offset,y,cz+nz*offset,angle,mat);
@@ -1458,7 +1459,7 @@ export function CampusFlight({
         else if(mode==="right")pilotOrbit=-pilotYaw;
         else if(mode==="free")pilotOrbit=freeOrbit.current.yaw;
         else pilotOrbit=Math.PI/2-pilotYaw;
-        if(mode==="top")cameraGoal.set(drone.position.x,drone.position.y+15,drone.position.z+.01);
+        if(mode==="top")cameraGoal.set(drone.position.x,drone.position.y+Math.max(15,mappedReady?flightLimit*.85:15),drone.position.z+.01);
         else if(mode==="onboard")cameraGoal.set(drone.position.x,drone.position.y+.35,drone.position.z);
         else {
           const pitch=mode==="free"?freeOrbit.current.pitch:0.42;
