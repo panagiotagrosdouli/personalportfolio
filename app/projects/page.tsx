@@ -6,17 +6,18 @@ import { Footer } from "@/components/portfolio/Footer";
 import { projectMap } from "@/data/projects";
 
 const thesis = projectMap["safecrossai"];
-export const metadata: Metadata = { title: "Projects", description: "Completed diploma thesis." };
+const dynnav = projectMap["dynnav"];
+export const metadata: Metadata = { title: "Projects", description: "Diploma thesis and DynNav — selected research in prediction and autonomous navigation." };
 const base = process.env.GITHUB_ACTIONS === "true" ? "/personalportfolio" : "";
 
 export default function ProjectsPage() {
   return (
-    <main className="folio clean-portfolio">
+    <main className="folio clean-portfolio pg-inner">
       <SiteNav />
       <div className="clean-wrap clean-projects-body">
         <header className="clean-projects-head">
           
-          <h1 className="clean-page-title">Projects</h1>
+          <p className="clean-label pg-edition">02 / SELECTED ENGINEERING</p><h1 className="clean-page-title">From questions to engineering.</h1><p>Two research projects, with distinct questions, methods and evidence.</p>
           
         </header>
         <section className="clean-section" aria-label="Diploma thesis">
@@ -31,6 +32,12 @@ export default function ProjectsPage() {
               <span className="clean-link">Thesis overview ↗</span>
             </div>
           </Link>
+        </section>
+        <section className="clean-section pg-project-feature" aria-label="DynNav">
+          <p className="clean-label">Independent robotics research · 2025–present</p>
+          <h2 className="thesis-card-title">{dynnav.title}</h2>
+          <p className="mt-4 max-w-3xl text-sm leading-7 text-[var(--clean-muted)]">{dynnav.overview}</p>
+          <Link href="/research" className="clean-link mt-5 mr-6 inline-block">Research context ↗</Link><a className="clean-link mt-5 inline-block" href={dynnav.repositoryUrl} target="_blank" rel="noreferrer">DynNav repository ↗</a>
         </section>
       </div>
       <Footer />
