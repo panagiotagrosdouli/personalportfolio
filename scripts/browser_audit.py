@@ -191,7 +191,7 @@ def main() -> int:
 
             # Exercise the actual robotics controls in Chromium with normal motion.
             # Capture the accessible optional SLAM experience at desktop and mobile
-            # widths, then verify both its manual controls and the Rosie playback.
+            # widths, then verify manual control and the continuous homepage handoff.
             for name, width in (("desktop", 1440), ("mobile", 390)):
                 page = browser.new_page(viewport={"width": width, "height": 860}, device_scale_factor=1, reduced_motion="no-preference")
                 errors: list[str] = []
@@ -217,13 +217,18 @@ def main() -> int:
                         failures.append(f"robotics [{name}] manual driving toggle failed")
                     page.screenshot(path=str(TARGET / f"robotics-slam-{name}.png"), full_page=False, animations="disabled")
                     page.locator(".pg-intro-top button").click(timeout=5000, force=True)
-                    mission = page.get_by_role("heading", name="Engineering, in motion.")
-                    mission.scroll_into_view_if_needed()
-                    play = page.get_by_role("button", name="Pause motion")
-                    play.wait_for(state="visible", timeout=15000)
-                    page.locator(".pg-model-status").wait_for(state="hidden", timeout=15000)
+                    page.locator(".pg-intro-overlay").wait_for(state="hidden", timeout=5000)
+                    page.wait_for_function(
+                        "() => { const e=document.querySelector('.pg-campus-render'); return e?.dataset.storyScene==='homepage' && Boolean(e?.dataset.dronePosition) && Boolean(e?.dataset.turtlebotPosition) && Boolean(e?.dataset.humanoidPosition); }",
+                        timeout=10000,
+                    )
+                    if not page.get_by_role("heading", name="Panagiota Grosdouli").is_visible():
+                        failures.append(f"cinematic [{name}] portfolio handoff hid the professional identity")
+                    for model, attribute in (("drone", "data-drone-ready"), ("TurtleBot3", "data-turtlebot-ready"), ("humanoid", "data-icub-ready")):
+                        if page.locator(".pg-campus-render").get_attribute(attribute) != "true":
+                            failures.append(f"cinematic [{name}] homepage {model} model did not remain loaded after SLAM")
                     page.wait_for_timeout(1200)
-                    page.screenshot(path=str(TARGET / f"robotics-arm-{name}.png"), full_page=False, animations="disabled")
+                    page.screenshot(path=str(TARGET / f"robotics-homepage-{name}.png"), full_page=False, animations="disabled")
                     if errors:
                         failures.append(f"robotics [{name}] JavaScript errors: {errors[:2]}")
                 except Exception as exc:
