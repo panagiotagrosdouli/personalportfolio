@@ -151,6 +151,8 @@ export function CampusFlight({
     const scene = new THREE.Scene();
     scene.fog = new THREE.Fog(0x9cb6c5, 35, 100);
     const camera = new THREE.PerspectiveCamera(60, 1, 0.1, 180);
+    camera.position.set(0, 3.8, 11);
+    camera.lookAt(0, 1.3, 0);
     scene.add(new THREE.HemisphereLight(0xfff3df, 0x354c56, 2.1));
     const sun = new THREE.DirectionalLight(0xffe6bf, 3);
     sun.position.set(-15, 30, 10);
