@@ -5,7 +5,7 @@ import Image from "next/image";
 import MappedEceView from "./MappedEceView";
 import { campusFrameDistance, campusOverviewWeight } from "@/lib/campusFraming";
 import * as THREE from "three";
-import { ECE_ELEVATION, facadeOutwardNormal } from "@/lib/campusArchitecture";
+import { ECE_ELEVATION, facadeOutwardNormal, matchConnectorAnchors } from "@/lib/campusArchitecture";
 import { createSurfaceMaps, applySurfaceMaps } from "@/lib/campusMaterials";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { RGBELoader } from "three/addons/loaders/RGBELoader.js";
@@ -598,6 +598,9 @@ export function CampusFlight({
         if(data.geometry?.type!=="Polygon"||data.properties?.osm_way!==468190902||!ring||ring.length<4||ring.some(p=>!Number.isFinite(p[0])||!Number.isFinite(p[1])))throw Error("invalid ECE footprint");
         const points=ring.map(([lon,lat])=>new THREE.Vector2((lon-24.91409)*111319.49*Math.cos(41.13966*Math.PI/180),(lat-41.13966)*111319.49));
         const bounds=new THREE.Box2().setFromPoints(points);
+        const anchors=matchConnectorAnchors(points.slice(0,-1));
+        if(!anchors)throw Error("Mapped connector anchors changed; architectural review required");
+        const [innerStart,innerEnd,outerStart,outerEnd]=anchors;
         // Align the local SLAM demonstration within the mapped central opening.
         // Origin corresponds to an inferred courtyard point, not surveyed control.
         points.forEach(p=>{p.x+=3;p.y+=10;});
@@ -610,7 +613,7 @@ export function CampusFlight({
         // corners of that polygon; vertical dimensions remain approximate.
         const vertices=points.slice(0,-1);
         const triangles=THREE.ShapeUtils.triangulateShape(vertices.slice(),[]);
-        const bridgeStart=vertices[0],bridgeEnd=vertices[vertices.length-1];
+        const bridgeStart=vertices[innerStart],bridgeEnd=vertices[innerEnd];
         const axis=bridgeEnd.clone().sub(bridgeStart).normalize();
         const span=bridgeStart.distanceTo(bridgeEnd);
         const along=(p:THREE.Vector2)=>p.clone().sub(bridgeStart).dot(axis);
@@ -641,7 +644,7 @@ export function CampusFlight({
           }
         };
         // Across is positive on the western side for this ordered mapped edge.
-        const westSign=Math.sign(across(vertices[22]))||1;
+        const westSign=Math.sign(across(vertices[outerStart]))||1;
         const isBridge=(p:THREE.Vector2)=>along(p)>0&&along(p)<span&&across(p)*westSign>=-.15;
         for(const [a,b,c] of triangles){
           const tri=[vertices[a],vertices[b],vertices[c]];
@@ -655,7 +658,7 @@ export function CampusFlight({
         const bridgeWindowMat=material(0x38474c,.22,.33);
         const direction=new THREE.Vector2(axis.y,-axis.x).multiplyScalar(westSign);
         const angle=Math.atan2(axis.y,axis.x);
-        const bridgeWidth=Math.min(Math.abs(across(vertices[22])),Math.abs(across(vertices[23])));
+        const bridgeWidth=Math.min(Math.abs(across(vertices[outerStart])),Math.abs(across(vertices[outerEnd])));
         const bridgeRoofMat=material(0x596668,.42,.69);
         const ridge=.32;
         // Two shallow pitched roof panels and regular raised seam detail,
@@ -713,7 +716,7 @@ export function CampusFlight({
         for(let i=0;i<vertices.length;i++){
           const a=vertices[i],b=vertices[(i+1)%vertices.length];
           const dx=b.x-a.x,dz=-(b.y-a.y),length=Math.hypot(dx,dz);
-          if(length<.35||isBridge(a.clone().lerp(b,.5))||i===22)continue;
+          if(length<.35||isBridge(a.clone().lerp(b,.5))||((i===outerStart&&(i+1)%vertices.length===outerEnd)||(i===outerEnd&&(i+1)%vertices.length===outerStart)))continue;
           const tx=dx/length,tz=dz/length;
           // The map Y axis becomes negative world Z: account for this reflection.
           const {x:nx,z:nz}=facadeOutwardNormal(tx,tz,clockwise);
