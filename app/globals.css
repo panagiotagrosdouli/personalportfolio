@@ -575,3 +575,15 @@ html[data-profile-handoff="true"] .pg-narrative-hero{opacity:0;transform:transla
 .pg-skip-link:focus{transform:translateY(0)}
 #main-content:focus{outline:none}
 @media (prefers-reduced-motion:reduce){html{scroll-behavior:auto!important}}
+
+/* Research editorial reading measure and figure framing. */
+.clean-portfolio .clean-projects-body .clean-section>p{max-width:76ch;line-height:1.85}
+.clean-portfolio .clean-projects-body figure{margin-block:2rem}
+.clean-portfolio .clean-projects-body figure>img{display:block;max-height:520px;object-fit:contain;object-position:left center;background:var(--paper)}
+.clean-portfolio .clean-projects-body figcaption{max-width:76ch;font-size:.81rem;line-height:1.65;padding-block:.65rem;border-bottom:1px solid var(--world-border)}
+.clean-portfolio .clean-label{letter-spacing:.13em;font-weight:650}
+.clean-portfolio .clean-link:focus-visible,.clean-portfolio button:focus-visible{outline:2px solid var(--teal);outline-offset:4px}
+.clean-portfolio .pg-metric-grid>div{padding-inline:clamp(0px,1vw,12px);min-width:0}
+.clean-portfolio .pg-metric-grid strong,.pg-telemetry{font-variant-numeric:tabular-nums}
+.clean-portfolio .pg-contact-channel{min-height:84px}
+@media(max-width:600px){.clean-portfolio .clean-projects-body figure{margin-block:1.25rem}.clean-portfolio .clean-projects-body figcaption{font-size:.76rem}.clean-portfolio .clean-link{overflow-wrap:anywhere}.clean-portfolio .pg-contact-channel{min-height:72px}}

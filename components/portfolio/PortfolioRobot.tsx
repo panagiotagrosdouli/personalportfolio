@@ -9,9 +9,9 @@ type EyeRig = { eye: THREE.Group; iris: THREE.Group; side: number };
 
 function makeCompanion() {
   const root = new THREE.Group();
-  const shell = new THREE.MeshPhysicalMaterial({ color: 0xd9dcd8, metalness: 0.12, roughness: 0.48, clearcoat: 0.12, clearcoatRoughness: 0.22 });
+  const shell = new THREE.MeshPhysicalMaterial({ color: 0xe7e8e3, metalness: 0.04, roughness: 0.37, clearcoat: 0.22, clearcoatRoughness: 0.22 });
   const trim = new THREE.MeshPhysicalMaterial({ color: 0x34383b, metalness: 0.7, roughness: 0.42, clearcoat: 0.08 });
-  const ceramic = new THREE.MeshPhysicalMaterial({ color: 0xf8f8f2, metalness: 0.04, roughness: 0.2, clearcoat: 0.72 });
+  const ceramic = new THREE.MeshPhysicalMaterial({ color: 0xf8f8f2, metalness: 0.02, roughness: 0.28, clearcoat: 0.34 });
   const irisMaterial = new THREE.MeshPhysicalMaterial({ color: 0x418c8b, metalness: 0.2, roughness: 0.19, clearcoat: 1 });
   const pupilMaterial = new THREE.MeshBasicMaterial({ color: 0x101b20 });
   const glintMaterial = new THREE.MeshBasicMaterial({ color: 0xffffff });
@@ -251,6 +251,7 @@ export function PortfolioRobot() {
     let visible = false;
     let frame = 0;
     let blinkAt = 0;
+    let nextSaccade=0,microX=0,microY=0,gazeX=0,gazeY=0;
     let previous = 0;
     let elapsed = 0;
     let seenWave = waveRequest.current;
@@ -277,7 +278,7 @@ export function PortfolioRobot() {
       if (seenWave !== waveRequest.current) { seenWave = waveRequest.current; waveStart = time; }
       const waveTime = time - waveStart;
       const motion = reducedMotion.matches ? 0 : 1;
-      const wave = waveTime >= 0 && waveTime < 2.4 ? Math.min(1, waveTime / 0.4, (2.4 - waveTime) / 0.4) * motion : 0;
+      const wave = waveTime >= 0 && waveTime < 2.4 ? THREE.MathUtils.smootherstep(waveTime,0,.46)*(1-THREE.MathUtils.smootherstep(waveTime,1.85,2.4))*motion : 0;
       talking = damp(talking, speaking.current ? motion : 0, 5, dt);
       curiosity = damp(curiosity, proximity * motion, 4, dt);
       attentionX = damp(attentionX, pointer.x, 3.8, dt);
@@ -297,7 +298,7 @@ export function PortfolioRobot() {
       robot.head.rotation.z = damp(robot.head.rotation.z, (-pointer.x * 0.055 + curiosity * 0.035) * motion, 4, dt);
       robot.root.position.y = 0;
       robot.root.rotation.y = damp(robot.root.rotation.y, attentionX * curiosity * 0.035 * motion, 2.8, dt);
-      robot.root.rotation.z = damp(robot.root.rotation.z, (curiosity * attentionX * 0.012 + talking * Math.sin(time * 1.2) * 0.008) * motion, 3.2, dt);
+      robot.root.rotation.z = damp(robot.root.rotation.z, 0, 3.2, dt);
       robot.shoulders[0].rotation.z = -0.13 - Math.sin(time * 0.72) * 0.018 * motion;
       robot.shoulders[1].rotation.z = 0.13 + Math.sin(time * 0.72) * 0.018 * motion + wave * 2.05;
       robot.elbows[0].rotation.x = Math.sin(time * 0.6) * 0.018 * motion - talking * (0.14 + 0.1 * Math.sin(time * 2.2));
@@ -307,14 +308,18 @@ export function PortfolioRobot() {
       const pulse = 1 + (0.012 * Math.sin(time * 1.4) + talking * beat * 0.02) * motion;
       robot.core.scale.set(pulse, pulse, 0.3);
 
+      // Eyes lead the head and converge independently on nearby attention targets.
+      if(time>=nextSaccade){microX=(Math.random()-.5)*.045;microY=(Math.random()-.5)*.035;nextSaccade=time+1.2+Math.random()*1.8;}
+      gazeX=damp(gazeX,pointer.x+microX,19,dt);
+      gazeY=damp(gazeY,pointer.y+microY,19,dt);
       for (const eye of robot.eyes) {
-        const targetX = THREE.MathUtils.clamp((pointer.x * (1 - 0.65 * talking) + portrait) * (eye.side < 0 ? 0.016 : 0.018),-.018,.018);
-        const targetY = THREE.MathUtils.clamp(-pointer.y * (eye.side < 0 ? 0.013 : 0.015),-.015,.015);
+        const targetX = THREE.MathUtils.clamp((gazeX * (1 - 0.65 * talking) + portrait - eye.side*.07*proximity) * (eye.side < 0 ? 0.016 : 0.018),-.018,.018);
+        const targetY = THREE.MathUtils.clamp(-gazeY * (eye.side < 0 ? 0.013 : 0.015),-.015,.015);
         eye.iris.position.x = damp(eye.iris.position.x, targetX*motion, 13, dt);
         eye.iris.position.y = damp(eye.iris.position.y, targetY*motion, 13, dt);
         const blinkPhase = time - blinkAt;
         const blink = !reducedMotion.matches && blinkPhase > 0 && blinkPhase < 0.17
-          ? Math.sin((blinkPhase / 0.17) * Math.PI)
+          ? (blinkPhase<.065?THREE.MathUtils.smootherstep(blinkPhase,0,.065):1-THREE.MathUtils.smootherstep(blinkPhase,.065,.17))
           : 0;
         eye.eye.scale.y = 1 - blink * 0.91;
       }

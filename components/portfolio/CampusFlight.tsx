@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import Image from "next/image";
 import MappedEceView from "./MappedEceView";
 import * as THREE from "three";
+import { createSurfaceMaps, applySurfaceMaps } from "@/lib/campusMaterials";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { RGBELoader } from "three/addons/loaders/RGBELoader.js";
 import {
@@ -196,11 +197,12 @@ export function CampusFlight({
     const camera = new THREE.PerspectiveCamera(60, 1, 0.1, 180);
     camera.position.set(0, 3.8, 11);
     camera.lookAt(0, 1.3, 0);
-    scene.add(new THREE.HemisphereLight(0xe5efff, 0x77766b, 1.45));
-    const sun = new THREE.DirectionalLight(0xfff4e4, 2.8);
-    sun.position.set(-15, 30, 10);
+    scene.add(new THREE.HemisphereLight(0xe1edff, 0x8c8270, 0.85));
+    const sun = new THREE.DirectionalLight(0xffeed9, 3.1);
+    sun.position.set(-28, 38, 19);
     sun.castShadow = true;
-    sun.shadow.mapSize.set(1024, 1024);
+    sun.shadow.mapSize.set(window.innerWidth>=900?2048:1024,window.innerWidth>=900?2048:1024);
+    sun.shadow.normalBias=.035;
     sun.shadow.camera.left = -55;
     sun.shadow.camera.right = 55;
     sun.shadow.camera.top = 55;
@@ -215,6 +217,12 @@ export function CampusFlight({
     const roof = material(0xa6a7a1, 0.05, 0.83);
     const road = material(0x646461, 0, 0.96);
     const grass = material(0x737c48, 0, 0.98);
+    const concreteMaps=createSurfaceMaps("concrete",5,renderer.capabilities.getMaxAnisotropy());
+    const asphaltMaps=createSurfaceMaps("asphalt",11,renderer.capabilities.getMaxAnisotropy());
+    const grassMaps=createSurfaceMaps("grass",13,renderer.capabilities.getMaxAnisotropy());
+    applySurfaceMaps(road,asphaltMaps,18,.035);
+    applySurfaceMaps(grass,grassMaps,28,.045);
+    applySurfaceMaps(roof,concreteMaps,5,.018);
     const box = (
       width: number,
       height: number,
@@ -286,11 +294,8 @@ export function CampusFlight({
     concreteTexture.wrapT = THREE.RepeatWrapping;
     concreteTexture.repeat.set(4, 2);
     const labWall = new THREE.MeshStandardMaterial({ color: 0xffffff, map: concreteTexture, bumpMap: concreteTexture, bumpScale: 0.006, roughness: 0.83 });
-    concrete.map = concreteTexture.clone();
-    concrete.map.repeat.set(7, 5);
-    concrete.bumpMap = concrete.map;
-    concrete.bumpScale = 0.008;
-    concrete.needsUpdate = true;
+    applySurfaceMaps(concrete,concreteMaps,6,.012);
+    for(const maps of [concreteMaps,asphaltMaps,grassMaps]){maps.color.dispose();maps.height.dispose();}
     const labFloor = new THREE.MeshStandardMaterial({ color: 0x929996, map: concreteTexture, bumpMap: concreteTexture, bumpScale: 0.012, metalness: 0.08, roughness: 0.72 });
     const labGlass = new THREE.MeshPhysicalMaterial({ color: 0x45646a, metalness: 0.24, roughness: 0.18, transmission: 0, transparent: true, opacity: 0.7, side: THREE.DoubleSide });
     const facadeGlass = new THREE.MeshPhysicalMaterial({ color: 0x7f989b, metalness: 0.34, roughness: 0.21, transmission: 0, transparent: true, opacity: 0.78 });
@@ -521,6 +526,8 @@ export function CampusFlight({
     const illustrativeObstacles = new Set(obstacles.slice(illustrativeObstacleStart));
     const illustrativeSurfaces = new Set(surfaces.slice(illustrativeSurfaceStart));
     const treeMaterial = material(0x536343, 0, 0.96);
+    const foliageGeometry=new THREE.IcosahedronGeometry(1,2);
+    const foliageMaterials=[treeMaterial,material(0x65774b,0,.98),material(0x465b3c,0,.94)];
     const trunkMaterial = material(0x6a5546);
     for (let index = 0; index < 24; index += 1) {
       const x = (index % 2 ? 1 : -1) * (8 + (index % 3) * 1.8);
@@ -532,14 +539,20 @@ export function CampusFlight({
       );
       if (obstacles.some((obstacle) => foliageBounds.intersectsBox(obstacle.bounds))) continue;
       const trunk = box(0.22, 1.4, 0.22, x, 0.7, z, trunkMaterial);
-      const tree = new THREE.Mesh(new THREE.IcosahedronGeometry(1.2, 2), treeMaterial);
-      tree.scale.y = 1.45;
-      tree.position.set(x, 2.5, z);
-      tree.castShadow = true;
-      scene.add(tree);
-      surfaces.push(trunk, tree);
+      const crown = new THREE.Group();
+      crown.position.set(x,2.4,z);
+      scene.add(crown);
+      for(let j=0;j<7;j++){
+        const a=j*2.399963+index*.73,radius=j===0?0:.61;
+        const lobe=new THREE.Mesh(foliageGeometry,foliageMaterials[(j+index)%3]);
+        lobe.position.set(Math.cos(a)*radius,j===0?.34:.13*Math.sin(a),Math.sin(a)*radius);
+        lobe.scale.set(.58+.12*Math.sin(a*2),.82+.14*Math.cos(a),.62);
+        lobe.castShadow=true;lobe.receiveShadow=true;crown.add(lobe);
+        surfaces.push(lobe);
+        registerObstacle(`tree-canopy-${index}-${j}`,lobe,.04);
+      }
+      surfaces.push(trunk);
       registerObstacle(`tree-trunk-${index}`, trunk);
-      registerObstacle(`tree-canopy-${index}`, tree, 0.04);
     }
 
     const drone = new THREE.Group();
@@ -1113,12 +1126,15 @@ export function CampusFlight({
 
     const maxPoints = 12000;
     const pointPositions = new Float32Array(maxPoints * 3);
+    const pointColors = new Float32Array(maxPoints * 3);
+    const pointColor = new THREE.Color();
     const pointGeometry = new THREE.BufferGeometry();
     pointGeometry.setAttribute("position", new THREE.BufferAttribute(pointPositions, 3));
+    pointGeometry.setAttribute("color",new THREE.BufferAttribute(pointColors,3));
     pointGeometry.setDrawRange(0, 0);
     const pointCloud = new THREE.Points(
       pointGeometry,
-      new THREE.PointsMaterial({ color: 0xb3c2ba, size: 0.095, transparent: true, opacity: 0.68, sizeAttenuation: true }),
+      new THREE.PointsMaterial({ color: 0xffffff, vertexColors:true, size: 0.075, transparent: true, opacity: 0.68, sizeAttenuation: true }),
     );
     pointCloud.frustumCulled = false;
     scene.add(pointCloud);
@@ -1495,10 +1511,13 @@ export function CampusFlight({
           rayData.set([origin.x, origin.y, origin.z, point.x, point.y, point.z], index * 6);
           if (pointCount < maxPoints) {
             pointPositions.set([point.x, point.y, point.z], pointCount * 3);
+            pointColor.setHSL(.52-.39*THREE.MathUtils.clamp(point.y/18,0,1),.68,.56);
+            pointColors.set([pointColor.r,pointColor.g,pointColor.b],pointCount*3);
             pointCount += 1;
           }
         }
         pointGeometry.attributes.position.needsUpdate = true;
+        pointGeometry.attributes.color.needsUpdate = true;
         pointGeometry.setDrawRange(0, pointCount);
         element.dataset.pointCloudSamples = String(pointCount);
         element.dataset.architectureHits = String(architectureHits);
@@ -1552,7 +1571,8 @@ export function CampusFlight({
         element.dataset.cameraSubject = "humanoid";
         cameraGoal.set(humanoid.root.position.x + 3.2, 2.7, humanoid.root.position.z + 4.7);
         camera.position.lerp(cameraGoal, 1 - Math.exp(-4 * dt));
-        camera.lookAt(humanoid.root.position.x, 1.05, humanoid.root.position.z);
+        cinematicLook.set(humanoid.root.position.x,1.05,humanoid.root.position.z);
+        cinematicTarget.lerp(cinematicLook,1-Math.exp(-3.2*dt));camera.lookAt(cinematicTarget);
         sun.intensity = 2.9;
       } else if (slamActive && mobileRig) {
         element.dataset.storyScene = "slam";
@@ -1577,7 +1597,8 @@ export function CampusFlight({
           cameraGoal.set(robot.position.x,12,robot.position.z+.01);
           if(cameraClear(cameraGoal))camera.position.lerp(cameraGoal,1-Math.exp(-3.4*dt));
         }
-        camera.lookAt(robot.position.x, 0.5, robot.position.z);
+        cinematicLook.set(robot.position.x,.5,robot.position.z);
+        cinematicTarget.lerp(cinematicLook,1-Math.exp(-5*dt));camera.lookAt(cinematicTarget);
         element.dataset.slamCamera=slamCameraMode;
         sun.intensity = 2.75;
       } else {

@@ -1,0 +1,27 @@
+name: Regenerate dependency lockfile for review
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - package.json
+      - package-lock.json
+      - .github/workflows/lockfile-review.yml
+permissions:
+  contents: read
+jobs:
+  regenerate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm install --global npm@11.6.2
+      - run: npm install --package-lock-only --legacy-peer-deps --ignore-scripts
+      - run: npm ci --legacy-peer-deps
+      - run: npm run lint && npm run typecheck && npm test && npm run build
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: regenerated-package-lock
+          path: package-lock.json

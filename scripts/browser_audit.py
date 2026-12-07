@@ -171,6 +171,9 @@ def main() -> int:
                         if scroll_width > viewport_width + 3: failures.append(f"{route} [{width}] horizontal overflow: {scroll_width} > {viewport_width}")
                         if broken_images: failures.append(f"{route} [{width}] image load failures: {broken_images[:3]}")
                         if errors: failures.append(f"{route} [{width}] JavaScript errors: {errors[:2]}")
+                        if name in ("mobile", "desktop"):
+                            slug = route.strip("/").replace("/", "-") or "home"
+                            page.screenshot(path=str(TARGET / f"visual-{slug}-{name}-initial.png"), full_page=True, animations="disabled")
                         if route in CAPTURE and name in ("mobile", "desktop"):
                             page.screenshot(path=str(TARGET / f"{CAPTURE[route]}-{name}.png"), full_page=True, animations="disabled")
                         toggle = page.get_by_role("button", name="Dark mode")
@@ -185,6 +188,9 @@ def main() -> int:
                             page.reload(wait_until="domcontentloaded")
                             if page.evaluate("document.documentElement.dataset.theme") != expected:
                                 failures.append(f"{route} [{width}] theme persistence failed")
+                        if name in ("mobile", "desktop"):
+                            slug = route.strip("/").replace("/", "-") or "home"
+                            page.screenshot(path=str(TARGET / f"visual-{slug}-{name}-alternate.png"), full_page=True, animations="disabled")
                         search = page.get_by_role("button", name="Search portfolio")
                         search.click()
                         dialog = page.get_by_role("dialog")
