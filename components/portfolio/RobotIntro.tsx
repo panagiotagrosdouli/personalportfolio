@@ -200,7 +200,7 @@ export function RobotIntro() {
         mapDirty=true;
         observedCells=map.reduce((count,value)=>count+(Math.abs(value)>.2?1:0),0);
         if(engineeringRef.current){
-          const image=cameraFrame(truth);
+          const image=cameraFrame(sim.scanPose);
           edgeCount=image.features;
           if(cameraContext&&cameraPixels){cameraPixels.data.set(image.rgb);cameraContext.putImageData(cameraPixels,0,0);}
           if(edgeContext&&edgePixels){edgePixels.data.set(image.edges);edgeContext.putImageData(edgePixels,0,0);}
@@ -355,7 +355,7 @@ export function RobotIntro() {
     setAutomatic(false);
     manualRef.current = enabled;
     doneAtRef.current = 0;
-    if(!enabled){setStage(0);setRun(value=>value+1);setStats({scans:0,cells:0,error:0,drift:0,edges:0,velocity:0,limited:false,rmse:0,waypoint:0,simTime:0,blocked:0,support:0,recovery:0,recovering:false});}
+    if(!enabled){setStage(0);setRun(value=>value+1);setStats({scans:0,cells:0,error:0,drift:0,edges:0,velocity:0,limited:false,rmse:0,waypoint:0,simTime:0,blocked:0,support:0,observability:0,recovery:0,recovering:false});}
     setManual(enabled);
     keys.current.clear();
   };
