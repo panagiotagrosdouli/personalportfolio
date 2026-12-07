@@ -1555,7 +1555,7 @@ export function CampusFlight({
 
       origin.set(0, 0.24, 0).applyQuaternion(drone.quaternion).add(drone.position);
       scene.updateMatrixWorld(true);
-      if (introMode.current && modelReady && now - lastScan > 100 && (motionAllowed || pointCount === 0)) {
+      if (introMode.current && modelReady && now - lastScan > (reducedResolution?250:100) && (motionAllowed || pointCount === 0)) {
         lastScan = now;
         scanNumber++;
         for (let index = 0; index < beamsPerScan; index += 1) {
@@ -1705,7 +1705,7 @@ export function CampusFlight({
       element.dataset.droneCollision = droneCollision;
       element.dataset.cameraCollision = cameraCollision;
       element.dataset.collisionFrames = String(collisionFrames);
-      renderer.shadowMap.needsUpdate = now-lastShadowUpdate>=(reducedResolution?1250:100);
+      renderer.shadowMap.needsUpdate = now-lastShadowUpdate>=(reducedResolution?4000:100);
       if(renderer.shadowMap.needsUpdate)lastShadowUpdate=now;
       if(introMode.current&&mappedReady&&element.dataset.flightCamera==="campus-overview"){
         camera.updateMatrixWorld(true);
@@ -1722,6 +1722,7 @@ export function CampusFlight({
         element.dataset.campusFullyFramed=String(allInFront&&maxX<.95&&maxY<.95);
       }else element.dataset.campusFullyFramed="false";
       renderer.render(scene, camera);
+      element.dispatchEvent(new CustomEvent('pg-rendered-frame',{bubbles:true}));
       element.dataset.frameMs = frameMs.toFixed(1);
       if(now-lastMetricsUpdate>=1000){
         lastMetricsUpdate=now;
