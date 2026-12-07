@@ -306,6 +306,8 @@ export function CampusFlight({
     let disposed = false;
     let humanoid: ICubRig | undefined;
     let mobileRig: RobotRig | undefined;
+    let refreshStatic = () => {};
+    let ambientDroneFlying = false;
     element.dataset.droneReady = "loading";
     element.dataset.icubReady = "loading";
     element.dataset.turtlebotReady = "loading";
@@ -342,6 +344,7 @@ export function CampusFlight({
         drone.add(model);
         element.dataset.droneReady = "true";
         modelReady = true;
+        refreshStatic();
       },
       undefined,
       () => {
@@ -354,7 +357,8 @@ export function CampusFlight({
     void loadICub(basePath).then((rig) => {
       if (disposed) return;
       humanoid = rig;
-      rig.root.position.set(2.8, 0, -2.2);
+      rig.root.scale.setScalar(1.12);
+      rig.root.position.set(1.65, 0, -0.4);
       rig.root.rotation.y = Math.PI / 2;
       rig.root.traverse((object) => {
         if (object instanceof THREE.Mesh) {
@@ -364,6 +368,7 @@ export function CampusFlight({
       });
       scene.add(rig.root);
       element.dataset.icubReady = "true";
+      refreshStatic();
     }).catch(() => { element.dataset.icubReady = "false"; });
 
     void loadTurtlebot3(basePath).then((rig) => {
@@ -380,6 +385,7 @@ export function CampusFlight({
       robot.add(rig.root);
       robot.visible = true;
       element.dataset.turtlebotReady = "true";
+      refreshStatic();
     }).catch(() => { element.dataset.turtlebotReady = "false"; });
 
     const poseListener = (event: Event) => {
@@ -506,15 +512,37 @@ export function CampusFlight({
         }
       } else {
         const seconds = motionAllowed ? (now - ambientStart) / 1000 : 0;
-        const scroll = motionAllowed ? window.scrollY : 0;
-        drone.position.set(
-          Math.sin(seconds * 0.16 + scroll * 0.0005) * 3.4,
-          3.4 + Math.sin(seconds * 0.23) * 0.35,
-          -1 + Math.cos(seconds * 0.12) * 2,
-        );
-        drone.rotation.set(-0.05 * Math.cos(seconds * 0.16), 0.32 + Math.sin(seconds * 0.11) * 0.16, 0.06 * Math.sin(seconds * 0.16));
+        const scrollOffset = motionAllowed ? window.scrollY * 0.00022 : 0;
+        const cycle = seconds % 26;
+        let progress = 0;
+        let startX = 4;
+        let startZ = -5;
+        let endX = -4;
+        let endZ = 4;
+        if (cycle < 10) {
+          progress = THREE.MathUtils.smoothstep(cycle, 0, 10);
+          ambientDroneFlying = motionAllowed;
+        } else if (cycle < 16) {
+          progress = 1;
+          ambientDroneFlying = false;
+        } else if (cycle < 24) {
+          progress = 1 - THREE.MathUtils.smoothstep(cycle, 16, 24);
+          startX = -4;
+          startZ = 4;
+          endX = 4;
+          endZ = -5;
+          ambientDroneFlying = motionAllowed;
+        } else {
+          progress = 0;
+          ambientDroneFlying = false;
+        }
+        const x = THREE.MathUtils.lerp(startX, endX, progress) + scrollOffset;
+        const z = THREE.MathUtils.lerp(startZ, endZ, progress);
+        drone.position.set(x, 3.7 + Math.sin(progress * Math.PI) * 0.28, z);
+        drone.rotation.set(-0.07 * (1 - 2 * progress), 0.32 + progress * 0.25, 0.08 * Math.sin(progress * Math.PI * 2));
       }
 
+      const activeChapter = motionAllowed ? chapter : 0;
       const perceptionReveal = introMode.current && motionAllowed ? THREE.MathUtils.smoothstep(progress, 0.48, 0.92) : 0;
       concrete.transparent = true;
       concrete.opacity = 1 - perceptionReveal * 0.72;
@@ -535,7 +563,6 @@ export function CampusFlight({
 
       if (humanoid) {
         const elapsed = start ? (now - start) / 1000 : (now - ambientStart) / 1000;
-        const activeChapter = motionAllowed ? chapter : 0;
         const chapterAttention = (activeChapter - 2) * 0.08;
         const greeting = introPlayed && elapsed > 5.4 && elapsed < 9;
         animateICub(humanoid, elapsed, motionAllowed ? pointerX * 0.65 + chapterAttention : 0, greeting);
@@ -543,24 +570,27 @@ export function CampusFlight({
       if (mobileRig) {
         const seconds = motionAllowed ? (now - ambientStart) / 1000 : 0;
         let yaw = 0;
+        let moving = false;
         if (slamActive && slamPose) {
           robotTarget.set((slamPose.x - 450) * 0.012, 0, (slamPose.y - 250) * 0.012);
           yaw = -slamPose.a;
+          moving = true;
         } else {
-          const scrollPhase = motionAllowed ? window.scrollY / Math.max(1, document.documentElement.scrollHeight) * Math.PI * 2 : 0;
-          const phase = seconds * 0.16 + scrollPhase;
-          robotTarget.set(Math.sin(phase) * 3.7, 0, Math.cos(phase) * 2.6);
-          yaw = -Math.atan2(Math.cos(phase) * 2.6, Math.cos(phase) * 3.7);
+          const chapters = [[3.8, 2.4], [2.4, -1.6], [-2.4, 1.8], [3.2, -2.2], [-3.6, 0.4]];
+          const waypoint = chapters[activeChapter] ?? chapters[0];
+          robotTarget.set(waypoint[0], 0, waypoint[1]);
+          moving = robot.position.distanceTo(robotTarget) > 0.08;
+          yaw = moving ? -Math.atan2(robotTarget.x - robot.position.x, robotTarget.z - robot.position.z) : robot.rotation.y;
         }
         robot.position.lerp(robotTarget, slamActive ? 0.28 : 0.055);
         robotEuler.set(0, yaw, 0);
         robotQuaternion.setFromEuler(robotEuler);
         robot.quaternion.slerp(robotQuaternion, slamActive ? 0.28 : 0.055);
-        animateTurtlebot3(mobileRig, seconds, motionAllowed);
+        animateTurtlebot3(mobileRig, seconds, moving);
       }
 
-      if (!introMode.current && motionAllowed) rotorParts.forEach((rotor, index) => {
-        rotor.rotation.z = now * 0.018 * (index % 2 ? -1 : 1);
+      if (!introMode.current && ambientDroneFlying) rotorParts.forEach((rotor, index) => {
+        rotor.rotation.z = now * 0.045 * (index % 2 ? -1 : 1);
       });
 
       origin.copy(drone.position);
@@ -595,7 +625,6 @@ export function CampusFlight({
         );
         camera.lookAt(drone.position.x, Math.max(1, drone.position.y - 2.1), drone.position.z - 4);
       } else {
-        const activeChapter = motionAllowed ? chapter : 0;
         const perspective = (activeChapter - 2) * 0.22;
         cameraGoal.set(perspective, 3.8, 11);
         camera.position.lerp(cameraGoal, 0.025);
@@ -606,6 +635,7 @@ export function CampusFlight({
       if (document.visibilityState === "visible" && motionAllowed) frame = requestAnimationFrame(draw);
     };
 
+    refreshStatic = () => { if (!motionAllowed && document.visibilityState === "visible" && !frame) frame = requestAnimationFrame(draw); };
     frame = requestAnimationFrame(draw);
     document.addEventListener("visibilitychange", resume);
     return () => {
