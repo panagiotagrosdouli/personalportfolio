@@ -75,6 +75,7 @@ def main() -> int:
     failures: list[str] = []
     summary: list[dict[str, object]] = []
     page_count = 0
+    performance: dict[str, float] = {}
 
     try:
         with sync_playwright() as pw:
@@ -92,6 +93,14 @@ def main() -> int:
                     try:
                         response = page.goto(origin + route, wait_until="domcontentloaded", timeout=25000)
                         page.wait_for_timeout(170)
+                        navigation_metrics = page.evaluate("""() => {
+                          const nav = performance.getEntriesByType('navigation')[0];
+                          const paint = performance.getEntriesByType('paint');
+                          return {
+                            dom_content_loaded_ms: nav ? Math.round(nav.domContentLoadedEventEnd) : 0,
+                            first_contentful_paint_ms: Math.round(paint.find(entry => entry.name === 'first-contentful-paint')?.startTime || 0)
+                          };
+                        }""")
                         # Do not let an offscreen lazy image hold up the whole route matrix.
                         # Loaded images are decoded before capture; incomplete images are
                         # checked below and remain visible as browser-rendered placeholders.
@@ -151,7 +160,7 @@ def main() -> int:
                             page.keyboard.press("Tab")
                             if not page.evaluate("Boolean(document.activeElement && (document.activeElement.matches('a,button,input')))"):
                                 failures.append(f"{route} [{width}] first keyboard focus is not interactive")
-                        summary.append({"route": route, "viewport": width, "http": status, "h1": h1, "overflow_px": max(scroll_width-viewport_width,0), "page_errors": len(errors), "broken_images": len(broken_images)})
+                        summary.append({"route": route, "viewport": width, "http": status, "h1": h1, "overflow_px": max(scroll_width-viewport_width,0), "page_errors": len(errors), "broken_images": len(broken_images), **navigation_metrics})
                         page_count += 1
                     except Exception as exc:
                         failures.append(f"{route} [{width}] browser exception: {exc}")
@@ -176,7 +185,7 @@ def main() -> int:
             for name, width in (("desktop", 1440), ("mobile", 390)):
                 page = browser.new_page(viewport={"width": width, "height": 860}, device_scale_factor=1, reduced_motion="no-preference")
                 errors: list[str] = []
-                page.add_init_script('sessionStorage.setItem("pg-cinematic-intro-v1","done")')
+                page.add_init_script('try{sessionStorage.setItem("pg-cinematic-intro-v1","done")}catch{}')
                 page.on("pageerror", lambda exc: errors.append(str(exc)))
                 try:
                     response = page.goto(origin + "/", wait_until="domcontentloaded", timeout=25000)
@@ -188,8 +197,9 @@ def main() -> int:
                         failures.append(f"robotics [{name}] SLAM diagnostics are not visible")
                     engineering = page.get_by_role("button", name="Engineering details", exact=True)
                     engineering.click(timeout=5000, force=True)
-                    if engineering.get_attribute("aria-expanded") != "true":
+                    if page.get_by_role("button", name="Hide engineering details", exact=True).get_attribute("aria-expanded") != "true":
                         failures.append(f"robotics [{name}] engineering detail toggle failed to open")
+                    page.screenshot(path=str(TARGET / f"robotics-engineering-{name}.png"), full_page=False, animations="disabled")
                     page.get_by_role("button", name="Hide engineering details", exact=True).click(timeout=5000, force=True)
                     # Take control before the short reference route reaches its final pose.
                     page.get_by_role("button", name="Drive simulation", exact=True).click(timeout=5000, force=True)
@@ -212,10 +222,12 @@ def main() -> int:
                     page.close()
             # Verify skip and replay without carrying the automatic first-visit transition into this control test.
             controls = browser.new_page(viewport={"width": 1280, "height": 800}, reduced_motion="no-preference")
-            controls.add_init_script('sessionStorage.setItem("pg-cinematic-intro-v1","done")')
+            controls.add_init_script('try{sessionStorage.setItem("pg-cinematic-intro-v1","done")}catch{}')
             try:
                 controls.goto(origin + "/", wait_until="domcontentloaded", timeout=25000)
-                controls.wait_for_function("() => document.querySelector('.pg-campus-render')?.dataset.droneReady === 'true'", timeout=15000)
+                controls.wait_for_function("() => document.querySelector('.pg-campus-render')?.dataset.droneReady !== 'loading'", timeout=15000)
+                if controls.locator(".pg-campus-render").get_attribute("data-drone-ready") != "true":
+                    failures.append("cinematic [skip-replay] local drone asset failed to load")
                 controls.wait_for_function("() => document.querySelector('.pg-campus-flight--ambient canvas')", timeout=10000)
                 controls.locator(".pg-world-replay").click(timeout=10000, force=True)
                 controls.locator(".pg-flight-skip").wait_for(state="visible", timeout=10000)
@@ -225,7 +237,13 @@ def main() -> int:
                 controls.locator(".pg-flight-skip").wait_for(state="visible", timeout=10000)
                 controls.locator(".pg-flight-skip").click(timeout=10000)
             except Exception as exc:
-                failures.append(f"cinematic [skip-replay] interaction exception: {exc}")
+                state = controls.evaluate("""() => {
+                  const host = document.querySelector('.pg-campus-render');
+                  return {flight: Boolean(document.querySelector('.pg-flight-skip')),
+                    ambient: Boolean(document.querySelector('.pg-campus-flight--ambient canvas')),
+                    drone: host?.dataset.droneReady || 'missing', stage: document.querySelector('.pg-intro-overlay')?.dataset.stage || 'none'};
+                }""")
+                failures.append(f"cinematic [skip-replay] interaction exception: {exc}; state: {state}")
             finally:
                 controls.close()
 
@@ -240,12 +258,12 @@ def main() -> int:
                 record_video_dir=str(video_dir),
                 record_video_size={"width": 1280, "height": 720},
             )
-            cinematic_context.add_init_script('sessionStorage.removeItem("pg-cinematic-intro-v1")')
+            cinematic_context.add_init_script('try{sessionStorage.removeItem("pg-cinematic-intro-v1")}catch{}')
             cinematic = cinematic_context.new_page()
             cinematic_errors: list[str] = []
             cinematic_asset_responses: list[tuple[str, int]] = []
             cinematic.on("pageerror", lambda exc: cinematic_errors.append(str(exc)))
-            cinematic.on("response", lambda response: cinematic_asset_responses.append((response.url, response.status)) if response.url.endswith("university_workshop_1k.hdr") else None)
+            cinematic.on("response", lambda response: cinematic_asset_responses.append((response.url, response.status)) if response.url.endswith(("university_workshop_1k.hdr", "drone.glb", "model.urdf")) else None)
             video = cinematic.video
             try:
                 response = cinematic.goto(origin + "/", wait_until="domcontentloaded", timeout=25000)
@@ -253,7 +271,9 @@ def main() -> int:
                     failures.append("cinematic [desktop] homepage did not return HTTP 200")
                 cinematic.locator(".pg-flight-skip").wait_for(state="visible", timeout=12000)
                 render_host = cinematic.locator(".pg-campus-render")
-                cinematic.wait_for_function("() => document.querySelector('.pg-campus-render')?.dataset.droneReady === 'true'", timeout=10000)
+                cinematic.wait_for_function("() => document.querySelector('.pg-campus-render')?.dataset.droneReady !== 'loading'", timeout=10000)
+                if render_host.get_attribute("data-drone-ready") != "true":
+                    failures.append("cinematic [desktop] local drone model failed to load")
                 cinematic.wait_for_function("() => document.querySelector('.pg-campus-render')?.dataset.environmentReady !== 'loading'", timeout=10000)
                 if cinematic.locator(".pg-campus-render").get_attribute("data-environment-ready") != "true":
                     failures.append(f"cinematic [HDRI] environment failed to load; asset responses: {cinematic_asset_responses}")
@@ -284,7 +304,15 @@ def main() -> int:
                 if cinematic_errors:
                     failures.append(f"cinematic [desktop] JavaScript errors: {cinematic_errors[:3]}")
             except Exception as exc:
-                failures.append(f"cinematic [desktop] interaction exception: {exc}")
+                state = cinematic.evaluate("""() => {
+                  const host = document.querySelector('.pg-campus-render');
+                  return {flight: Boolean(document.querySelector('.pg-flight-skip')),
+                    intro: Boolean(document.querySelector('.pg-intro-overlay')),
+                    ambient: Boolean(document.querySelector('.pg-campus-flight--ambient canvas')),
+                    drone: host?.dataset.droneReady || 'missing', humanoid: host?.dataset.icubReady || 'missing',
+                    environment: host?.dataset.environmentReady || 'missing', storage: sessionStorage.getItem('pg-cinematic-intro-v1')};
+                }""")
+                failures.append(f"cinematic [desktop] interaction exception: {exc}; state: {state}; assets: {cinematic_asset_responses}; errors: {cinematic_errors[:2]}")
             finally:
                 cinematic.close()
                 if video:
@@ -295,7 +323,7 @@ def main() -> int:
                 cinematic_context.close()
 
             chapters = browser.new_page(viewport={"width": 1440, "height": 900}, reduced_motion="reduce")
-            chapters.add_init_script('sessionStorage.setItem("pg-cinematic-intro-v1","done")')
+            chapters.add_init_script('try{sessionStorage.setItem("pg-cinematic-intro-v1","done")}catch{}')
             try:
                 chapters.goto(origin + "/", wait_until="domcontentloaded", timeout=25000)
                 chapters.get_by_role("heading", name="Diploma thesis").scroll_into_view_if_needed()
@@ -309,18 +337,61 @@ def main() -> int:
             finally:
                 chapters.close()
 
+            # Check the same living campus world on desktop while scrolling, then
+            # return to the actual hero so the screenshot shows the integrated name,
+            # portrait, humanoid, drone and mobile robot together.
+            desktop_motion = browser.new_page(viewport={"width": 1440, "height": 900}, reduced_motion="no-preference")
+            desktop_motion.add_init_script('try{sessionStorage.setItem("pg-cinematic-intro-v1","done")}catch{}')
+            try:
+                desktop_motion.goto(origin + "/", wait_until="domcontentloaded", timeout=25000)
+                desktop_motion.wait_for_function(
+                    "() => { const e=document.querySelector('.pg-campus-render'); return e && e.dataset.droneReady!=='loading' && e.dataset.turtlebotReady!=='loading' && e.dataset.icubReady!=='loading'; }",
+                    timeout=25000,
+                )
+                for model, attribute in (("drone", "data-drone-ready"), ("TurtleBot3", "data-turtlebot-ready"), ("iCub", "data-icub-ready")):
+                    if desktop_motion.locator(".pg-campus-render").get_attribute(attribute) != "true":
+                        failures.append(f"cinematic [desktop homepage] local {model} model failed to load")
+                desktop_motion.wait_for_function(
+                    "() => { const e=document.querySelector('.pg-campus-render'); return Boolean(e?.dataset.dronePosition && e?.dataset.turtlebotPosition); }",
+                    timeout=10000,
+                )
+                start_positions = desktop_motion.evaluate("() => { const e=document.querySelector('.pg-campus-render'); return [e.dataset.dronePosition,e.dataset.turtlebotPosition]; }")
+                thesis_top = desktop_motion.locator("#thesis-heading").evaluate("el => Math.round(el.getBoundingClientRect().top + window.scrollY)")
+                desktop_motion.evaluate("y => window.scrollTo(0,y-80)", thesis_top)
+                desktop_motion.wait_for_timeout(1800)
+                chapter_positions = desktop_motion.evaluate("() => { const e=document.querySelector('.pg-campus-render'); return [e.dataset.dronePosition,e.dataset.turtlebotPosition]; }")
+                if start_positions[0] == chapter_positions[0]:
+                    failures.append("cinematic [desktop scroll] drone did not change trajectory with scroll/time")
+                if start_positions[1] == chapter_positions[1]:
+                    failures.append("cinematic [desktop scroll] TurtleBot did not follow the thesis chapter")
+                desktop_motion.screenshot(path=str(TARGET / "12-scroll-driven-homepage-robotics.png"), full_page=False, animations="disabled")
+                desktop_motion.evaluate("window.scrollTo(0,0)")
+                desktop_motion.wait_for_timeout(400)
+                desktop_motion.screenshot(path=str(TARGET / "13-living-homepage-robotics-desktop.png"), full_page=False, animations="disabled")
+            except Exception as exc:
+                failures.append(f"cinematic [desktop homepage] interaction exception: {exc}")
+            finally:
+                desktop_motion.close()
+
             mobile_context = browser.new_context(
                 viewport={"width": 390, "height": 844},
                 device_scale_factor=1,
                 reduced_motion="no-preference",
             )
-            mobile_context.add_init_script('sessionStorage.setItem("pg-cinematic-intro-v1","done")')
+            mobile_context.add_init_script('try{sessionStorage.setItem("pg-cinematic-intro-v1","done")}catch{}')
             mobile = mobile_context.new_page()
             try:
                 mobile.goto(origin + "/", wait_until="domcontentloaded", timeout=25000)
                 mobile.wait_for_function(
-                    "() => { const e=document.querySelector('.pg-campus-render'); return e?.dataset.droneReady==='true' && e?.dataset.turtlebotReady==='true' && e?.dataset.icubReady==='true'; }",
+                    "() => { const e=document.querySelector('.pg-campus-render'); return e && e.dataset.droneReady!=='loading' && e.dataset.turtlebotReady!=='loading' && e.dataset.icubReady!=='loading'; }",
                     timeout=25000,
+                )
+                for model, attribute in (("drone", "data-drone-ready"), ("TurtleBot3", "data-turtlebot-ready"), ("iCub", "data-icub-ready")):
+                    if mobile.locator(".pg-campus-render").get_attribute(attribute) != "true":
+                        failures.append(f"cinematic [mobile] local {model} model failed to load")
+                mobile.wait_for_function(
+                    "() => { const e=document.querySelector('.pg-campus-render'); return Boolean(e?.dataset.dronePosition && e?.dataset.turtlebotPosition); }",
+                    timeout=10000,
                 )
                 if mobile.locator(".pg-campus-render").get_attribute("data-environment-ready") != "true":
                     failures.append("cinematic [mobile] HDRI environment failed to load")
@@ -331,18 +402,33 @@ def main() -> int:
                 mobile.mouse.move(24, 420)
                 mobile.wait_for_timeout(500)
                 humanoid_left = mobile.evaluate("() => (document.querySelector('.pg-campus-render')?.dataset.humanoidAttention || '').split(',').map(Number)")
+                pointer_left = mobile.locator(".pg-campus-render").get_attribute("data-pointer-x")
                 mobile.mouse.move(366, 420)
                 mobile.wait_for_timeout(500)
                 humanoid_right = mobile.evaluate("() => (document.querySelector('.pg-campus-render')?.dataset.humanoidAttention || '').split(',').map(Number)")
+                pointer_right = mobile.locator(".pg-campus-render").get_attribute("data-pointer-x")
                 if len(humanoid_left) != 4 or len(humanoid_right) != 4 or sum((a-b)**2 for a,b in zip(humanoid_left, humanoid_right)) ** 0.5 < 0.025:
-                    failures.append("cinematic [mobile] humanoid head did not respond to visitor pointer movement")
-                mobile.wait_for_timeout(1200)
+                    failures.append(f"cinematic [mobile] humanoid head did not respond to visitor pointer movement; pointer {pointer_left} → {pointer_right}, head {humanoid_left} → {humanoid_right}")
+                thesis_top = mobile.locator("#thesis-heading").evaluate("el => Math.round(el.getBoundingClientRect().top + window.scrollY)")
+                mobile.evaluate("y => window.scrollTo(0,y-50)", thesis_top)
+                mobile.wait_for_timeout(1800)
                 after = mobile.evaluate("() => { const e=document.querySelector('.pg-campus-render'); return [e.dataset.dronePosition,e.dataset.turtlebotPosition]; }")
                 if not before[0] or before[0] == after[0]:
                     failures.append("cinematic [mobile] homepage drone did not move after load")
                 if not before[1] or before[1] == after[1]:
                     failures.append("cinematic [mobile] homepage TurtleBot did not move after load")
                 mobile.screenshot(path=str(TARGET / "09-living-homepage-mobile.png"), full_page=True)
+                mobile_fps = mobile.evaluate("""() => new Promise(resolve => {
+                  let start = 0, frames = 0;
+                  const sample = time => {
+                    if (!start) start = time;
+                    frames += 1;
+                    if (time - start >= 1500) resolve(Math.round((frames - 1) * 1000 / (time - start)));
+                    else requestAnimationFrame(sample);
+                  };
+                  requestAnimationFrame(sample);
+                })""")
+                performance["homepage_mobile_animation_fps"] = float(mobile_fps)
                 if mobile.evaluate("document.documentElement.scrollWidth > window.innerWidth + 3"):
                     failures.append("cinematic [mobile] homepage overflows the viewport")
             except Exception as exc:
@@ -385,6 +471,12 @@ def main() -> int:
     finally:
         server.shutdown()
         server.server_close()
+    dom_loaded = sorted(int(item["dom_content_loaded_ms"]) for item in summary if item.get("dom_content_loaded_ms"))
+    fcp = sorted(int(item["first_contentful_paint_ms"]) for item in summary if item.get("first_contentful_paint_ms"))
+    if dom_loaded:
+        performance["median_dom_content_loaded_ms"] = float(dom_loaded[len(dom_loaded) // 2])
+    if fcp:
+        performance["median_first_contentful_paint_ms"] = float(fcp[len(fcp) // 2])
     record = {
         "tested_commit": tested_commit,
         "routes": len(routes),
@@ -393,11 +485,12 @@ def main() -> int:
         "screenshots": sorted(x.name for x in TARGET.glob("*.png")),
         "failures": failures,
         "checks": summary,
+        "performance": performance,
         "scope": "chromium static export smoke; not a Lighthouse audit or external link availability guarantee",
     }
     (TARGET / "audit.json").write_text(json.dumps(record, indent=2), encoding="utf-8")
     (TARGET / "TESTED_COMMIT.txt").write_text(tested_commit + "\n", encoding="utf-8")
-    print(json.dumps({key: record[key] for key in ["tested_commit","routes","viewport_count","page_loads","screenshots","failures"]}, indent=2))
+    print(json.dumps({key: record[key] for key in ["tested_commit","routes","viewport_count","page_loads","screenshots","performance","failures"]}, indent=2))
     return 1 if failures else 0
 
 

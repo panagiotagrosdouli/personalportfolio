@@ -469,6 +469,7 @@ export function CampusFlight({
     window.addEventListener("pg-intro-stage", sceneListener);
     const onPointerMove = (event: PointerEvent) => {
       pointerX = (event.clientX / window.innerWidth) * 2 - 1;
+      element.dataset.pointerX = pointerX.toFixed(3);
     };
     window.addEventListener("pointermove", onPointerMove, { passive: true });
     const chapterNodes = Array.from(document.querySelectorAll(".pg-narrative-hero,.pg-mission,#thesis-heading,.clean-experience,.folio-contact-band"));

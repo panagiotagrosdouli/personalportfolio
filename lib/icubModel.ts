@@ -177,9 +177,9 @@ const greetingStartedAt = new WeakMap<ICubRig, number>();
 const greetingOrigin = new WeakMap<ICubRig, THREE.Vector3>();
 
 export function animateICub(rig: ICubRig, elapsedSeconds: number, pointerX = 0, greeting = false) {
+  if (!greetingOrigin.has(rig)) greetingOrigin.set(rig, rig.root.position.clone());
   if (greeting && !greetingStartedAt.has(rig)) {
     greetingStartedAt.set(rig, elapsedSeconds);
-    greetingOrigin.set(rig, rig.root.position.clone());
   }
   if (!greeting) greetingStartedAt.delete(rig);
   const greetingTime = greeting ? elapsedSeconds - (greetingStartedAt.get(rig) ?? elapsedSeconds) : 0;
