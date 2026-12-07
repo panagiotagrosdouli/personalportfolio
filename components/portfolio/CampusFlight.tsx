@@ -567,27 +567,76 @@ export function CampusFlight({
         if(data.geometry?.type!=="Polygon"||data.properties?.osm_way!==468190902||!ring||ring.length<4||ring.some(p=>!Number.isFinite(p[0])||!Number.isFinite(p[1])))throw Error("invalid ECE footprint");
         const points=ring.map(([lon,lat])=>new THREE.Vector2((lon-24.91409)*111319.49*Math.cos(41.13966*Math.PI/180),(lat-41.13966)*111319.49));
         const bounds=new THREE.Box2().setFromPoints(points);
-        const center=bounds.getCenter(new THREE.Vector2());
-        // Keep the synthetic landing and courtyard east of the mapped mass.
-        points.forEach(p=>{p.x-=bounds.max.x+13;p.y-=center.y;});
+        // Align the local SLAM demonstration within the mapped central opening.
+        // Origin corresponds to an inferred courtyard point, not surveyed control.
+        points.forEach(p=>{p.x+=3;p.y+=10;});
         const geometry=new THREE.ExtrudeGeometry(new THREE.Shape(points),{depth:9,bevelEnabled:false});
         geometry.rotateX(-Math.PI/2);
-        const mesh=new THREE.Mesh(geometry,[roof,concrete]);mesh.castShadow=true;mesh.receiveShadow=true;mesh.name="OSM ECE footprint · assumed height";
+        
         illustrativeObjects.forEach(object=>{object.visible=false;});
         for(let i=obstacles.length-1;i>=0;i--)if(illustrativeObstacles.has(obstacles[i]))obstacles.splice(i,1);
         for(let i=surfaces.length-1;i>=0;i--)if(illustrativeSurfaces.has(surfaces[i]))surfaces.splice(i,1);
-        scene.add(mesh);surfaces.push(mesh);
-        // Triangulate the horizontal footprint, then use triangular prisms.
-        // A rectangle enclosing each triangle is only a broad phase; the
-        // projected collision box must also overlap the actual plan triangle.
-        const triangles=THREE.ShapeUtils.triangulateShape(points.slice(0,-1),[]);
+        // The uploaded aerial photograph shows the long western connector
+        // elevated on slender green supports. Its mapped plan is part of the
+        // single OSM polygon. Infer the connector span from the two inner
+        // corners of that polygon; vertical dimensions remain approximate.
         const vertices=points.slice(0,-1);
+        const triangles=THREE.ShapeUtils.triangulateShape(vertices.slice(),[]);
+        const bridgeStart=vertices[0],bridgeEnd=vertices[vertices.length-1];
+        const axis=bridgeEnd.clone().sub(bridgeStart).normalize();
+        const span=bridgeStart.distanceTo(bridgeEnd);
+        const along=(p:THREE.Vector2)=>p.clone().sub(bridgeStart).dot(axis);
+        const across=(p:THREE.Vector2)=>{const d=p.clone().sub(bridgeStart);return d.x*axis.y-d.y*axis.x;};
+        const clip=(poly:THREE.Vector2[],f:(p:THREE.Vector2)=>number)=>{
+          const out:THREE.Vector2[]=[];
+          for(let i=0;i<poly.length;i++){
+            const a=poly[i],b=poly[(i+1)%poly.length],fa=f(a),fb=f(b);
+            if(fa>=-1e-7)out.push(a.clone());
+            if((fa>1e-7&&fb< -1e-7)||(fa< -1e-7&&fb>1e-7))out.push(a.clone().lerp(b,fa/(fa-fb)));
+          }
+          return out;
+        };
+        const buildingGroup=new THREE.Group();buildingGroup.name="Mapped ECE wings and elevated connector";scene.add(buildingGroup);
+        const bridgeMat=material(0xe4e6e1,.05,.79);
+        const addPrism=(poly:THREE.Vector2[],bottom:number,top:number,name:string)=>{
+          if(poly.length<3||Math.abs(THREE.ShapeUtils.area(poly))<1e-5)return;
+          const g=new THREE.ExtrudeGeometry(new THREE.Shape(poly),{depth:top-bottom,bevelEnabled:false});
+          g.rotateX(-Math.PI/2);g.translate(0,bottom,0);
+          const part=new THREE.Mesh(g,[roof,bottom>0?bridgeMat:concrete]);
+          part.name=name;part.castShadow=true;part.receiveShadow=true;buildingGroup.add(part);part.updateWorldMatrix(true,false);surfaces.push(part);
+          for(const [a,b,c] of THREE.ShapeUtils.triangulateShape(poly.slice(),[])){
+            const tri=new THREE.Triangle(...[a,b,c].map(i=>new THREE.Vector3(poly[i].x,0,-poly[i].y)) as [THREE.Vector3,THREE.Vector3,THREE.Vector3]);
+            const bb=new THREE.Box3().setFromPoints([tri.a,tri.b,tri.c]);bb.min.y=bottom;bb.max.y=top;bb.expandByScalar(.08);
+            obstacles.push({name,bounds:bb,triangle:tri});
+          }
+        };
+        // Across is positive on the western side for this ordered mapped edge.
+        const westSign=Math.sign(across(vertices[22]))||1;
+        const isBridge=(p:THREE.Vector2)=>along(p)>0&&along(p)<span&&across(p)*westSign>=-.15;
         for(const [a,b,c] of triangles){
-          const triangle=new THREE.Triangle(...[a,b,c].map(i=>new THREE.Vector3(vertices[i].x,0,-vertices[i].y)) as [THREE.Vector3,THREE.Vector3,THREE.Vector3]);
-          const bounds=new THREE.Box3().setFromPoints([triangle.a,triangle.b,triangle.c]);
-          bounds.max.y=9;bounds.expandByScalar(.08);
-          obstacles.push({name:"mapped-ece-solid",bounds,triangle});
+          const tri=[vertices[a],vertices[b],vertices[c]];
+          addPrism(clip(tri,p=>-along(p)),0,9,"mapped-north-wing");
+          addPrism(clip(tri,p=>along(p)-span),0,9,"mapped-south-wing");
+          const middle=clip(clip(tri,p=>along(p)),p=>span-along(p));
+          addPrism(clip(middle,p=>-across(p)*westSign),0,9,"mapped-wing-return");
+          addPrism(clip(middle,p=>across(p)*westSign),3.3,6.35,"mapped-elevated-connector");
         }
+        geometry.dispose();
+        const supportMat=material(0x35645c,.48,.55);
+        const bridgeWindowMat=material(0x38474c,.22,.33);
+        const direction=new THREE.Vector2(axis.y,-axis.x).multiplyScalar(westSign);
+        const angle=Math.atan2(axis.x,axis.y);
+        for(let t=2;t<span-1;t+=3.1){
+          const p=bridgeStart.clone().addScaledVector(axis,t);
+          for(const offset of [.5,3.8]){
+            const q=p.clone().addScaledVector(direction,offset);
+            const support=box(.16,3.3,.16,q.x,1.65,-q.y,supportMat,buildingGroup);
+            support.updateWorldMatrix(true,false);registerObstacle("connector-support",support);surfaces.push(support);
+          }
+          const q=p.clone().addScaledVector(direction,.015);
+          const win=box(.54,1.85,.06,q.x,4.85,-q.y,bridgeWindowMat,buildingGroup);win.rotation.y=angle;win.updateWorldMatrix(true,false);
+        }
+        element.dataset.connectorGeometry="photo-referenced-elevated-approximation";
         // Reference-inspired facade treatment. The plan is mapped; glazing
         // spacing, floor elevations and facade dimensions are illustrative.
         const facadeGroup=new THREE.Group();
@@ -605,7 +654,7 @@ export function CampusFlight({
         for(let i=0;i<vertices.length;i++){
           const a=vertices[i],b=vertices[(i+1)%vertices.length];
           const dx=b.x-a.x,dz=-(b.y-a.y),length=Math.hypot(dx,dz);
-          if(length<.35)continue;
+          if(length<.35||isBridge(a.clone().lerp(b,.5))||i===22)continue;
           const tx=dx/length,tz=dz/length;
           const nx=(clockwise?-1:1)*tz,nz=(clockwise?-1:1)*-tx;
           const angle=-Math.atan2(tz,tx);
@@ -680,7 +729,7 @@ export function CampusFlight({
         // Study guide p.122 shows a road west of both buildings, turning
         // around the south wing. This is a schematic alignment only:
         // no surveyed road centerline or entrance gate has been obtained.
-        const planBounds=new THREE.Box3().setFromObject(mesh);
+        const planBounds=new THREE.Box3().setFromObject(buildingGroup);
         const roadWest=planBounds.min.x-7;
         const roadSouth=planBounds.max.z+9;
         const roadNorth=planBounds.min.z-10;
@@ -708,18 +757,20 @@ export function CampusFlight({
         element.dataset.roadGeometry="study-guide-schematic";
         element.dataset.facadeGeometry="reference-inspired-unmeasured";
         const groundExtent=Math.max(110,bounds.getSize(new THREE.Vector2()).length()*2+40);
-        box(groundExtent,.15,groundExtent,-groundExtent/4,-.23,0,grass);
+        box(groundExtent,.15,groundExtent,0,-.23,0,grass);
+        // Paved central circulation zone, inferred from the aerial image.
+        const plaza=box(19,.035,16,0,.005,0,paving);surfaces.push(plaza);
         camera.far=Math.max(180,groundExtent*2);camera.updateProjectionMatrix();
         scene.fog=new THREE.Fog(0xb9cbd4,Math.max(75,groundExtent*.65),Math.max(170,groundExtent*1.6));
-        mesh.geometry.computeBoundingBox();
-        const mappedBounds=new THREE.Box3().setFromObject(mesh);
+
+        const mappedBounds=new THREE.Box3().setFromObject(buildingGroup);
         const west=mappedBounds.min.x-8,east=mappedBounds.max.x+8;
         const north=mappedBounds.min.z-8,south=mappedBounds.max.z+8;
         const altitude=mappedBounds.max.y+9;
         flightLimit=Math.max(42,Math.abs(west)+10,Math.abs(north)+10,Math.abs(south)+10);
         surveyRoute.splice(0,surveyRoute.length,
-          new THREE.Vector3(0,.18,30),
-          new THREE.Vector3(0,altitude,30),
+          new THREE.Vector3(0,.18,4),
+          new THREE.Vector3(0,altitude,4),
           new THREE.Vector3(east,altitude,south),
           new THREE.Vector3(west,altitude,south),
           new THREE.Vector3(west,altitude,north),
@@ -727,6 +778,7 @@ export function CampusFlight({
           new THREE.Vector3(east,altitude,4),
           new THREE.Vector3(0,altitude,4),
           new THREE.Vector3(0,4,4));
+        drone.position.copy(surveyRoute[0]);
         element.dataset.surveyGeometry="mapped-bounds";
         mappedReady=true;element.dataset.campusGeometry="osm-footprint-assumed-height";refreshStatic();
       }).catch(()=>{if(!disposed)element.dataset.campusGeometry="illustrative-fallback";});
