@@ -198,8 +198,8 @@ export function CampusFlight({
     const camera = new THREE.PerspectiveCamera(48, 1, 0.1, 180);
     camera.position.set(0, 3.8, 11);
     camera.lookAt(0, 1.3, 0);
-    scene.add(new THREE.HemisphereLight(0xe5efff, 0x77766b, 1.45));
-    const sun = new THREE.DirectionalLight(0xfff4e4, 2.8);
+    scene.add(new THREE.HemisphereLight(0xe5efff, 0x77766b, 1.1));
+    const sun = new THREE.DirectionalLight(0xfff4e4, 2.3);
     sun.position.set(-15, 30, 10);
     sun.castShadow = true;
     sun.shadow.mapSize.set(1024, 1024);
@@ -216,7 +216,7 @@ export function CampusFlight({
     const concrete = material(0xe9e7df, 0, 0.86);
     const roof = material(0xa6a7a1, 0.05, 0.83);
     const road = material(0x646461, 0, 0.96);
-    const grass = material(0x737c48, 0, 0.98);
+    const grass = material(0x69785f, 0, 0.98);
     const box = (
       width: number,
       height: number,
@@ -300,7 +300,7 @@ export function CampusFlight({
           const v = y / size;
           // Low-amplitude, tileable mineral variation avoids a visible sine
           // pattern while keeping the reference facade light and matte.
-          const grain = noise(u, v, 8) * 2.1 + noise(u, v, 24) * 1.25 + noise(u, v, 64) * 0.7;
+          const grain = noise(u, v, 8) * 4.8 + noise(u, v, 24) * 3.2 + noise(u, v, 64) * 1.7;
           image.data[index] = THREE.MathUtils.clamp(channels[0] + grain + 0.25, 0, 255);
           image.data[index + 1] = THREE.MathUtils.clamp(channels[1] + grain, 0, 255);
           image.data[index + 2] = THREE.MathUtils.clamp(channels[2] + grain - 0.35, 0, 255);
@@ -318,7 +318,7 @@ export function CampusFlight({
     concrete.map = concreteTexture.clone();
     concrete.map.repeat.set(7, 5);
     concrete.bumpMap = concrete.map;
-    concrete.bumpScale = 0.008;
+    concrete.bumpScale = 0.012;
     concrete.needsUpdate = true;
     const labFloor = new THREE.MeshStandardMaterial({ color: 0x929996, map: concreteTexture, bumpMap: concreteTexture, bumpScale: 0.012, metalness: 0.08, roughness: 0.72 });
     const labGlass = new THREE.MeshPhysicalMaterial({ color: 0x45646a, metalness: 0.24, roughness: 0.18, transmission: 0, transparent: true, opacity: 0.7, side: THREE.DoubleSide });
@@ -439,6 +439,7 @@ export function CampusFlight({
     const illustrativeSurfaceStart = surfaces.length;
     const windowPanes: THREE.Matrix4[] = [];
     const windowFrames: THREE.Matrix4[] = [];
+    const facadeBands: THREE.Matrix4[] = [];
     const windowObject = new THREE.Object3D();
     const addWindowPart = (target: THREE.Matrix4[], x: number, y: number, z: number, width: number, height: number, depth: number, rotationY: number) => {
       windowObject.position.set(x, y, z);
@@ -468,6 +469,11 @@ export function CampusFlight({
       const floors = Math.floor(height / 2.8);
       for (let floor = 0; floor < floors; floor += 1) {
         const windowY = 1.35 + floor * 2.8;
+        const bandY = 0.18 + floor * 2.8;
+        for (const sign of [-1, 1]) {
+          addWindowPart(facadeBands, x, bandY, z + sign * (depth / 2 + 0.08), width + 0.04, 0.12, 0.22, 0);
+          addWindowPart(facadeBands, x + sign * (width / 2 + 0.08), bandY, z, depth + 0.04, 0.12, 0.22, Math.PI / 2);
+        }
         for (let offset = -width / 2 + 1.7; offset < width / 2 - 1.2; offset += 2.65) {
           for (const sign of [-1, 1]) {
             const frontZ = z + sign * (depth / 2 + 0.045);
@@ -495,19 +501,24 @@ export function CampusFlight({
     }
     const paneInstances = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), facadeGlass, windowPanes.length);
     const frameInstances = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), labSteel, windowFrames.length);
+    const bandInstances = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), material(0xc3c2bb, 0, 0.86), facadeBands.length);
     windowPanes.forEach((matrix, index) => {
       paneInstances.setMatrixAt(index, matrix);
       const shade = 0.94 + ((index * 7) % 6) * 0.012;
       paneInstances.setColorAt(index, new THREE.Color().setRGB(shade * 0.97, shade, shade * 1.015));
     });
     windowFrames.forEach((matrix, index) => frameInstances.setMatrixAt(index, matrix));
+    facadeBands.forEach((matrix, index) => bandInstances.setMatrixAt(index, matrix));
     paneInstances.instanceMatrix.needsUpdate = true;
     if (paneInstances.instanceColor) paneInstances.instanceColor.needsUpdate = true;
     frameInstances.instanceMatrix.needsUpdate = true;
+    bandInstances.instanceMatrix.needsUpdate = true;
     paneInstances.receiveShadow = true;
     frameInstances.castShadow = true;
     frameInstances.receiveShadow = true;
-    scene.add(paneInstances, frameInstances);
+    bandInstances.castShadow = true;
+    bandInstances.receiveShadow = true;
+    scene.add(paneInstances, frameInstances, bandInstances);
 
     // Campus wayfinding: textual labels identify the two documented buildings.
     const addCampusSign = (label:string,x:number,z:number) => {
@@ -564,8 +575,8 @@ export function CampusFlight({
     const illustrativeSurfaces = new Set(surfaces.slice(illustrativeSurfaceStart));
     const treeMaterial = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.96 });
     const trunkMaterial = material(0x756658, 0, 0.98);
-    const foliageGeometry = new THREE.SphereGeometry(1, 16, 11);
-    const foliageInstances = new THREE.InstancedMesh(foliageGeometry, treeMaterial, 24 * 3);
+    const foliageGeometry = new THREE.SphereGeometry(1, 14, 9);
+    const foliageInstances = new THREE.InstancedMesh(foliageGeometry, treeMaterial, 24 * 6);
     foliageInstances.name = "Varied broadleaf canopy clusters";
     foliageInstances.castShadow = true;
     foliageInstances.receiveShadow = true;
@@ -590,11 +601,13 @@ export function CampusFlight({
       surfaces.push(trunk);
       registerObstacle(`tree-trunk-${index}`, trunk);
       const tint = new THREE.Color().setHSL(0.27 + (index % 5) * 0.004, 0.16, 0.40 + (index % 3) * 0.018);
-      for (let cluster = 0; cluster < 3; cluster += 1) {
-        const height = canopyHeight * (0.56 + cluster * 0.13);
-        const spread = 0.58 + ((index + cluster * 3) % 4) * 0.045;
-        const offsetX = cluster === 0 ? 0 : (cluster === 1 ? -1 : 1) * (0.23 + (index % 3) * 0.045);
-        const offsetZ = cluster === 2 ? 0.13 : -0.08;
+      for (let cluster = 0; cluster < 6; cluster += 1) {
+        const layer = Math.floor(cluster / 3);
+        const spoke = cluster % 3;
+        const height = canopyHeight * (layer === 0 ? 0.62 : 0.82);
+        const spread = (layer === 0 ? 0.48 : 0.38) + ((index + cluster * 3) % 4) * 0.035;
+        const offsetX = layer === 0 && spoke === 0 ? 0 : Math.cos(spoke * Math.PI * 2 / 3) * (layer === 0 ? 0.32 : 0.23);
+        const offsetZ = layer === 0 && spoke === 0 ? 0.08 : Math.sin(spoke * Math.PI * 2 / 3) * (layer === 0 ? 0.32 : 0.23);
         foliageTransform.position.set(x + offsetX, height, z + offsetZ);
         foliageTransform.rotation.set(0, ((index * 17 + cluster * 31) % 360) * Math.PI / 180, 0);
         foliageTransform.scale.set(spread, 0.92 + ((index + cluster) % 3) * 0.06, spread * (0.94 + (cluster % 2) * 0.08));
@@ -1349,10 +1362,13 @@ export function CampusFlight({
       if (!ambientStart) ambientStart = now;
       const frameMs = lastRenderFrame ? Math.max(0, now - lastRenderFrame) : 16.7;
       lastRenderFrame = now;
-      const dt = Math.min(0.1, frameMs / 1000);
+      // The WebGL renderer may be software-limited to a few frames per second.
+      // Preserve elapsed time for the survey while keeping visual easing stable.
+      const motionDt = Math.min(0.35, frameMs / 1000);
+      const dt = Math.min(0.1, motionDt);
       if (frameMs > 50) slowFrames += 1; else slowFrames = Math.max(0, slowFrames - 1);
       if (!reducedResolution && slowFrames >= 3) {
-        reducedResolution = true; renderer.setPixelRatio(0.65); resize();
+        reducedResolution = true; renderer.setPixelRatio(0.48); resize();
         // Software rendering or a constrained GPU: prioritize interaction over dynamic shadows.
         renderer.shadowMap.enabled=false;
         element.dataset.renderQuality="adaptive-low";
@@ -1403,25 +1419,28 @@ export function CampusFlight({
         if(!pilotRef.current){
           if(previouslyManual){surveyVelocity.copy(pilotVelocity);pilotInitialized=false;previouslyManual=false;}
           if(start && motionAllowed && !referenceDialog.current?.open && flightElapsed > 700 && surveyIndex < surveyRoute.length){
-            surveyDelta.subVectors(surveyRoute[surveyIndex],drone.position);
-            const distance=surveyDelta.length();
-            // Advance through a waypoint while retaining momentum. Requiring a
-            // near-stop at every corner made the survey feel like a sequence
-            // of unrelated camera marks instead of one continuous flight.
-            const finalApproach = surveyIndex === surveyRoute.length - 1;
-            if(distance < (finalApproach ? 0.055 : 0.42) && (!finalApproach || surveyVelocity.length() < 0.18)){
-              surveyIndex++;
-            }else{
-              surveyDelta.multiplyScalar(Math.min(5, distance*2)/Math.max(distance,1e-6));
-              surveyVelocity.lerp(surveyDelta,1-Math.exp(-3*dt));
-              pilotCandidate.copy(drone.position).addScaledVector(surveyVelocity,dt);
+            // Integrate several small collision-checked steps when a frame is
+            // late. This keeps the drone attached to its swept route without
+            // slowing the complete survey to a fraction of wall-clock time.
+            const steps=Math.max(1,Math.ceil(motionDt/(1/30)));
+            const stepDt=motionDt/steps;
+            for(let step=0;step<steps&&surveyIndex<surveyRoute.length;step++){
+              surveyDelta.subVectors(surveyRoute[surveyIndex],drone.position);
+              const distance=surveyDelta.length();
+              const finalApproach=surveyIndex===surveyRoute.length-1;
+              if(distance<(finalApproach ? 0.055 : 0.42)&&(!finalApproach||surveyVelocity.length()<.18)){
+                surveyIndex++;
+                continue;
+              }
+              surveyDelta.multiplyScalar(Math.min(5,distance*2)/Math.max(distance,1e-6));
+              surveyVelocity.lerp(surveyDelta,1-Math.exp(-3*stepDt));
+              pilotCandidate.copy(drone.position).addScaledVector(surveyVelocity,stepDt);
               if(droneLocalBounds)pilotBounds.copy(droneLocalBounds).translate(pilotCandidate).expandByScalar(.15);
               else pilotBounds.setFromCenterAndSize(pilotCandidate,new THREE.Vector3(2,1,2));
-              // The launch pad is the intentional support surface during vertical lift-off.
               surveyBlocked=obstacles.some(obstacle=>!(obstacle.name==="takeoff-pad-roof"&&(surveyIndex===1||surveyIndex>=surveyRoute.length-2))&&intersectsObstacle(pilotBounds,obstacle));
               if(!surveyBlocked){drone.position.copy(pilotCandidate);surveyBlockedTime=0;}
-              else {surveyVelocity.set(0,0,0);surveyBlockedTime+=dt;}
-              if(surveyBlockedTime>2){pilotRef.current=true;setPilot(true);setFlightHud("Survey blocked · Manual recovery required");surveyBlockedTime=0;}
+              else {surveyVelocity.set(0,0,0);surveyBlockedTime+=stepDt;}
+              if(surveyBlockedTime>2){pilotRef.current=true;setPilot(true);setFlightHud("Survey blocked · Manual recovery required");surveyBlockedTime=0;break;}
             }
           }
           element.dataset.surveyWaypoint=String(surveyIndex-1);
@@ -1634,21 +1653,27 @@ export function CampusFlight({
       } else if (introMode.current) {
         // Follow the takeoff and landing, but during the survey use a wide
         // aerial composition derived from the actual mapped bounds and aspect.
-        const overview=mappedReady?Math.min(1,Math.max(0,(progress-.06)/.16),Math.max(0,(.94-progress)/.14)):0;
+        // Follow the launch closely, widen to an oblique campus survey, then
+        // return to a landing follow. The previous blend parked the camera on
+        // a near-nadir campus view for most of the route and lost the drone.
+        const overview=mappedReady
+          ? THREE.MathUtils.smoothstep(progress,.08,.28)*(1-THREE.MathUtils.smoothstep(progress,.72,.9))
+          : 0;
         const blend=overview*overview*(3-2*overview);
-        cameraGoal.set(drone.position.x+3*(1-progress),drone.position.y+1.6+.8*progress,drone.position.z+4+4.5*progress);
-        cinematicLook.set(drone.position.x,Math.max(1,drone.position.y-.65),drone.position.z-.8);
+        cameraGoal.set(drone.position.x+3*(1-progress),drone.position.y+4.2,drone.position.z+10);
+        cinematicLook.set(drone.position.x,drone.position.y,drone.position.z);
         if(blend>0){
           const halfFov=THREE.MathUtils.degToRad(camera.fov/2);
           const limitingFov=Math.min(halfFov,Math.atan(Math.tan(halfFov)*camera.aspect));
-          const distance=campusOverviewRadius*1.65/Math.tan(limitingFov);
+          const distance=campusOverviewRadius*1.12/Math.tan(limitingFov);
           // Portrait screens require a much higher eye position than desktop.
           const requiredFar=distance+campusOverviewRadius*3;
           if(camera.far<requiredFar){camera.far=requiredFar;camera.updateProjectionMatrix();}
           const angle=-Math.PI*.35+progress*Math.PI*.65;
-          const eye=new THREE.Vector3(campusOverview.x+Math.cos(angle)*distance*.50,campusOverview.y+distance*.88,campusOverview.z+Math.sin(angle)*distance*.50);
+          const eye=new THREE.Vector3(campusOverview.x+Math.cos(angle)*distance*.72,campusOverview.y+distance*.42,campusOverview.z+Math.sin(angle)*distance*.72);
           cameraGoal.lerp(eye,blend);
-          cinematicLook.lerp(campusOverview,blend);
+          const overviewLook=drone.position.clone().lerp(campusOverview,.35);
+          cinematicLook.lerp(overviewLook,blend);
         }
         camera.position.lerp(cameraGoal,1-Math.exp(-2.2*dt));
         cinematicTarget.lerp(cinematicLook,1-Math.exp(-3*dt));
