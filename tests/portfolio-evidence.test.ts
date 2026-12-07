@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { featuredStudies } from "../data/featuredResearch";
 import { projectMedia } from "../data/projectMedia";
-import { projectMap, projects } from "../data/projects";
+import { publicRoutes } from "../data/publicRoutes";
+import { projects } from "../data/projects";
 
 describe("portfolio research integrity", () => {
   it("uses a unique four-study editorial selection", () => {
@@ -9,14 +10,10 @@ describe("portfolio research integrity", () => {
     expect(new Set(featuredStudies.map(study => study.href)).size).toBe(featuredStudies.length);
   });
   it("links only to supported static research routes", () => {
-    const fixedRoutes = new Set([
-      "/projects/predictive-ros2-delivery-robot",
-      "/projects/ros2-risk-aware-navigation",
-    ]);
+    const supportedRoutes = new Set(publicRoutes);
     for (const study of featuredStudies) {
       expect(study.href.startsWith("/projects/")).toBe(true);
-      const slug = study.href.split("/")[2];
-      expect(projectMap[slug] || fixedRoutes.has(study.href)).toBeTruthy();
+      expect(supportedRoutes.has(study.href)).toBe(true);
       expect(study.image.startsWith("/")).toBe(true);
       expect(study.alt.length).toBeGreaterThan(15);
       expect(study.provenance.length).toBeGreaterThan(10);
