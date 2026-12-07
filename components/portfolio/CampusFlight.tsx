@@ -591,7 +591,7 @@ export function CampusFlight({
     void fetch(basePath+"/media/duth-ece-footprint.geojson",{signal:footprintAbort.signal})
       .then(response=>{if(!response.ok)throw Error("footprint unavailable");return response.json();})
       .then(data=>{
-        if(disposed||mappedReady||element.dataset.pilotAvailable)return;
+        if(disposed||mappedReady||element.dataset.pilotAvailable||start)return;
         const ring=data.geometry?.coordinates?.[0] as number[][]|undefined;
         if(data.geometry?.type!=="Polygon"||data.properties?.osm_way!==468190902||!ring||ring.length<4||ring.some(p=>!Number.isFinite(p[0])||!Number.isFinite(p[1])))throw Error("invalid ECE footprint");
         const points=ring.map(([lon,lat])=>new THREE.Vector2((lon-24.91409)*111319.49*Math.cos(41.13966*Math.PI/180),(lat-41.13966)*111319.49));
@@ -843,7 +843,7 @@ export function CampusFlight({
         const west=mappedBounds.min.x-8,east=mappedBounds.max.x+8;
         const north=mappedBounds.min.z-8,south=mappedBounds.max.z+8;
         const altitude=mappedBounds.max.y+9;
-        flightLimit=Math.max(42,Math.abs(west)+10,Math.abs(north)+10,Math.abs(south)+10);
+        flightLimit=Math.max(42,Math.abs(west)+10,Math.abs(east)+10,Math.abs(north)+10,Math.abs(south)+10);
         surveyRoute.splice(0,surveyRoute.length,
           new THREE.Vector3(0,.18,4),
           new THREE.Vector3(0,altitude,4),
@@ -993,6 +993,11 @@ export function CampusFlight({
         try {
           window.clearTimeout(fallbackTimer);
           const model = gltf.scene;
+          if(fallbackDrone&&start){
+            // Preserve model identity and collision bounds for the entire active flight.
+            model.traverse(object=>{if(object instanceof THREE.Mesh){object.geometry.dispose();(Array.isArray(object.material)?object.material:[object.material]).forEach(material=>material.dispose());}});
+            return;
+          }
           const extracted = extractQuadrotorPropellers(model);
           if (extracted.length !== 4) {
             element.dataset.droneError = `Authored model has ${extracted.length} of 4 separable rotors`;
@@ -1325,9 +1330,9 @@ export function CampusFlight({
         const photoFinished=true;
         if (!start && photoFinished && modelReady && (element.dataset.campusGeometry!=="loading" || now-ambientStart>5000) && (element.dataset.environmentReady !== "loading" || now - ambientStart > 4000)) start = now;
         if (start && motionAllowed && !pilotRef.current && !referenceDialog.current?.open) {
-          if (lastFlightFrame) flightElapsed += Math.max(0, now - lastFlightFrame);
+          if (lastFlightFrame) flightElapsed += Math.min(400,Math.max(0, now - lastFlightFrame));
           lastFlightFrame = now;
-        }
+        }else lastFlightFrame=0;
         // Continuous, monotonic narrative progress, rather than discrete waypoint jumps.
         if(surveyIndex>=surveyRoute.length)surveyProgress=1;
         else {
@@ -1364,11 +1369,8 @@ export function CampusFlight({
               if(!canBlend)surveyVelocity.set(0,0,0);
             }else{
               surveyDelta.normalize();
-              if(canBlend&&next){
-                nextDirection.copy(next).sub(surveyRoute[surveyIndex]).normalize();
-                const blend=1-THREE.MathUtils.smoothstep(distance,1.6,6);
-                surveyDelta.lerp(nextDirection,blend*.42).normalize();
-              }
+              // Reach the waypoint acceptance sphere before changing the target.
+              // Acceleration limiting provides the continuous turn into the next leg.
               surveyDelta.multiplyScalar(surveyTargetSpeed(distance,canBlend,Math.abs(surveyDelta.y)));
               surveyPreviousVelocity.copy(surveyVelocity);
               limitVelocityStep(surveyVelocity,surveyDelta,dt,6);
@@ -1431,7 +1433,7 @@ export function CampusFlight({
         drone.rotation.z = THREE.MathUtils.lerp(drone.rotation.z, THREE.MathUtils.clamp(-localVelocity.x*.035,-.2,.2), 1-Math.exp(-5*dt));
         const rotorRamp = THREE.MathUtils.smoothstep(flightElapsed,0,1100);
         const thrustCue=THREE.MathUtils.clamp(.78+velocity.y*.045+(pilotRef.current?0:surveyAcceleration.y*.018),.65,1.15);
-        if(motionAllowed)spinRotors(now,rotorRamp*thrustCue);
+        if(motionAllowed)spinRotors(now,(pilotRef.current?1:rotorRamp)*thrustCue);
         if (progress >= 0.48 && modelReady) element.dataset.perceptionPosition = drone.position.toArray().map(value => value.toFixed(2)).join(",");
 
       } else {

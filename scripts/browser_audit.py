@@ -83,12 +83,12 @@ def dismiss_initial_intro(page) -> None:
     page.wait_for_function("() => document.documentElement.dataset.cinematicIntroReady === 'true'", timeout=10000)
     if page.get_by_role("dialog", name="A journey through robotics").is_visible():
         page.get_by_role("button", name="Continue to portfolio").click()
-    elif page.locator(".pg-campus-flight .pg-flight-skip, .pg-opening-cover .pg-flight-skip").count():
-        page.locator(".pg-campus-flight .pg-flight-skip, .pg-opening-cover .pg-flight-skip").last.click()
+    elif page.locator(".pg-campus-flight .pg-flight-skip, .pg-opening-cover .pg-loading-skip").count():
+        page.locator(".pg-campus-flight .pg-flight-skip, .pg-opening-cover .pg-loading-skip").last.click()
     elif page.locator(".pg-intro-overlay").count():
         page.get_by_role("button", name="Continue to portfolio").click()
     page.get_by_role("heading", name="Panagiota Grosdouli", exact=True).wait_for(state="visible", timeout=10000)
-    page.wait_for_function("() => !document.querySelector('.pg-campus-render,.pg-intro-overlay,.pg-reduced-summary')", timeout=10000)
+    page.wait_for_function("() => !document.querySelector('.pg-opening-cover,.pg-campus-render,.pg-intro-overlay,.pg-reduced-summary')", timeout=10000)
 
 
 def main() -> int:
@@ -321,7 +321,7 @@ def main() -> int:
                 controls.locator(".pg-campus-flight .pg-flight-skip").wait_for(state="visible", timeout=25000)
                 controls.locator(".pg-campus-flight .pg-campus-caption p").wait_for(state="visible", timeout=10000)
                 controls.wait_for_function("() => document.querySelector('.pg-campus-render')?.dataset.storyScene === 'takeoff'", timeout=25000)
-                controls.locator(".pg-flight-skip").evaluate("el => el.click()")
+                controls.locator(".pg-campus-flight .pg-flight-skip").evaluate("el => el.click()")
                 controls.wait_for_function("() => !document.querySelector('.pg-campus-render')", timeout=5000)
                 if controls.evaluate("localStorage.getItem('pg-cinematic-intro-v2')") != "done":
                     failures.append("cinematic [first-visit] completion was not persisted")
@@ -331,12 +331,12 @@ def main() -> int:
                     failures.append("cinematic [first-visit] replayed automatically after its completed state was persisted")
                 controls.locator("#world-replay").wait_for(state="visible", timeout=5000)
                 controls.locator("#world-replay").evaluate("el => el.click()")
-                controls.locator(".pg-flight-skip").wait_for(state="visible", timeout=10000)
-                controls.locator(".pg-flight-skip").evaluate("el => el.click()")
+                controls.locator(".pg-campus-flight .pg-flight-skip").wait_for(state="visible", timeout=25000)
+                controls.locator(".pg-campus-flight .pg-flight-skip").evaluate("el => el.click()")
                 controls.wait_for_function("() => !document.querySelector('.pg-campus-render')", timeout=5000)
                 controls.locator("#world-replay").evaluate("el => el.click()")
-                controls.locator(".pg-flight-skip").wait_for(state="visible", timeout=10000)
-                controls.locator(".pg-flight-skip").evaluate("el => el.click()")
+                controls.locator(".pg-campus-flight .pg-flight-skip").wait_for(state="visible", timeout=25000)
+                controls.locator(".pg-campus-flight .pg-flight-skip").evaluate("el => el.click()")
                 controls.wait_for_function("() => !document.querySelector('.pg-campus-render')", timeout=5000)
             except Exception as exc:
                 state = controls.evaluate("""() => {
