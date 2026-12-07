@@ -320,7 +320,7 @@ export function RobotIntro() {
       context.arc(truth.x, truth.y, 7, 0, Math.PI * 2);
       context.stroke();
 
-      if (doneAtRef.current && now - doneAtRef.current > 2400 && !manualRef.current && !engineeringRef.current) {
+      if (doneAtRef.current && now - doneAtRef.current > 4800 && !manualRef.current && !engineeringRef.current) {
         markIntroductionSeen();
         setActive(false);
         setFlight(false);

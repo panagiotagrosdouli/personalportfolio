@@ -233,11 +233,14 @@ def main() -> int:
                         failures.append(f"robotics [{name}] engineering detail toggle failed to open")
                     page.screenshot(path=str(TARGET / f"robotics-engineering-{name}.png"), full_page=False, animations="disabled")
                     page.get_by_role("button", name="Hide engineering details", exact=True).click(timeout=5000, force=True)
-                    # Direct SLAM starts in manual mode; verify both transitions without racing the automatic introduction.
+                    # Direct SLAM starts in manual mode; assert each visible mode transition before the next click.
                     page.get_by_role("button", name="Autonomous demo", exact=True).click(timeout=10000, force=True)
-                    page.get_by_role("button", name="Drive simulation", exact=True).click(timeout=10000, force=True)
-                    if not page.get_by_role("button", name="Autonomous demo").is_visible():
-                        failures.append(f"robotics [{name}] manual driving toggle failed")
+                    page.get_by_text("Autonomous demo · WASD / arrows", exact=True).wait_for(state="visible", timeout=5000)
+                    drive_toggle = page.get_by_role("button", name="Drive simulation", exact=True)
+                    drive_toggle.wait_for(state="visible", timeout=5000)
+                    drive_toggle.click(timeout=10000, force=True)
+                    page.get_by_text("Manual mode · WASD / arrows", exact=True).wait_for(state="visible", timeout=5000)
+                    page.get_by_role("button", name="Autonomous demo", exact=True).wait_for(state="visible", timeout=5000)
                     page.screenshot(path=str(TARGET / f"robotics-slam-{name}.png"), full_page=False, animations="disabled")
                     page.get_by_role("button", name="Continue to portfolio").click(timeout=5000, force=True)
                     page.locator(".pg-intro-overlay").wait_for(state="hidden", timeout=5000)
