@@ -1167,11 +1167,15 @@ export function CampusFlight({
       aria-hidden={intro ? "false" : "true"}
     >
       <div className="pg-campus-render" ref={host} />
+      {intro && <figure className="pg-campus-real-photo" aria-label="Actual aerial photograph of Kimmeria campus">
+        <div className="pg-campus-real-photo-image" role="img" aria-label="Aerial view of Kimmeria campus, with Electrical and Computer Engineering buildings in the background on the right" style={{backgroundImage:"url('https://upload.wikimedia.org/wikipedia/commons/3/3f/Democritus_University_of_Thrace_buildings_in_Xanthi.jpg')"}} />
+        <figcaption>Actual campus · September 2026 · <a href="https://commons.wikimedia.org/wiki/File:Democritus_University_of_Thrace_buildings_in_Xanthi.jpg" target="_blank" rel="noreferrer">Gepsimos / CC0 ↗</a></figcaption>
+      </figure>}
       <div className="pg-campus-caption">
         <span ref={storyMarker}>01 / THE BEGINNING</span>
         <strong>Democritus University of Thrace</strong>
-        <p>Where it all began. Kimmeria campus, Xanthi — a simulated quadrotor surveys the department’s buildings.</p>
-        <small>Inspired by DUTH site plan and archive photographs · approximate geometry · synthetic sensing, not actual footage</small>
+        <p>Where it all began. Kimmeria campus, Xanthi — actual aerial photography and a reconstructed quadrotor scene.</p>
+        <small>Actual campus photograph above · 3D flight and LiDAR are simulated on approximate geometry</small>
       </div>
       {intro && (
         <button ref={skipButton} className="pg-flight-skip" type="button" onClick={onSkip}>
