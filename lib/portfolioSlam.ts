@@ -113,6 +113,17 @@ export function safeVelocity(beams: Beam[], requested: number, braking = 440, la
   const magnitude = Math.min(Math.abs(requested),limit);
   return magnitude === 0 ? 0 : direction*magnitude;
 }
+// Diagnostic scan residual, not a calibrated covariance or confidence interval.
+// Compare measured hit endpoints with occupied evidence in the prior map.
+export function scanSupport(map:Float32Array,p:Pose,beams:Beam[]){
+  let sum=0,hits=0;
+  for(const b of beams){
+    if(!b.hit)continue;
+    sum+=Math.min(1,occupiedEvidence(map,p.x+b.r*Math.cos(p.a+b.a),p.y+b.r*Math.sin(p.a+b.a))/4);
+    hits++;
+  }
+  return {hits,support:hits?sum/hits:0};
+}
 export function occupancyProbability(logOdds:number) { return 1/(1+Math.exp(-logOdds)); }
 export function angleResidual(a:number,b:number) { return Math.atan2(Math.sin(a-b),Math.cos(a-b)); }
 
@@ -129,7 +140,8 @@ export function createCourtyardSimulation(seed=2026) {
   return {truth,estimate:{...truth},odometry:{...truth},biasedOdometry:{...truth},
     scanPose:{...truth},map,beams,random,trail:[{...truth}] as Pose[],
     waypoint:1,scans:0,steps:0,time:0,squaredError:0,linearVelocity:0,
-    angularVelocity:0,leftWheel:0,rightWheel:0,blockedSteps:0,limited:false};
+    angularVelocity:0,leftWheel:0,rightWheel:0,blockedSteps:0,limited:false,
+    scanSupport:0,scanHits:0,stalledTicks:0,recoveryTicks:0,recoveryAttempts:0,recoveryTurn:1};
 }
 export type CourtyardSimulation=ReturnType<typeof createCourtyardSimulation>;
 export function advanceCourtyardSimulation(sim:CourtyardSimulation,command?:DriveCommand) {
@@ -148,6 +160,17 @@ export function advanceCourtyardSimulation(sim:CourtyardSimulation,command?:Driv
   }
   const requested=speed;
   speed=safeVelocity(sim.beams,speed);
+  if(!command && sim.waypoint<route.length){
+    sim.stalledTicks=requested>20&&Math.abs(speed)<5?sim.stalledTicks+1:0;
+    if(sim.stalledTicks>=90&&sim.recoveryTicks===0){
+      sim.recoveryTicks=60;sim.recoveryAttempts++;sim.stalledTicks=0;
+      // Choose the more open side using measured ranges only.
+      let left=0,right=0;
+      for(const b of sim.beams){if(Math.sin(b.a)>0)left+=b.r;else right+=b.r;}
+      sim.recoveryTurn=left>=right?1:-1;
+    }
+    if(sim.recoveryTicks>0){speed=0;turn=sim.recoveryTurn*1.5;sim.recoveryTicks--;}
+  }else{sim.stalledTicks=0;sim.recoveryTicks=0;}
   sim.limited=Math.abs(speed-requested)>1;
   sim.linearVelocity+=Math.max(-440*dt,Math.min(440*dt,speed-sim.linearVelocity));
   sim.angularVelocity+=Math.max(-12*dt,Math.min(12*dt,turn-sim.angularVelocity));
@@ -167,6 +190,8 @@ export function advanceCourtyardSimulation(sim:CourtyardSimulation,command?:Driv
   sim.beams=noisyScan(sim.scanPose,sim.random);
   sim.estimate=match(sim.map,sim.odometry,sim.beams);
   sim.odometry={...sim.estimate};
+  const diagnostic=scanSupport(sim.map,sim.estimate,sim.beams);
+  sim.scanSupport=diagnostic.support;sim.scanHits=diagnostic.hits;
   integrate(sim.map,sim.estimate,sim.beams);
   sim.trail.push({...sim.estimate});
   if(sim.trail.length>180)sim.trail.shift();
