@@ -542,6 +542,8 @@ export function CampusFlight({
     resize();
 
     let start = 0;
+    let flightElapsed = 0;
+    let lastFlightFrame = 0;
     let ambientStart = 0;
     let frame = 0;
     let completed = false;
@@ -580,8 +582,12 @@ export function CampusFlight({
         introPlayed = true;
         // Hold the opening tableau until the licensed aircraft is actually in the
         // scene. The GLB load must never consume the takeoff or hide its subject.
-        if (!start && modelReady) start = now;
-        progress = motionAllowed && start ? Math.min(1, (now - start) / 6500) : 0;
+        if (!start && modelReady && element.dataset.environmentReady !== "loading" && element.dataset.icubReady !== undefined && element.dataset.turtlebotReady !== undefined) start = now;
+        if (start && motionAllowed) {
+          if (lastFlightFrame) flightElapsed += Math.min(100, now - lastFlightFrame);
+          lastFlightFrame = now;
+        }
+        progress = Math.min(1, flightElapsed / 6500);
         element.dataset.flightProgress = progress.toFixed(3);
         element.dataset.storyScene = progress < 0.48 ? "takeoff" : "perception";
         element.dataset.cameraSubject = "drone";
