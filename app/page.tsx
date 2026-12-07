@@ -10,7 +10,7 @@ import { projectMap } from "@/data/projects";
 
 export const metadata: Metadata = {
   title: "Panagiota Grosdouli | Electrical & Computer Engineer",
-  description: "Electrical and Computer Engineer, Integrated MEng 2026. Seeking PhD, research and AI engineering opportunities in robotics, machine learning and computer vision.",
+  description: "Electrical and Computer Engineer, Integrated MEng 2026. Research and engineering in robotics, machine learning and computer vision.",
 };
 const base = process.env.GITHUB_ACTIONS === "true" ? "/personalportfolio" : "";
 const thesis = projectMap["safecrossai"];
@@ -28,7 +28,6 @@ export default function Home() {
             <p className="pg-narrative-line">Exploring how intelligent systems perceive, predict and navigate an uncertain world.</p>
             
             <p className="research-intro">I am an Electrical and Computer Engineer with an Integrated MEng from Democritus University of Thrace (2026). My work brings together machine learning, computer vision and robotic perception.</p>
-            <div className="pg-opportunities"><p className="clean-label"><span aria-hidden="true" className="pg-availability-dot"/>Open to opportunities</p><p>PhD opportunities, research positions and AI engineering roles.</p></div>
             <div className="pg-sensor-strip" aria-label="Engineering fields"><span>Robotics</span><span>AI</span><span>Machine learning</span><span>Computer vision</span></div>
             <div className="clean-actions">
               <Link className="clean-primary" href="/cv">Curriculum vitae <span aria-hidden="true">↗</span></Link>
@@ -67,7 +66,7 @@ export default function Home() {
 
         <section className="clean-section clean-experience"><h2 className="font-serif text-3xl font-semibold">Experience</h2><div><h3 className="text-base font-semibold">OZZIE Robotics</h3><p className="mt-1 text-sm text-[var(--clean-muted)]">Robotics and Computer Vision Intern · July–August 2025</p><p className="mt-3 text-sm leading-7 text-[var(--clean-muted)]">Dataset preparation, annotation and evaluation of a YOLO-based semantic segmentation model for an autonomous delivery robot.</p></div></section>
 
-        <section className="clean-section pg-contact-band"><div><p className="clean-label">Next chapter</p><h2>Research, engineering &amp; collaboration.</h2><p>Open to PhD opportunities, research positions and AI engineering roles.</p></div><Link href="/contact" className="clean-primary">Get in touch ↗</Link></section>
+        <section className="clean-section pg-contact-band"><div><p className="clean-label">Next chapter</p><h2>Research, engineering &amp; collaboration.</h2><p>Explore research, technical projects and professional collaboration.</p></div><Link href="/contact" className="clean-primary">Get in touch ↗</Link></section>
       </div>
       <Footer />
       <RobotIntro />
