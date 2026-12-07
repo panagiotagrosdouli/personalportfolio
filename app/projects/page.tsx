@@ -17,7 +17,7 @@ export default function ProjectsPage() {
       <div className="clean-wrap clean-projects-body">
         <header className="clean-projects-head">
           
-          <h1 className="clean-page-title">Projects</h1>
+          <p className="clean-label">Selected work / Research and engineering</p><h1 className="clean-page-title">Projects</h1><p className="pg-case-lead">Two research case studies, from human-motion forecasting to recoverability-aware navigation. Each describes its methods, evidence and limitations.</p>
           
         </header>
         <section className="clean-section" aria-label="Diploma thesis">
@@ -37,7 +37,7 @@ export default function ProjectsPage() {
           <p className="clean-label">Independent robotics research · 2025–present</p>
           <h2 className="thesis-card-title">{dynnav.title}</h2>
           <p className="mt-4 max-w-3xl text-sm leading-7 text-[var(--clean-muted)]">{dynnav.overview}</p>
-          <a className="clean-link mt-5 inline-block" href={dynnav.repositoryUrl} target="_blank" rel="noreferrer">DynNav repository ↗</a>
+          <div className="clean-actions"><Link className="clean-primary" href="/projects/dynnav">Read case study ↗</Link><a className="clean-link" href={dynnav.repositoryUrl} target="_blank" rel="noreferrer">Source repository ↗</a></div>
         </section>
       </div>
       <Footer />
