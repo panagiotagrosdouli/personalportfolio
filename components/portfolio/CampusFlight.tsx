@@ -17,10 +17,11 @@ type Pose = { x: number; y: number; a: number };
 function extractQuadrotorPropellers(root: THREE.Object3D) {
   let mesh: THREE.Mesh | undefined;
   root.traverse((object) => { if (!mesh && object instanceof THREE.Mesh) mesh = object; });
-  if (!mesh?.geometry.index) return [] as THREE.Object3D[];
-  const geometry = mesh.geometry;
+  const geometry = mesh?.geometry;
+  const sourceIndex = geometry?.index;
+  if (!mesh || !geometry || !sourceIndex) return [] as THREE.Object3D[];
   const position = geometry.getAttribute("position");
-  const source = geometry.index.array;
+  const source = sourceIndex.array;
   const parent = new Int32Array(position.count);
   for (let index = 0; index < parent.length; index += 1) parent[index] = index;
   const find = (value: number): number => {
