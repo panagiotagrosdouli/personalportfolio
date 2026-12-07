@@ -226,6 +226,14 @@ export function CampusFlight({
       pointerX = (event.clientX / window.innerWidth) * 2 - 1;
     };
     window.addEventListener("pointermove", onPointerMove, { passive: true });
+    const chapterNodes = Array.from(document.querySelectorAll(".pg-narrative-hero,.pg-mission,#thesis-heading,.clean-experience,.folio-contact-band"));
+    let chapter = 0;
+    const chapterObserver = new IntersectionObserver((entries) => {
+      const current = entries.filter((entry) => entry.isIntersecting).sort((left, right) => right.intersectionRatio - left.intersectionRatio)[0];
+      if (current) chapter = Math.max(0, chapterNodes.indexOf(current.target as Element));
+    }, { threshold: [0.25, 0.5, 0.75] });
+    chapterNodes.forEach((node) => chapterObserver.observe(node));
+    const cameraGoal = new THREE.Vector3(0, 3.8, 11);
 
     const maxPoints = 12000;
     const pointPositions = new Float32Array(maxPoints * 3);
@@ -310,7 +318,8 @@ export function CampusFlight({
 
       if (humanoid) {
         const elapsed = start ? (now - start) / 1000 : 0;
-        animateICub(humanoid, elapsed, pointerX, introMode.current && elapsed > 5.4);
+        const chapterAttention = (chapter - 2) * 0.08;
+        animateICub(humanoid, elapsed, pointerX * 0.65 + chapterAttention, introMode.current && elapsed > 5.4);
       }
       if (mobileRig) {
         const seconds = (now - ambientStart) / 1000;
@@ -361,8 +370,11 @@ export function CampusFlight({
         );
         camera.lookAt(drone.position.x, Math.max(1, drone.position.y - 2.1), drone.position.z - 4);
       } else {
-        camera.position.set(0, 3.8, 11);
-        camera.lookAt(0, 1.3, 0);
+        const perspective = (chapter - 2) * 0.22;
+        cameraGoal.set(perspective, 3.8, 11);
+        camera.position.lerp(cameraGoal, 0.025);
+        camera.lookAt((chapter - 2) * 0.066, 1.3 + Math.sin(chapter * 0.7) * 0.05, 0);
+        sun.intensity = 2.8 + chapter * 0.07;
       }
       renderer.render(scene, camera);
       if (document.visibilityState === "visible") frame = requestAnimationFrame(draw);
@@ -378,6 +390,7 @@ export function CampusFlight({
       document.removeEventListener("visibilitychange", resume);
       cancelAnimationFrame(frame);
       resizeObserver.disconnect();
+      chapterObserver.disconnect();
       const materials = new Set<THREE.Material>();
       const geometries = new Set<THREE.BufferGeometry>();
       scene.traverse((object) => {
