@@ -7,10 +7,10 @@ on:
     branches: [main]
   workflow_dispatch:
 
-# Superseded commits must not compete for browser resources or publish stale evidence.
+# Finish the running browser audit; GitHub may coalesce pending runs.
 concurrency:
   group: portfolio-ci-${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
   quality:
@@ -77,7 +77,7 @@ jobs:
       - name: Audit routes and capture real browser screenshots
         env:
           TESTED_COMMIT: ${{ github.event.pull_request.head.sha || github.sha }}
-        run: python scripts/browser_audit.py
+        run: python -u scripts/browser_audit.py
       - name: Upload verified Pages artifact
         if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
         uses: actions/upload-pages-artifact@v3
@@ -96,12 +96,26 @@ jobs:
     needs: [quality, browser]
     runs-on: ubuntu-latest
     permissions:
+      contents: read
       pages: write
       id-token: write
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
+      - name: Check that the tested revision is still current
+        id: freshness
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          current=$(gh api repos/"$GITHUB_REPOSITORY"/git/ref/heads/main --jq .object.sha)
+          if [ "$current" = "$GITHUB_SHA" ]; then
+            echo 'current=true' >> "$GITHUB_OUTPUT"
+          else
+            echo 'current=false' >> "$GITHUB_OUTPUT"
+            echo 'A newer revision exists; retaining evidence without deploying stale output.'
+          fi
       - name: Deploy tested artifact
+        if: steps.freshness.outputs.current == 'true'
         id: deployment
         uses: actions/deploy-pages@v4

@@ -117,6 +117,7 @@ def main() -> int:
             )
             for route in routes:
                 for name, width in SIZES.items():
+                    print(f"[route] {route} {name} ({width}px)", flush=True)
                     page = browser.new_page(viewport={"width": width, "height": 860}, device_scale_factor=1, reduced_motion="reduce")
                     # The route matrix measures page controls, not the first-visit
                     # onboarding overlay. Dedicated tests below cover that flow.
@@ -248,7 +249,9 @@ def main() -> int:
                         failures.append(f"robotics [{name}] homepage did not return HTTP 200")
                     page.get_by_role("button", name="Open SLAM simulator").click(no_wait_after=True)
                     page.get_by_role("heading", name="Understanding the world").wait_for(state="visible")
+                    page.wait_for_function("() => document.querySelector('.pg-campus-render')?.dataset.cameraSubject === 'turtlebot3'", timeout=30000)
                     for mode in ("Top", "Front", "Left", "Right", "Rear", "Follow", "Orbit"):
+                        print(f"[robotics {name}] camera {mode}", flush=True)
                         camera_button = page.get_by_role("button", name=mode, exact=True)
                         camera_button.click(timeout=10000, no_wait_after=True)
                         page.wait_for_function("(mode) => document.querySelector('.pg-campus-render')?.dataset.slamCamera === mode", arg=mode.lower(), timeout=10000)
@@ -299,7 +302,9 @@ def main() -> int:
                     if errors:
                         failures.append(f"robotics [{name}] JavaScript errors: {errors[:2]}")
                 except Exception as exc:
-                    failures.append(f"robotics [{name}] interaction exception: {exc}")
+                    state = page.evaluate("() => ({render: {...document.querySelector('.pg-campus-render')?.dataset}, overlay: {...document.querySelector('.pg-intro-overlay')?.dataset}})")
+                    failures.append(f"robotics [{name}] interaction exception: {exc}; state: {state}; page errors: {errors[:3]}")
+                    page.screenshot(path=str(TARGET / f"robotics-failure-{name}.png"), full_page=False)
                 finally:
                     page.close()
             # Verify that replay remounts the full experience and Skip unmounts it.

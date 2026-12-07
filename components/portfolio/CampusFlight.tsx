@@ -867,8 +867,9 @@ export function CampusFlight({
     let scanPose: Pose | undefined;
     let mobilePoseInitialized=false;
     let sensorBeams: Beam[] = [];
-    let slamActive = false;
-    let introScene = 0;
+    // Dynamic import may mount after the parent has dispatched its initial state event.
+    let slamActive = Boolean(document.querySelector('.pg-intro-overlay'));
+    let introScene = Number(document.querySelector<HTMLElement>('.pg-intro-overlay')?.dataset.stage ?? 0);
     element.dataset.droneCollision = "none";
     element.dataset.cameraCollision = "none";
     element.dataset.collisionFrames = "0";
@@ -1088,7 +1089,7 @@ export function CampusFlight({
         sensorBeams = detail.beams;
       }
     };
-    const motionListener=(event:Event)=>{const pose=(event as CustomEvent<Pose>).detail;if(pose&&Number.isFinite(pose.x)&&Number.isFinite(pose.y)&&Number.isFinite(pose.a))physicalPose=pose;};
+    const motionListener=(event:Event)=>{const pose=(event as CustomEvent<Pose>).detail;if(pose&&Number.isFinite(pose.x)&&Number.isFinite(pose.y)&&Number.isFinite(pose.a)){physicalPose=pose;slamActive=true;}};
     window.addEventListener("pg-slam-motion",motionListener);
     window.addEventListener("pg-slam-sensor",sensorListener);
     let wheelAngles = {left:0, right:0};
@@ -1125,7 +1126,7 @@ export function CampusFlight({
     let campusOverviewRadius=0;
     const cinematicTarget=new THREE.Vector3(0,1.3,0);
     const cinematicLook=new THREE.Vector3();
-    let slamCameraMode = "orbit";
+    let slamCameraMode = document.querySelector(".pg-camera-panel button[aria-pressed=true]")?.textContent?.trim().toLowerCase() || "orbit";
     let orbitAngle = 0.7;
     let orbitPitch = 0.65;
     const cameraModeListener = (event:Event) => {
