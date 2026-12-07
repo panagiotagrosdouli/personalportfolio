@@ -410,7 +410,17 @@ export function CampusFlight({
     element.dataset.droneCollision = "none";
     element.dataset.cameraCollision = "none";
     element.dataset.collisionFrames = "0";
-    const rotorParts: THREE.Object3D[] = [];
+    const rotorParts: { node: THREE.Object3D; axis: 'y' | 'z' }[] = [];
+    let rotorAngle = 0;
+    let rotorLastFrame = 0;
+    const spinRotors = (now: number, throttle: number) => {
+      const dt = rotorLastFrame ? Math.min(0.05, Math.max(0, (now - rotorLastFrame) / 1000)) : 0;
+      rotorLastFrame = now;
+      rotorAngle = (rotorAngle + dt * 48 * throttle) % (Math.PI * 2);
+      rotorParts.forEach(({ node, axis }, index) => { node.rotation[axis] = rotorAngle * (index % 2 ? -1 : 1); });
+      element.dataset.rotorCount = String(rotorParts.length);
+      element.dataset.rotorAngle = rotorAngle.toFixed(3);
+    };
     const loader = new GLTFLoader();
     const disposeRig = (rig: RobotRig) => {
       rig.root.removeFromParent();
@@ -497,7 +507,7 @@ export function CampusFlight({
         arm.rotation.y = Math.atan2(z, x);
         mesh(new THREE.CylinderGeometry(0.055, 0.075, 0.11, 12), carbon, x, 0.12, z);
         const propeller = mesh(propellerGeometry, accent, x, 0.19, z);
-        rotorParts.push(propeller);
+        rotorParts.push({ node: propeller, axis: 'y' });
       }
       fallbackDrone = fallback;
       drone.add(fallback);
@@ -516,6 +526,14 @@ export function CampusFlight({
         if (disposed) return;
         try {
           window.clearTimeout(fallbackTimer);
+          const model = gltf.scene;
+          const extracted = extractQuadrotorPropellers(model);
+          if (extracted.length !== 4) {
+            element.dataset.droneError = `Authored model has ${extracted.length} of 4 separable rotors`;
+            model.traverse(object => { if (object instanceof THREE.Mesh) { object.geometry.dispose(); (Array.isArray(object.material) ? object.material : [object.material]).forEach(material => material.dispose()); } });
+            mountFallbackDrone();
+            return;
+          }
           if (fallbackDrone) {
             drone.remove(fallbackDrone);
             fallbackDrone.traverse((object) => {
@@ -528,8 +546,7 @@ export function CampusFlight({
             fallbackDrone = undefined;
             rotorParts.length = 0;
           }
-          const model = gltf.scene;
-          rotorParts.push(...extractQuadrotorPropellers(model));
+          rotorParts.push(...extracted.map(node => ({ node, axis: 'z' as const })));
           model.updateMatrixWorld(true);
           const rawBounds = new THREE.Box3().setFromObject(model);
           const rawSize = rawBounds.getSize(new THREE.Vector3());
@@ -731,9 +748,7 @@ export function CampusFlight({
         element.dataset.dronePosition = drone.position.toArray().map((value) => value.toFixed(2)).join(",");
         drone.rotation.x = -0.11 * Math.sin(travel * Math.PI);
         const rotorRamp = THREE.MathUtils.smoothstep(progress, 0.06, 0.3);
-        if (motionAllowed) rotorParts.forEach((rotor, index) => {
-          rotor.rotation.z = now * 0.045 * rotorRamp * (index % 2 ? -1 : 1);
-        });
+        if (motionAllowed) spinRotors(now, rotorRamp);
         if (progress >= 1 && !completed) {
           completed = true;
           finish.current();
@@ -829,9 +844,8 @@ export function CampusFlight({
 
       pointCloud.visible = introMode.current;
       beams.visible = introMode.current;
-      if (!introMode.current && ambientDroneFlying) rotorParts.forEach((rotor, index) => {
-        rotor.rotation.z = now * 0.045 * (index % 2 ? -1 : 1);
-      });
+      if (!introMode.current && ambientDroneFlying && motionAllowed) spinRotors(now, 1);
+      else if (!introMode.current) rotorLastFrame = 0;
 
       origin.copy(drone.position);
       origin.y += 0.24;
