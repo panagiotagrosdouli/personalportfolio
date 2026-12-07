@@ -206,16 +206,13 @@ def main() -> int:
                     if not response or response.status != 200:
                         failures.append(f"robotics [{name}] homepage did not return HTTP 200")
                     page.get_by_role("button", name="Replay the cinematic experience").click()
-                    # Pin the route the first browser frame it becomes available;
-                    # the autonomous demo must not disappear during control QA.
-                    page.wait_for_function("""() => {
-                      const button = [...document.querySelectorAll('.pg-intro-bottom button')]
-                        .find(el => el.textContent.trim() === 'Drive simulation');
-                      if (!button) return false;
-                      button.click();
-                      return true;
-                    }""", timeout=22000)
-                    page.wait_for_function("() => [...document.querySelectorAll('.pg-intro-bottom button')].some(el => el.textContent.trim() === 'Autonomous demo')", timeout=2000)
+                    # Wait for the real control, then click it once. Polling code that
+                    # clicks inside wait_for_function can race React's state commit on
+                    # mobile and briefly toggle back to autonomous mode.
+                    drive = page.get_by_role("button", name="Drive simulation", exact=True)
+                    drive.wait_for(state="visible", timeout=22000)
+                    drive.click(timeout=2000)
+                    page.wait_for_function("() => [...document.querySelectorAll('.pg-intro-bottom button')].some(el => el.textContent.trim() === 'Autonomous demo')", timeout=3000)
                     if not page.get_by_text("SYNTHETIC 2D SLAM", exact=False).is_visible():
                         failures.append(f"robotics [{name}] SLAM diagnostics are not visible")
                     engineering = page.get_by_role("button", name="Engineering details", exact=True)
