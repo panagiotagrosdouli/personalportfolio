@@ -298,6 +298,7 @@ def main() -> int:
                 response = cinematic.goto(origin + "/", wait_until="domcontentloaded", timeout=25000)
                 if not response or response.status != 200:
                     failures.append("cinematic [desktop] homepage did not return HTTP 200")
+                cinematic.locator(".pg-flight-loading").wait_for(state="visible", timeout=6000)
                 cinematic.locator(".pg-flight-skip").wait_for(state="visible", timeout=12000)
                 cinematic.wait_for_function("() => document.querySelector('.pg-campus-render')?.dataset.timelineStart", timeout=20000)
                 render_host = cinematic.locator(".pg-campus-render")
@@ -316,8 +317,12 @@ def main() -> int:
                         samples:Number(host?.dataset.pointCloudSamples||0), architectureHits:Number(host?.dataset.architectureHits||0),
                         turtlebot:host?.dataset.turtlebotReady||'', turtlebotVisible:host?.dataset.turtlebotVisible==='true',
                         turtlebotMeshes:Number(host?.dataset.turtlebotMeshCount||0), slamPose:host?.dataset.slamPose||'',
+                        turtlebotInFrame:host?.dataset.turtlebotInFrame==='true', turtlebotScreenArea:Number(host?.dataset.turtlebotScreenArea||0),
+                        turtlebotScreenHeight:Number(host?.dataset.turtlebotScreenHeight||0),
                         humanoid:host?.dataset.icubReady||'', humanoidVisible:host?.dataset.humanoidVisible==='true',
                         humanoidGreeting:host?.dataset.humanoidGreeting==='true', humanoidMeshes:Number(host?.dataset.icubMeshCount||0),
+                        humanoidInFrame:host?.dataset.humanoidInFrame==='true', humanoidScreenArea:Number(host?.dataset.humanoidScreenArea||0),
+                        humanoidScreenHeight:Number(host?.dataset.humanoidScreenHeight||0),
                         stage:Number(host?.dataset.storyStage||0), scans:Number(overlay?.dataset.scans||0),
                         cells:Number(overlay?.dataset.observedCells||0), welcome:document.querySelector('.pg-narration-caption')?.textContent||'',
                         intro:Boolean(overlay), profile:document.querySelector('.pg-profile-portrait img')?.complete||false,
@@ -358,12 +363,16 @@ def main() -> int:
                     failures.append("cinematic [scene 2] drone did not move from its takeoff position")
                 if observed.get("slam", {}).get("turtlebotMeshes", 0) < 1:
                     failures.append("cinematic [scene 3] TurtleBot3 has no rendered mesh in the SLAM view")
+                if not observed.get("slam", {}).get("turtlebotInFrame") or observed.get("slam", {}).get("turtlebotScreenArea", 0) < 0.003 or observed.get("slam", {}).get("turtlebotScreenHeight", 0) < 0.06:
+                    failures.append(f"cinematic [scene 3] TurtleBot3 is not clearly framed on screen: {observed.get('slam', {})}")
                 if not observed.get("slam", {}).get("slamPose"):
                     failures.append("cinematic [scene 3] mobile robot received no estimated SLAM pose")
                 if observed.get("slam", {}).get("scans", 0) <= 0 or observed.get("slam", {}).get("cells", 0) <= 0:
                     failures.append("cinematic [scene 3] LiDAR observations did not construct an occupancy map")
                 if observed.get("humanoid", {}).get("humanoidMeshes", 0) < 1:
                     failures.append("cinematic [scene 4] articulated iCub has no rendered mesh in the greeting view")
+                if not observed.get("humanoid", {}).get("humanoidInFrame") or observed.get("humanoid", {}).get("humanoidScreenArea", 0) < 0.015 or observed.get("humanoid", {}).get("humanoidScreenHeight", 0) < 0.22:
+                    failures.append(f"cinematic [scene 4] iCub is not clearly framed on screen: {observed.get('humanoid', {})}")
                 if not observed.get("humanoid", {}).get("humanoidGreeting"):
                     failures.append("cinematic [scene 4] iCub greeting animation did not start")
                 if "Meet Panagiota Grosdouli" not in str(observed.get("humanoid", {}).get("welcome", "")):

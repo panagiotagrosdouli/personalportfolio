@@ -113,20 +113,24 @@ export function CampusFlight({
   intro,
   onComplete,
   onSkip,
+  onRendererReady,
 }: {
   enabled: boolean;
   intro: boolean;
   onComplete: () => void;
   onSkip: () => void;
+  onRendererReady: () => void;
 }) {
   const host = useRef<HTMLDivElement>(null);
   const finish = useRef(onComplete);
+  const rendererReady = useRef(onRendererReady);
   const introMode = useRef(intro);
   const skipButton = useRef<HTMLButtonElement>(null);
   const storyMarker = useRef<HTMLSpanElement>(null);
   const storyTitle = useRef<HTMLElement>(null);
 
   useEffect(() => { finish.current = onComplete; }, [onComplete]);
+  useEffect(() => { rendererReady.current = onRendererReady; }, [onRendererReady]);
   useEffect(() => { introMode.current = intro; }, [intro]);
   useEffect(() => { if (intro) skipButton.current?.focus(); }, [intro]);
 
@@ -457,6 +461,7 @@ export function CampusFlight({
           model.traverse((node) => { if (node instanceof THREE.Mesh) meshCount += 1; });
           element.dataset.droneMeshCount = String(meshCount);
           modelReady = true;
+          rendererReady.current();
           refreshStatic();
           // Mount and show the licensed aircraft before doing optional mesh
           // analysis. Some browser/GPU combinations make connected-component
@@ -477,6 +482,7 @@ export function CampusFlight({
           element.dataset.droneReady = "false";
           element.dataset.droneError = error instanceof Error ? error.message : String(error);
           modelReady = true;
+          rendererReady.current();
           refreshStatic();
         }
       },
@@ -487,6 +493,7 @@ export function CampusFlight({
         element.dataset.droneReady = "false";
         element.dataset.droneError = error instanceof Error ? error.message : String(error);
         modelReady = true;
+        rendererReady.current();
         refreshStatic();
       },
     );
@@ -862,6 +869,43 @@ export function CampusFlight({
         camera.position.lerp(cameraGoal, 0.025);
         camera.lookAt((activeChapter - 2) * 0.066, 1.3 + Math.sin(activeChapter * 0.7) * 0.05, 0);
         sun.intensity = 2.8 + activeChapter * 0.07;
+      }
+      // Expose a geometric camera-frustum check for the scene audit. A loaded
+      // mesh can still be invisible when its camera target or scale is wrong.
+      const projectedFootprint = (object: THREE.Object3D) => {
+        object.updateWorldMatrix(true, true);
+        camera.updateMatrixWorld(true);
+        const bounds = new THREE.Box3().setFromObject(object);
+        if (bounds.isEmpty()) return { visible: false, area: 0, height: 0 };
+        const projected = new THREE.Vector3();
+        let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+        let minZ = Infinity, maxZ = -Infinity;
+        for (const x of [bounds.min.x, bounds.max.x]) {
+          for (const y of [bounds.min.y, bounds.max.y]) {
+            for (const z of [bounds.min.z, bounds.max.z]) {
+              projected.set(x, y, z).project(camera);
+              minX = Math.min(minX, projected.x); maxX = Math.max(maxX, projected.x);
+              minY = Math.min(minY, projected.y); maxY = Math.max(maxY, projected.y);
+              minZ = Math.min(minZ, projected.z); maxZ = Math.max(maxZ, projected.z);
+            }
+          }
+        }
+        const left = Math.max(-1, minX), right = Math.min(1, maxX);
+        const bottom = Math.max(-1, minY), top = Math.min(1, maxY);
+        const visible = maxZ >= -1 && minZ <= 1 && right > left && top > bottom;
+        return { visible, area: visible ? ((right - left) * (top - bottom)) / 4 : 0, height: visible ? (top - bottom) / 2 : 0 };
+      };
+      if (mobileRig && robot.visible) {
+        const footprint = projectedFootprint(robot);
+        element.dataset.turtlebotInFrame = String(footprint.visible);
+        element.dataset.turtlebotScreenArea = footprint.area.toFixed(4);
+        element.dataset.turtlebotScreenHeight = footprint.height.toFixed(4);
+      }
+      if (humanoid?.root.visible) {
+        const footprint = projectedFootprint(humanoid.root);
+        element.dataset.humanoidInFrame = String(footprint.visible);
+        element.dataset.humanoidScreenArea = footprint.area.toFixed(4);
+        element.dataset.humanoidScreenHeight = footprint.height.toFixed(4);
       }
       renderer.render(scene, camera);
       if (document.visibilityState === "visible" && (motionAllowed || !modelReady)) frame = requestAnimationFrame(draw);
