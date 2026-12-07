@@ -15,7 +15,7 @@ export type ICubRig = RobotRig;
 
 function vector(value: string | null, fallback = [0, 0, 0]) {
   if (!value) return fallback;
-  const parsed = value.trim().split(/\\s+/).map(Number);
+  const parsed = value.trim().split(/\s+/).map(Number);
   return parsed.length === 3 && parsed.every(Number.isFinite) ? parsed : fallback;
 }
 function applyOrigin(object: THREE.Object3D, origin: Element | null) {
@@ -31,7 +31,7 @@ function linkMaterial(visual: Element, materials: Map<string, Element>) {
   const definition = local?.querySelector("color") ?? (name ? materials.get(name)?.querySelector("color") : null);
   const rgba = definition?.getAttribute("rgba");
   if (!rgba) return null;
-  const values = rgba.trim().split(/\\s+/).map(Number);
+  const values = rgba.trim().split(/\s+/).map(Number);
   if (values.length < 3 || !values.slice(0, 3).every(Number.isFinite)) return null;
   return new THREE.MeshStandardMaterial({
     color: new THREE.Color(values[0], values[1], values[2]),
@@ -42,7 +42,7 @@ function linkMaterial(visual: Element, materials: Map<string, Element>) {
   });
 }
 function meshUrl(basePath: string, model: "icub" | "turtlebot3", filename: string) {
-  const normalized = filename.replace(/\\\\/g, "/");
+  const normalized = filename;
   const relative = normalized.includes("meshes/")
     ? normalized.slice(normalized.lastIndexOf("meshes/") + "meshes/".length)
     : normalized.split("/").pop() ?? normalized;
