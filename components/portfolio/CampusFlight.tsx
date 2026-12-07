@@ -528,11 +528,11 @@ export function CampusFlight({
           progress = 1;
           ambientDroneFlying = false;
         } else if (cycle < 24) {
-          progress = 1 - THREE.MathUtils.smoothstep(cycle, 16, 24);
           startX = -4;
           startZ = 4;
           endX = 4;
           endZ = -5;
+          progress = THREE.MathUtils.smoothstep(cycle, 16, 24);
           ambientDroneFlying = motionAllowed;
         } else {
           progress = 0;
