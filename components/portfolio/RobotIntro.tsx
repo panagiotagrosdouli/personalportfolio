@@ -235,6 +235,7 @@ export function RobotIntro() {
         odometry = { ...estimate };
         integrate(map, estimate, beams);
         window.dispatchEvent(new CustomEvent("pg-slam-pose", { detail: estimate }));
+        window.dispatchEvent(new CustomEvent("pg-slam-sensor", { detail: { pose: {...truth}, beams } }));
         trail.push({ ...estimate });
         if (trail.length > 180) trail.shift();
         scans += 1;
@@ -443,7 +444,7 @@ export function RobotIntro() {
           <div><span>ODOMETRY BASELINE ERROR</span><strong>{stats.drift.toFixed(1)} u</strong></div>
           <div><span>SOBEL EDGE PIXELS</span><strong>{stats.edges}</strong></div>
         </div>
-        <p className="pg-sim-legend">Map and pose marker: SLAM estimate · white outline: simulated ground truth · amber: biased odometry baseline. Units are simulator units; camera imagery is synthetic. The 3D TurtleBot model follows the live estimated pose.</p>
+        <p className="pg-sim-legend">Map and pose marker: SLAM estimate · white outline: simulated ground truth · amber: biased odometry baseline. Units are simulator units; camera imagery is synthetic. The 3D TurtleBot shows simulated ground truth; the map marker shows the estimated pose. Cyan 3D rays show noisy LiDAR measurements in the shared laboratory geometry.</p>
       </>}
       <div className="pg-drive-controls">
         <span>{manual ? "Manual mode" : "Autonomous demo"} · WASD / arrows</span>

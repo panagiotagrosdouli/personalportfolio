@@ -15,7 +15,7 @@ import {
   type RobotRig,
 } from "@/lib/icubModel";
 
-type Pose = { x: number; y: number; a: number };
+import { walls, mapToScene, type Beam, type Pose } from "@/lib/portfolioSlam";
 
 function extractQuadrotorPropellers(root: THREE.Object3D) {
   let mesh: THREE.Mesh | undefined;
@@ -299,6 +299,39 @@ export function CampusFlight({
     registerObstacle("lab-left-roof-beam", box(0.16, 0.09, 6.8, -5.86, 3.43, 0, labSteel, lab));
     registerObstacle("lab-right-roof-beam", box(0.16, 0.09, 6.8, 5.86, 3.43, 0, labSteel, lab));
 
+    // A cutaway laboratory built directly from the same wall segments used by LiDAR.
+    // Thin surfaces preserve the analytical sensor geometry; the front is low for viewing.
+    const slamLab = new THREE.Group();
+    slamLab.name = "Shared SLAM geometry";
+    slamLab.visible = false;
+    scene.add(slamLab);
+    const slamFloor = new THREE.Mesh(new THREE.PlaneGeometry(10.8, 6), labFloor);
+    slamFloor.rotation.x = -Math.PI / 2;
+    slamFloor.position.y = 0.04;
+    slamFloor.receiveShadow = true;
+    slamLab.add(slamFloor);
+    const wallMaterial = new THREE.MeshStandardMaterial({color:0xb8c3c4,roughness:0.85,side:THREE.DoubleSide});
+    const edgeMaterial = new THREE.LineBasicMaterial({color:0x70868a,transparent:true,opacity:0.6});
+    walls.forEach(([x,y,X,Y],index) => {
+      const a = mapToScene(x,y), b = mapToScene(X,Y);
+      const length = Math.hypot(b.x-a.x,b.z-a.z);
+      const height = index === 2 ? 0.18 : index < 4 ? 1.25 : 0.72;
+      const mesh = new THREE.Mesh(new THREE.PlaneGeometry(length,height),wallMaterial);
+      mesh.position.set((a.x+b.x)/2,height/2+0.04,(a.z+b.z)/2);
+      mesh.rotation.y = -Math.atan2(b.z-a.z,b.x-a.x);
+      mesh.castShadow = true;
+      mesh.receiveShadow = true;
+      mesh.add(new THREE.LineSegments(new THREE.EdgesGeometry(mesh.geometry),edgeMaterial));
+      slamLab.add(mesh);
+    });
+    const slamRayGeometry = new THREE.BufferGeometry();
+    const slamRayData = new Float32Array(90*6);
+    slamRayGeometry.setAttribute("position",new THREE.BufferAttribute(slamRayData,3));
+    const slamRays = new THREE.LineSegments(slamRayGeometry,new THREE.LineBasicMaterial({color:0x43c9cf,transparent:true,opacity:0.32}));
+    slamRays.frustumCulled = false;
+    slamRays.visible = false;
+    slamLab.add(slamRays);
+
     const surfaces: THREE.Mesh[] = [];
     const windowPanes: THREE.Matrix4[] = [];
     const windowFrames: THREE.Matrix4[] = [];
@@ -407,6 +440,8 @@ export function CampusFlight({
     element.dataset.turtlebotReady = "loading";
     let pointerX = 0;
     let slamPose: Pose | undefined;
+    let physicalPose: Pose | undefined;
+    let sensorBeams: Beam[] = [];
     let slamActive = false;
     let introScene = 0;
     element.dataset.droneCollision = "none";
@@ -462,7 +497,7 @@ export function CampusFlight({
       }
       mobileRig = rig;
       rig.root.scale.setScalar(authored ? 2.4 : 1);
-      rig.root.position.set(-4, 0, 2.5);
+      rig.root.position.set(0, 0, 0);
       rig.root.traverse((object) => {
         if (object instanceof THREE.Mesh) {
           object.castShadow = true;
@@ -620,6 +655,14 @@ export function CampusFlight({
         element.dataset.slamPose = `${detail.x.toFixed(2)},${detail.y.toFixed(2)},${detail.a.toFixed(2)}`;
       }
     };
+    const sensorListener = (event: Event) => {
+      const detail = (event as CustomEvent<{pose:Pose;beams:Beam[]}>).detail;
+      if (detail?.pose && Array.isArray(detail.beams)) {
+        physicalPose = detail.pose;
+        sensorBeams = detail.beams;
+      }
+    };
+    window.addEventListener("pg-slam-sensor",sensorListener);
     let wheelAngles = {left:0, right:0};
     const wheelsListener = (event: Event) => {
       const detail = (event as CustomEvent<{left:number;right:number}>).detail;
@@ -628,6 +671,7 @@ export function CampusFlight({
     window.addEventListener("pg-slam-wheels", wheelsListener);
     const stateListener = (event: Event) => {
       slamActive = Boolean((event as CustomEvent<{ active: boolean }>).detail?.active);
+      if (!slamActive) { physicalPose = undefined; sensorBeams = []; slamPose = undefined; }
     };
     const sceneListener = (event: Event) => {
       const sceneIndex = (event as CustomEvent<{ stage: number }>).detail?.stage;
@@ -809,6 +853,21 @@ export function CampusFlight({
         drone.rotation.set(-0.07 * (1 - 2 * progress), 0.32 + progress * 0.25, 0.08 * Math.sin(progress * Math.PI * 2));
       }
 
+      const showSlamLab = !introMode.current && slamActive && introScene !== 3;
+      lab.visible = !showSlamLab;
+      slamLab.visible = showSlamLab;
+      slamRays.visible = showSlamLab && Boolean(physicalPose) && sensorBeams.length > 0;
+      if (slamRays.visible && physicalPose) {
+        const p = physicalPose;
+        const start = mapToScene(p.x,p.y);
+        sensorBeams.slice(0,90).forEach((beam,index) => {
+          const end = mapToScene(p.x+beam.r*Math.cos(p.a+beam.a),p.y+beam.r*Math.sin(p.a+beam.a));
+          slamRayData.set([start.x,0.43,start.z,end.x,0.43,end.z],index*6);
+        });
+        slamRayGeometry.setDrawRange(0,Math.min(90,sensorBeams.length)*2);
+        slamRayGeometry.attributes.position.needsUpdate = true;
+      }
+      element.dataset.slamGeometry = showSlamLab ? "shared-wall-segments" : "inactive";
       const activeChapter = motionAllowed ? chapter : 0;
       const perceptionReveal = introMode.current && motionAllowed ? THREE.MathUtils.smoothstep(progress, 0.48, 0.92) : 0;
       concrete.transparent = true;
@@ -846,8 +905,10 @@ export function CampusFlight({
         let yaw = 0;
         let moving = false;
         if (slamActive && slamPose) {
-          robotTarget.set((slamPose.x - 450) * 0.012, 0, (slamPose.y - 250) * 0.012);
-          yaw = -slamPose.a;
+          const pose = physicalPose ?? slamPose;
+          const world = mapToScene(pose.x,pose.y);
+          robotTarget.set(world.x,0.04,world.z);
+          yaw = -pose.a;
           moving = true;
         } else {
           const chapters = [[3.8, 2.4], [2.4, -1.6], [-2.4, 1.8], [3.2, -2.2], [-3.6, 0.4]];
@@ -912,7 +973,7 @@ export function CampusFlight({
       } else if (slamActive && mobileRig) {
         element.dataset.storyScene = "slam";
         element.dataset.cameraSubject = "turtlebot3";
-        cameraGoal.set(THREE.MathUtils.clamp(robot.position.x + 3.1, -4.25, 4.25), 2.65, robot.position.z + 4.8);
+        cameraGoal.set(THREE.MathUtils.clamp(robot.position.x + 2.4, -4.25, 4.25), 5.2, robot.position.z + 4.4);
         camera.position.lerp(cameraGoal, 1 - Math.exp(-3.4 * dt));
         camera.lookAt(robot.position.x, 0.88, robot.position.z);
         sun.intensity = 2.75;
@@ -965,6 +1026,7 @@ export function CampusFlight({
       window.clearTimeout(mobileFallbackTimer);
       window.removeEventListener("pointermove", onPointerMove);
       window.removeEventListener("pg-slam-pose", poseListener);
+      window.removeEventListener("pg-slam-sensor",sensorListener);
       window.removeEventListener("pg-slam-wheels", wheelsListener);
       window.removeEventListener("pg-slam-state", stateListener);
       window.removeEventListener("pg-intro-stage", sceneListener);

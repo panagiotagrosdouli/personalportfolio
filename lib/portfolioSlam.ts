@@ -55,3 +55,9 @@ export function noisyScan(p: Pose, random: () => number, sigma = 1.2): Beam[] {
     return {...b, r, hit:r < RANGE};
   });
 }
+
+// Shared planar coordinate frame for the sensor world and the 3D laboratory.
+export const SCENE_SCALE = 0.012;
+export function mapToScene(x:number,y:number) {
+  return {x:(x-W/2)*SCENE_SCALE,z:(y-H/2)*SCENE_SCALE};
+}
