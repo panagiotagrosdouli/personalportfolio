@@ -7,6 +7,8 @@ import { RGBELoader } from "three/addons/loaders/RGBELoader.js";
 import {
   animateICub,
   animateTurtlebot3,
+  createFallbackICub,
+  createFallbackTurtlebot3,
   loadICub,
   loadTurtlebot3,
   type ICubRig,
@@ -392,6 +394,8 @@ export function CampusFlight({
     let fallbackDrone: THREE.Group | undefined;
     let humanoid: ICubRig | undefined;
     let mobileRig: RobotRig | undefined;
+    let fallbackHumanoid: ICubRig | undefined;
+    let fallbackMobile: RobotRig | undefined;
     let refreshStatic = () => {};
     let ambientDroneFlying = false;
     element.dataset.droneReady = "loading";
@@ -406,6 +410,69 @@ export function CampusFlight({
     element.dataset.collisionFrames = "0";
     const rotorParts: THREE.Object3D[] = [];
     const loader = new GLTFLoader();
+    const disposeRig = (rig: RobotRig) => {
+      rig.root.removeFromParent();
+      rig.root.traverse((object) => {
+        if (!(object instanceof THREE.Mesh)) return;
+        object.geometry.dispose();
+        const materials = Array.isArray(object.material) ? object.material : [object.material];
+        materials.forEach((entry) => entry.dispose());
+      });
+    };
+    const attachHumanoid = (rig: ICubRig, authored: boolean) => {
+      if (disposed) return;
+      if (fallbackHumanoid && fallbackHumanoid !== rig) {
+        disposeRig(fallbackHumanoid);
+        fallbackHumanoid = undefined;
+      }
+      humanoid = rig;
+      rig.root.scale.setScalar(1.12);
+      rig.root.position.set(1.05, 0, 4.5);
+      if (authored) rig.root.rotation.y = Math.PI / 2;
+      rig.root.traverse((object) => {
+        if (object instanceof THREE.Mesh) {
+          object.castShadow = true;
+          object.receiveShadow = true;
+        }
+      });
+      scene.add(rig.root);
+      element.dataset.icubReady = "true";
+      element.dataset.icubModel = authored ? "authored-urdf" : "procedural-fallback";
+      refreshStatic();
+    };
+    const attachMobile = (rig: RobotRig, authored: boolean) => {
+      if (disposed) return;
+      if (fallbackMobile && fallbackMobile !== rig) {
+        disposeRig(fallbackMobile);
+        fallbackMobile = undefined;
+      }
+      mobileRig = rig;
+      rig.root.scale.setScalar(authored ? 2.4 : 1);
+      rig.root.position.set(-4, 0, 2.5);
+      rig.root.traverse((object) => {
+        if (object instanceof THREE.Mesh) {
+          object.castShadow = true;
+          object.receiveShadow = true;
+        }
+      });
+      robot.add(rig.root);
+      robot.visible = true;
+      element.dataset.turtlebotReady = "true";
+      element.dataset.turtlebotModel = authored ? "authored-urdf" : "procedural-fallback";
+      refreshStatic();
+    };
+    const humanoidFallbackTimer = window.setTimeout(() => {
+      if (!humanoid && !disposed) {
+        fallbackHumanoid = createFallbackICub();
+        attachHumanoid(fallbackHumanoid, false);
+      }
+    }, 1400);
+    const mobileFallbackTimer = window.setTimeout(() => {
+      if (!mobileRig && !disposed) {
+        fallbackMobile = createFallbackTurtlebot3();
+        attachMobile(fallbackMobile, false);
+      }
+    }, 1400);
     const mountFallbackDrone = () => {
       if (disposed || modelReady) return;
       const fallback = new THREE.Group();
@@ -502,38 +569,27 @@ export function CampusFlight({
 
     void loadICub(basePath).then((rig) => {
       if (disposed) return;
-      humanoid = rig;
-      rig.root.scale.setScalar(1.12);
-      // Keep the figure in the clear column between the HTML name and portrait.
-      rig.root.position.set(1.05, 0, 4.5);
-      rig.root.rotation.y = Math.PI / 2;
-      rig.root.traverse((object) => {
-        if (object instanceof THREE.Mesh) {
-          object.castShadow = true;
-          object.receiveShadow = true;
-        }
-      });
-      scene.add(rig.root);
-      element.dataset.icubReady = "true";
-      refreshStatic();
-    }).catch(() => { element.dataset.icubReady = "false"; });
+      window.clearTimeout(humanoidFallbackTimer);
+      attachHumanoid(rig, true);
+    }).catch(() => {
+      window.clearTimeout(humanoidFallbackTimer);
+      if (!humanoid && !disposed) {
+        fallbackHumanoid = createFallbackICub();
+        attachHumanoid(fallbackHumanoid, false);
+      }
+    });
 
     void loadTurtlebot3(basePath).then((rig) => {
       if (disposed) return;
-      mobileRig = rig;
-      rig.root.scale.setScalar(2.4);
-      rig.root.position.set(-4, 0, 2.5);
-      rig.root.traverse((object) => {
-        if (object instanceof THREE.Mesh) {
-          object.castShadow = true;
-          object.receiveShadow = true;
-        }
-      });
-      robot.add(rig.root);
-      robot.visible = true;
-      element.dataset.turtlebotReady = "true";
-      refreshStatic();
-    }).catch(() => { element.dataset.turtlebotReady = "false"; });
+      window.clearTimeout(mobileFallbackTimer);
+      attachMobile(rig, true);
+    }).catch(() => {
+      window.clearTimeout(mobileFallbackTimer);
+      if (!mobileRig && !disposed) {
+        fallbackMobile = createFallbackTurtlebot3();
+        attachMobile(fallbackMobile, false);
+      }
+    });
 
     const poseListener = (event: Event) => {
       const detail = (event as CustomEvent<Pose>).detail;
@@ -853,6 +909,8 @@ export function CampusFlight({
     return () => {
       disposed = true;
       window.clearTimeout(fallbackTimer);
+      window.clearTimeout(humanoidFallbackTimer);
+      window.clearTimeout(mobileFallbackTimer);
       window.removeEventListener("pointermove", onPointerMove);
       window.removeEventListener("pg-slam-pose", poseListener);
       window.removeEventListener("pg-slam-state", stateListener);
