@@ -325,6 +325,7 @@ def main() -> int:
                 assert_scene_clear(cinematic, "takeoff", failures)
                 cinematic.wait_for_function("() => document.querySelector('.pg-campus-render')?.dataset.storyScene === 'takeoff'", timeout=4000)
                 takeoff_position = cinematic.locator(".pg-campus-render").get_attribute("data-drone-position")
+                cinematic.wait_for_function("() => Number(document.querySelector('.pg-campus-render')?.dataset.rotorCount) === 4 && Number(document.querySelector('.pg-campus-render')?.dataset.rotorAngle) > 0", timeout=6000)
                 cinematic.screenshot(path=str(TARGET / "01-duth-takeoff.png"), full_page=False)
                 cinematic.wait_for_function("() => {const e=document.querySelector('.pg-campus-render');return e?.dataset.storyScene==='perception' && Number(e?.dataset.pointCloudSamples || 0)>0 && Number(e?.dataset.architectureHits || 0)>0;}", timeout=10000)
                 if not cinematic.evaluate("Number(document.querySelector('.pg-campus-render')?.dataset.pointCloudSamples || 0) > 0"):

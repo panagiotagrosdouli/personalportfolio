@@ -410,14 +410,14 @@ export function CampusFlight({
     element.dataset.droneCollision = "none";
     element.dataset.cameraCollision = "none";
     element.dataset.collisionFrames = "0";
-    const rotorParts: { node: THREE.Object3D; axis: 'y' | 'z' }[] = [];
+    const rotorParts: { node: THREE.Object3D; axis: 'y' | 'z'; direction: number }[] = [];
     let rotorAngle = 0;
     let rotorLastFrame = 0;
     const spinRotors = (now: number, throttle: number) => {
       const dt = rotorLastFrame ? Math.min(0.05, Math.max(0, (now - rotorLastFrame) / 1000)) : 0;
       rotorLastFrame = now;
       rotorAngle = (rotorAngle + dt * 48 * throttle) % (Math.PI * 2);
-      rotorParts.forEach(({ node, axis }, index) => { node.rotation[axis] = rotorAngle * (index % 2 ? -1 : 1); });
+      rotorParts.forEach(({ node, axis, direction }) => { node.rotation[axis] = rotorAngle * direction; });
       element.dataset.rotorCount = String(rotorParts.length);
       element.dataset.rotorAngle = rotorAngle.toFixed(3);
     };
@@ -507,12 +507,13 @@ export function CampusFlight({
         arm.rotation.y = Math.atan2(z, x);
         mesh(new THREE.CylinderGeometry(0.055, 0.075, 0.11, 12), carbon, x, 0.12, z);
         const propeller = mesh(propellerGeometry, accent, x, 0.19, z);
-        rotorParts.push({ node: propeller, axis: 'y' });
+        rotorParts.push({ node: propeller, axis: 'y', direction: Math.sign(x * z) });
       }
       fallbackDrone = fallback;
       drone.add(fallback);
-      fallback.updateMatrixWorld(true);
-      droneLocalBounds = new THREE.Box3().setFromObject(fallback);
+      drone.updateMatrixWorld(true);
+      droneLocalBounds = new THREE.Box3().setFromObject(fallback).applyMatrix4(drone.matrixWorld.clone().invert());
+      droneLocalBounds.expandByVector(new THREE.Vector3(0.12, 0, 0.12));
       drone.visible = true;
       modelReady = true;
       element.dataset.droneReady = "true";
@@ -523,7 +524,7 @@ export function CampusFlight({
     loader.load(
       basePath + "/models/drone/drone.glb",
       (gltf) => {
-        if (disposed) return;
+        if (disposed) { gltf.scene.traverse(object => { if (object instanceof THREE.Mesh) { object.geometry.dispose(); (Array.isArray(object.material) ? object.material : [object.material]).forEach(material => material.dispose()); } }); return; }
         try {
           window.clearTimeout(fallbackTimer);
           const model = gltf.scene;
@@ -546,7 +547,7 @@ export function CampusFlight({
             fallbackDrone = undefined;
             rotorParts.length = 0;
           }
-          rotorParts.push(...extracted.map(node => ({ node, axis: 'z' as const })));
+          rotorParts.push(...extracted.map((node, index) => ({ node, axis: 'z' as const, direction: index === 0 || index === 3 ? 1 : -1 })));
           model.updateMatrixWorld(true);
           const rawBounds = new THREE.Box3().setFromObject(model);
           const rawSize = rawBounds.getSize(new THREE.Vector3());
@@ -558,7 +559,7 @@ export function CampusFlight({
           model.position.sub(center);
           model.position.y += size.y / 2;
           model.updateMatrixWorld(true);
-          droneLocalBounds = new THREE.Box3().setFromObject(model);
+          droneLocalBounds = new THREE.Box3().setFromObject(model).expandByVector(new THREE.Vector3(0.12, 0, 0.12));
           model.traverse((node) => {
             if (node instanceof THREE.Mesh) {
               node.castShadow = true;
@@ -587,7 +588,7 @@ export function CampusFlight({
     );
 
     void loadICub(basePath).then((rig) => {
-      if (disposed) return;
+      if (disposed) { disposeRig(rig); return; }
       window.clearTimeout(humanoidFallbackTimer);
       attachHumanoid(rig, true);
     }).catch(() => {
@@ -599,7 +600,7 @@ export function CampusFlight({
     });
 
     void loadTurtlebot3(basePath).then((rig) => {
-      if (disposed) return;
+      if (disposed) { disposeRig(rig); return; }
       window.clearTimeout(mobileFallbackTimer);
       attachMobile(rig, true);
     }).catch(() => {
@@ -659,6 +660,10 @@ export function CampusFlight({
     const raycaster = new THREE.Raycaster();
     const droneBounds = new THREE.Box3();
     const cameraProbe = new THREE.Sphere(new THREE.Vector3(), 0.18);
+    const previousCamera = new THREE.Vector3();
+    const cameraSample = new THREE.Vector3();
+    let cameraInitialized = false;
+    const cameraClear = (point: THREE.Vector3) => { cameraProbe.center.copy(point); return !obstacles.some(obstacle => cameraProbe.intersectsBox(obstacle.bounds)); };
     let collisionFrames = 0;
     const origin = new THREE.Vector3();
     const direction = new THREE.Vector3();
@@ -731,7 +736,7 @@ export function CampusFlight({
       const dt = Math.min(0.1, frameMs / 1000);
       if (frameMs > 50) slowFrames += 1; else slowFrames = Math.max(0, slowFrames - 1);
       if (!reducedResolution && slowFrames >= 6) { reducedResolution = true; renderer.setPixelRatio(0.8); resize(); }
-      if (wasFlight && !introMode.current) { camera.position.set(0, 2.85, 8.5); camera.lookAt(0, 0.9, 0); }
+      if (wasFlight && !introMode.current) { camera.position.set(0, 2.85, 8.5); camera.lookAt(0, 0.9, 0); cameraInitialized = false; }
       wasFlight = introMode.current;
       let progress = 0;
       if (introMode.current) {
@@ -917,6 +922,17 @@ export function CampusFlight({
         droneBounds.copy(droneLocalBounds).applyMatrix4(drone.matrixWorld);
         droneCollision = obstacles.find((obstacle) => droneBounds.intersectsBox(obstacle.bounds))?.name ?? "none";
       }
+      if (cameraInitialized) {
+        const candidate = camera.position.clone();
+        const steps = Math.max(1, Math.ceil(previousCamera.distanceTo(candidate) / 0.12));
+        for (let step = 1; step <= steps; step += 1) {
+          cameraSample.lerpVectors(previousCamera, candidate, step / steps);
+          if (!cameraClear(cameraSample)) { camera.position.lerpVectors(previousCamera, candidate, (step - 1) / steps); break; }
+        }
+      }
+      if (!cameraClear(camera.position)) camera.position.set(0, 4.5, 9.5);
+      previousCamera.copy(camera.position);
+      cameraInitialized = true;
       cameraProbe.center.copy(camera.position);
       const cameraCollision = obstacles.find((obstacle) => cameraProbe.intersectsBox(obstacle.bounds))?.name ?? "none";
       if (droneCollision !== "none" || cameraCollision !== "none") collisionFrames += 1;

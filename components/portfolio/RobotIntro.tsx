@@ -431,7 +431,7 @@ export function RobotIntro() {
           <li><strong>Understand.</strong> A mobile robot builds a map and estimates its position.</li>
           <li><strong>Meet Panagiota.</strong> A friendly humanoid introduces her work and welcomes you in.</li>
         </ol>
-        <button ref={summaryClose} type="button" onClick={() => setSummary(false)}>Continue to portfolio</button>
+        <button ref={summaryClose} type="button" onClick={finish}>Continue to portfolio</button>
         <button type="button" onClick={toggleNarration}>{voice ? "Stop narration" : "Listen to the welcome"}</button>
       </div>
     </div>}

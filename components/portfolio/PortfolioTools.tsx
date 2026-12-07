@@ -4,9 +4,12 @@ import { useEffect, useRef, useState } from "react";
 import { projectMap } from "@/data/projects";
 
 const thesis=projectMap["safecrossai"];
+const dynnav=projectMap["dynnav"];
 const destinations=[
   {label:"Home",href:"/",keywords:"home panagiota grosdouli overview"},
   {label:"Diploma thesis",href:"/projects/safecrossai",keywords:"thesis trajectory prediction methodology experiments models road safety"},
+  {label:"Research",href:"/research",keywords:"research robotics perception dynnav navigation recoverability"},
+  {label:"Projects",href:"/projects",keywords:"projects thesis dynnav selected research"},
   {label:"Creative",href:"/creative",keywords:"eylo founder books writing music dj creative"},
   {label:"About",href:"/about",keywords:"about biography background"},
   {label:"Curriculum vitae",href:"/cv",keywords:"cv resume skills education degree experience"},
@@ -20,6 +23,7 @@ const knowledge=[
   {title:"Evaluation",href:"/projects/safecrossai#evaluation",terms:"experiments metrics results ade fde nll error evaluation ablation sampling benchmark performance",answer:"The portfolio documents "+thesis.experiments.join("; ")+". Metrics include "+thesis.metrics.join(", ")+". Numerical benchmark results are not provided on the site."},
   {title:"Industry experience",href:"/cv",terms:"internship ozzie robotics experience work yolo segmentation dataset annotation",answer:"Robotics and Computer Vision Intern at OZZIE Robotics, July–August 2025, in Thessaloniki. Work included dataset preparation, annotation, training and evaluation of a YOLO-based semantic segmentation model for an autonomous delivery robot."},
   {title:"Technical skills",href:"/cv",terms:"skills tools python pytorch opencv ros slam git linux docker programming",answer:"The CV lists Python, PyTorch, OpenCV, NumPy, Pandas, Matplotlib, Git, Linux, Docker, ROS 2, motion planning, SLAM, sensor fusion and trajectory prediction."},
+  {title:"DynNav",href:"/research",terms:"dynnav recoverability risk navigation planning replanning escape ros gazebo",answer:dynnav.overview+" "+dynnav.scientificQuestion+" "+dynnav.limitations.join(" ")},
   {title:"Contact",href:"/contact",terms:"email contact linkedin github reach",answer:"Contact information and links to LinkedIn and GitHub are available on the Contact page."}
 ];
 const stop=new Set(["what","is","the","her","your","does","about","tell","me","can","you","a","of","and","in","how","did","she","which","where","was","do","has"]);

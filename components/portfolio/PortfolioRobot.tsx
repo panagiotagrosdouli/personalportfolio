@@ -211,6 +211,7 @@ export function PortfolioRobot() {
 
     const pointer = { x: 0, y: 0 };
     const projectedHead = new THREE.Vector3();
+    let proximity = 0;
     const onTouch = (event: PointerEvent) => { if (event.pointerType === 'touch') onPointerMove(event); };
     const onPointerMove = (event: PointerEvent) => {
       const rect = element.getBoundingClientRect();
@@ -219,8 +220,9 @@ export function PortfolioRobot() {
       const cy = rect.top + (1 - projectedHead.y) * rect.height / 2;
       pointer.x = THREE.MathUtils.clamp((event.clientX - cx) / Math.max(100, rect.width * 0.55), -1, 1);
       pointer.y = THREE.MathUtils.clamp((event.clientY - cy) / Math.max(100, rect.height * 0.55), -1, 1);
+      proximity = Math.max(0, 1 - Math.hypot(event.clientX - cx, event.clientY - cy) / 180);
     };
-    const onPointerLeave = () => { pointer.x = 0; pointer.y = 0; };
+    const onPointerLeave = () => { pointer.x = 0; pointer.y = 0; proximity = 0; };
     window.addEventListener("pointermove", onPointerMove, { passive: true });
     window.addEventListener("blur", onPointerLeave);
     element.addEventListener("pointerdown", onTouch);
@@ -234,6 +236,7 @@ export function PortfolioRobot() {
     let seenWave = waveRequest.current;
     let waveStart = -10;
     let talking = 0;
+    let curiosity = 0;
     let beat = 0;
     let lastBeat = speechBeat.current;
     let cinematic = false;
@@ -251,12 +254,13 @@ export function PortfolioRobot() {
       const motion = reducedMotion.matches ? 0 : 1;
       const wave = waveTime >= 0 && waveTime < 2.4 ? Math.min(1, waveTime / 0.4, (2.4 - waveTime) / 0.4) * motion : 0;
       talking = damp(talking, speaking.current ? motion : 0, 5, dt);
+      curiosity = damp(curiosity, proximity * motion, 4, dt);
       if (lastBeat !== speechBeat.current) { lastBeat = speechBeat.current; beat = 1; }
       beat = damp(beat, 0, 7, dt);
       const portrait = guideOpen.current && speaking.current && Math.sin(time * 0.65) > 0.7 ? 0.2 : 0;
       robot.head.rotation.y = damp(robot.head.rotation.y, (pointer.x * 0.43 * (1 - 0.65 * talking) + portrait) * motion, 5, dt);
       robot.head.rotation.x = damp(robot.head.rotation.x, (pointer.y * 0.22 + talking * (0.025 * Math.sin(time * 3) + 0.035 * beat)) * motion, 5, dt);
-      robot.head.rotation.z = damp(robot.head.rotation.z, -pointer.x * 0.055 * motion, 4, dt);
+      robot.head.rotation.z = damp(robot.head.rotation.z, (-pointer.x * 0.055 + curiosity * 0.035) * motion, 4, dt);
       robot.root.position.y = Math.sin(time * 1.1) * 0.005 * motion;
       robot.root.rotation.z = Math.sin(time * 0.7) * 0.012 * motion;
       robot.shoulders[0].rotation.z = -0.13 - Math.sin(time * 0.72) * 0.018 * motion;
@@ -269,7 +273,7 @@ export function PortfolioRobot() {
       robot.core.scale.set(pulse, pulse, 0.3);
 
       for (const eye of robot.eyes) {
-        const targetX = pointer.x * (eye.side < 0 ? 0.016 : 0.018);
+        const targetX = (pointer.x * (1 - 0.65 * talking) + portrait) * (eye.side < 0 ? 0.016 : 0.018);
         const targetY = -pointer.y * (eye.side < 0 ? 0.013 : 0.015);
         eye.iris.position.x = damp(eye.iris.position.x, targetX, 13, dt);
         eye.iris.position.y = damp(eye.iris.position.y, targetY, 13, dt);
@@ -304,7 +308,7 @@ export function PortfolioRobot() {
       else schedule();
     };
     observer.observe(element);
-    const checkCinematic = () => { cinematic = !!document.querySelector(".pg-intro-overlay, .pg-campus-flight--intro, .pg-reduced-summary"); if (cinematic) pause(); else schedule(); };
+    const checkCinematic = () => { cinematic = !!document.querySelector(".pg-intro-overlay, .pg-campus-flight, .pg-reduced-summary"); if (cinematic) pause(); else schedule(); };
     const sceneObserver = new MutationObserver(checkCinematic);
     sceneObserver.observe(document.body, { childList: true, subtree: true });
     checkCinematic();
