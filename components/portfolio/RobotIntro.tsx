@@ -23,7 +23,7 @@ export function RobotIntro(){
   useEffect(()=>{
     let timer=0;
     try{
-      if(sessionStorage.getItem("pg-cinematic-intro-v1")==="done"){setAmbient(true);return;}
+      if(sessionStorage.getItem("pg-cinematic-intro-v1")==="done"){timer=window.setTimeout(()=>setAmbient(true),0);return()=>window.clearTimeout(timer);}
       timer=window.setTimeout(()=>{
         sessionStorage.setItem("pg-cinematic-intro-v1","done");
         setAmbient(true);
