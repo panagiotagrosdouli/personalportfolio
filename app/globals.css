@@ -357,3 +357,6 @@ html,body{background:var(--mode-paper);color:var(--mode-ink)}
 .clean-portfolio .pg-intro-bottom button:focus-visible,.clean-portfolio .pg-drive-controls button:focus-visible,.clean-portfolio .pg-flight-skip:focus-visible{outline:2px solid #c4ad87;outline-offset:3px}
 .clean-portfolio .pg-intro-bottom button{font:11px/1.4 var(--font-inter),Arial,sans-serif;letter-spacing:0}
 @media(max-width:600px){.clean-portfolio .pg-intro-bottom{align-items:flex-start;flex-direction:column}.clean-portfolio .pg-intro-bottom>div{width:100%;justify-content:space-between}.clean-portfolio .pg-intro-overlay{backdrop-filter:blur(1px)}}
+
+
+.clean-portfolio .pg-intro-reveal .pg-narration-caption{max-width:70ch;margin:4px auto 0;font:400 clamp(11px,1.35vw,15px)/1.55 var(--font-inter),Arial,sans-serif;color:#e0e5e1;letter-spacing:0}
