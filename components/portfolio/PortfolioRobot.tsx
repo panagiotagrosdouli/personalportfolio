@@ -2,19 +2,20 @@
 
 import { useEffect, useRef, useState } from "react";
 import * as THREE from "three";
+import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
 import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
 
 type EyeRig = { eye: THREE.Group; iris: THREE.Group; side: number };
 
 function makeCompanion() {
   const root = new THREE.Group();
-  const shell = new THREE.MeshPhysicalMaterial({ color: 0xe9ece8, metalness: 0.18, roughness: 0.27, clearcoat: 0.48, clearcoatRoughness: 0.22 });
-  const trim = new THREE.MeshPhysicalMaterial({ color: 0x273c43, metalness: 0.64, roughness: 0.24, clearcoat: 0.28 });
+  const shell = new THREE.MeshPhysicalMaterial({ color: 0xd9dcd8, metalness: 0.12, roughness: 0.48, clearcoat: 0.12, clearcoatRoughness: 0.22 });
+  const trim = new THREE.MeshPhysicalMaterial({ color: 0x34383b, metalness: 0.7, roughness: 0.42, clearcoat: 0.08 });
   const ceramic = new THREE.MeshPhysicalMaterial({ color: 0xf8f8f2, metalness: 0.04, roughness: 0.2, clearcoat: 0.72 });
   const irisMaterial = new THREE.MeshPhysicalMaterial({ color: 0x418c8b, metalness: 0.2, roughness: 0.19, clearcoat: 1 });
   const pupilMaterial = new THREE.MeshBasicMaterial({ color: 0x101b20 });
   const glintMaterial = new THREE.MeshBasicMaterial({ color: 0xffffff });
-  const lightMaterial = new THREE.MeshStandardMaterial({ color: 0xb6e5dc, emissive: 0x4d9c8b, emissiveIntensity: 0.9, metalness: 0.35, roughness: 0.28 });
+  const lightMaterial = new THREE.MeshStandardMaterial({ color: 0xb6e5dc, emissive: 0x4d9c8b, emissiveIntensity: 0.12, metalness: 0.35, roughness: 0.28 });
   const box = (parent: THREE.Object3D, size: [number, number, number], at: [number, number, number], material: THREE.Material, bevel = 0.1) => {
     const geometry = new RoundedBoxGeometry(...size, 5, bevel);
     const mesh = new THREE.Mesh(geometry, material);
@@ -118,8 +119,8 @@ export function PortfolioRobot() {
   const messages = [
     { title: "Meet Panagiota", body: "Welcome to my world. Meet Panagiota Grosdouli, an Electrical and Computer Engineer who completed her five-year Integrated MEng at Democritus University of Thrace in 2026. Her passion is robotics and intelligent systems." },
     { title: "What she does", body: "Her background combines artificial intelligence, machine learning, computer vision and hands-on robotic perception." },
-    { title: "Explore her research", body: "Her diploma thesis investigates trajectory prediction of vulnerable road users. DynNav explores recoverability-aware robot navigation." },
-    { title: "What she is looking for", body: "Panagiota is seeking PhD opportunities, research positions and AI engineering roles. Get in touch through the Contact page." },
+    { title: "Explore her research", body: "Her diploma thesis investigates trajectory prediction of vulnerable road users." },
+    { title: "Connect", body: "Connect with Panagiota about robotics and intelligent systems through the Contact page." },
   ];
   function stopVoice() {
     speechSession.current += 1;
@@ -184,21 +185,38 @@ export function PortfolioRobot() {
     element.appendChild(renderer.domElement);
 
     const scene = new THREE.Scene();
+    const pmrem = new THREE.PMREMGenerator(renderer);
+    const studio = new RoomEnvironment();
+    const environment = pmrem.fromScene(studio, 0.06);
+    scene.environment = environment.texture;
+    scene.environmentIntensity = 0.75;
+    studio.dispose();
+    pmrem.dispose();
     const camera = new THREE.PerspectiveCamera(33, 1, 0.1, 30);
     camera.position.set(0.65, 1.65, 5.7);
     camera.lookAt(0, 1.18, 0);
-    scene.add(new THREE.HemisphereLight(0xf6f5ee, 0x52636a, 2.15));
-    const key = new THREE.DirectionalLight(0xfff1d9, 3.2);
+    scene.add(new THREE.HemisphereLight(0xf6f5ee, 0x777777, 0.65));
+    const key = new THREE.DirectionalLight(0xfff5e8, 2.1);
     key.position.set(-3.5, 5, 4.5);
     key.castShadow = true;
     key.shadow.mapSize.set(512, 512);
     scene.add(key);
-    const rim = new THREE.DirectionalLight(0x9dcac2, 1.8);
+    const rim = new THREE.DirectionalLight(0xe5eaff, 0.85);
     rim.position.set(3, 2.4, -3);
     scene.add(rim);
 
     const robot = makeCompanion();
     scene.add(robot.root);
+    const floor = new THREE.Mesh(new THREE.PlaneGeometry(8, 8), new THREE.ShadowMaterial({ opacity: 0.24 }));
+    floor.rotation.x = -Math.PI / 2;
+    floor.position.y = 0.012;
+    floor.receiveShadow = true;
+    scene.add(floor);
+    key.shadow.camera.left = -1.6;
+    key.shadow.camera.right = 1.6;
+    key.shadow.camera.top = 2.5;
+    key.shadow.camera.bottom = -1.6;
+    key.shadow.normalBias = 0.012;
     const resize = () => {
       if (!element.clientWidth || !element.clientHeight) return;
       renderer.setSize(element.clientWidth, element.clientHeight, false);
@@ -273,7 +291,7 @@ export function PortfolioRobot() {
       robot.elbows[0].rotation.x = Math.sin(time * 0.6) * 0.018 * motion - talking * (0.14 + 0.1 * Math.sin(time * 2.2));
       robot.elbows[1].rotation.x = -Math.sin(time * 0.6) * 0.018 * motion - wave * 0.25;
       robot.elbows[1].rotation.z = wave * (0.45 + Math.sin(waveTime * 11) * 0.36) + talking * (1 - wave) * (0.09 + 0.12 * beat);
-      (robot.core.material as THREE.MeshStandardMaterial).emissiveIntensity = 0.9 + talking * (0.22 + 0.38 * beat);
+      (robot.core.material as THREE.MeshStandardMaterial).emissiveIntensity = 0.12 + talking * (0.08 + 0.12 * beat);
       const pulse = 1 + (0.012 * Math.sin(time * 1.4) + talking * beat * 0.02) * motion;
       robot.core.scale.set(pulse, pulse, 0.3);
 
@@ -329,6 +347,7 @@ export function PortfolioRobot() {
       window.removeEventListener("blur", onPointerLeave);
       element.removeEventListener("pointerdown", onTouch);
       disposeScene(scene);
+      environment.dispose();
       renderer.dispose();
       renderer.domElement.remove();
     };
