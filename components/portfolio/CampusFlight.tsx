@@ -366,6 +366,7 @@ export function CampusFlight({
     for (let index = 0; index < 24; index += 1) {
       const x = (index % 2 ? 1 : -1) * (8 + (index % 3) * 1.8);
       const z = -36 + index * 3;
+      if (Math.abs(z - 6) <= 4.5) continue;
       const foliageBounds = new THREE.Box3(
         new THREE.Vector3(x - 1.25, 0, z - 1.25),
         new THREE.Vector3(x + 1.25, 4.25, z + 1.25),
@@ -377,6 +378,7 @@ export function CampusFlight({
       tree.position.set(x, 2.5, z);
       tree.castShadow = true;
       scene.add(tree);
+      surfaces.push(trunk, tree);
       registerObstacle(`tree-trunk-${index}`, trunk);
       registerObstacle(`tree-canopy-${index}`, tree, 0.04);
     }
