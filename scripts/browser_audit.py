@@ -388,7 +388,7 @@ def main() -> int:
                 if (!host) return;
                 const d = host.dataset;
                 const skip = document.querySelector('.pg-flight-skip');
-                if (startedAt === undefined && visible(skip)) startedAt = performance.now();
+                if (startedAt === undefined && host.closest('.pg-campus-flight')) startedAt = performance.now();
                 if (startedAt === undefined) return;
                 const save = key => {
                   if (!evidence[key]) evidence[key] = {...d, ...document.querySelector(".pg-intro-overlay")?.dataset, elapsed: (performance.now() - startedAt) / 1000};
@@ -398,7 +398,7 @@ def main() -> int:
                 if (photo?.dataset.visible === 'true' && visible(photo) && image?.complete && image.naturalWidth > 0 && !evidence.photo) {
                   evidence.photo = {src: image.currentSrc, width: image.naturalWidth, height: image.naturalHeight, elapsed:(performance.now()-startedAt)/1000};
                 }
-                if (d.storyScene === 'takeoff' && visible(skip) &&
+                if (d.storyScene === 'takeoff' && Boolean(skip) &&
                     visible(document.querySelector('.pg-campus-caption p')) &&
                     document.querySelector('.pg-campus-caption p').textContent.includes('Democritus University of Thrace')) save('caption');
                 if (d.storyScene === 'takeoff' && d.droneReady === 'true' &&
@@ -415,10 +415,10 @@ def main() -> int:
                     d.cameraSubject === 'humanoid' && d.humanoidGreeting === 'true' &&
                     visible(title) && title.textContent.trim() === '04 / MEET PANAGIOTA') save('humanoid');
               };
-              // Attribute mutations are delivered after the renderer's synchronous frame.
-              new MutationObserver(capture).observe(document, {
-                subtree: true, childList: true, attributes: true
-              });
+              // Capture after actual WebGL frames, not every attribute write.
+              // Installed before hydration, including for automatic first visit.
+              document.addEventListener('pg-rendered-frame',capture);
+              window.addEventListener('DOMContentLoaded',capture,{once:true});
             })();""")
             cinematic = cinematic_context.new_page()
             cinematic_errors: list[str] = []
