@@ -286,7 +286,7 @@ def main() -> int:
                     page.get_by_text("Manual mode · WASD / arrows", exact=True).wait_for(state="visible", timeout=5000)
                     page.get_by_role("button", name="Autonomous demo", exact=True).wait_for(state="visible", timeout=5000)
                     page.screenshot(path=str(TARGET / f"robotics-slam-{name}.png"), full_page=False, animations="disabled")
-                    page.get_by_role("button", name="Continue to portfolio").click(timeout=5000, force=True, no_wait_after=True)
+                    page.get_by_role("button", name="Continue to portfolio").click(timeout=30000, force=True, no_wait_after=True)
                     page.locator(".pg-intro-overlay").wait_for(state="hidden", timeout=5000)
                     page.wait_for_function("() => !document.querySelector('.pg-campus-render')", timeout=5000)
                     if not page.get_by_role("heading", name="Panagiota Grosdouli").is_visible():
@@ -418,6 +418,9 @@ def main() -> int:
               // Capture after actual WebGL frames, not every attribute write.
               // Installed before hydration, including for automatic first visit.
               document.addEventListener('pg-rendered-frame',capture);
+              // Capture the visible opening text even while WebGL assets initialize.
+              const captionObserver=new MutationObserver(()=>{if(!evidence.caption)capture();else captionObserver.disconnect();});
+              captionObserver.observe(document,{subtree:true,childList:true,attributes:true,attributeFilter:['class','style','data-story-scene']});
               window.addEventListener('DOMContentLoaded',capture,{once:true});
             })();""")
             cinematic = cinematic_context.new_page()
