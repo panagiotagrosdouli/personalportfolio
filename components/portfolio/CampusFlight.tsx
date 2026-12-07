@@ -470,9 +470,9 @@ export function CampusFlight({
         introPlayed = true;
         if (!start) start = now;
         progress = motionAllowed ? Math.min(1, (now - start) / 6500) : 0;
-        const lift = Math.min(1, progress / 0.35);
-        const travel = Math.max(0, (progress - 0.15) / 0.85);
-        drone.position.set(Math.sin(travel * Math.PI) * 1.6, 0.7 + lift * 13, 30 - travel * 56);
+        const lift = THREE.MathUtils.smoothstep(progress, 0.18, 0.52);
+        const travel = THREE.MathUtils.clamp((progress - 0.32) / 0.68, 0, 1);
+        drone.position.set(Math.sin(travel * Math.PI) * 1.6, 0.18 + lift * 13, 30 - travel * 56);
         drone.rotation.x = -0.11 * Math.sin(travel * Math.PI);
         const rotorRamp = THREE.MathUtils.smoothstep(progress, 0.06, 0.3);
         if (motionAllowed) rotorParts.forEach((rotor, index) => {
