@@ -27,7 +27,7 @@ export default function Home() {
             <p className="clean-lead">Electrical &amp; Computer Engineer</p>
             <p className="pg-narrative-line">Driven by curiosity. Inspired by robotics.</p>
             
-            <p className="research-intro">I am an Electrical and Computer Engineer with an Integrated MEng from Democritus University of Thrace (2026). I am fascinated by how machines perceive, learn, move and interact with the physical world. Robotics brings my interests in software, mathematics, machine learning and computer vision together.</p>
+            <p className="research-intro">I am an Electrical and Computer Engineer with a five-year Integrated MEng from Democritus University of Thrace (DUTH), a public university in Greece, completed in 2026. I am fascinated by how machines perceive, learn, move and interact with the physical world. Robotics brings my interests in software, mathematics, machine learning and computer vision together.</p>
             <div className="pg-sensor-strip" aria-label="Engineering fields"><span>Robotics</span><span>AI</span><span>Machine learning</span><span>Computer vision</span></div>
             <div className="clean-actions">
               <Link className="clean-primary" href="/projects/safecrossai">Explore my diploma thesis <span aria-hidden="true">↗</span></Link>
@@ -43,7 +43,7 @@ export default function Home() {
           <div className="pg-robot-slot"><PortfolioRobot /></div>
           <figure className="clean-portrait pg-profile-portrait">
             <Image src={base + "/profile.png"} alt="Portrait of Panagiota Grosdouli" width={1448} height={1086} priority sizes="(max-width: 760px) 90vw, 420px" />
-            <figcaption className="pg-portrait-caption"><strong>Panagiota Grosdouli</strong><span>Integrated MEng · DUTH · 2026</span></figcaption>
+            <figcaption className="pg-portrait-caption"><strong>Panagiota Grosdouli</strong><span>Integrated MEng · DUTH, Greece · 2026</span></figcaption>
           </figure>
           </div>
         </section>
@@ -66,7 +66,7 @@ export default function Home() {
           </Link>
         </section>
 
-        <section className="clean-section clean-experience"><h2 className="font-serif text-3xl font-semibold">Experience</h2><div><h3 className="text-base font-semibold">OZZIE Robotics</h3><p className="mt-1 text-sm text-[var(--clean-muted)]">Robotics and Computer Vision Intern · July–August 2025</p><p className="mt-3 text-sm leading-7 text-[var(--clean-muted)]">Dataset preparation, annotation and evaluation of a YOLO-based semantic segmentation model for an autonomous delivery robot.</p></div></section>
+        <section className="clean-section clean-experience"><div><p className="clean-label">MY JOURNEY</p><h2 className="font-serif text-3xl font-semibold">From university to industry</h2><p className="mt-4 text-sm leading-7 text-[var(--clean-muted)]">My journey began in Xanthi, Greece, at the Department of Electrical and Computer Engineering at DUTH. Through my studies, I explored how mathematics, software and intelligent systems can help machines understand the world. In 2025, an internship in robotics brought those ideas into an industrial setting. I completed my diploma thesis and Integrated MEng in 2026, and I now look forward to developing my engineering and research experience in robotics.</p></div><div><h3 className="text-base font-semibold">OZZIE Robotics</h3><p className="mt-1 text-sm text-[var(--clean-muted)]">Robotics and Computer Vision Intern · July–August 2025</p><p className="mt-3 text-sm leading-7 text-[var(--clean-muted)]">Dataset preparation, annotation and evaluation of a YOLO-based semantic segmentation model for an autonomous delivery robot.</p></div></section>
 
         <section className="clean-section pg-contact-band"><div><p className="clean-label">Next chapter</p><h2>Building intelligence for the physical world.</h2><p>I welcome conversations about robotics, perception, autonomous systems and scientific collaboration.</p></div><Link href="/contact" className="clean-primary">Get in touch ↗</Link></section>
       </div>
