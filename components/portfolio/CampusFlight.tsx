@@ -146,6 +146,17 @@ export function CampusFlight({
     let humanoid: ICubRig | undefined;
     let mobileRig: RobotRig | undefined;
     let pointerX = 0;
+    let guideActive = false;
+    let guideStart = 0;
+    let guideChapter = 0;
+    const guideTarget = new THREE.Vector3(2.8, 0, -2.2);
+    const guideListener = (event: Event) => {
+      const detail = (event as CustomEvent<{active:boolean;chapter?:number}>).detail;
+      guideActive = Boolean(detail?.active);
+      guideChapter = THREE.MathUtils.clamp(detail?.chapter ?? 0, 0, 3);
+      guideStart = performance.now();
+    };
+    window.addEventListener("pg-icub-guide", guideListener);
     let slamPose: Pose | undefined;
     let slamActive = false;
     const rotorParts: THREE.Object3D[] = [];
@@ -317,9 +328,27 @@ export function CampusFlight({
       }
 
       if (humanoid) {
-        const elapsed = start ? (now - start) / 1000 : 0;
+        const elapsed = (now - ambientStart) / 1000;
         const chapterAttention = (chapter - 2) * 0.08;
-        animateICub(humanoid, elapsed, pointerX * 0.65 + chapterAttention, introMode.current && elapsed > 5.4);
+        const guiding = guideActive && !introMode.current && !slamActive;
+        const targets = [[0, 2.5], [-2.4, 1.5], [2.4, 1.5], [0, 0.8]];
+        const target = targets[guideChapter];
+        guideTarget.set(guiding ? target[0] : 2.8, 0, guiding ? target[1] : -2.2);
+        const delta = guideTarget.clone().sub(humanoid.root.position);
+        const walking = motionAllowed && delta.length() > 0.08;
+        if (walking) humanoid.root.position.addScaledVector(delta, Math.min(1, 0.025 / delta.length()));
+        else if (!motionAllowed) humanoid.root.position.copy(guideTarget);
+        // Keep URDF's Z-up to Y-up conversion on the root; yaw is about world Y.
+        const yaw = walking ? Math.atan2(delta.x, delta.z) : Math.atan2(camera.position.x - humanoid.root.position.x, camera.position.z - humanoid.root.position.z);
+        humanoid.root.quaternion.setFromAxisAngle(new THREE.Vector3(0, 1, 0), yaw).multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), -Math.PI / 2));
+        animateICub(humanoid, motionAllowed ? elapsed : 0, pointerX * 0.65 + chapterAttention, motionAllowed && ((guiding && !walking && now - guideStart < 8500) || (introMode.current && elapsed > 5.4)));
+        if (walking) {
+          const stride = Math.sin(elapsed * 6) * 0.24;
+          for (const [name, angle] of Object.entries({l_hip_pitch:stride,r_hip_pitch:-stride,l_knee:Math.max(0,-stride),r_knee:Math.max(0,stride),l_shoulder_pitch:-stride,r_shoulder_pitch:stride})) {
+            const joint = humanoid.joints.get(name);
+            if (joint) joint.node.quaternion.setFromAxisAngle(joint.axis, THREE.MathUtils.clamp(angle,joint.lower,joint.upper));
+          }
+        }
       }
       if (mobileRig) {
         const seconds = (now - ambientStart) / 1000;
@@ -371,9 +400,9 @@ export function CampusFlight({
         camera.lookAt(drone.position.x, Math.max(1, drone.position.y - 2.1), drone.position.z - 4);
       } else {
         const perspective = (chapter - 2) * 0.22;
-        cameraGoal.set(perspective, 3.8, 11);
+        cameraGoal.set(guideActive && !slamActive ? guideTarget.x * 0.45 : perspective, guideActive && !slamActive ? 1.8 : 3.8, guideActive && !slamActive ? 5.8 : 11);
         camera.position.lerp(cameraGoal, 0.025);
-        camera.lookAt((chapter - 2) * 0.066, 1.3 + Math.sin(chapter * 0.7) * 0.05, 0);
+        camera.lookAt(guideActive && !slamActive ? guideTarget.x * 0.65 : (chapter - 2) * 0.066, guideActive && !slamActive ? 0.75 : 1.3 + Math.sin(chapter * 0.7) * 0.05, guideActive && !slamActive ? guideTarget.z : 0);
         sun.intensity = 2.8 + chapter * 0.07;
       }
       renderer.render(scene, camera);
@@ -385,6 +414,7 @@ export function CampusFlight({
     return () => {
       disposed = true;
       window.removeEventListener("pointermove", onPointerMove);
+      window.removeEventListener("pg-icub-guide", guideListener);
       window.removeEventListener("pg-slam-pose", poseListener);
       window.removeEventListener("pg-slam-state", stateListener);
       document.removeEventListener("visibilitychange", resume);
