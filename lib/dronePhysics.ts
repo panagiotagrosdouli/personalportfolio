@@ -9,3 +9,10 @@ export function limitVelocityStep(current: Vector3, target: Vector3, dt: number,
   const fraction=Math.min(1,Math.max(0,dt)*Math.max(0,acceleration)/distance);
   return current.set(current.x+dx*fraction,current.y+dy*fraction,current.z+dz*fraction);
 }
+
+// Braking envelope for illustrative kinematic survey; units are scene units.
+export function surveyTargetSpeed(distance:number,blendCorner:boolean,verticalFraction:number){
+  const cruise=7.5-4.5*Math.min(1,Math.abs(verticalFraction));
+  const remaining=Math.max(0,distance);
+  return Math.min(cruise,blendCorner?Math.sqrt(2*4*remaining+9):Math.min(remaining*2,Math.sqrt(2*4*remaining)));
+}
