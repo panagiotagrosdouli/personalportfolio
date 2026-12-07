@@ -276,12 +276,12 @@ export function animateICub(rig: ICubRig, elapsedSeconds: number, pointerX = 0, 
   }
   if (!greeting) greetingStartedAt.delete(rig);
   const greetingTime = greeting ? elapsedSeconds - (greetingStartedAt.get(rig) ?? elapsedSeconds) : 0;
-  const rise = THREE.MathUtils.smoothstep(greetingTime, 0, 0.8);
-  const settle = 1 - THREE.MathUtils.smoothstep(greetingTime, 2.4, 3);
+  const rise = THREE.MathUtils.smootherstep(greetingTime, 0, 0.9);
+  const settle = 1 - THREE.MathUtils.smootherstep(greetingTime, 2.5, 3.25);
   const wave = greeting ? rise * settle : 0;
   const origin = greetingOrigin.get(rig);
   if (origin) rig.root.position.z = origin.z; // stationary greeting, no foot sliding
-  const motion = wave > 0 ? Math.sin(greetingTime * 7) * wave : 0;
+  const motion = wave > 0 ? Math.sin(greetingTime * 6.1) * wave : 0;
   const idle = Math.sin(elapsedSeconds * 0.24);
   rig.root.rotation.y = THREE.MathUtils.damp(rig.root.rotation.y, Math.PI / 2 + THREE.MathUtils.clamp(pointerX, -1, 1) * 0.16, 7, dt);
   const poses: Record<string, number> = {
@@ -289,19 +289,24 @@ export function animateICub(rig: ICubRig, elapsedSeconds: number, pointerX = 0, 
     neck_pitch: Math.sin(elapsedSeconds * 0.42) * 0.025 + 0.06 * Math.sin(greetingTime * 4) * wave,
     eyes_vers: THREE.MathUtils.clamp(pointerX * 0.15 + Math.sin(elapsedSeconds * 0.73) * 0.015, -0.2, 0.2),
     eyes_tilt: Math.sin(elapsedSeconds * 0.42) * 0.015,
+    eyes_verg: 0.035 + wave * 0.015,
     r_shoulder_pitch: -0.28 + idle * 0.025 - 0.82 * wave,
     r_shoulder_roll: -0.18 + 0.32 * wave,
-    r_elbow: -0.25 - Math.abs(motion) * 0.48,
-    r_wrist_pitch: Math.sin(elapsedSeconds * 7) * 0.16 * wave,
+    r_elbow: -0.25 - wave * 0.55 - motion * 0.12,
+    r_wrist_pitch: Math.sin(greetingTime * 6.1 - 0.35) * 0.19 * wave,
     l_shoulder_pitch: -0.12 + Math.sin(elapsedSeconds * 0.38) * 0.035,
     l_shoulder_roll: -0.035 + idle * 0.018,
   };
+  const targets = new Map<THREE.Object3D, THREE.Quaternion>();
   const desired = new THREE.Quaternion();
   for (const [name, joint] of rig.joints) {
     const angle = THREE.MathUtils.clamp(poses[name] ?? 0, joint.lower, joint.upper);
     desired.setFromAxisAngle(joint.axis, angle);
-    joint.node.quaternion.slerp(desired, 1 - Math.exp(-7.67 * dt));
+    const combined=targets.get(joint.node);
+    if(combined)combined.multiply(desired);
+    else targets.set(joint.node,desired.clone());
   }
+  for(const [node,orientation] of targets)node.quaternion.slerp(orientation,1-Math.exp(-7.67*dt));
 }
 export function animateTurtlebot3(rig: RobotRig, seconds: number, moving: boolean, angles?: {left:number;right:number}) {
   const speed = moving ? seconds * 7.5 : 0;
