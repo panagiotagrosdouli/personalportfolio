@@ -66,18 +66,25 @@ export function RobotIntro() {
   useEffect(() => {
     let seen=false;
     try { seen=window.localStorage.getItem(INTRO_STORAGE_KEY)==="done"; } catch { /* storage unavailable */ }
-    if(!seen){
-      if(window.matchMedia("(prefers-reduced-motion: reduce)").matches){
-        summaryReturnFocus.current=true;
-        setSummary(true);
-      }else{
-        flightPending.current=true;
-        setAutomatic(true);
-        setFlight(true);
+    // Defer client-only initialization until after the hydration effect.
+    // Cancel the scheduled frame on unmount (including Strict Mode replay).
+    const frame=requestAnimationFrame(()=>{
+      if(!seen){
+        if(window.matchMedia("(prefers-reduced-motion: reduce)").matches){
+          summaryReturnFocus.current=true;
+          setSummary(true);
+        }else{
+          flightPending.current=true;
+          setAutomatic(true);
+          setFlight(true);
+        }
       }
-    }
-    document.documentElement.dataset.cinematicIntroReady = "true";
-    return () => { delete document.documentElement.dataset.cinematicIntroReady; };
+      document.documentElement.dataset.cinematicIntroReady = "true";
+    });
+    return () => {
+      cancelAnimationFrame(frame);
+      delete document.documentElement.dataset.cinematicIntroReady;
+    };
   }, []);
 
   useEffect(() => {
