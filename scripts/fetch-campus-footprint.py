@@ -67,3 +67,7 @@ metrics={"source_way":WAY,"vertices":len(ring)-1,"east_west_m":round(xmax-xmin,2
 assert area>0 and perimeter>0
 path.with_name("duth-ece-metrics.json").write_text(json.dumps(metrics,indent=2)+"\n")
 print("ECE geometry metrics:",json.dumps(metrics))
+
+# Preserve the actual projected outline in workflow logs for architectural review.
+print("ECE north-up outline (meters):",json.dumps([[round(x,3),round(y,3)] for x,y in xy]))
+print("ECE OSM tags:",json.dumps(way.get("tags",{}),ensure_ascii=False))
