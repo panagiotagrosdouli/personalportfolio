@@ -28,7 +28,7 @@ CAPTURE = {
     "/about/": "about",
     "/cv/": "cv",
     "/contact/": "contact",
-    "/projects/safecrossai/": "safecrossai",
+    "/projects/diploma-thesis/": "diploma-thesis",
 }
 
 

@@ -11,7 +11,7 @@ export const metadata: Metadata = {
 };
 
 const base = process.env.GITHUB_ACTIONS === "true" ? "/personalportfolio" : "";
-const thesis = projectMap["safecrossai"];
+const thesis = projectMap["diploma-thesis"];
 const dynnav = projectMap["dynnav"];
 
 export default function ResearchPage() {
@@ -32,7 +32,7 @@ export default function ResearchPage() {
           <p className="clean-label">Diploma thesis · Completed 2026</p>
           <h2 id="thesis-project-title" className="mt-3 font-serif text-3xl font-semibold">{thesis.title}</h2>
           <p className="mt-4 max-w-3xl text-sm leading-7 text-[var(--clean-muted)]">{thesis.overview}</p>
-          <Link className="clean-link mt-5 inline-block" href="/projects/safecrossai">Thesis details ↗</Link>
+          <Link className="clean-link mt-5 inline-block" href="/projects/diploma-thesis">Thesis details ↗</Link>
         </section>
 
         <section className="clean-section pg-research-study" aria-labelledby="dynnav-project-title">

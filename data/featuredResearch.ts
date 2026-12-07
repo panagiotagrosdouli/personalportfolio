@@ -11,10 +11,10 @@ export type FeaturedStudy = {
 
 export const featuredStudies: readonly FeaturedStudy[] = [
   {
-    title: "Human motion forecasting",
-    eyebrow: "Completed MEng thesis · SafeCrossAI",
+    title: "Trajectory Prediction of Vulnerable Road Users at Smart Intersections for Road Safety and Autonomous Driving Applications",
+    eyebrow: "Completed MEng thesis",
     description: "Predicting vulnerable road-user trajectories at smart intersections.",
-    href: "/projects/safecrossai",
+    href: "/projects/diploma-thesis",
     image: "/datasets/imptc/sample_01_overview.jpg",
     alt: "Smart-intersection dataset scene used in the diploma thesis",
     provenance: "Dataset example · not a performance result",

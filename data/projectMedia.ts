@@ -1,5 +1,5 @@
 export const projectMedia: Record<string, { src: string; alt: string; label: string }> = {
-  "safecrossai": {
+  "diploma-thesis": {
     src: "/datasets/imptc/sample_01_overview.jpg",
     alt: "Smart intersection dataset scene",
     label: "Dataset example — not an accuracy metric",
