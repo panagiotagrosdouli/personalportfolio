@@ -1,19 +1,23 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
+import Image from "next/image";
+import MappedEceView from "./MappedEceView";
 import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { RGBELoader } from "three/addons/loaders/RGBELoader.js";
 import {
   animateICub,
   animateTurtlebot3,
+  createFallbackICub,
+  createFallbackTurtlebot3,
   loadICub,
   loadTurtlebot3,
   type ICubRig,
   type RobotRig,
 } from "@/lib/icubModel";
 
-type Pose = { x: number; y: number; a: number };
+import { walls, lawns, mapToScene, sceneToMap, routeIntersectsFootprint, type Beam, type Pose } from "@/lib/portfolioSlam";
 
 function extractQuadrotorPropellers(root: THREE.Object3D) {
   let mesh: THREE.Mesh | undefined;
@@ -113,24 +117,34 @@ export function CampusFlight({
   intro,
   onComplete,
   onSkip,
-  onRendererReady,
 }: {
   enabled: boolean;
   intro: boolean;
   onComplete: () => void;
   onSkip: () => void;
-  onRendererReady: () => void;
 }) {
   const host = useRef<HTMLDivElement>(null);
   const finish = useRef(onComplete);
-  const rendererReady = useRef(onRendererReady);
   const introMode = useRef(intro);
   const skipButton = useRef<HTMLButtonElement>(null);
   const storyMarker = useRef<HTMLSpanElement>(null);
   const storyTitle = useRef<HTMLElement>(null);
+  const storyText = useRef<HTMLParagraphElement>(null);
+  const referenceDialog=useRef<HTMLDialogElement>(null);
+  const [pilot,setPilot]=useState(false);
+  const pilotRef=useRef(false);
+  const [flightCamera,setFlightCamera]=useState("follow");
+  const cameraRef=useRef("follow");
+  const flightKeys=useRef(new Set<string>());
+  const [flightReady,setFlightReady]=useState(false);
+  const [flightHud,setFlightHud]=useState("Ready for takeoff");
+  const chooseFlightCamera=(mode:string)=>{cameraRef.current=mode;setFlightCamera(mode);};
+  const takeControl=()=>{pilotRef.current=true;setPilot(true);flightKeys.current.clear();};
+  const freeOrbit=useRef({yaw:0,pitch:0.45});
+  const orbitDrag=useRef<{x:number;y:number}|null>(null);
+  const photoSrc=(process.env.GITHUB_ACTIONS==="true"?"/personalportfolio":"")+"/media/duth-campus-2026.jpg";
 
   useEffect(() => { finish.current = onComplete; }, [onComplete]);
-  useEffect(() => { rendererReady.current = onRendererReady; }, [onRendererReady]);
   useEffect(() => { introMode.current = intro; }, [intro]);
   useEffect(() => { if (intro) skipButton.current?.focus(); }, [intro]);
 
@@ -139,12 +153,15 @@ export function CampusFlight({
     const element = host.current;
     if (!element) return;
 
+    element.dataset.photoGate="disabled";
     let renderer: THREE.WebGLRenderer;
     try {
       renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false });
     } catch {
-      const frame = requestAnimationFrame(() => finish.current());
-      return () => cancelAnimationFrame(frame);
+      let frame=0;
+      const tick=()=>finish.current();
+      frame=requestAnimationFrame(tick);
+      return ()=>cancelAnimationFrame(frame);
     }
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, window.innerWidth < 700 ? 1 : 1.35));
     renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -153,6 +170,8 @@ export function CampusFlight({
     renderer.toneMappingExposure = 1.05;
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.shadowMap.autoUpdate = false;
+    renderer.shadowMap.needsUpdate = true;
     element.appendChild(renderer.domElement);
 
     const basePath = process.env.GITHUB_ACTIONS === "true" ? "/personalportfolio" : "";
@@ -172,12 +191,12 @@ export function CampusFlight({
       undefined,
       () => { element.dataset.environmentReady = "false"; },
     );
-    scene.fog = new THREE.Fog(0x9cb6c5, 35, 100);
+    scene.fog = new THREE.Fog(0xb9cbd4, 75, 170);
     const camera = new THREE.PerspectiveCamera(60, 1, 0.1, 180);
     camera.position.set(0, 3.8, 11);
     camera.lookAt(0, 1.3, 0);
-    scene.add(new THREE.HemisphereLight(0xfff3df, 0x354c56, 2.1));
-    const sun = new THREE.DirectionalLight(0xffe6bf, 3);
+    scene.add(new THREE.HemisphereLight(0xe5efff, 0x77766b, 1.45));
+    const sun = new THREE.DirectionalLight(0xfff4e4, 2.8);
     sun.position.set(-15, 30, 10);
     sun.castShadow = true;
     sun.shadow.mapSize.set(1024, 1024);
@@ -191,10 +210,10 @@ export function CampusFlight({
 
     const material = (color: number, metalness = 0, roughness = 0.7) =>
       new THREE.MeshStandardMaterial({ color, metalness, roughness });
-    const concrete = material(0xb9c4c6);
-    const roof = material(0x485d69);
-    const road = material(0x42545b);
-    const grass = material(0x597c68);
+    const concrete = material(0xe9e7df, 0, 0.86);
+    const roof = material(0xa6a7a1, 0.05, 0.83);
+    const road = material(0x646461, 0, 0.96);
+    const grass = material(0x737c48, 0, 0.98);
     const box = (
       width: number,
       height: number,
@@ -212,15 +231,35 @@ export function CampusFlight({
       parent.add(mesh);
       return mesh;
     };
+    type CampusObstacle={name:string;bounds:THREE.Box3;triangle?:THREE.Triangle};
+    const obstacles: CampusObstacle[] = [];
+    // Exact triangle-vs-box narrow phase for the mapped polygon extrusion.
+    const intersectsObstacle=(bounds:THREE.Box3, obstacle:CampusObstacle)=>bounds.intersectsBox(obstacle.bounds)&&(!obstacle.triangle||new THREE.Box3(new THREE.Vector3(bounds.min.x-.08,-.01,bounds.min.z-.08),new THREE.Vector3(bounds.max.x+.08,.01,bounds.max.z+.08)).intersectsTriangle(obstacle.triangle));
+    const cameraCollisionBox=new THREE.Box3();
+    const cameraIntersectsObstacle=(sphere:THREE.Sphere,obstacle:CampusObstacle)=>{
+      if(!sphere.intersectsBox(obstacle.bounds))return false;
+      if(!obstacle.triangle)return true;
+      return intersectsObstacle(cameraCollisionBox.setFromCenterAndSize(sphere.center,new THREE.Vector3().setScalar(sphere.radius*2)),obstacle);
+    };
+    const registerObstacle = (name: string, mesh: THREE.Mesh, clearance = 0.08) => {
+      mesh.updateMatrixWorld(true);
+      if (name.startsWith("lab-")) return;
+      obstacles.push({ name, bounds: new THREE.Box3().setFromObject(mesh).expandByScalar(clearance) });
+    };
 
     box(110, 0.25, 110, 0, -0.15, 0, grass);
     box(12, 0.04, 90, 0, 0, 0, road);
     box(85, 0.04, 6, 0, 0.01, 6, road);
-    box(4, 0.18, 4, 0, 0.08, 30, roof);
+    box(3.2,0.07,70, -5.8,0.03,0,material(0xb6b0a1));
+    box(25,0.055,12,-16,0.025,4,material(0xb9b3a5));
+    const takeoffPad = box(4, 0.18, 4, 0, 0.08, 30, roof);
+    registerObstacle("takeoff-pad-roof", takeoffPad, 0.005);
 
     const lab = new THREE.Group();
     lab.name = "Illustrative research lab";
     scene.add(lab);
+    // Retired illustrative indoor set: never display it over the courtyard.
+    lab.visible = false;
     const concreteTextureCanvas = document.createElement("canvas");
     concreteTextureCanvas.width = 128;
     concreteTextureCanvas.height = 128;
@@ -252,8 +291,8 @@ export function CampusFlight({
     concrete.bumpScale = 0.008;
     concrete.needsUpdate = true;
     const labFloor = new THREE.MeshStandardMaterial({ color: 0x929996, map: concreteTexture, bumpMap: concreteTexture, bumpScale: 0.012, metalness: 0.08, roughness: 0.72 });
-    const labGlass = new THREE.MeshPhysicalMaterial({ color: 0x45646a, metalness: 0.24, roughness: 0.18, transmission: 0.12, transparent: true, opacity: 0.7, side: THREE.DoubleSide });
-    const facadeGlass = new THREE.MeshPhysicalMaterial({ color: 0x7f989b, metalness: 0.34, roughness: 0.21, transmission: 0.08, transparent: true, opacity: 0.78 });
+    const labGlass = new THREE.MeshPhysicalMaterial({ color: 0x45646a, metalness: 0.24, roughness: 0.18, transmission: 0, transparent: true, opacity: 0.7, side: THREE.DoubleSide });
+    const facadeGlass = new THREE.MeshPhysicalMaterial({ color: 0x7f989b, metalness: 0.34, roughness: 0.21, transmission: 0, transparent: true, opacity: 0.78 });
     const labSteel = material(0x687579, 0.68, 0.34);
     const floorPlane = new THREE.Mesh(new THREE.PlaneGeometry(11.8, 6.8), labFloor);
     floorPlane.rotation.x = -Math.PI / 2;
@@ -264,12 +303,14 @@ export function CampusFlight({
     backWall.position.set(0, 1.75, -3.42);
     backWall.receiveShadow = true;
     lab.add(backWall);
+    registerObstacle("lab-back-wall", backWall, 0.12);
     for (const side of [-1, 1]) {
       const sideWall = new THREE.Mesh(new THREE.PlaneGeometry(6.8, 3.5), labWall);
       sideWall.position.set(side * 5.92, 1.75, 0);
       sideWall.rotation.y = side * Math.PI / 2;
       sideWall.receiveShadow = true;
       lab.add(sideWall);
+      registerObstacle(`lab-side-wall-${side}`, sideWall, 0.12);
     }
     for (const x of [-4.1, -1.35, 1.35, 4.1]) {
       const windowPane = new THREE.Mesh(new THREE.PlaneGeometry(2.4, 1.35), labGlass);
@@ -286,15 +327,78 @@ export function CampusFlight({
       column.castShadow = true;
       column.receiveShadow = true;
       lab.add(column);
+      registerObstacle(`lab-column-${x}-${z}`, column);
     }
-    box(11.8, 0.09, 0.16, 0, 3.43, -3.35, labSteel, lab);
-    box(0.16, 0.09, 6.8, -5.86, 3.43, 0, labSteel, lab);
-    box(0.16, 0.09, 6.8, 5.86, 3.43, 0, labSteel, lab);
+    registerObstacle("lab-back-roof-beam", box(11.8, 0.09, 0.16, 0, 3.43, -3.35, labSteel, lab));
+    registerObstacle("lab-left-roof-beam", box(0.16, 0.09, 6.8, -5.86, 3.43, 0, labSteel, lab));
+    registerObstacle("lab-right-roof-beam", box(0.16, 0.09, 6.8, 5.86, 3.43, 0, labSteel, lab));
+
+    // Photo-inspired DUTH courtyard, built in the same frame as the simulated LiDAR.
+    const slamLab = new THREE.Group();
+    slamLab.name = "DUTH courtyard simulation";
+    // The courtyard is a persistent part of the approximate campus scene.
+    slamLab.visible = true;
+    scene.add(slamLab);
+    const slamFloor = new THREE.Mesh(new THREE.PlaneGeometry(10.8, 6), material(0xb9b7ac,0,0.9));
+    slamFloor.rotation.x = -Math.PI / 2;
+    slamFloor.position.y = 0.04;
+    slamFloor.receiveShadow = true;
+    slamLab.add(slamFloor);
+    const wallMaterial = new THREE.MeshStandardMaterial({color:0xe9e7df,roughness:0.85,side:THREE.DoubleSide});
+    const curbMaterial = new THREE.MeshStandardMaterial({color:0x9b9e91,roughness:0.9,side:THREE.DoubleSide});
+    for(const lawn of lawns){
+      const lawnShape = new THREE.Shape();
+      lawn.forEach(([x,y],k)=>{const a=mapToScene(x,y);if(k===0)lawnShape.moveTo(a.x,-a.z);else lawnShape.lineTo(a.x,-a.z);});
+      lawnShape.closePath();
+      const lawnMesh=new THREE.Mesh(new THREE.ShapeGeometry(lawnShape),material(0x697d42,0,0.98));
+      lawnMesh.rotation.x=-Math.PI/2;lawnMesh.position.y=0.075;lawnMesh.receiveShadow=true;slamLab.add(lawnMesh);
+    }
+    const courtyardJoints:number[]=[];
+    for(let x=-5.4;x<=5.4;x+=0.48)courtyardJoints.push(x,0.05,-3,x,0.05,3);
+    for(let z=-3;z<=3;z+=0.48)courtyardJoints.push(-5.4,0.05,z,5.4,0.05,z);
+    const courtyardGrid=new THREE.BufferGeometry();
+    courtyardGrid.setAttribute("position",new THREE.Float32BufferAttribute(courtyardJoints,3));
+    slamLab.add(new THREE.LineSegments(courtyardGrid,new THREE.LineBasicMaterial({color:0x777a73,transparent:true,opacity:0.32})));
+    const courtyardGlass=material(0x52636c,0.3,0.32);
+    const brick=material(0xaa624b,0,0.85);
+    for(const x of [-3.6,-1.8,0,1.8,3.6]){
+      box(1.25,0.65,0.035,x,1.55,-2.49,courtyardGlass,slamLab);
+      box(0.13,0.68,0.04,x+0.78,1.55,-2.49,brick,slamLab);
+    }
+    box(1.15,2.1,0.035,0,1.09,-2.48,courtyardGlass,slamLab);
+    const edgeMaterial = new THREE.LineBasicMaterial({color:0x70868a,transparent:true,opacity:0.6});
+    walls.forEach(([x,y,X,Y],index) => {
+      const a = mapToScene(x,y), b = mapToScene(X,Y);
+      const length = Math.hypot(b.x-a.x,b.z-a.z);
+      const height = index === 0 ? 2.8 : 0.48;
+      const mesh = new THREE.Mesh(new THREE.PlaneGeometry(length,height),index===0 ? wallMaterial : curbMaterial);
+      mesh.position.set((a.x+b.x)/2,height/2+0.04,(a.z+b.z)/2);
+      mesh.rotation.y = -Math.atan2(b.z-a.z,b.x-a.x);
+      mesh.castShadow = true;
+      mesh.receiveShadow = true;
+      mesh.add(new THREE.LineSegments(new THREE.EdgesGeometry(mesh.geometry),edgeMaterial));
+      slamLab.add(mesh);
+    });
+    const slamRayGeometry = new THREE.BufferGeometry();
+    const slamRayData = new Float32Array(90*6);
+    slamRayGeometry.setAttribute("position",new THREE.BufferAttribute(slamRayData,3));
+    const slamRays = new THREE.LineSegments(slamRayGeometry,new THREE.LineBasicMaterial({color:0x43c9cf,transparent:true,opacity:0.32}));
+    slamRays.frustumCulled = false;
+    slamRays.visible = false;
+    slamLab.add(slamRays);
 
     const surfaces: THREE.Mesh[] = [];
-    const architectureSurfaces: THREE.Mesh[] = [];
-    const obstacles: THREE.Box3[] = [];
-    const buildingFootprints: THREE.Box3[] = [];
+    slamLab.traverse(object => {
+      if (object instanceof THREE.Mesh) {
+        surfaces.push(object);
+        if (object.geometry instanceof THREE.PlaneGeometry && object.position.y > 0.1) {
+          registerObstacle("courtyard-surface-" + object.id, object);
+        }
+      }
+    });
+    const illustrativeStart = new Set(scene.children);
+    const illustrativeObstacleStart = obstacles.length;
+    const illustrativeSurfaceStart = surfaces.length;
     const windowPanes: THREE.Matrix4[] = [];
     const windowFrames: THREE.Matrix4[] = [];
     const windowObject = new THREE.Object3D();
@@ -306,23 +410,22 @@ export function CampusFlight({
       target.push(windowObject.matrix.clone());
     };
     for (const [x, z, width, depth, height] of [
-      [-13, -8, 17, 13, 12],
-      [14, -12, 18, 14, 14],
-      [-15, 12, 16, 12, 10],
-      [14, 16, 17, 12, 13],
-      [-29, -15, 10, 14, 11],
-      [31, 6, 10, 15, 12],
+      // Diagram-derived massing, aligned approximately with north along -Z.
+      // A: broad teaching wing, two auditorium volumes and southern wing.
+      [-22, -15, 24, 8, 6.4],
+      [-13, -24, 9, 10, 6.4],
+      [-3.5, -24, 10, 10, 6.4],
+      [-8, -9, 6, 12, 6.4],
+      // B: office/lab base with two north-facing wings.
+      [-15, 24, 19, 8, 6.4],
+      [-19, 16, 5, 10, 6.4],
+      [-11, 16, 5, 10, 6.4],
     ]) {
       const building = box(width, height, depth, x, height / 2, z, concrete);
-      const roofMesh = box(width + 0.3, 0.3, depth + 0.3, x, height + 0.15, z, roof);
-      surfaces.push(building, roofMesh);
-      architectureSurfaces.push(building, roofMesh);
-      const bounds = new THREE.Box3(
-        new THREE.Vector3(x - width / 2 - 0.2, 0, z - depth / 2 - 0.2),
-        new THREE.Vector3(x + width / 2 + 0.2, height + 0.3, z + depth / 2 + 0.2),
-      );
-      obstacles.push(bounds);
-      buildingFootprints.push(bounds);
+      const buildingRoof = box(width + 0.3, 0.3, depth + 0.3, x, height + 0.15, z, roof);
+      surfaces.push(building, buildingRoof);
+      registerObstacle(`building-${x}-${z}`, building);
+      registerObstacle(`roof-${x}-${z}`, buildingRoof);
       box(width + 0.42, 0.32, depth + 0.42, x, 0.16, z, material(0x899195, 0.08, 0.82));
       const floors = Math.floor(height / 2.8);
       for (let floor = 0; floor < floors; floor += 1) {
@@ -363,16 +466,70 @@ export function CampusFlight({
     frameInstances.receiveShadow = true;
     scene.add(paneInstances, frameInstances);
 
-    const treeMaterial = material(0x315e4d);
+    // Campus wayfinding: textual labels identify the two documented buildings.
+    const addCampusSign = (label:string,x:number,z:number) => {
+      const canvas = document.createElement("canvas");
+      canvas.width=1024;canvas.height=256;
+      const ctx=canvas.getContext("2d");
+      if (!ctx) return;
+      ctx.fillStyle="#e9e5db";ctx.fillRect(0,0,1024,256);
+      ctx.fillStyle="#20363b";ctx.font="bold 80px sans-serif";ctx.fillText(label,48,105);
+      ctx.font="40px sans-serif";ctx.fillText("DUTH  ·  ECE  ·  KIMMERIA",48,184);
+      const texture=new THREE.CanvasTexture(canvas);texture.colorSpace=THREE.SRGBColorSpace;
+      const sign=new THREE.Mesh(new THREE.PlaneGeometry(5.2,1.3),new THREE.MeshBasicMaterial({map:texture,side:THREE.DoubleSide}));
+      sign.rotation.y=Math.PI/2;sign.position.set(x,2.4,z);scene.add(sign);
+    };
+    addCampusSign("BUILDING A",1.58,-24);
+    addCampusSign("BUILDING B",-5.38,24);
+    // Photo-informed entrance treatment; dimensions remain illustrative.
+    const columnRed = material(0xb24d32,0.06,0.67);
+    const entranceGlass = new THREE.MeshStandardMaterial({color:0x557c88,metalness:0.35,roughness:0.24});
+    const paving = material(0xc9c6bb,0,0.92);
+    box(9,0.06,12,-10.4,0.055,-1.7,paving);
+    const entryCanopy = box(3.2,0.28,7.6,-3.45,3.8,-9,concrete);
+    registerObstacle("A-entry-canopy",entryCanopy);
+    surfaces.push(entryCanopy);
+    for(const z of [-12,-6]){
+      const pillar = new THREE.Mesh(new THREE.CylinderGeometry(0.25,0.25,3.65,24),columnRed);
+      pillar.position.set(-2.2,1.825,z);
+      pillar.castShadow=true;pillar.receiveShadow=true;
+      scene.add(pillar);registerObstacle("A-entry-column-"+z,pillar);surfaces.push(pillar);
+    }
+    const entrance = box(0.06,2.65,5.6,-4.94,1.36,-9,entranceGlass);
+    surfaces.push(entrance);
+    for(const z of [-11.8,-10.4,-9,-7.6,-6.2])box(0.08,2.65,0.05,-4.88,1.36,z,labSteel);
+    box(0.09,0.06,5.6,-4.88,2.7,-9,labSteel);
+    // Flat-roof parapets and rooftop equipment, derived from the campus photo.
+    const roofEquipment = material(0x8c9495,0.16,0.75);
+    for(const [x,z,w,depth] of [[-22,-15,24,8],[-15,24,19,8]]){
+      for(const side of [-1,1]){
+        const edge = box(w,0.28,0.18,x,6.86,z+side*(depth/2-0.1),concrete);
+        registerObstacle("roof-parapet-"+x+"-"+side,edge);surfaces.push(edge);
+      }
+      const unit=box(2.4,0.55,1.2,x-3,6.98,z,roofEquipment);
+      registerObstacle("roof-equipment-"+x,unit);surfaces.push(unit);
+    }
+    // Subtle pavement joints, merged in one line geometry.
+    const joints:number[]=[];
+    for(let x=-28;x<=-5;x+=1.2)joints.push(x,0.065,-2,x,0.065,10);
+    for(let z=-2;z<=10;z+=1.2)joints.push(-28,0.065,z,-5,0.065,z);
+    const pavingGeometry=new THREE.BufferGeometry();
+    pavingGeometry.setAttribute("position",new THREE.Float32BufferAttribute(joints,3));
+    scene.add(new THREE.LineSegments(pavingGeometry,new THREE.LineBasicMaterial({color:0x90928b,transparent:true,opacity:0.5})));
+    const illustrativeObjects = scene.children.filter(object=>!illustrativeStart.has(object));
+    const illustrativeObstacles = new Set(obstacles.slice(illustrativeObstacleStart));
+    const illustrativeSurfaces = new Set(surfaces.slice(illustrativeSurfaceStart));
+    const treeMaterial = material(0x536343, 0, 0.96);
     const trunkMaterial = material(0x6a5546);
     for (let index = 0; index < 24; index += 1) {
-      const side = index % 2 ? 1 : -1;
+      const x = (index % 2 ? 1 : -1) * (8 + (index % 3) * 1.8);
       const z = -36 + index * 3;
-      const x = [8, 10, 12, 24, 38, 42].map((distance) => side * distance).find((candidate) =>
-        Math.abs(z - 6) > 4.5 && buildingFootprints.every((bounds) =>
-          candidate + 1.5 < bounds.min.x || candidate - 1.5 > bounds.max.x ||
-          z + 1.5 < bounds.min.z || z - 1.5 > bounds.max.z));
-      if (x === undefined) continue;
+      if (Math.abs(z - 6) <= 4.5) continue;
+      const foliageBounds = new THREE.Box3(
+        new THREE.Vector3(x - 1.25, 0, z - 1.25),
+        new THREE.Vector3(x + 1.25, 4.25, z + 1.25),
+      );
+      if (obstacles.some((obstacle) => foliageBounds.intersectsBox(obstacle.bounds))) continue;
       const trunk = box(0.22, 1.4, 0.22, x, 0.7, z, trunkMaterial);
       const tree = new THREE.Mesh(new THREE.IcosahedronGeometry(1.2, 2), treeMaterial);
       tree.scale.y = 1.45;
@@ -380,32 +537,9 @@ export function CampusFlight({
       tree.castShadow = true;
       scene.add(tree);
       surfaces.push(trunk, tree);
-      obstacles.push(new THREE.Box3(
-        new THREE.Vector3(x - 1.2, 0, z - 1.2),
-        new THREE.Vector3(x + 1.2, 4.24, z + 1.2),
-      ));
+      registerObstacle(`tree-trunk-${index}`, trunk);
+      registerObstacle(`tree-canopy-${index}`, tree, 0.04);
     }
-
-    const safeDroneBounds = obstacles.map((bounds) => bounds.clone().expandByScalar(1));
-    const safeCameraBounds = obstacles.map((bounds) => bounds.clone().expandByScalar(0.5));
-    const segment = new THREE.Ray();
-    const segmentHit = new THREE.Vector3();
-    const segmentLength = (from: THREE.Vector3, to: THREE.Vector3, bounds: THREE.Box3[]) => {
-      const length = from.distanceTo(to);
-      if (length < 0.0001) return 0;
-      segment.set(from, new THREE.Vector3().subVectors(to, from).normalize());
-      let allowed = length;
-      for (const obstacle of bounds) {
-        if (obstacle.containsPoint(from)) return 0;
-        const hit = segment.intersectBox(obstacle, segmentHit);
-        if (hit) allowed = Math.min(allowed, Math.max(0, from.distanceTo(hit) - 0.05));
-      }
-      return allowed;
-    };
-    const moveSafely = (position: THREE.Vector3, goal: THREE.Vector3, bounds: THREE.Box3[]) => {
-      const length = position.distanceTo(goal);
-      if (length > 0.0001) position.lerp(goal, segmentLength(position, goal, bounds) / length);
-    };
 
     const drone = new THREE.Group();
     drone.position.set(0, 0.18, 30);
@@ -416,28 +550,431 @@ export function CampusFlight({
     scene.add(robot);
     let modelReady = false;
     let disposed = false;
+    let droneLocalBounds: THREE.Box3 | undefined;
+    let fallbackDrone: THREE.Group | undefined;
     let humanoid: ICubRig | undefined;
     let mobileRig: RobotRig | undefined;
+    let fallbackHumanoid: ICubRig | undefined;
+    let fallbackMobile: RobotRig | undefined;
     let refreshStatic = () => {};
+    // Mapped horizontal geometry, with an explicitly assumed vertical extent.
+    // The local placement relative to the synthetic courtyard is not surveyed.
+    let mappedReady=false;
+    let flightLimit=42;
+    const footprintAbort=new AbortController();
+    element.dataset.campusGeometry="loading";
+    void fetch(basePath+"/media/duth-ece-footprint.geojson",{signal:footprintAbort.signal})
+      .then(response=>{if(!response.ok)throw Error("footprint unavailable");return response.json();})
+      .then(data=>{
+        if(disposed||mappedReady||element.dataset.pilotAvailable)return;
+        const ring=data.geometry?.coordinates?.[0] as number[][]|undefined;
+        if(data.geometry?.type!=="Polygon"||data.properties?.osm_way!==468190902||!ring||ring.length<4||ring.some(p=>!Number.isFinite(p[0])||!Number.isFinite(p[1])))throw Error("invalid ECE footprint");
+        const points=ring.map(([lon,lat])=>new THREE.Vector2((lon-24.91409)*111319.49*Math.cos(41.13966*Math.PI/180),(lat-41.13966)*111319.49));
+        const bounds=new THREE.Box2().setFromPoints(points);
+        // Align the local SLAM demonstration within the mapped central opening.
+        // Origin corresponds to an inferred courtyard point, not surveyed control.
+        points.forEach(p=>{p.x+=3;p.y+=10;});
+        illustrativeObjects.forEach(object=>{object.visible=false;});
+        for(let i=obstacles.length-1;i>=0;i--)if(illustrativeObstacles.has(obstacles[i]))obstacles.splice(i,1);
+        for(let i=surfaces.length-1;i>=0;i--)if(illustrativeSurfaces.has(surfaces[i]))surfaces.splice(i,1);
+        // The uploaded aerial photograph shows the long western connector
+        // elevated on slender green supports. Its mapped plan is part of the
+        // single OSM polygon. Infer the connector span from the two inner
+        // corners of that polygon; vertical dimensions remain approximate.
+        const vertices=points.slice(0,-1);
+        const triangles=THREE.ShapeUtils.triangulateShape(vertices.slice(),[]);
+        const bridgeStart=vertices[0],bridgeEnd=vertices[vertices.length-1];
+        const axis=bridgeEnd.clone().sub(bridgeStart).normalize();
+        const span=bridgeStart.distanceTo(bridgeEnd);
+        const along=(p:THREE.Vector2)=>p.clone().sub(bridgeStart).dot(axis);
+        const across=(p:THREE.Vector2)=>{const d=p.clone().sub(bridgeStart);return d.x*axis.y-d.y*axis.x;};
+        const clip=(poly:THREE.Vector2[],f:(p:THREE.Vector2)=>number)=>{
+          const out:THREE.Vector2[]=[];
+          for(let i=0;i<poly.length;i++){
+            const a=poly[i],b=poly[(i+1)%poly.length],fa=f(a),fb=f(b);
+            if(fa>=-1e-7)out.push(a.clone());
+            if((fa>1e-7&&fb< -1e-7)||(fa< -1e-7&&fb>1e-7))out.push(a.clone().lerp(b,fa/(fa-fb)));
+          }
+          return out;
+        };
+        const buildingGroup=new THREE.Group();buildingGroup.name="Mapped ECE wings and elevated connector";scene.add(buildingGroup);
+        const bridgeMat=material(0xe4e6e1,.05,.79);
+        let routeFootprintOverlap=false;
+        const addPrism=(poly:THREE.Vector2[],bottom:number,top:number,name:string)=>{
+          if(poly.length<3||Math.abs(THREE.ShapeUtils.area(poly))<1e-5)return;
+          if(bottom<.5&&routeIntersectsFootprint(poly.map(p=>{const q=sceneToMap(p.x,-p.y);return [q.x,q.y] as const;})))routeFootprintOverlap=true;
+          const g=new THREE.ExtrudeGeometry(new THREE.Shape(poly),{depth:top-bottom,bevelEnabled:false});
+          g.rotateX(-Math.PI/2);g.translate(0,bottom,0);
+          const part=new THREE.Mesh(g,[roof,bottom>0?bridgeMat:concrete]);
+          part.name=name;part.castShadow=true;part.receiveShadow=true;buildingGroup.add(part);part.updateWorldMatrix(true,false);surfaces.push(part);
+          for(const [a,b,c] of THREE.ShapeUtils.triangulateShape(poly.slice(),[])){
+            const tri=new THREE.Triangle(...[a,b,c].map(i=>new THREE.Vector3(poly[i].x,0,-poly[i].y)) as [THREE.Vector3,THREE.Vector3,THREE.Vector3]);
+            const bb=new THREE.Box3().setFromPoints([tri.a,tri.b,tri.c]);bb.min.y=bottom;bb.max.y=top;bb.expandByScalar(.08);
+            obstacles.push({name,bounds:bb,triangle:tri});
+          }
+        };
+        // Across is positive on the western side for this ordered mapped edge.
+        const westSign=Math.sign(across(vertices[22]))||1;
+        const isBridge=(p:THREE.Vector2)=>along(p)>0&&along(p)<span&&across(p)*westSign>=-.15;
+        for(const [a,b,c] of triangles){
+          const tri=[vertices[a],vertices[b],vertices[c]];
+          addPrism(clip(tri,p=>-along(p)),0,9,"mapped-north-wing");
+          addPrism(clip(tri,p=>along(p)-span),0,9,"mapped-south-wing");
+          const middle=clip(clip(tri,p=>along(p)),p=>span-along(p));
+          addPrism(clip(middle,p=>-across(p)*westSign),0,9,"mapped-wing-return");
+          addPrism(clip(middle,p=>across(p)*westSign),3.3,6.35,"mapped-elevated-connector");
+        }
+        const supportMat=material(0x35645c,.48,.55);
+        const bridgeWindowMat=material(0x38474c,.22,.33);
+        const direction=new THREE.Vector2(axis.y,-axis.x).multiplyScalar(westSign);
+        const angle=Math.atan2(axis.y,axis.x);
+        const bridgeWidth=Math.min(Math.abs(across(vertices[22])),Math.abs(across(vertices[23])));
+        const bridgeRoofMat=material(0x596668,.42,.69);
+        const ridge=.32;
+        // Two shallow pitched roof panels and regular raised seam detail,
+        // reflecting the metal-clad connector visible in the supplied image.
+        for(const side of [0,1]){
+          const offsets=side===0?[0,bridgeWidth/2]:[bridgeWidth/2,bridgeWidth];
+          const roofPoints=offsets.flatMap(offset=>[0,span].map(t=>{
+            const p=bridgeStart.clone().addScaledVector(axis,t).addScaledVector(direction,offset);
+            return [p.x,6.38+(Math.abs(offset-bridgeWidth/2)<.01?ridge:0),-p.y];
+          }));
+          const g=new THREE.BufferGeometry();
+          g.setAttribute("position",new THREE.Float32BufferAttribute(roofPoints.flat(),3));
+          g.setIndex([0,2,1,1,2,3]);g.computeVertexNormals();
+          const sheet=new THREE.Mesh(g,new THREE.MeshStandardMaterial({color:0x596668,metalness:.42,roughness:.69,side:THREE.DoubleSide}));
+          sheet.castShadow=true;sheet.receiveShadow=true;buildingGroup.add(sheet);sheet.updateWorldMatrix(true,false);surfaces.push(sheet);
+        }
+        const seam=new THREE.Object3D();
+        const seamCount=Math.floor(span/.42);
+        const seams=new THREE.InstancedMesh(new THREE.BoxGeometry(1,1,1),bridgeRoofMat,seamCount*2);
+        for(let i=0;i<seamCount;i++)for(let side=0;side<2;side++){
+          const p=bridgeStart.clone().addScaledVector(axis,(i+.5)*.42).addScaledVector(direction,(side+.5)*bridgeWidth/2);
+          seam.position.set(p.x,6.38+ridge/2+.03,-p.y);seam.rotation.set(0,angle,0);
+          seam.scale.set(.035,.045,bridgeWidth/2);seam.updateMatrix();seams.setMatrixAt(i*2+side,seam.matrix);
+        }
+        seams.instanceMatrix.needsUpdate=true;seams.computeBoundingSphere();buildingGroup.add(seams);
+        for(let t=2;t<span-1;t+=3.1){
+          const p=bridgeStart.clone().addScaledVector(axis,t);
+          for(const offset of [.5,Math.max(.7,bridgeWidth-.5)]){
+            const q=p.clone().addScaledVector(direction,offset);
+            const support=box(.16,3.3,.16,q.x,1.65,-q.y,supportMat,buildingGroup);
+            support.updateWorldMatrix(true,false);registerObstacle("connector-support",support);surfaces.push(support);
+          }
+          for(const offset of [-.04,bridgeWidth+.04]){
+            const q=p.clone().addScaledVector(direction,offset);
+            const win=box(.54,1.85,.07,q.x,4.85,-q.y,bridgeWindowMat,buildingGroup);win.rotation.y=angle;win.updateWorldMatrix(true,false);
+          }
+        }
+        element.dataset.connectorGeometry="photo-referenced-elevated-approximation";
+        element.dataset.slamFootprintCheck=routeFootprintOverlap?"route-overlaps-ground-mass":"no-sampled-route-overlap";
+        // Reference-inspired facade treatment. The plan is mapped; glazing
+        // spacing, floor elevations and facade dimensions are illustrative.
+        const facadeGroup=new THREE.Group();
+        facadeGroup.name="ECE reference-inspired architectural elevations";
+        scene.add(facadeGroup);
+        const glazing=material(0x53646b,.35,.24);
+        const frameMat=material(0x55595a,.45,.48);
+        const slabMat=material(0xf0eee5,0,.82);
+        const plinthMat=material(0xaaa79e,0,.91);
+        const columnMat=material(0xb45437,.08,.68);
+        const panels: {width:number;height:number;depth:number;x:number;y:number;z:number;angle:number;mat:THREE.Material}[]=[];
+        const addPanel=(width:number,height:number,depth:number,x:number,y:number,z:number,angle:number,mat:THREE.Material)=>panels.push({width,height,depth,x,y,z,angle,mat});
+        // ShapeUtils determines winding so the facade normal is always outward.
+        const clockwise=THREE.ShapeUtils.isClockWise(vertices);
+        for(let i=0;i<vertices.length;i++){
+          const a=vertices[i],b=vertices[(i+1)%vertices.length];
+          const dx=b.x-a.x,dz=-(b.y-a.y),length=Math.hypot(dx,dz);
+          if(length<.35||isBridge(a.clone().lerp(b,.5))||i===22)continue;
+          const tx=dx/length,tz=dz/length;
+          // The map Y axis becomes negative world Z: account for this reflection.
+          const nx=(clockwise?1:-1)*tz,nz=(clockwise?1:-1)*-tx;
+          const angle=-Math.atan2(tz,tx);
+          const cx=(a.x+b.x)/2,cz=-(a.y+b.y)/2;
+          const band=(y:number,h:number,offset:number,depth:number,mat:THREE.Material)=>addPanel(length,h,depth,cx+nx*offset,y,cz+nz*offset,angle,mat);
+          band(.22,.44,.03,.12,plinthMat);
+          band(4.5,.42,.12,.28,slabMat);
+          band(8.83,.34,.15,.34,slabMat);
+          if(length<2.8)continue;
+          const count=Math.max(1,Math.floor(length/2.5));
+          const pitch=length/count;
+          for(const y of [2.4,6.65]){
+            for(let j=0;j<count;j++){
+              const along=(j+.5)*pitch-length/2;
+              const px=cx+tx*along,pz=cz+tz*along;
+              addPanel(pitch*.83,2.0,.07,px+nx*.055,y,pz+nz*.055,angle,glazing);
+              addPanel(.065,2.06,.095,px+nx*.085,y,pz+nz*.085,angle,frameMat);
+              addPanel(pitch*.83,.055,.095,px+nx*.085,y-.98,pz+nz*.085,angle,frameMat);
+            }
+          }
+        }
+        // Batch all architectural panels by material for inexpensive draw calls.
+        const transform=new THREE.Object3D();
+        for(const mat of [glazing,frameMat,slabMat,plinthMat]){
+          const batch=panels.filter(p=>p.mat===mat);
+          if(!batch.length)continue;
+          const instanced=new THREE.InstancedMesh(new THREE.BoxGeometry(1,1,1),mat,batch.length);
+          batch.forEach((p,i)=>{
+            transform.position.set(p.x,p.y,p.z);transform.rotation.set(0,p.angle,0);
+            transform.scale.set(p.width,p.height,p.depth);transform.updateMatrix();instanced.setMatrixAt(i,transform.matrix);
+          });
+          instanced.instanceMatrix.needsUpdate=true;instanced.computeBoundingSphere();
+          instanced.castShadow=false;instanced.receiveShadow=true;facadeGroup.add(instanced);
+        }
+        // One east-facing representative entrance: inspired by the documented
+        // white canopy and terracotta cylindrical columns, not a surveyed gate.
+        const eastEdges=vertices.map((a,i)=>({a,b:vertices[(i+1)%vertices.length]})).filter(({a,b})=>Math.abs(a.x-b.x)<1.2&&Math.abs(a.y-b.y)>7);
+        eastEdges.sort((p,q)=>(q.a.x+q.b.x)-(p.a.x+p.b.x));
+        const entry=eastEdges[0];
+        if(entry){
+          const x=(entry.a.x+entry.b.x)/2,z=-(entry.a.y+entry.b.y)/2;
+          const width=Math.min(8,Math.abs(entry.a.y-entry.b.y)-1);
+          // Cover of the official 2010–11 study guide: full-height glazed lobby,
+          // deep white upper-storey overhang and broad shallow entrance steps.
+          // Dimensions and placement remain illustrative, not photogrammetric.
+          const entryGlass=material(0x465b63,.22,.21);
+          const canopy=box(3.4,.48,width,x+1.7,4.4,z,slabMat,facadeGroup);
+          const upper=box(3.1,4.0,width,x+1.55,6.6,z,slabMat,facadeGroup);
+          const ribbon=box(.08,1.35,width-.32,x+3.12,6.78,z,glazing,facadeGroup);
+          const lobby=box(.12,3.8,width-.5,x+.12,2.1,z,entryGlass,facadeGroup);
+          const entryParts=[canopy,upper,ribbon,lobby];
+          for(let step=0;step<3;step++){
+            const depth=3.9-step*.38;
+            entryParts.push(box(depth,.12*(step+1),width+.65-step*.18,x+depth/2,.06*(step+1),z,plinthMat,facadeGroup));
+          }
+          for(let j=0;j<=8;j++){
+            const p=z-width/2+.24+(width-.48)*j/8;
+            entryParts.push(box(.10,1.43,.055,x+3.18,6.78,p,frameMat,facadeGroup));
+            entryParts.push(box(.10,3.78,.075,x+.21,2.1,p,frameMat,facadeGroup));
+          }
+          for(const y of [1.1,2.1,3.1]){
+            entryParts.push(box(.12,.06,width-.5,x+.23,y,z,frameMat,facadeGroup));
+          }
+          for(const part of entryParts){part.updateWorldMatrix(true,false);surfaces.push(part);}
+          for(const part of [canopy,upper,lobby])registerObstacle("reference-entry-structure",part);
+          for(const side of [-1,1]){
+            const column=new THREE.Mesh(new THREE.CylinderGeometry(.28,.28,3.83,32),columnMat);
+            column.position.set(x+2.7,2.275,z+side*(width/2-.65));column.castShadow=true;column.receiveShadow=true;
+            facadeGroup.add(column);column.updateWorldMatrix(true,false);registerObstacle("reference-entry-column",column);surfaces.push(column);
+          }
+        }
+        // Study guide p.122 shows a road west of both buildings, turning
+        // around the south wing. This is a schematic alignment only:
+        // no surveyed road centerline or entrance gate has been obtained.
+        const planBounds=new THREE.Box3().setFromObject(buildingGroup);
+        const roadWest=planBounds.min.x-7;
+        const roadSouth=planBounds.max.z+9;
+        const roadNorth=planBounds.min.z-10;
+        const roadPath=new THREE.CatmullRomCurve3([
+          new THREE.Vector3(roadWest,.035,roadNorth),
+          new THREE.Vector3(roadWest,.035,(roadNorth+roadSouth)/2),
+          new THREE.Vector3(roadWest,.035,roadSouth-9),
+          new THREE.Vector3(roadWest+8,.035,roadSouth),
+          new THREE.Vector3(planBounds.max.x-8,.035,roadSouth),
+          new THREE.Vector3(planBounds.max.x+5,.035,roadSouth-12)
+        ]);
+        const roadSamples=roadPath.getPoints(96);
+        const roadVertices:number[]=[],roadIndices:number[]=[];
+        for(let i=0;i<roadSamples.length;i++){
+          const p=roadSamples[i],t=roadPath.getTangent(i/96);
+          for(const side of [-1,1])roadVertices.push(p.x-side*t.z*3.1,p.y,p.z+side*t.x*3.1);
+          if(i<96){const k=i*2;roadIndices.push(k,k+2,k+1,k+1,k+2,k+3);}
+        }
+        const roadGeometry=new THREE.BufferGeometry();
+        roadGeometry.setAttribute("position",new THREE.Float32BufferAttribute(roadVertices,3));
+        roadGeometry.setIndex(roadIndices);roadGeometry.computeVertexNormals();
+        const accessRoad=new THREE.Mesh(roadGeometry,new THREE.MeshStandardMaterial({color:0x666762,roughness:.97,side:THREE.DoubleSide}));
+        accessRoad.name="Illustrative road alignment from official site diagram";
+        accessRoad.receiveShadow=true;scene.add(accessRoad);surfaces.push(accessRoad);
+        element.dataset.roadGeometry="study-guide-schematic";
+        element.dataset.facadeGeometry="reference-inspired-unmeasured";
+        const groundExtent=Math.max(110,bounds.getSize(new THREE.Vector2()).length()*2+40);
+        box(groundExtent,.15,groundExtent,0,-.23,0,grass);
+        // Paved central circulation zone, inferred from the aerial image.
+        const plaza=box(19,.035,16,0,.005,0,paving);surfaces.push(plaza);
+        const joints:number[]=[];
+        for(let x=-9.5;x<=9.5;x+=1.05)joints.push(x,.027,-8,x,.027,8);
+        for(let z=-8;z<=8;z+=1.05)joints.push(-9.5,.027,z,9.5,.027,z);
+        const jointsGeo=new THREE.BufferGeometry();jointsGeo.setAttribute("position",new THREE.Float32BufferAttribute(joints,3));
+        scene.add(new THREE.LineSegments(jointsGeo,new THREE.LineBasicMaterial({color:0x8c8a83,transparent:true,opacity:.48})));
+        camera.far=Math.max(180,groundExtent*2);camera.updateProjectionMatrix();
+        scene.fog=new THREE.Fog(0xb9cbd4,Math.max(75,groundExtent*.65),Math.max(170,groundExtent*1.6));
+
+        const mappedBounds=new THREE.Box3().setFromObject(buildingGroup);
+        campusOverview.copy(mappedBounds.getCenter(new THREE.Vector3()));
+        campusOverviewRadius=Math.max(mappedBounds.getSize(new THREE.Vector3()).x,mappedBounds.getSize(new THREE.Vector3()).z)/2;
+        const west=mappedBounds.min.x-8,east=mappedBounds.max.x+8;
+        const north=mappedBounds.min.z-8,south=mappedBounds.max.z+8;
+        const altitude=mappedBounds.max.y+9;
+        flightLimit=Math.max(42,Math.abs(west)+10,Math.abs(north)+10,Math.abs(south)+10);
+        surveyRoute.splice(0,surveyRoute.length,
+          new THREE.Vector3(0,.18,4),
+          new THREE.Vector3(0,altitude,4),
+          new THREE.Vector3(east,altitude,south),
+          new THREE.Vector3(west,altitude,south),
+          new THREE.Vector3(west,altitude,north),
+          new THREE.Vector3(east,altitude,north),
+          new THREE.Vector3(east,altitude,4),
+          new THREE.Vector3(0,altitude,4),
+          new THREE.Vector3(0,4,4));
+        drone.position.copy(surveyRoute[0]);
+        element.dataset.surveyGeometry="mapped-bounds";
+        mappedReady=true;element.dataset.campusGeometry="osm-footprint-assumed-height";refreshStatic();
+      }).catch(()=>{if(!disposed)element.dataset.campusGeometry="illustrative-fallback";});
+
     let ambientDroneFlying = false;
-    element.dataset.rendererStartedAt = String(performance.now());
     element.dataset.droneReady = "loading";
     element.dataset.icubReady = "loading";
     element.dataset.turtlebotReady = "loading";
     let pointerX = 0;
     let slamPose: Pose | undefined;
+    let physicalPose: Pose | undefined;
+    let scanPose: Pose | undefined;
+    let mobilePoseInitialized=false;
+    let sensorBeams: Beam[] = [];
     let slamActive = false;
     let introScene = 0;
-    let mobileLoadStarted = false;
-    let humanoidLoadStarted = false;
-    const rotorParts: THREE.Object3D[] = [];
+    element.dataset.droneCollision = "none";
+    element.dataset.cameraCollision = "none";
+    element.dataset.collisionFrames = "0";
+    const rotorParts: { node: THREE.Object3D; axis: 'y' | 'z'; direction: number }[] = [];
+    let rotorAngle = 0;
+    let rotorLastFrame = 0;
+    const spinRotors = (now: number, throttle: number) => {
+      const dt = rotorLastFrame ? Math.min(0.05, Math.max(0, (now - rotorLastFrame) / 1000)) : 0;
+      rotorLastFrame = now;
+      rotorAngle = (rotorAngle + dt * 48 * throttle) % (Math.PI * 2);
+      rotorParts.forEach(({ node, axis, direction }) => { node.rotation[axis] = rotorAngle * direction; });
+      element.dataset.rotorCount = String(rotorParts.length);
+      element.dataset.rotorAngle = rotorAngle.toFixed(3);
+    };
     const loader = new GLTFLoader();
+    const disposeRig = (rig: RobotRig) => {
+      rig.root.removeFromParent();
+      rig.root.traverse((object) => {
+        if (!(object instanceof THREE.Mesh)) return;
+        object.geometry.dispose();
+        const materials = Array.isArray(object.material) ? object.material : [object.material];
+        materials.forEach((entry) => entry.dispose());
+      });
+    };
+    const attachHumanoid = (rig: ICubRig, authored: boolean) => {
+      if (disposed) return;
+      if (fallbackHumanoid && fallbackHumanoid !== rig) {
+        disposeRig(fallbackHumanoid);
+        fallbackHumanoid = undefined;
+      }
+      humanoid = rig;
+      rig.root.scale.setScalar(1.12);
+      rig.root.position.set(1.05, 0, 4.5);
+      if (authored) rig.root.rotation.y = Math.PI / 2;
+      rig.root.traverse((object) => {
+        if (object instanceof THREE.Mesh) {
+          object.castShadow = true;
+          object.receiveShadow = true;
+        }
+      });
+      scene.add(rig.root);
+      element.dataset.icubReady = "true";
+      element.dataset.icubModel = authored ? "authored-urdf" : "procedural-fallback";
+      refreshStatic();
+    };
+    const attachMobile = (rig: RobotRig, authored: boolean) => {
+      if (disposed) return;
+      if (fallbackMobile && fallbackMobile !== rig) {
+        disposeRig(fallbackMobile);
+        fallbackMobile = undefined;
+      }
+      mobileRig = rig;
+      rig.root.scale.setScalar(authored ? 2.4 : 1);
+      rig.root.position.set(0, 0, 0);
+      rig.root.traverse((object) => {
+        if (object instanceof THREE.Mesh) {
+          object.castShadow = true;
+          object.receiveShadow = true;
+        }
+      });
+      robot.add(rig.root);
+      robot.visible = true;
+      element.dataset.turtlebotReady = "true";
+      element.dataset.turtlebotModel = authored ? "authored-urdf" : "procedural-fallback";
+      refreshStatic();
+    };
+    const humanoidFallbackTimer = window.setTimeout(() => {
+      if (!humanoid && !disposed) {
+        fallbackHumanoid = createFallbackICub();
+        attachHumanoid(fallbackHumanoid, false);
+      }
+    }, 1400);
+    const mobileFallbackTimer = window.setTimeout(() => {
+      if (!mobileRig && !disposed) {
+        fallbackMobile = createFallbackTurtlebot3();
+        attachMobile(fallbackMobile, false);
+      }
+    }, 1400);
+    const mountFallbackDrone = () => {
+      if (disposed || modelReady) return;
+      const fallback = new THREE.Group();
+      const shell = new THREE.MeshStandardMaterial({ color: 0xe7ece8, metalness: 0.38, roughness: 0.42 });
+      const carbon = new THREE.MeshStandardMaterial({ color: 0x26373e, metalness: 0.55, roughness: 0.38 });
+      const accent = new THREE.MeshStandardMaterial({ color: 0x4fe0d1, metalness: 0.25, roughness: 0.32 });
+      const mesh = (geometry: THREE.BufferGeometry, material: THREE.Material, x: number, y: number, z: number) => {
+        const part = new THREE.Mesh(geometry, material);
+        part.position.set(x, y, z);
+        part.castShadow = true;
+        part.receiveShadow = true;
+        fallback.add(part);
+        return part;
+      };
+      mesh(new THREE.BoxGeometry(0.52, 0.16, 0.38), shell, 0, 0.13, 0);
+      mesh(new THREE.BoxGeometry(0.22, 0.07, 0.2), accent, 0, 0.245, -0.02);
+      const propellerGeometry = new THREE.BoxGeometry(0.64, 0.018, 0.075);
+      for (const x of [-0.52, 0.52]) for (const z of [-0.42, 0.42]) {
+        const arm = mesh(new THREE.BoxGeometry(0.84, 0.055, 0.07), carbon, x * 0.43, 0.09, z * 0.43);
+        arm.rotation.y = Math.atan2(z, x);
+        mesh(new THREE.CylinderGeometry(0.055, 0.075, 0.11, 12), carbon, x, 0.12, z);
+        const propeller = mesh(propellerGeometry, accent, x, 0.19, z);
+        rotorParts.push({ node: propeller, axis: 'y', direction: Math.sign(x * z) });
+      }
+      fallbackDrone = fallback;
+      drone.add(fallback);
+      drone.updateMatrixWorld(true);
+      droneLocalBounds = new THREE.Box3().setFromObject(fallback).applyMatrix4(drone.matrixWorld.clone().invert());
+      droneLocalBounds.expandByVector(new THREE.Vector3(0.12, 0, 0.12));
+      drone.visible = true;
+      modelReady = true;
+      element.dataset.droneReady = "true";
+      element.dataset.droneModel = "procedural-fallback";
+      refreshStatic();
+    };
+    const fallbackTimer = window.setTimeout(mountFallbackDrone, 2200);
     loader.load(
       basePath + "/models/drone/drone.glb",
       (gltf) => {
-        if (disposed) return;
+        if (disposed) { gltf.scene.traverse(object => { if (object instanceof THREE.Mesh) { object.geometry.dispose(); (Array.isArray(object.material) ? object.material : [object.material]).forEach(material => material.dispose()); } }); return; }
         try {
+          window.clearTimeout(fallbackTimer);
           const model = gltf.scene;
+          const extracted = extractQuadrotorPropellers(model);
+          if (extracted.length !== 4) {
+            element.dataset.droneError = `Authored model has ${extracted.length} of 4 separable rotors`;
+            model.traverse(object => { if (object instanceof THREE.Mesh) { object.geometry.dispose(); (Array.isArray(object.material) ? object.material : [object.material]).forEach(material => material.dispose()); } });
+            mountFallbackDrone();
+            return;
+          }
+          if (fallbackDrone) {
+            drone.remove(fallbackDrone);
+            fallbackDrone.traverse((object) => {
+              if (object instanceof THREE.Mesh) {
+                object.geometry.dispose();
+                const materials = Array.isArray(object.material) ? object.material : [object.material];
+                materials.forEach((entry) => entry.dispose());
+              }
+            });
+            fallbackDrone = undefined;
+            rotorParts.length = 0;
+          }
+          rotorParts.push(...extracted.map((node, index) => ({ node, axis: 'z' as const, direction: index === 0 || index === 3 ? 1 : -1 })));
           model.updateMatrixWorld(true);
           const rawBounds = new THREE.Box3().setFromObject(model);
           const rawSize = rawBounds.getSize(new THREE.Vector3());
@@ -448,6 +985,8 @@ export function CampusFlight({
           const size = bounds.getSize(new THREE.Vector3());
           model.position.sub(center);
           model.position.y += size.y / 2;
+          model.updateMatrixWorld(true);
+          droneLocalBounds = new THREE.Box3().setFromObject(model).expandByVector(new THREE.Vector3(0.12, 0, 0.12));
           model.traverse((node) => {
             if (node instanceof THREE.Mesh) {
               node.castShadow = true;
@@ -457,110 +996,47 @@ export function CampusFlight({
           drone.add(model);
           drone.visible = true;
           element.dataset.droneReady = "true";
-          element.dataset.droneLoadedAt = String(performance.now());
-          let meshCount = 0;
-          model.traverse((node) => { if (node instanceof THREE.Mesh) meshCount += 1; });
-          element.dataset.droneMeshCount = String(meshCount);
+          element.dataset.droneModel = "authored-glb";
           modelReady = true;
-          rendererReady.current();
           refreshStatic();
-          // Mount and show the licensed aircraft before doing optional mesh
-          // analysis. Some browser/GPU combinations make connected-component
-          // extraction expensive enough to starve the story's first frames.
-          // Defer it until the model has rendered and yield again afterwards.
-          window.setTimeout(() => {
-            if (disposed) return;
-            try {
-              const startedAt = performance.now();
-              rotorParts.push(...extractQuadrotorPropellers(model));
-              element.dataset.droneRotorCount = String(rotorParts.length);
-              element.dataset.droneRotorAnalysisMs = String(Math.round(performance.now() - startedAt));
-            } catch (error) {
-              element.dataset.droneRotorError = error instanceof Error ? error.message : String(error);
-            }
-          }, 1200);
         } catch (error) {
-          element.dataset.droneReady = "false";
           element.dataset.droneError = error instanceof Error ? error.message : String(error);
-          modelReady = true;
-          rendererReady.current();
-          refreshStatic();
+          mountFallbackDrone();
         }
       },
       (progress) => {
         if (progress.total > 0) element.dataset.droneLoadProgress = (progress.loaded / progress.total).toFixed(3);
       },
       (error) => {
-        element.dataset.droneReady = "false";
         element.dataset.droneError = error instanceof Error ? error.message : String(error);
-        modelReady = true;
-        rendererReady.current();
-        refreshStatic();
+        window.clearTimeout(fallbackTimer);
+        mountFallbackDrone();
       },
     );
 
-    const loadHumanoidForGreeting = () => {
-      if (humanoidLoadStarted || disposed) return;
-      humanoidLoadStarted = true;
-      element.dataset.icubReady = "loading";
-      void loadICub(basePath).then((rig) => {
-        if (disposed) return;
-        humanoid = rig;
-        rig.root.scale.setScalar(1.12);
-        rig.root.position.set(0.9, 0, 0.65);
-        rig.root.rotation.y = Math.PI / 2;
-        rig.root.traverse((object) => {
-          if (object instanceof THREE.Mesh) {
-            object.castShadow = true;
-            object.receiveShadow = true;
-          }
-        });
-        scene.add(rig.root);
-        element.dataset.icubReady = "true";
-        element.dataset.icubLoadedAt = String(performance.now());
-        let meshCount = 0;
-        rig.root.traverse((node) => { if (node instanceof THREE.Mesh) meshCount += 1; });
-        element.dataset.icubMeshCount = String(meshCount);
-        window.dispatchEvent(new CustomEvent("pg-humanoid-ready", { detail: { ok: true } }));
-        refreshStatic();
-      }).catch(() => {
-        element.dataset.icubReady = "false";
-        window.dispatchEvent(new CustomEvent("pg-humanoid-ready", { detail: { ok: false } }));
-      });
-    };
+    void loadICub(basePath).then((rig) => {
+      if (disposed) { disposeRig(rig); return; }
+      window.clearTimeout(humanoidFallbackTimer);
+      attachHumanoid(rig, true);
+    }).catch(() => {
+      window.clearTimeout(humanoidFallbackTimer);
+      if (!humanoid && !disposed) {
+        fallbackHumanoid = createFallbackICub();
+        attachHumanoid(fallbackHumanoid, false);
+      }
+    });
 
-    const loadMobileRobotForMapping = () => {
-      if (mobileLoadStarted || disposed) return;
-      mobileLoadStarted = true;
-      element.dataset.turtlebotReady = "loading";
-      void loadTurtlebot3(basePath).then((rig) => {
-        if (disposed) return;
-        mobileRig = rig;
-        rig.root.scale.setScalar(2.4);
-        // `robot` already carries the estimated SLAM pose. A second local
-        // translation here applied the pose twice and left the mesh outside
-        // the camera's focus, as the real Chromium scene frames showed.
-        rig.root.position.set(0, 0, 0);
-        rig.root.traverse((object) => {
-          if (object instanceof THREE.Mesh) {
-            object.castShadow = true;
-            object.receiveShadow = true;
-          }
-        });
-        robot.add(rig.root);
-        robot.visible = true;
-        element.dataset.turtlebotReady = "true";
-        element.dataset.turtlebotLoadedAt = String(performance.now());
-        let meshCount = 0;
-        rig.root.traverse((node) => { if (node instanceof THREE.Mesh) meshCount += 1; });
-        element.dataset.turtlebotMeshCount = String(meshCount);
-        window.dispatchEvent(new CustomEvent("pg-turtlebot-ready", { detail: { ok: true } }));
-        refreshStatic();
-      }).catch(() => {
-        element.dataset.turtlebotReady = "false";
-        window.dispatchEvent(new CustomEvent("pg-turtlebot-ready", { detail: { ok: false } }));
-      });
-    };
+    void loadTurtlebot3(basePath).then((rig) => {
+      if (disposed) { disposeRig(rig); return; }
+      window.clearTimeout(mobileFallbackTimer);
+      attachMobile(rig, true);
+    }).catch(() => {
+      window.clearTimeout(mobileFallbackTimer);
+      if (!mobileRig && !disposed) {
+        fallbackMobile = createFallbackTurtlebot3();
+        attachMobile(fallbackMobile, false);
+      }
+    });
 
     const poseListener = (event: Event) => {
       const detail = (event as CustomEvent<Pose>).detail;
@@ -569,20 +1045,30 @@ export function CampusFlight({
         element.dataset.slamPose = `${detail.x.toFixed(2)},${detail.y.toFixed(2)},${detail.a.toFixed(2)}`;
       }
     };
+    const sensorListener = (event: Event) => {
+      const detail = (event as CustomEvent<{pose:Pose;beams:Beam[]}>).detail;
+      if (detail?.pose && Array.isArray(detail.beams)) {
+        scanPose = detail.pose;
+        if(!physicalPose)physicalPose=detail.pose;
+        sensorBeams = detail.beams;
+      }
+    };
+    const motionListener=(event:Event)=>{const pose=(event as CustomEvent<Pose>).detail;if(pose&&Number.isFinite(pose.x)&&Number.isFinite(pose.y)&&Number.isFinite(pose.a))physicalPose=pose;};
+    window.addEventListener("pg-slam-motion",motionListener);
+    window.addEventListener("pg-slam-sensor",sensorListener);
+    let wheelAngles = {left:0, right:0};
+    const wheelsListener = (event: Event) => {
+      const detail = (event as CustomEvent<{left:number;right:number}>).detail;
+      if (Number.isFinite(detail?.left) && Number.isFinite(detail?.right)) wheelAngles = detail;
+    };
+    window.addEventListener("pg-slam-wheels", wheelsListener);
     const stateListener = (event: Event) => {
       slamActive = Boolean((event as CustomEvent<{ active: boolean }>).detail?.active);
-      if (slamActive) loadMobileRobotForMapping();
+      if (!slamActive) { physicalPose = undefined; scanPose=undefined; sensorBeams = []; slamPose = undefined; mobilePoseInitialized=false; }
     };
     const sceneListener = (event: Event) => {
       const sceneIndex = (event as CustomEvent<{ stage: number }>).detail?.stage;
-      if (Number.isInteger(sceneIndex)) {
-        introScene = sceneIndex;
-        element.dataset.storyStage = String(sceneIndex);
-        if (sceneIndex === 3) {
-          loadHumanoidForGreeting();
-          if (humanoid) window.dispatchEvent(new CustomEvent("pg-humanoid-ready", { detail: { ok: true } }));
-        }
-      }
+      if (Number.isInteger(sceneIndex)) { introScene = sceneIndex; element.dataset.storyStage = String(sceneIndex); }
     };
     window.addEventListener("pg-slam-pose", poseListener);
     window.addEventListener("pg-slam-state", stateListener);
@@ -600,9 +1086,27 @@ export function CampusFlight({
     }, { threshold: [0.25, 0.5, 0.75] });
     chapterNodes.forEach((node) => chapterObserver.observe(node));
     const cameraGoal = new THREE.Vector3(0, 3.8, 11);
+    const campusOverview=new THREE.Vector3();
+    let campusOverviewRadius=0;
+    const cinematicTarget=new THREE.Vector3(0,1.3,0);
+    const cinematicLook=new THREE.Vector3();
+    let slamCameraMode = "orbit";
+    let orbitAngle = 0.7;
+    let orbitPitch = 0.65;
+    const cameraModeListener = (event:Event) => {
+      const mode=(event as CustomEvent<{mode:string}>).detail?.mode;
+      if(["orbit","follow","top","front","left","right","rear"].includes(mode))slamCameraMode=mode;
+    };
+    const cameraRotateListener=(event:Event)=>{
+      const detail=(event as CustomEvent<{dx:number;dy:number}>).detail;
+      if(!detail || !Number.isFinite(detail.dx) || !Number.isFinite(detail.dy))return;
+      slamCameraMode="free";
+      orbitAngle+=detail.dx*0.012;
+      orbitPitch=THREE.MathUtils.clamp(orbitPitch+detail.dy*0.008,0.28,1.35);
+    };
+    window.addEventListener("pg-slam-camera",cameraModeListener);
+    window.addEventListener("pg-slam-camera-rotate",cameraRotateListener);
     const robotTarget = new THREE.Vector3();
-    const droneGoal = new THREE.Vector3();
-    const nextCamera = new THREE.Vector3();
     const robotEuler = new THREE.Euler(0, 0, 0);
     const robotQuaternion = new THREE.Quaternion();
 
@@ -613,12 +1117,20 @@ export function CampusFlight({
     pointGeometry.setDrawRange(0, 0);
     const pointCloud = new THREE.Points(
       pointGeometry,
-      new THREE.PointsMaterial({ color: 0xe7fff7, size: 0.13, transparent: true, opacity: 0.78, sizeAttenuation: true }),
+      new THREE.PointsMaterial({ color: 0xb3c2ba, size: 0.095, transparent: true, opacity: 0.68, sizeAttenuation: true }),
     );
     pointCloud.frustumCulled = false;
     scene.add(pointCloud);
 
     const raycaster = new THREE.Raycaster();
+    const droneBounds = new THREE.Box3();
+    const cameraProbe = new THREE.Sphere(new THREE.Vector3(), 0.18);
+    const previousCamera = new THREE.Vector3();
+    const cameraSample = new THREE.Vector3();
+    const cameraCandidate = new THREE.Vector3();
+    let cameraInitialized = false;
+    const cameraClear = (point: THREE.Vector3) => { cameraProbe.center.copy(point); return !obstacles.some(obstacle => cameraIntersectsObstacle(cameraProbe,obstacle)); };
+    let collisionFrames = 0;
     const origin = new THREE.Vector3();
     const direction = new THREE.Vector3();
     const ground = scene.children[2];
@@ -651,14 +1163,68 @@ export function CampusFlight({
     resize();
 
     let start = 0;
+    let flightElapsed = 0;
+    let pilotInitialized=false;
+    let pilotYaw=0;
+    let pilotOrbit=0;
+    let lastHud=0;
+    const pilotVelocity=new THREE.Vector3();
+    const pilotTarget=new THREE.Vector3();
+    const pilotCandidate=new THREE.Vector3();
+    const pilotBounds=new THREE.Box3();
+    const keyDown=(event:KeyboardEvent)=>{
+      if(referenceDialog.current?.open||!introMode.current||!pilotRef.current||event.altKey||event.ctrlKey||event.metaKey)return;
+      if(event.target instanceof HTMLElement&&event.target.closest("input,textarea,select,[contenteditable=true]"))return;
+      const key=event.key.toLowerCase();
+      if(["w","a","s","d","q","e","arrowup","arrowdown","arrowleft","arrowright"," "].includes(key)){event.preventDefault();flightKeys.current.add(key);}
+    };
+    const keyUp=(event:KeyboardEvent)=>flightKeys.current.delete(event.key.toLowerCase());
+    const clearFlightKeys=()=>flightKeys.current.clear();
+    window.addEventListener("keydown",keyDown);
+    window.addEventListener("keyup",keyUp);
+    window.addEventListener("blur",clearFlightKeys);
+    const surveyRoute = [
+      new THREE.Vector3(0, 0.18, 30),
+      new THREE.Vector3(0, 12, 30),
+      new THREE.Vector3(-15, 12, 24),
+      new THREE.Vector3(-30, 12, 12),
+      new THREE.Vector3(-29, 12, -16),
+      new THREE.Vector3(-12, 12, -30),
+      new THREE.Vector3(5, 12, -16),
+      new THREE.Vector3(5, 12, 4),
+      new THREE.Vector3(0, 12, 4),
+      new THREE.Vector3(0, 4, 4),
+    ];
+    const surveyVelocity = new THREE.Vector3();
+    const surveyDelta = new THREE.Vector3();
+    let surveyIndex = 1;
+    let surveyBlocked = false;
+    let surveyBlockedTime = 0;
+    let previouslyManual = false;
+    let lastFlightFrame = 0;
+    let lastRenderFrame = 0;
+    let slowFrames = 0;
+    let reducedResolution = false;
+    let lastShadowUpdate=-Infinity;
+    let lastMetricsUpdate=-Infinity;
+    const frameHistory=new Float32Array(120);
+    let frameHistoryCount=0,frameHistoryIndex=0;
+    let wasFlight = introMode.current;
     let ambientStart = 0;
     let frame = 0;
     let completed = false;
-    let introPlayed = false;
+    let lastStoryChapter=-1;
+    const flightStory=[
+      {at:0,label:"01 / THE BEGINNING",title:"Every journey begins somewhere.",text:"Mine began at Democritus University of Thrace (DUTH), a public university in Greece, where I studied Electrical and Computer Engineering in Xanthi."},
+      {at:.20,label:"02 / DISCOVERY",title:"Learning to understand the world.",text:"During my studies, I discovered how mathematics, software and artificial intelligence can help machines perceive and interpret their surroundings."},
+      {at:.43,label:"03 / FROM THEORY TO PRACTICE",title:"Taking engineering into industry.",text:"In 2025, my robotics and computer vision internship at OZZIE Robotics brought academic knowledge into an industrial setting."},
+      {at:.65,label:"04 / A NEW CHAPTER",title:"From university to engineering.",text:"In 2026, I completed my five-year Integrated MEng and diploma thesis on vulnerable road-user trajectory prediction."},
+      {at:.85,label:"05 / PERCEPTION INTO ACTION",title:"The curiosity continues.",text:"Robotics connects my interests in perception, intelligence and autonomous motion. Now, let us explore how a mobile robot builds a map of its surroundings."}
+    ];
     const motionPreference = window.matchMedia("(prefers-reduced-motion: reduce)");
     let motionAllowed = !motionPreference.matches;
     const resume = () => {
-      if (document.visibilityState === "visible" && !frame) frame = requestAnimationFrame(draw);
+      if (document.visibilityState === "visible") { lastFlightFrame = 0; lastRenderFrame = 0; if (!frame) frame = requestAnimationFrame(draw); } else { cancelAnimationFrame(frame); frame = 0; lastFlightFrame = 0; lastRenderFrame = 0; }
     };
     const motionChange = () => {
       motionAllowed = !motionPreference.matches;
@@ -679,6 +1245,19 @@ export function CampusFlight({
     const draw = (now: number) => {
       frame = 0;
       if (!ambientStart) ambientStart = now;
+      const frameMs = lastRenderFrame ? Math.max(0, now - lastRenderFrame) : 16.7;
+      lastRenderFrame = now;
+      const dt = Math.min(0.1, frameMs / 1000);
+      if (frameMs > 50) slowFrames += 1; else slowFrames = Math.max(0, slowFrames - 1);
+      if (!reducedResolution && slowFrames >= 3) {
+        reducedResolution = true; renderer.setPixelRatio(0.65); resize();
+        // Software rendering or a constrained GPU: prioritize interaction over dynamic shadows.
+        renderer.shadowMap.enabled=false;
+        element.dataset.renderQuality="adaptive-low";
+      }
+      frameHistory[frameHistoryIndex]=frameMs;frameHistoryIndex=(frameHistoryIndex+1)%frameHistory.length;frameHistoryCount=Math.min(frameHistoryCount+1,frameHistory.length);
+      if (wasFlight && !introMode.current) { pilotVelocity.set(0,0,0); }
+      wasFlight = introMode.current;
       let progress = 0;
       if (introMode.current) {
         drone.visible = modelReady && element.dataset.droneReady === "true";
@@ -686,39 +1265,91 @@ export function CampusFlight({
         if (humanoid) humanoid.root.visible = false;
         pointCloud.visible = true;
         beams.visible = true;
-        introPlayed = true;
         // Hold the opening tableau until the licensed aircraft is actually in the
         // scene. The GLB load must never consume the takeoff or hide its subject.
-        if (!start && modelReady) {
-          start = now;
-          element.dataset.timelineStart = String(now);
+        const photoFinished=true;
+        if (!start && photoFinished && modelReady && (element.dataset.campusGeometry!=="loading" || now-ambientStart>5000) && (element.dataset.environmentReady !== "loading" || now - ambientStart > 4000)) start = now;
+        if (start && motionAllowed && !pilotRef.current && !referenceDialog.current?.open) {
+          if (lastFlightFrame) flightElapsed += Math.max(0, now - lastFlightFrame);
+          lastFlightFrame = now;
         }
-        // Give the opening tableau enough time for the loaded aircraft to be
-        // seen before the perception pass begins, even on a busy first render.
-        progress = motionAllowed && start ? Math.min(1, (now - start) / 9000) : 0;
-        if (progress >= 0.28) loadHumanoidForGreeting();
-        if (progress >= 0.5) loadMobileRobotForMapping();
+        progress = Math.min(1, (surveyIndex - 1) / (surveyRoute.length - 1));
         element.dataset.flightProgress = progress.toFixed(3);
-        element.dataset.storyScene = progress < 0.52 ? "takeoff" : "perception";
+        element.dataset.storyScene = progress < 0.48 ? "takeoff" : "perception";
         element.dataset.cameraSubject = "drone";
-        if (storyMarker.current) storyMarker.current.textContent = progress < 0.52 ? "01 / THE BEGINNING" : "02 / PERCEIVE";
-        if (storyTitle.current) storyTitle.current.textContent = progress < 0.52 ? "Democritus University of Thrace" : "PERCEIVE";
-        const smooth = (value: number) => value * value * (3 - 2 * value);
-        const lift = smooth(Math.min(1, progress / 0.25));
-        const travel = smooth(THREE.MathUtils.clamp((progress - 0.25) / 0.5, 0, 1));
-        const descent = smooth(Math.max(0, (progress - 0.75) / 0.25));
-        droneGoal.set(0, 0.18 + lift * 9 - descent * 6.3, 30 - travel * 31);
-        moveSafely(drone.position, droneGoal, safeDroneBounds);
-        element.dataset.dronePosition = drone.position.toArray().map((value) => value.toFixed(2)).join(",");
-        drone.rotation.x = -0.11 * Math.sin(travel * Math.PI);
-        const rotorRamp = THREE.MathUtils.smoothstep(progress, 0.06, 0.3);
-        if (motionAllowed) rotorParts.forEach((rotor, index) => {
-          rotor.rotation.z = now * 0.045 * rotorRamp * (index % 2 ? -1 : 1);
-        });
-        if (progress >= 1 && !completed) {
-          completed = true;
-          finish.current();
+        if (modelReady && progress < 0.48 && !element.dataset.takeoffPosition) element.dataset.takeoffPosition = drone.position.toArray().map(value => value.toFixed(2)).join(",");
+        const chapter=flightStory.reduce((current,item,i)=>progress>=item.at?i:current,0);
+        if(chapter!==lastStoryChapter){
+          lastStoryChapter=chapter;
+          const story=flightStory[chapter];
+          if(storyMarker.current)storyMarker.current.textContent=story.label;
+          if(storyTitle.current)storyTitle.current.textContent=story.title;
+          if(storyText.current)storyText.current.textContent=story.text;
+          element.dataset.narrativeChapter=String(chapter+1);
         }
+        if(!pilotRef.current){
+          if(previouslyManual){surveyVelocity.copy(pilotVelocity);pilotInitialized=false;previouslyManual=false;}
+          if(start && motionAllowed && !referenceDialog.current?.open && flightElapsed > 700 && surveyIndex < surveyRoute.length){
+            surveyDelta.subVectors(surveyRoute[surveyIndex],drone.position);
+            const distance=surveyDelta.length();
+            if(distance < 0.18 && surveyVelocity.length() < 0.4){
+              surveyIndex++;
+              surveyVelocity.set(0,0,0);
+            }else{
+              surveyDelta.multiplyScalar(Math.min(5, distance*2)/Math.max(distance,1e-6));
+              surveyVelocity.lerp(surveyDelta,1-Math.exp(-3*dt));
+              pilotCandidate.copy(drone.position).addScaledVector(surveyVelocity,dt);
+              if(droneLocalBounds)pilotBounds.copy(droneLocalBounds).translate(pilotCandidate).expandByScalar(.15);
+              else pilotBounds.setFromCenterAndSize(pilotCandidate,new THREE.Vector3(2,1,2));
+              // The launch pad is the intentional support surface during vertical lift-off.
+              surveyBlocked=obstacles.some(obstacle=>!(surveyIndex===1&&obstacle.name==="takeoff-pad-roof")&&intersectsObstacle(pilotBounds,obstacle));
+              if(!surveyBlocked){drone.position.copy(pilotCandidate);surveyBlockedTime=0;}
+              else {surveyVelocity.set(0,0,0);surveyBlockedTime+=dt;}
+              if(surveyBlockedTime>2){pilotRef.current=true;setPilot(true);setFlightHud("Survey blocked · Manual recovery required");surveyBlockedTime=0;}
+            }
+          }
+          element.dataset.surveyWaypoint=String(surveyIndex-1);
+          element.dataset.surveyBlocked=String(surveyBlocked);
+        }else if(photoFinished&&modelReady&&!referenceDialog.current?.open){
+          previouslyManual=true;
+          if(!pilotInitialized){pilotInitialized=true;pilotYaw=drone.rotation.y;pilotVelocity.copy(surveyVelocity);}
+          const keys=flightKeys.current;
+          const forward=Number(keys.has("w")||keys.has("arrowup"))-Number(keys.has("s")||keys.has("arrowdown"));
+          const side=Number(keys.has("d"))-Number(keys.has("a"));
+          const vertical=Number(keys.has("e"))-Number(keys.has("q"));
+          pilotYaw+=(Number(keys.has("arrowleft"))-Number(keys.has("arrowright")))*dt*1.6;
+          drone.rotation.y=pilotYaw;
+          pilotTarget.set(side,vertical,-forward).applyAxisAngle(new THREE.Vector3(0,1,0),pilotYaw);
+          if(pilotTarget.length()>1)pilotTarget.normalize();
+          pilotTarget.multiplyScalar(keys.has(" ")?0:5);
+          pilotVelocity.lerp(pilotTarget,1-Math.exp(-5*dt));
+          pilotCandidate.copy(drone.position).addScaledVector(pilotVelocity,dt);
+          pilotCandidate.x=THREE.MathUtils.clamp(pilotCandidate.x,-flightLimit,flightLimit);
+          pilotCandidate.y=THREE.MathUtils.clamp(pilotCandidate.y,Math.min(1.8,drone.position.y),28);
+          pilotCandidate.z=THREE.MathUtils.clamp(pilotCandidate.z,-flightLimit,flightLimit);
+          if(droneLocalBounds){
+            pilotBounds.copy(droneLocalBounds).translate(pilotCandidate);
+            pilotBounds.expandByScalar(.35);
+          }else pilotBounds.setFromCenterAndSize(pilotCandidate,new THREE.Vector3(2,1,2));
+          if(!obstacles.some(obstacle=>intersectsObstacle(pilotBounds,obstacle)))drone.position.copy(pilotCandidate);
+          else pilotVelocity.set(0,0,0);
+
+        }
+        if(photoFinished&&modelReady&&(element.dataset.campusGeometry!=="loading"||now-ambientStart>5000)&&!element.dataset.pilotAvailable){element.dataset.pilotAvailable="true";setFlightReady(true);}
+        element.dataset.dronePosition = drone.position.toArray().map((value) => value.toFixed(2)).join(",");
+        const velocity=pilotRef.current?pilotVelocity:surveyVelocity;
+        if(!pilotRef.current && Math.hypot(velocity.x,velocity.z)>.1){
+          const desiredYaw=Math.atan2(-velocity.x,-velocity.z);
+          const delta=Math.atan2(Math.sin(desiredYaw-drone.rotation.y),Math.cos(desiredYaw-drone.rotation.y));
+          drone.rotation.y+=THREE.MathUtils.clamp(delta,-1.2*dt,1.2*dt);
+        }
+        if(now-lastHud>250){lastHud=now;setFlightHud(`Altitude ${drone.position.y.toFixed(1)} u · Speed ${velocity.length().toFixed(1)} u/s · Yaw ${THREE.MathUtils.radToDeg(drone.rotation.y).toFixed(0)}°`);}
+        drone.rotation.x = THREE.MathUtils.clamp(velocity.z*.035,-.2,.2);
+        drone.rotation.z = THREE.MathUtils.clamp(-velocity.x*.035,-.2,.2);
+        const rotorRamp = THREE.MathUtils.smoothstep(flightElapsed, 0, 700);
+        if (motionAllowed) spinRotors(now, pilotRef.current?1:rotorRamp);
+        if (progress >= 0.48 && modelReady) element.dataset.perceptionPosition = drone.position.toArray().map(value => value.toFixed(2)).join(",");
+
       } else {
         drone.visible = false;
         const seconds = motionAllowed ? (now - ambientStart) / 1000 : 0;
@@ -753,33 +1384,48 @@ export function CampusFlight({
         drone.rotation.set(-0.07 * (1 - 2 * progress), 0.32 + progress * 0.25, 0.08 * Math.sin(progress * Math.PI * 2));
       }
 
+      const showSlamLab = !introMode.current && slamActive && introScene !== 3;
+      lab.visible = false;
+      slamLab.visible = true;
+      slamRays.visible = showSlamLab && Boolean(scanPose) && sensorBeams.length > 0;
+      if (slamRays.visible && scanPose) {
+        const p = scanPose;
+        const start = mapToScene(p.x,p.y);
+        sensorBeams.slice(0,90).forEach((beam,index) => {
+          const end = mapToScene(p.x+beam.r*Math.cos(p.a+beam.a),p.y+beam.r*Math.sin(p.a+beam.a));
+          slamRayData.set([start.x,0.43,start.z,end.x,0.43,end.z],index*6);
+        });
+        slamRayGeometry.setDrawRange(0,Math.min(90,sensorBeams.length)*2);
+        slamRayGeometry.attributes.position.needsUpdate = true;
+      }
+      element.dataset.slamGeometry = showSlamLab ? "shared-wall-segments" : "inactive";
+      element.dataset.slamLocation = showSlamLab ? "duth-courtyard-approximation" : "inactive";
       const activeChapter = motionAllowed ? chapter : 0;
       const perceptionReveal = introMode.current && motionAllowed ? THREE.MathUtils.smoothstep(progress, 0.48, 0.92) : 0;
-      concrete.transparent = true;
-      concrete.opacity = 1 - perceptionReveal * 0.72;
-      concrete.depthWrite = perceptionReveal < 0.22;
-      roof.transparent = true;
-      roof.opacity = 1 - perceptionReveal * 0.58;
-      roof.depthWrite = perceptionReveal < 0.22;
-      facadeGlass.transparent = true;
-      facadeGlass.opacity = 0.78 - perceptionReveal * 0.42;
-      facadeGlass.depthWrite = perceptionReveal < 0.22;
-      grass.transparent = true;
-      grass.opacity = 1 - perceptionReveal * 0.42;
-      grass.depthWrite = perceptionReveal < 0.22;
+      // Perception is an overlay: physical surfaces remain opaque in every stage.
+      concrete.transparent = false;
+      concrete.opacity = 1;
+      concrete.depthWrite = true;
+      roof.transparent = false;
+      roof.opacity = 1;
+      roof.depthWrite = true;
+      facadeGlass.opacity = 0.78;
+      facadeGlass.depthWrite = true;
+      grass.transparent = false;
+      grass.opacity = 1;
+      grass.depthWrite = true;
       const cloudMaterial = pointCloud.material as THREE.PointsMaterial;
-      cloudMaterial.opacity = 0.22 + perceptionReveal * 0.62;
+      cloudMaterial.opacity = 0.05 + perceptionReveal * 0.45;
       const beamMaterial = beams.material as THREE.LineBasicMaterial;
-      beamMaterial.opacity = 0.08 + perceptionReveal * 0.42;
+      beamMaterial.opacity = 0.025 + perceptionReveal * 0.18;
 
       if (humanoid) {
         humanoid.root.visible = !introMode.current && slamActive && introScene === 3;
-        element.dataset.humanoidVisible = String(humanoid.root.visible);
         const elapsed = start ? (now - start) / 1000 : (now - ambientStart) / 1000;
         const chapterAttention = (activeChapter - 2) * 0.08;
-        const greeting = introPlayed && introScene === 3;
+        const greeting = introScene === 3;
         element.dataset.humanoidGreeting = greeting ? "true" : "false";
-        animateICub(humanoid, elapsed, motionAllowed ? pointerX * 0.65 + chapterAttention : 0, greeting);
+        if (humanoid.root.visible) animateICub(humanoid, elapsed, motionAllowed ? pointerX * 0.65 + chapterAttention : 0, greeting);
         const head = humanoid.joints.get("neck_yaw")?.node;
         element.dataset.humanoidPosition = humanoid.root.position.toArray().map((value) => value.toFixed(2)).join(",");
         element.dataset.humanoidYaw = humanoid.root.rotation.y.toFixed(3);
@@ -787,13 +1433,14 @@ export function CampusFlight({
       }
       if (mobileRig) {
         robot.visible = !introMode.current && slamActive && introScene !== 3;
-        element.dataset.turtlebotVisible = String(robot.visible);
         const seconds = motionAllowed ? (now - ambientStart) / 1000 : 0;
         let yaw = 0;
         let moving = false;
         if (slamActive && slamPose) {
-          robotTarget.set((slamPose.x - 450) * 0.007, 0, (slamPose.y - 250) * 0.007);
-          yaw = -slamPose.a;
+          const pose = physicalPose ?? slamPose;
+          const world = mapToScene(pose.x,pose.y);
+          robotTarget.set(world.x,0.04,world.z);
+          yaw = -pose.a;
           moving = true;
         } else {
           const chapters = [[3.8, 2.4], [2.4, -1.6], [-2.4, 1.8], [3.2, -2.2], [-3.6, 0.4]];
@@ -802,36 +1449,32 @@ export function CampusFlight({
           moving = robot.position.distanceTo(robotTarget) > 0.08;
           yaw = moving ? -Math.atan2(robotTarget.x - robot.position.x, robotTarget.z - robot.position.z) : robot.rotation.y;
         }
-        robot.position.lerp(robotTarget, slamActive ? 0.28 : 0.055);
+        if(showSlamLab&&physicalPose&&!mobilePoseInitialized){robot.position.copy(robotTarget);mobilePoseInitialized=true;}
+        else robot.position.lerp(robotTarget, 1 - Math.exp(-(slamActive ? 12 : 3.4) * dt));
         element.dataset.turtlebotPosition = [robot.position.x, robot.position.y, robot.position.z].map((v) => v.toFixed(2)).join(",");
         robotEuler.set(0, yaw, 0);
         robotQuaternion.setFromEuler(robotEuler);
-        robot.quaternion.slerp(robotQuaternion, slamActive ? 0.28 : 0.055);
-        animateTurtlebot3(mobileRig, seconds, moving);
+        robot.quaternion.slerp(robotQuaternion, 1 - Math.exp(-(slamActive ? 12 : 3.4) * dt));
+        if (robot.visible) animateTurtlebot3(mobileRig, seconds, moving, slamActive ? wheelAngles : undefined);
       }
 
       pointCloud.visible = introMode.current;
       beams.visible = introMode.current;
-      if (!introMode.current && ambientDroneFlying) rotorParts.forEach((rotor, index) => {
-        rotor.rotation.z = now * 0.045 * (index % 2 ? -1 : 1);
-      });
+      if (!introMode.current && ambientDroneFlying && motionAllowed) spinRotors(now, 1);
+      else if (!introMode.current) rotorLastFrame = 0;
 
-      origin.copy(drone.position);
-      origin.y += 0.24;
+      origin.set(0, 0.24, 0).applyQuaternion(drone.quaternion).add(drone.position);
       scene.updateMatrixWorld(true);
-      if (now - lastScan > 65 && (motionAllowed || pointCount === 0)) {
+      if (introMode.current && modelReady && now - lastScan > 100 && (motionAllowed || pointCount === 0)) {
         lastScan = now;
         for (let index = 0; index < 24; index += 1) {
-          const angle = index * Math.PI * 2 / 24 + now * 0.001;
-          const spread = 0.55 + (index % 3) * 0.34;
-          const elevation = [-0.72, -0.38, -0.17, 0.08][index % 4];
-          direction.set(Math.cos(angle) * spread, elevation, Math.sin(angle) * spread).normalize();
+          const angle = index * Math.PI * 2 / 24;
+          const spread = 0.25 + (index % 4) * 0.26;
+          direction.set(Math.cos(angle) * spread, -1, Math.sin(angle) * spread).normalize().applyQuaternion(drone.quaternion);
           raycaster.set(origin, direction);
           const hits = raycaster.intersectObjects(surfaces, false);
-          const nearestHit = hits[0];
-          const architectureHit = nearestHit && architectureSurfaces.includes(nearestHit.object as THREE.Mesh) ? nearestHit : undefined;
-          if (architectureHit) architectureHits += 1;
-          const point = nearestHit?.point ?? raycaster.ray.intersectPlane(groundPlane, hitPoint);
+          if (hits[0]) architectureHits += 1;
+          const point = hits[0]?.point ?? raycaster.ray.intersectPlane(groundPlane, hitPoint);
           if (!point) continue;
           rayData.set([origin.x, origin.y, origin.z, point.x, point.y, point.z], index * 6);
           if (pointCount < maxPoints) {
@@ -845,35 +1488,81 @@ export function CampusFlight({
         element.dataset.architectureHits = String(architectureHits);
         rayGeometry.attributes.position.needsUpdate = true;
       }
-      if (introMode.current) {
-        nextCamera.set(
-          drone.position.x + 1.5 * (1 - progress),
-          drone.position.y + 1.6 + 2 * progress,
-          drone.position.z + 4 + 5 * progress,
-        );
-        moveSafely(camera.position, nextCamera, safeCameraBounds);
-        camera.lookAt(drone.position.x, Math.max(1, drone.position.y - 1.7), drone.position.z - 4);
+      if (introMode.current && pilotRef.current) {
+        const mode=cameraRef.current;
+        if(mode==="orbit")pilotOrbit+=dt*.48;
+        else if(mode==="front")pilotOrbit=-pilotYaw-Math.PI/2;
+        else if(mode==="left")pilotOrbit=Math.PI-pilotYaw;
+        else if(mode==="right")pilotOrbit=-pilotYaw;
+        else if(mode==="free")pilotOrbit=freeOrbit.current.yaw;
+        else pilotOrbit=Math.PI/2-pilotYaw;
+        if(mode==="top")cameraGoal.set(drone.position.x,drone.position.y+Math.max(15,mappedReady?flightLimit*.85:15),drone.position.z+.01);
+        else if(mode==="onboard")cameraGoal.set(drone.position.x,drone.position.y+.35,drone.position.z);
+        else {
+          const pitch=mode==="free"?freeOrbit.current.pitch:0.42;
+          const radius=mode==="third"?4.5:8;
+          cameraGoal.set(drone.position.x+Math.cos(pilotOrbit)*radius*Math.cos(pitch),drone.position.y+radius*Math.sin(pitch),drone.position.z+Math.sin(pilotOrbit)*radius*Math.cos(pitch));
+        }
+        if(cameraClear(cameraGoal))camera.position.lerp(cameraGoal,1-Math.exp(-5*dt));
+        if(mode==="onboard")camera.lookAt(drone.position.x-Math.sin(pilotYaw)*10,drone.position.y-.8,drone.position.z-Math.cos(pilotYaw)*10);
+        else camera.lookAt(drone.position.x,drone.position.y,drone.position.z);
+        element.dataset.flightCamera=mode;
+        element.dataset.flightControl="manual";
+      } else if (introMode.current) {
+        // Follow the takeoff and landing, but during the survey use a wide
+        // aerial composition derived from the actual mapped bounds and aspect.
+        const overview=mappedReady?Math.min(1,Math.max(0,(progress-.06)/.16),Math.max(0,(.94-progress)/.14)):0;
+        const blend=overview*overview*(3-2*overview);
+        cameraGoal.set(drone.position.x+3*(1-progress),drone.position.y+1.6+.8*progress,drone.position.z+4+4.5*progress);
+        cinematicLook.set(drone.position.x,Math.max(1,drone.position.y-.65),drone.position.z-.8);
+        if(blend>0){
+          const halfFov=THREE.MathUtils.degToRad(camera.fov/2);
+          const limitingFov=Math.min(halfFov,Math.atan(Math.tan(halfFov)*camera.aspect));
+          const distance=campusOverviewRadius*1.65/Math.tan(limitingFov);
+          // Portrait screens require a much higher eye position than desktop.
+          const requiredFar=distance+campusOverviewRadius*3;
+          if(camera.far<requiredFar){camera.far=requiredFar;camera.updateProjectionMatrix();}
+          const angle=-Math.PI*.35+progress*Math.PI*.65;
+          const eye=new THREE.Vector3(campusOverview.x+Math.cos(angle)*distance*.50,campusOverview.y+distance*.88,campusOverview.z+Math.sin(angle)*distance*.50);
+          cameraGoal.lerp(eye,blend);
+          cinematicLook.lerp(campusOverview,blend);
+        }
+        camera.position.lerp(cameraGoal,1-Math.exp(-2.2*dt));
+        cinematicTarget.lerp(cinematicLook,1-Math.exp(-3*dt));
+        camera.lookAt(cinematicTarget);
+        element.dataset.flightCamera=blend>.8?"campus-overview":"cinematic-follow";
       } else if (slamActive && introScene === 3 && humanoid) {
         element.dataset.storyScene = "humanoid";
         element.dataset.cameraSubject = "humanoid";
-        const humanoidBounds = new THREE.Box3().setFromObject(humanoid.root);
-        const humanoidCenter = humanoidBounds.getCenter(new THREE.Vector3());
-        const humanoidSize = humanoidBounds.getSize(new THREE.Vector3());
-        const greetingHeight = Math.max(0.7, humanoidSize.y);
-        cameraGoal.set(humanoidCenter.x + greetingHeight * 0.62, humanoidCenter.y + greetingHeight * 0.12, humanoidCenter.z + greetingHeight * 1.8);
-        camera.position.lerp(cameraGoal, 0.065);
-        camera.lookAt(humanoidCenter.x, humanoidCenter.y + greetingHeight * 0.08, humanoidCenter.z);
+        cameraGoal.set(humanoid.root.position.x + 3.2, 2.7, humanoid.root.position.z + 4.7);
+        camera.position.lerp(cameraGoal, 1 - Math.exp(-4 * dt));
+        camera.lookAt(humanoid.root.position.x, 1.05, humanoid.root.position.z);
         sun.intensity = 2.9;
       } else if (slamActive && mobileRig) {
         element.dataset.storyScene = "slam";
         element.dataset.cameraSubject = "turtlebot3";
-        const turtlebotBounds = new THREE.Box3().setFromObject(robot);
-        const turtlebotCenter = turtlebotBounds.getCenter(new THREE.Vector3());
-        const turtlebotSize = turtlebotBounds.getSize(new THREE.Vector3());
-        const framingHeight = Math.max(0.5, turtlebotSize.y);
-        cameraGoal.set(turtlebotCenter.x + framingHeight * 1.9, turtlebotCenter.y + framingHeight * 2.4, turtlebotCenter.z + framingHeight * 4.6);
-        camera.position.lerp(cameraGoal, 0.09);
-        camera.lookAt(turtlebotCenter.x, turtlebotCenter.y + framingHeight * 0.32, turtlebotCenter.z);
+        const heading=physicalPose?.a ?? 0;
+        if(slamCameraMode==="orbit")orbitAngle+=dt*0.48;
+        else if(slamCameraMode==="follow"||slamCameraMode==="rear")orbitAngle=heading+Math.PI;
+        else if(slamCameraMode==="front")orbitAngle=heading;
+        else if(slamCameraMode==="left")orbitAngle=heading-Math.PI/2;
+        else if(slamCameraMode==="right")orbitAngle=heading+Math.PI/2;
+        if(slamCameraMode==="top")cameraGoal.set(robot.position.x,10.5,robot.position.z+0.01);
+        else {
+          const pitch=slamCameraMode==="free"?orbitPitch:0.72;
+          const radius=5.8;
+          cameraGoal.set(robot.position.x+Math.cos(orbitAngle)*Math.cos(pitch)*radius,0.7+Math.sin(pitch)*radius,robot.position.z+Math.sin(orbitAngle)*Math.cos(pitch)*radius);
+        }
+        // Keep the eye above the courtyard facade when traversing the north side.
+        if(cameraGoal.z < -2.35) cameraGoal.y=Math.max(cameraGoal.y,3.8);
+        if(cameraClear(cameraGoal))camera.position.lerp(cameraGoal, 1 - Math.exp(-3.4 * dt));
+        else {
+          // Keep the robot visible from above if an architectural wall blocks the requested orbit.
+          cameraGoal.set(robot.position.x,12,robot.position.z+.01);
+          if(cameraClear(cameraGoal))camera.position.lerp(cameraGoal,1-Math.exp(-3.4*dt));
+        }
+        camera.lookAt(robot.position.x, 0.5, robot.position.z);
+        element.dataset.slamCamera=slamCameraMode;
         sun.intensity = 2.75;
       } else {
         element.dataset.storyScene = "homepage";
@@ -884,44 +1573,43 @@ export function CampusFlight({
         camera.lookAt((activeChapter - 2) * 0.066, 1.3 + Math.sin(activeChapter * 0.7) * 0.05, 0);
         sun.intensity = 2.8 + activeChapter * 0.07;
       }
-      // Expose a geometric camera-frustum check for the scene audit. A loaded
-      // mesh can still be invisible when its camera target or scale is wrong.
-      const projectedFootprint = (object: THREE.Object3D) => {
-        object.updateWorldMatrix(true, true);
-        camera.updateMatrixWorld(true);
-        const bounds = new THREE.Box3().setFromObject(object);
-        if (bounds.isEmpty()) return { visible: false, area: 0, height: 0 };
-        const projected = new THREE.Vector3();
-        let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
-        let minZ = Infinity, maxZ = -Infinity;
-        for (const x of [bounds.min.x, bounds.max.x]) {
-          for (const y of [bounds.min.y, bounds.max.y]) {
-            for (const z of [bounds.min.z, bounds.max.z]) {
-              projected.set(x, y, z).project(camera);
-              minX = Math.min(minX, projected.x); maxX = Math.max(maxX, projected.x);
-              minY = Math.min(minY, projected.y); maxY = Math.max(maxY, projected.y);
-              minZ = Math.min(minZ, projected.z); maxZ = Math.max(maxZ, projected.z);
-            }
-          }
+      scene.updateMatrixWorld(true);
+      let droneCollision = "none";
+      if (drone.visible && droneLocalBounds) {
+        droneBounds.copy(droneLocalBounds).applyMatrix4(drone.matrixWorld);
+        droneCollision = obstacles.find((obstacle) => intersectsObstacle(droneBounds,obstacle))?.name ?? "none";
+      }
+      if (cameraInitialized) {
+        const candidate = cameraCandidate.copy(camera.position);
+        const steps = Math.max(1, Math.ceil(previousCamera.distanceTo(candidate) / 0.12));
+        for (let step = 1; step <= steps; step += 1) {
+          cameraSample.lerpVectors(previousCamera, candidate, step / steps);
+          if (!cameraClear(cameraSample)) { camera.position.lerpVectors(previousCamera, candidate, (step - 1) / steps); break; }
         }
-        const left = Math.max(-1, minX), right = Math.min(1, maxX);
-        const bottom = Math.max(-1, minY), top = Math.min(1, maxY);
-        const visible = maxZ >= -1 && minZ <= 1 && right > left && top > bottom;
-        return { visible, area: visible ? ((right - left) * (top - bottom)) / 4 : 0, height: visible ? (top - bottom) / 2 : 0 };
-      };
-      if (mobileRig && robot.visible) {
-        const footprint = projectedFootprint(robot);
-        element.dataset.turtlebotInFrame = String(footprint.visible);
-        element.dataset.turtlebotScreenArea = footprint.area.toFixed(4);
-        element.dataset.turtlebotScreenHeight = footprint.height.toFixed(4);
       }
-      if (humanoid?.root.visible) {
-        const footprint = projectedFootprint(humanoid.root);
-        element.dataset.humanoidInFrame = String(footprint.visible);
-        element.dataset.humanoidScreenArea = footprint.area.toFixed(4);
-        element.dataset.humanoidScreenHeight = footprint.height.toFixed(4);
-      }
+      if (!cameraClear(camera.position)) camera.position.set(0, 4.5, 9.5);
+      previousCamera.copy(camera.position);
+      cameraInitialized = true;
+      cameraProbe.center.copy(camera.position);
+      const cameraCollision = obstacles.find((obstacle) => cameraIntersectsObstacle(cameraProbe,obstacle))?.name ?? "none";
+      if (droneCollision !== "none" || cameraCollision !== "none") collisionFrames += 1;
+      element.dataset.droneCollision = droneCollision;
+      element.dataset.cameraCollision = cameraCollision;
+      element.dataset.collisionFrames = String(collisionFrames);
+      renderer.shadowMap.needsUpdate = !reducedResolution && now-lastShadowUpdate>=100;
+      if(renderer.shadowMap.needsUpdate)lastShadowUpdate=now;
       renderer.render(scene, camera);
+      element.dataset.frameMs = frameMs.toFixed(1);
+      if(now-lastMetricsUpdate>=1000){
+        lastMetricsUpdate=now;
+        const samples=Array.from(frameHistory.subarray(0,frameHistoryCount)).sort((a,b)=>a-b);
+        element.dataset.frameMedianMs=samples[Math.floor((samples.length-1)*.5)].toFixed(1);
+        element.dataset.frameP95Ms=samples[Math.floor((samples.length-1)*.95)].toFixed(1);
+        element.dataset.slowFrameFraction=(samples.filter(t=>t>50).length/samples.length).toFixed(3);
+        element.dataset.drawCalls=String(renderer.info.render.calls);
+        element.dataset.triangles=String(renderer.info.render.triangles);
+      }
+      if (introMode.current && !pilotRef.current && surveyIndex >= surveyRoute.length && !completed) { completed = true; finish.current(); }
       if (document.visibilityState === "visible" && (motionAllowed || !modelReady)) frame = requestAnimationFrame(draw);
     };
 
@@ -930,9 +1618,21 @@ export function CampusFlight({
     document.addEventListener("visibilitychange", resume);
     return () => {
       disposed = true;
+      footprintAbort.abort();
+      window.clearTimeout(fallbackTimer);
+      window.clearTimeout(humanoidFallbackTimer);
+      window.clearTimeout(mobileFallbackTimer);
       window.removeEventListener("pointermove", onPointerMove);
       window.removeEventListener("pg-slam-pose", poseListener);
+      window.removeEventListener("pg-slam-sensor",sensorListener);
+      window.removeEventListener("pg-slam-motion",motionListener);
+      window.removeEventListener("pg-slam-wheels", wheelsListener);
+      window.removeEventListener("keydown",keyDown);
+      window.removeEventListener("keyup",keyUp);
+      window.removeEventListener("blur",clearFlightKeys);
       window.removeEventListener("pg-slam-state", stateListener);
+      window.removeEventListener("pg-slam-camera",cameraModeListener);
+      window.removeEventListener("pg-slam-camera-rotate",cameraRotateListener);
       window.removeEventListener("pg-intro-stage", sceneListener);
       document.removeEventListener("visibilitychange", resume);
       motionPreference.removeEventListener("change", motionChange);
@@ -966,10 +1666,39 @@ export function CampusFlight({
       <div className="pg-campus-render" ref={host} />
       <div className="pg-campus-caption">
         <span ref={storyMarker}>01 / THE BEGINNING</span>
-        <strong ref={storyTitle}>Democritus University of Thrace</strong>
-        <p>Where it all began. A quadrotor maps architectural surfaces through computed range observations.</p>
-        <small>Illustrative university-inspired simulation · synthetic geometric sensing · not actual DUTH footage</small>
+        <strong ref={storyTitle}>Every journey begins somewhere.</strong>
+        <p ref={storyText} aria-live="polite">Mine began at Democritus University of Thrace (DUTH), a public university in Greece, where I studied Electrical and Computer Engineering in Xanthi.</p>
+        <small>Simulation · mapped geometry with assumed height and illustrative courtyard</small>
       </div>
+      {intro && <dialog ref={referenceDialog} aria-labelledby="campus-reference-title" onClose={()=>flightKeys.current.clear()} style={{width:"min(92vw, 900px)",maxHeight:"86dvh",overflow:"auto",background:"#f5f4ef",color:"#222",border:"1px solid #aaa",borderRadius:8,padding:20}}>
+        <button type="button" onClick={()=>referenceDialog.current?.close()} style={{float:"right"}}>Return to simulation</button>
+        <h2 id="campus-reference-title">Electrical and Computer Engineering · Xanthi</h2>
+        <p>Original photographic reference of the ECE department in its campus context, not AI-generated. The interactive 3D environment is an approximate reconstruction, not a measured digital twin.</p>
+        <figure style={{margin:"16px 0"}}>
+          <Image src={photoSrc} alt="Kimmeria campus aerial photograph, with Electrical and Computer Engineering in the right background" width={3829} height={1934} unoptimized style={{width:"100%",height:"auto"}} />
+          <figcaption>Gepsimos, September 2026 · <a href="https://commons.wikimedia.org/wiki/File:Democritus_University_of_Thrace_buildings_in_Xanthi.jpg" target="_blank" rel="noreferrer">Original photograph</a> · <a href="https://creativecommons.org/publicdomain/zero/1.0/" target="_blank" rel="noreferrer">CC0 1.0</a></figcaption>
+        </figure>
+        <h3>Mapped building footprint</h3>
+        <MappedEceView />
+        <p>Original OpenStreetMap polygon projected into a local metric frame. Building heights and facade details are not derived from this data.</p>
+        <figure style={{margin:"16px 0"}}>
+          <Image src={(process.env.GITHUB_ACTIONS==="true"?"/personalportfolio":"")+"/media/duth-ece-footprint.svg"} alt="North-up plan of the actual mapped Electrical and Computer Engineering building footprint with a ten metre scale bar" width={720} height={410} unoptimized loading="lazy" style={{width:"100%",height:"auto"}} />
+          <figcaption>© <a href="https://www.openstreetmap.org/way/468190902" target="_blank" rel="noreferrer">OpenStreetMap contributors</a> · <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">ODbL 1.0</a> · <a href={(process.env.GITHUB_ACTIONS==="true"?"/personalportfolio":"")+"/media/duth-ece-footprint.geojson"} download>Source GeoJSON</a></figcaption>
+        </figure>
+        <p><a href="https://www.ee.duth.gr/en/the-department/facilities/" target="_blank" rel="noreferrer">Official ECE facilities and building layouts</a></p>
+      </dialog>}
+      {intro && flightReady && <aside className="pg-flight-console" aria-label="Drone flight controls">
+        <button type="button" onClick={()=>{flightKeys.current.clear();referenceDialog.current?.showModal();}}>Environment references</button>
+        {!pilot ? <button type="button" onClick={takeControl}>Explore campus · Fly the drone</button> : <>
+          <strong>MANUAL FLIGHT</strong><span aria-live="off">{flightHud}</span>
+          <button type="button" onClick={()=>{flightKeys.current.clear();pilotRef.current=false;setPilot(false);}}>Resume autonomous survey</button>
+          <div className="pg-flight-views">{["follow","third","orbit","top","onboard","front","rear","left","right","free"].map(mode=><button type="button" key={mode} aria-pressed={flightCamera===mode} onClick={()=>chooseFlightCamera(mode)}>{mode[0].toUpperCase()+mode.slice(1)}</button>)}</div>
+          {flightCamera==="free" && <button type="button" aria-label="Rotate drone camera with arrow keys or drag" onKeyDown={event=>{const delta:Record<string,[number,number]>={ArrowLeft:[-.15,0],ArrowRight:[.15,0],ArrowUp:[0,.12],ArrowDown:[0,-.12]};if(!delta[event.key])return;event.preventDefault();event.stopPropagation();freeOrbit.current.yaw+=delta[event.key][0];freeOrbit.current.pitch=THREE.MathUtils.clamp(freeOrbit.current.pitch+delta[event.key][1],.1,1.4);}} onPointerDown={event=>{event.currentTarget.setPointerCapture(event.pointerId);orbitDrag.current={x:event.clientX,y:event.clientY};}} onPointerMove={event=>{if(!orbitDrag.current)return;freeOrbit.current.yaw+=(event.clientX-orbitDrag.current.x)*.012;freeOrbit.current.pitch=THREE.MathUtils.clamp(freeOrbit.current.pitch+(event.clientY-orbitDrag.current.y)*.008,.1,1.4);orbitDrag.current={x:event.clientX,y:event.clientY};}} onPointerUp={()=>{orbitDrag.current=null;}} onPointerCancel={()=>{orbitDrag.current=null;}} onLostPointerCapture={()=>{orbitDrag.current=null;}}>Rotate camera ↔</button>}
+          <div className="pg-flight-pad">{[["w","Forward"],["a","Left"],["s","Back"],["d","Right"],["e","Ascend"],["q","Descend"],["arrowleft","Yaw left"],["arrowright","Yaw right"],[" ","Brake"]].map(([key,label])=><button type="button" key={key} onPointerDown={event=>{event.currentTarget.setPointerCapture(event.pointerId);flightKeys.current.add(key);}} onPointerUp={()=>flightKeys.current.delete(key)} onPointerCancel={()=>flightKeys.current.delete(key)} onLostPointerCapture={()=>flightKeys.current.delete(key)}>{label}</button>)}</div>
+          <small>WASD · Q/E altitude · ←/→ yaw · Space brake</small>
+          <button type="button" onClick={()=>{flightKeys.current.clear();finish.current();}}>Continue to courtyard SLAM ↗</button>
+        </>}
+      </aside>}
       {intro && (
         <button ref={skipButton} className="pg-flight-skip" type="button" onClick={onSkip}>
           Skip intro <span aria-hidden="true">↗</span>
