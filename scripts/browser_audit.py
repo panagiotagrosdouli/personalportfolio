@@ -176,6 +176,7 @@ def main() -> int:
             for name, width in (("desktop", 1440), ("mobile", 390)):
                 page = browser.new_page(viewport={"width": width, "height": 860}, device_scale_factor=1, reduced_motion="no-preference")
                 errors: list[str] = []
+                page.add_init_script('sessionStorage.setItem("pg-cinematic-intro-v1","done")')
                 page.on("pageerror", lambda exc: errors.append(str(exc)))
                 try:
                     response = page.goto(origin + "/", wait_until="domcontentloaded", timeout=25000)
@@ -205,6 +206,23 @@ def main() -> int:
                     failures.append(f"robotics [{name}] interaction exception: {exc}")
                 finally:
                     page.close()
+            # Verify skip and replay without carrying the automatic first-visit transition into this control test.
+            controls = browser.new_page(viewport={"width": 1280, "height": 800}, reduced_motion="no-preference")
+            controls.add_init_script('sessionStorage.setItem("pg-cinematic-intro-v1","done")')
+            try:
+                controls.goto(origin + "/", wait_until="domcontentloaded", timeout=25000)
+                controls.locator(".pg-world-replay").click(timeout=10000)
+                controls.locator(".pg-flight-skip").wait_for(state="visible", timeout=10000)
+                controls.locator(".pg-flight-skip").click(timeout=10000)
+                controls.locator(".pg-campus-flight--ambient canvas").wait_for(state="visible", timeout=10000)
+                controls.locator(".pg-world-replay").click(timeout=10000)
+                controls.locator(".pg-flight-skip").wait_for(state="visible", timeout=10000)
+                controls.locator(".pg-flight-skip").click(timeout=10000)
+            except Exception as exc:
+                failures.append(f"cinematic [skip-replay] interaction exception: {exc}")
+            finally:
+                controls.close()
+
             # Capture the actual first-visit cinematic, living homepage, mobile state,
             # reduced-motion behavior and WebGL fallback in real Chromium.
             video_dir = TARGET / "recording"
@@ -243,16 +261,10 @@ def main() -> int:
                 cinematic.get_by_text("04 / MEET PANAGIOTA", exact=True).wait_for(state="visible", timeout=16000)
                 cinematic.wait_for_function("() => document.querySelector('.pg-campus-render')?.dataset.icubReady === 'true'", timeout=12000)
                 cinematic.screenshot(path=str(TARGET / "05-humanoid-introduction.png"), full_page=False)
-                cinematic.locator(".pg-intro-top button").click()
+                cinematic.locator(".pg-intro-overlay").wait_for(state="hidden", timeout=5000)
                 cinematic.locator(".pg-campus-flight--ambient canvas").wait_for(state="visible", timeout=12000)
-                cinematic.wait_for_timeout(900)
+                cinematic.wait_for_timeout(350)
                 cinematic.screenshot(path=str(TARGET / "06-living-homepage-robotics.png"), full_page=False)
-                cinematic.get_by_role("heading", name="Diploma thesis").scroll_into_view_if_needed()
-                cinematic.wait_for_timeout(500)
-                cinematic.screenshot(path=str(TARGET / "07-scroll-thesis-chapter.png"), full_page=False)
-                cinematic.goto(origin + "/creative/", wait_until="domcontentloaded", timeout=25000)
-                cinematic.wait_for_timeout(300)
-                cinematic.screenshot(path=str(TARGET / "08-creative-page.png"), full_page=True)
                 if cinematic_errors:
                     failures.append(f"cinematic [desktop] JavaScript errors: {cinematic_errors[:3]}")
             except Exception as exc:
@@ -265,6 +277,21 @@ def main() -> int:
                     except Exception as exc:
                         failures.append(f"cinematic [video] recording could not be saved: {exc}")
                 cinematic_context.close()
+
+            chapters = browser.new_page(viewport={"width": 1440, "height": 900}, reduced_motion="reduce")
+            chapters.add_init_script('sessionStorage.setItem("pg-cinematic-intro-v1","done")')
+            try:
+                chapters.goto(origin + "/", wait_until="domcontentloaded", timeout=25000)
+                chapters.get_by_role("heading", name="Diploma thesis").scroll_into_view_if_needed()
+                chapters.wait_for_timeout(350)
+                chapters.screenshot(path=str(TARGET / "07-scroll-thesis-chapter.png"), full_page=False)
+                chapters.goto(origin + "/creative/", wait_until="domcontentloaded", timeout=25000)
+                chapters.wait_for_timeout(200)
+                chapters.screenshot(path=str(TARGET / "08-creative-page.png"), full_page=True)
+            except Exception as exc:
+                failures.append(f"cinematic [chapters] interaction exception: {exc}")
+            finally:
+                chapters.close()
 
             mobile_context = browser.new_context(
                 viewport={"width": 390, "height": 844},
