@@ -40,7 +40,7 @@ export function RobotIntro() {
   const engineeringRef = useRef(false);
   const doneAtRef = useRef(0);
   const flightPending = useRef(false);
-  const [stats, setStats] = useState({ scans: 0, cells: 0, error: 0, drift: 0, edges: 0, velocity: 0, limited: false, rmse: 0, baselineRmse: 0, headingRmse: 0, waypoint: 0, simTime: 0, blocked: 0, support: 0, observability: 0, recovery: 0, recovering: false });
+  const [stats, setStats] = useState({ scans: 0, cells: 0, error: 0, drift: 0, edges: 0, velocity: 0, limited: false, rmse: 0, baselineRmse: 0, headingRmse: 0, loops:0, rpe:0, waypoint: 0, simTime: 0, blocked: 0, support: 0, observability: 0, recovery: 0, recovering: false });
   const keys = useRef(new Set<string>());
   const manualRef = useRef(false);
   const summaryClose = useRef<HTMLButtonElement>(null);
@@ -105,7 +105,7 @@ export function RobotIntro() {
       doneAtRef.current = 0;
       setManual(false);
       setEngineering(false);
-      setStats({ scans: 0, cells: 0, error: 0, drift: 0, edges: 0, velocity: 0, limited: false, rmse: 0, baselineRmse: 0, headingRmse: 0, waypoint: 0, simTime: 0, blocked: 0, support: 0, observability: 0, recovery: 0, recovering: false });
+      setStats({ scans: 0, cells: 0, error: 0, drift: 0, edges: 0, velocity: 0, limited: false, rmse: 0, baselineRmse: 0, headingRmse: 0, loops:0, rpe:0, waypoint: 0, simTime: 0, blocked: 0, support: 0, observability: 0, recovery: 0, recovering: false });
       setStage(0);
       keys.current.clear();
       setSummary(false);
@@ -126,7 +126,7 @@ export function RobotIntro() {
       setManual(true);
       setEngineering(false);
       keys.current.clear();
-      setStats({ scans: 0, cells: 0, error: 0, drift: 0, edges: 0, velocity: 0, limited: false, rmse: 0, baselineRmse: 0, headingRmse: 0, waypoint: 0, simTime: 0, blocked: 0, support: 0, observability: 0, recovery: 0, recovering: false });
+      setStats({ scans: 0, cells: 0, error: 0, drift: 0, edges: 0, velocity: 0, limited: false, rmse: 0, baselineRmse: 0, headingRmse: 0, loops:0, rpe:0, waypoint: 0, simTime: 0, blocked: 0, support: 0, observability: 0, recovery: 0, recovering: false });
       setStage(0);
       setSummary(false);
       setFlight(false);
@@ -233,7 +233,7 @@ export function RobotIntro() {
       }
       if(sim.time-lastTelemetry>=.25||(nextStage===3&&lastTelemetry<sim.time)){
         lastTelemetry=sim.time;
-        setStats({scans:sim.scans,cells:observedCells,error:Math.hypot(estimate.x-sim.scanPose.x,estimate.y-sim.scanPose.y),drift:Math.hypot(biasedOdometry.x-truth.x,biasedOdometry.y-truth.y),edges:edgeCount,velocity:sim.linearVelocity,limited:sim.limited,rmse:simulationDiagnostics(sim).positionRmse,baselineRmse:simulationDiagnostics(sim).rawOdometryRmse,headingRmse:simulationDiagnostics(sim).headingRmseDeg,waypoint:Math.min(sim.waypoint-1,route.length-1),simTime:sim.time,blocked:sim.blockedSteps,support:sim.scanSupport,observability:sim.observability,recovery:sim.recoveryAttempts,recovering:sim.recoveryTicks>0});
+        setStats({scans:sim.scans,cells:observedCells,error:Math.hypot(estimate.x-sim.scanPose.x,estimate.y-sim.scanPose.y),drift:Math.hypot(biasedOdometry.x-truth.x,biasedOdometry.y-truth.y),edges:edgeCount,velocity:sim.linearVelocity,limited:sim.limited,rmse:simulationDiagnostics(sim).positionRmse,baselineRmse:simulationDiagnostics(sim).rawOdometryRmse,headingRmse:simulationDiagnostics(sim).headingRmseDeg,loops:sim.loopClosures,rpe:simulationDiagnostics(sim).rpeMeters,waypoint:Math.min(sim.waypoint-1,route.length-1),simTime:sim.time,blocked:sim.blockedSteps,support:sim.scanSupport,observability:sim.observability,recovery:sim.recoveryAttempts,recovering:sim.recoveryTicks>0});
       }
 
       if (mapDirty && occupancyContext) {
@@ -380,7 +380,7 @@ export function RobotIntro() {
     setAutomatic(false);
     manualRef.current = enabled;
     doneAtRef.current = 0;
-    if(!enabled){setStage(0);setRun(value=>value+1);setStats({scans:0,cells:0,error:0,drift:0,edges:0,velocity:0,limited:false,rmse:0,baselineRmse:0,headingRmse:0,waypoint:0,simTime:0,blocked:0,support:0,observability:0,recovery:0,recovering:false});}
+    if(!enabled){setStage(0);setRun(value=>value+1);setStats({scans:0,cells:0,error:0,drift:0,edges:0,velocity:0,limited:false,rmse:0,baselineRmse:0,headingRmse:0,loops:0,rpe:0,waypoint:0,simTime:0,blocked:0,support:0,observability:0,recovery:0,recovering:false});}
     setManual(enabled);
     keys.current.clear();
   };
@@ -434,6 +434,8 @@ export function RobotIntro() {
           <div><span>SOBEL EDGE PIXELS</span><strong>{stats.edges}</strong></div>
           <div><span>SLAM POSITION RMSE</span><strong>{stats.scans?`${stats.rmse.toFixed(3)} m*`:"—"}</strong></div>
            <div><span>ODOMETRY POSITION RMSE</span><strong>{stats.scans?`${stats.baselineRmse.toFixed(3)} m*`:"—"}</strong></div>
+           <div><span>ACCEPTED LOOP CONSTRAINTS</span><strong>{stats.loops}</strong></div>
+           <div><span>ADJACENT-SCAN RPE</span><strong>{stats.scans?`${stats.rpe.toFixed(3)} m*`:"—"}</strong></div>
            <div><span>HEADING RMSE</span><strong>{stats.scans?`${stats.headingRmse.toFixed(2)}°`:"—"}</strong></div>
            <div><span>SCAN SAMPLES</span><strong>{stats.scans}</strong></div>
           <div><span>LINEAR SPEED</span><strong>{stats.velocity.toFixed(1)} u/s</strong></div>
@@ -445,7 +447,7 @@ export function RobotIntro() {
           <div><span>RECOVERY ATTEMPTS</span><strong>{stats.recovery}{stats.recovering ? " · TURNING" : ""}</strong></div>
           <div><span>SIMULATION TIME</span><strong>{stats.simTime.toFixed(1)} s</strong></div>
         </div>
-        <p className="pg-sim-legend">Map and pose marker: SLAM estimate · white outline: simulated ground truth · amber: uncorrected odometry baseline. * Metres use the illustrative rendering scale (1 u = 0.012 m), not surveyed distances. RMSE is sampled at scan updates in the known initial frame. The uncorrected odometry baseline integrates the same biased encoder increments as the scan-corrected estimator, without scan updates. Dashed white and amber paths indicate simulated truth and uncorrected odometry. Camera imagery is synthetic. The 3D TurtleBot shows simulated ground truth; the map marker shows the estimated pose. Cyan 3D rays show noisy LiDAR measurements in the shared courtyard geometry, inspired by a campus photograph; dimensions are illustrative.</p>
+        <p className="pg-sim-legend">Map and pose marker: SLAM estimate · white outline: simulated ground truth · amber: uncorrected odometry baseline. * Metres use the illustrative rendering scale (1 u = 0.012 m), not surveyed distances. RMSE is sampled at scan updates in the known initial frame. The uncorrected odometry baseline integrates the same biased encoder increments as the scan-corrected estimator, without scan updates. Dashed white and amber paths indicate simulated truth and uncorrected odometry. Loop constraints use conservative scan-to-scan registration and anchored linearized keyframe correction, not a full nonlinear pose graph. Online RMSE is not retrospectively aligned. RPE uses adjacent scan poses. Camera imagery is synthetic. The 3D TurtleBot shows simulated ground truth; the map marker shows the estimated pose. Cyan 3D rays show noisy LiDAR measurements in the shared courtyard geometry, inspired by a campus photograph; dimensions are illustrative.</p>
       </>}
       {stage!==3 && <div className="pg-camera-panel" aria-label="SLAM camera controls">
         <span>CAMERA VIEW</span>
