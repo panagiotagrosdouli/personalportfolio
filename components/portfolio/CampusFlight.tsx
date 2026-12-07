@@ -539,6 +539,8 @@ export function CampusFlight({
     const illustrativeObjects = scene.children.filter(object=>!illustrativeStart.has(object));
     const illustrativeObstacles = new Set(obstacles.slice(illustrativeObstacleStart));
     const illustrativeSurfaces = new Set(surfaces.slice(illustrativeSurfaceStart));
+    const landscapeStart=new Set(scene.children);
+    const landscapeObstacleStart=obstacles.length,landscapeSurfaceStart=surfaces.length;
     const treeMaterial = material(0x536343, 0, 0.96);
     const foliageGeometry=new THREE.IcosahedronGeometry(1,2);
     const foliageMaterials=[treeMaterial,material(0x65774b,0,.98),material(0x465b3c,0,.94)];
@@ -569,6 +571,9 @@ export function CampusFlight({
       registerObstacle(`tree-trunk-${index}`, trunk);
     }
 
+    const illustrativeLandscape=scene.children.filter(object=>!landscapeStart.has(object));
+    const landscapeObstacles=new Set(obstacles.slice(landscapeObstacleStart));
+    const landscapeSurfaces=new Set(surfaces.slice(landscapeSurfaceStart));
     const drone = new THREE.Group();
     drone.position.set(0, 0.18, 30);
     drone.visible = false;
@@ -607,6 +612,10 @@ export function CampusFlight({
         // Origin corresponds to an inferred courtyard point, not surveyed control.
         points.forEach(p=>{p.x+=3;p.y+=10;});
         illustrativeObjects.forEach(object=>{object.visible=false;});
+        illustrativeLandscape.forEach(object=>{object.visible=false;});
+        for(let i=obstacles.length-1;i>=0;i--)if(landscapeObstacles.has(obstacles[i]))obstacles.splice(i,1);
+        for(let i=surfaces.length-1;i>=0;i--)if(landscapeSurfaces.has(surfaces[i]))surfaces.splice(i,1);
+        element.dataset.architectureScope="ece-buildings-a-b-and-connector";
         for(let i=obstacles.length-1;i>=0;i--)if(illustrativeObstacles.has(obstacles[i]))obstacles.splice(i,1);
         for(let i=surfaces.length-1;i>=0;i--)if(illustrativeSurfaces.has(surfaces[i]))surfaces.splice(i,1);
         // The uploaded aerial photograph shows the long western connector
@@ -846,7 +855,7 @@ export function CampusFlight({
         camera.far=Math.max(180,groundExtent*2);camera.updateProjectionMatrix();
         scene.fog=new THREE.Fog(0xb9cbd4,Math.max(75,groundExtent*.65),Math.max(170,groundExtent*1.6));
 
-        const mappedBounds=new THREE.Box3().setFromObject(buildingGroup);
+        const mappedBounds=new THREE.Box3().setFromObject(buildingGroup).union(new THREE.Box3().setFromObject(facadeGroup));
         campusFramingBounds.copy(mappedBounds);
         campusOverview.copy(mappedBounds.getCenter(new THREE.Vector3()));
         campusOverviewRadius=mappedBounds.getSize(new THREE.Vector3()).length()/2;
@@ -1505,7 +1514,7 @@ export function CampusFlight({
       for(const group of distantCampusGroups)group.visible=!localDetailOnly;
       element.dataset.campusDetail=localDetailOnly?"local-courtyard":"full-campus";
       lab.visible = false;
-      slamLab.visible = true;
+      slamLab.visible = !introMode.current;
       slamRays.visible = showSlamLab && Boolean(scanPose) && sensorBeams.length > 0;
       if (slamRays.visible && scanPose) {
         const p = scanPose;
@@ -1587,7 +1596,7 @@ export function CampusFlight({
       if (introMode.current && modelReady && now - lastScan > (reducedResolution?250:100) && (motionAllowed || pointCount === 0)) {
         lastScan = now;
         scanNumber++;
-        const scanSurfaces=surfaces.filter(surface=>surface.visible);
+        const scanSurfaces=surfaces.filter(surface=>{for(let node:THREE.Object3D|null=surface;node;node=node.parent)if(!node.visible)return false;return true;});
         for (let index = 0; index < beamsPerScan; index += 1) {
           // Interleaved downward channels with rotating azimuth, not a certified hardware model.
           const angle = (Math.floor(index/scanChannels)*scanChannels+index%scanChannels)*Math.PI*2/beamsPerScan + scanNumber*.381966;
@@ -1831,7 +1840,7 @@ export function CampusFlight({
         <span ref={storyMarker}>01 / THE BEGINNING</span>
         <strong ref={storyTitle}>Every journey begins somewhere.</strong>
         <p ref={storyText} aria-live="polite">Mine began at Democritus University of Thrace (DUTH), where I studied Electrical and Computer Engineering at the Kimmeria campus in Xanthi, Greece.</p>
-        <small>Educational simulation · mapped footprint where available · approximate heights · kinematic flight · finite-range synthetic LiDAR with illustrative range noise</small>
+        <small>ECE buildings A &amp; B only · mapped footprint where available · approximate heights · kinematic flight · finite-range synthetic LiDAR with illustrative range noise</small>
       </div>
       {intro && <dialog ref={referenceDialog} aria-labelledby="campus-reference-title" onClose={()=>flightKeys.current.clear()} style={{width:"min(92vw, 900px)",maxHeight:"86dvh",overflow:"auto",background:"#f5f4ef",color:"#222",border:"1px solid #aaa",borderRadius:8,padding:20}}>
         <button type="button" onClick={()=>referenceDialog.current?.close()} style={{float:"right"}}>Return to simulation</button>
@@ -1855,7 +1864,7 @@ export function CampusFlight({
       </dialog>}
       {intro && flightReady && <aside className="pg-flight-console" aria-label="Drone flight controls">
         <button type="button" onClick={()=>{flightKeys.current.clear();referenceDialog.current?.showModal();}}>Environment references</button>
-        <button type="button" aria-pressed={pilot&&flightCamera==="campus"} onClick={viewCampus}>Full campus · overhead view</button>
+        <button type="button" aria-pressed={pilot&&flightCamera==="campus"} onClick={viewCampus}>ECE buildings A &amp; B · overhead view</button>
         {!pilot ? <button type="button" onClick={takeControl}>Explore campus · Fly the drone</button> : <>
           <strong>MANUAL FLIGHT</strong><span aria-live="off">{flightHud}</span>
           <button type="button" onClick={()=>{flightKeys.current.clear();pilotRef.current=false;setPilot(false);}}>Resume autonomous survey</button>
