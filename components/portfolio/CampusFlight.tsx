@@ -201,12 +201,12 @@ export function CampusFlight({
       undefined,
       () => { element.dataset.environmentReady = "false"; },
     );
-    scene.fog = new THREE.Fog(0x9cb6c5, 35, 100);
+    scene.fog = new THREE.Fog(0xb9cbd4, 75, 170);
     const camera = new THREE.PerspectiveCamera(60, 1, 0.1, 180);
     camera.position.set(0, 3.8, 11);
     camera.lookAt(0, 1.3, 0);
-    scene.add(new THREE.HemisphereLight(0xfff3df, 0x354c56, 2.1));
-    const sun = new THREE.DirectionalLight(0xffe6bf, 3);
+    scene.add(new THREE.HemisphereLight(0xe5efff, 0x77766b, 1.45));
+    const sun = new THREE.DirectionalLight(0xfff4e4, 2.8);
     sun.position.set(-15, 30, 10);
     sun.castShadow = true;
     sun.shadow.mapSize.set(1024, 1024);
@@ -222,8 +222,8 @@ export function CampusFlight({
       new THREE.MeshStandardMaterial({ color, metalness, roughness });
     const concrete = material(0xe9e7df, 0, 0.86);
     const roof = material(0xa6a7a1, 0.05, 0.83);
-    const road = material(0x42545b);
-    const grass = material(0x597c68);
+    const road = material(0x646461, 0, 0.96);
+    const grass = material(0x737c48, 0, 0.98);
     const box = (
       width: number,
       height: number,
@@ -512,7 +512,7 @@ export function CampusFlight({
     const pavingGeometry=new THREE.BufferGeometry();
     pavingGeometry.setAttribute("position",new THREE.Float32BufferAttribute(joints,3));
     scene.add(new THREE.LineSegments(pavingGeometry,new THREE.LineBasicMaterial({color:0x90928b,transparent:true,opacity:0.5})));
-    const treeMaterial = material(0x315e4d);
+    const treeMaterial = material(0x536343, 0, 0.96);
     const trunkMaterial = material(0x6a5546);
     for (let index = 0; index < 24; index += 1) {
       const x = (index % 2 ? 1 : -1) * (8 + (index % 3) * 1.8);
@@ -1100,22 +1100,22 @@ export function CampusFlight({
       element.dataset.slamLocation = showSlamLab ? "duth-courtyard-approximation" : "inactive";
       const activeChapter = motionAllowed ? chapter : 0;
       const perceptionReveal = introMode.current && motionAllowed ? THREE.MathUtils.smoothstep(progress, 0.48, 0.92) : 0;
-      concrete.transparent = true;
-      concrete.opacity = 1 - perceptionReveal * 0.72;
-      concrete.depthWrite = perceptionReveal < 0.22;
-      roof.transparent = true;
-      roof.opacity = 1 - perceptionReveal * 0.58;
-      roof.depthWrite = perceptionReveal < 0.22;
-      facadeGlass.transparent = true;
-      facadeGlass.opacity = 0.78 - perceptionReveal * 0.42;
-      facadeGlass.depthWrite = perceptionReveal < 0.22;
-      grass.transparent = true;
-      grass.opacity = 1 - perceptionReveal * 0.42;
-      grass.depthWrite = perceptionReveal < 0.22;
+      // Perception is an overlay: physical surfaces remain opaque in every stage.
+      concrete.transparent = false;
+      concrete.opacity = 1;
+      concrete.depthWrite = true;
+      roof.transparent = false;
+      roof.opacity = 1;
+      roof.depthWrite = true;
+      facadeGlass.opacity = 0.78;
+      facadeGlass.depthWrite = true;
+      grass.transparent = false;
+      grass.opacity = 1;
+      grass.depthWrite = true;
       const cloudMaterial = pointCloud.material as THREE.PointsMaterial;
-      cloudMaterial.opacity = 0.22 + perceptionReveal * 0.62;
+      cloudMaterial.opacity = 0.05 + perceptionReveal * 0.45;
       const beamMaterial = beams.material as THREE.LineBasicMaterial;
-      beamMaterial.opacity = 0.08 + perceptionReveal * 0.42;
+      beamMaterial.opacity = 0.025 + perceptionReveal * 0.18;
 
       if (humanoid) {
         humanoid.root.visible = !introMode.current && slamActive && introScene === 3;
