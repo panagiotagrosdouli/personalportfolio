@@ -1,5 +1,5 @@
 import {describe,it,expect} from "vitest";
-import {safeVelocity,occupancyProbability,angleResidual,mapToScene,route,createCourtyardSimulation,advanceCourtyardSimulation,courtyardRouteComplete,SLAM_DT,advancePose,wheelTravel,noisyScan,ray,scan,integrate,match,index,canMove,cameraFrame,NX,NY} from "./portfolioSlam";
+import {safeVelocity,occupancyProbability,angleResidual,mapToScene,route,createCourtyardSimulation,advanceCourtyardSimulation,courtyardRouteComplete,SLAM_DT,advancePose,wheelTravel,noisyScan,ray,scan,integrate,match,index,canMove,cameraFrame,scanSupport,NX,NY} from "./portfolioSlam";
 describe("portfolio simulator",()=>{
  it("returns nearest wall intersection",()=>{const b=ray({x:100,y:100,a:Math.PI},0);expect(b.hit).toBe(true);expect(b.r).toBeCloseTo(60);});
  it("updates free space and occupied endpoints",()=>{const map=new Float32Array(NX*NY);integrate(map,{x:100,y:100,a:Math.PI},[{a:0,r:60,hit:true}]);expect(map[index(80,100)]).toBeLessThan(0);expect(map[index(40,100)]).toBeGreaterThan(0);});
@@ -33,5 +33,33 @@ describe("complete autonomous courtyard simulation",()=>{
    expect(Math.sqrt(sim.squaredError/sim.scans)).toBeLessThan(20);
    expect(Math.hypot(sim.truth.x-route[0].x,sim.truth.y-route[0].y)).toBeLessThan(35);
   }
+ });
+});
+
+describe("scan support and recovery",()=>{
+ it("distinguishes known occupied endpoints from an empty prior map",()=>{
+  const pose={x:105,y:105,a:0};
+  const beams=[{a:0,r:50,hit:true},{a:1,r:230,hit:false}];
+  const map=new Float32Array(NX*NY);
+  expect(scanSupport(map,pose,beams)).toEqual({hits:1,support:0});
+  map[index(155,105)]=4;
+  expect(scanSupport(map,pose,beams)).toEqual({hits:1,support:1});
+  expect(scanSupport(map,pose,[])).toEqual({hits:0,support:0});
+ });
+ it("starts a stationary range-driven recovery after persistent forward blockage",()=>{
+  const sim=createCourtyardSimulation(42);
+  sim.odometry={...sim.odometry,a:Math.atan2(route[1].y-route[0].y,route[1].x-route[0].x)};
+  sim.beams=[{a:0,r:20,hit:true},{a:Math.PI/2,r:180,hit:false},{a:-Math.PI/2,r:30,hit:true}];
+  sim.stalledTicks=89;
+  advanceCourtyardSimulation(sim);
+  expect(sim.recoveryAttempts).toBe(1);
+  expect(sim.recoveryTicks).toBe(59);
+  expect(sim.recoveryTurn).toBe(1);
+  expect(sim.linearVelocity).toBe(0);
+  expect(sim.angularVelocity).toBeGreaterThan(0);
+  expect(sim.blockedSteps).toBe(0);
+  expect(courtyardRouteComplete(sim)).toBe(false);
+  advanceCourtyardSimulation(sim,{speed:0,turn:0});
+  expect(sim.recoveryTicks).toBe(0);
  });
 });
