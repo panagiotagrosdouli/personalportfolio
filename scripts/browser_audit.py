@@ -290,7 +290,7 @@ def main() -> int:
                     page.close()
             # Verify that replay remounts the full experience and Skip unmounts it.
             controls = browser.new_page(viewport={"width": 1280, "height": 800}, reduced_motion="no-preference")
-            controls.add_init_script('try{localStorage.removeItem("pg-cinematic-intro-v1")}catch{}')
+            controls.add_init_script('try{if(!sessionStorage.getItem("pg-intro-audit-reset")){localStorage.removeItem("pg-cinematic-intro-v1");sessionStorage.setItem("pg-intro-audit-reset","1")}}catch{}')
             try:
                 controls.goto(origin + "/", wait_until="domcontentloaded", timeout=25000)
                 controls.locator(".pg-flight-skip").wait_for(state="visible", timeout=12000)
@@ -345,7 +345,7 @@ def main() -> int:
             cinematic_context.add_init_script('try{localStorage.removeItem("pg-cinematic-intro-v1")}catch{}')
             # Record actual rendered states in the page, independently of slow CI
             # screenshots and Playwright round trips. Each checkpoint is retained.
-            cinematic_context.add_init_script("""() => {
+            cinematic_context.add_init_script("""(() => {
               const evidence = window.__auditScenes = {};
               let startedAt;
               const visible = el => {
@@ -391,7 +391,7 @@ def main() -> int:
               new MutationObserver(capture).observe(document, {
                 subtree: true, childList: true, attributes: true
               });
-            }""")
+            })();""")
             cinematic = cinematic_context.new_page()
             cinematic_errors: list[str] = []
             cinematic_asset_responses: list[tuple[str, int, str]] = []
