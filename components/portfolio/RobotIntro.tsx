@@ -68,7 +68,7 @@ export function RobotIntro(){
     id=requestAnimationFrame(draw);return()=>{cancelAnimationFrame(id);window.removeEventListener("keydown",down);window.removeEventListener("keyup",up);window.removeEventListener("blur",blur);pressed.clear();};
   },[active,run]);
   useEffect(()=>{if(!active&&shouldFocus.current){replay.current?.focus();shouldFocus.current=false;}},[active]);
-  useEffect(()=>{window.dispatchEvent(new CustomEvent("pg-slam-state",{detail:{active}}));return()=>window.dispatchEvent(new CustomEvent("pg-slam-state",{detail:{active:false}}));},[active]);
+  useEffect(()=>{window.dispatchEvent(new CustomEvent("pg-slam-state",{detail:{active}}));return()=>{window.dispatchEvent(new CustomEvent("pg-slam-state",{detail:{active:false}}));};},[active]);
   function finish(){shouldFocus.current=true;setActive(false);setGuide(true);}
   function speak(){if(!("speechSynthesis" in window))return;window.speechSynthesis.cancel();if(voice){setVoice(false);return;}const utterance=new SpeechSynthesisUtterance(messages[message].body);utterance.lang="en-US";utterance.rate=.92;utterance.onend=()=>setVoice(false);utterance.onerror=()=>setVoice(false);setVoice(true);window.speechSynthesis.speak(utterance);}
   useEffect(()=>()=>{if("speechSynthesis" in window)window.speechSynthesis.cancel();},[]);
