@@ -607,7 +607,7 @@ export function CampusFlight({
           const dx=b.x-a.x,dz=-(b.y-a.y),length=Math.hypot(dx,dz);
           if(length<.35)continue;
           const tx=dx/length,tz=dz/length;
-          const nx=(clockwise?1:-1)*tz,nz=(clockwise?1:-1)*-tx;
+          const nx=(clockwise?-1:1)*tz,nz=(clockwise?-1:1)*-tx;
           const angle=-Math.atan2(tz,tx);
           const cx=(a.x+b.x)/2,cz=-(a.y+b.y)/2;
           const band=(y:number,h:number,offset:number,depth:number,mat:THREE.Material)=>addPanel(length,h,depth,cx+nx*offset,y,cz+nz*offset,angle,mat);
@@ -648,13 +648,32 @@ export function CampusFlight({
         if(entry){
           const x=(entry.a.x+entry.b.x)/2,z=-(entry.a.y+entry.b.y)/2;
           const width=Math.min(8,Math.abs(entry.a.y-entry.b.y)-1);
-          const canopy=box(3.2,.35,width,x+1.6,4.35,z,slabMat,facadeGroup);
-          const landing=box(3.4,.15,width,x+1.7,.075,z,plinthMat,facadeGroup);
-          canopy.updateWorldMatrix(true,false);landing.updateWorldMatrix(true,false);
-          registerObstacle("reference-entry-canopy",canopy);surfaces.push(canopy,landing);
+          // Cover of the official 2010–11 study guide: full-height glazed lobby,
+          // deep white upper-storey overhang and broad shallow entrance steps.
+          // Dimensions and placement remain illustrative, not photogrammetric.
+          const entryGlass=material(0x465b63,.22,.21);
+          const canopy=box(3.4,.48,width,x+1.7,4.4,z,slabMat,facadeGroup);
+          const upper=box(3.1,4.0,width,x+1.55,6.6,z,slabMat,facadeGroup);
+          const ribbon=box(.08,1.35,width-.32,x+3.12,6.78,z,glazing,facadeGroup);
+          const lobby=box(.12,3.8,width-.5,x+.12,2.1,z,entryGlass,facadeGroup);
+          const entryParts=[canopy,upper,ribbon,lobby];
+          for(let step=0;step<3;step++){
+            const depth=3.9-step*.38;
+            entryParts.push(box(depth,.12*(step+1),width+.65-step*.18,x+depth/2,.06*(step+1),z,plinthMat,facadeGroup));
+          }
+          for(let j=0;j<=8;j++){
+            const p=z-width/2+.24+(width-.48)*j/8;
+            entryParts.push(box(.10,1.43,.055,x+3.18,6.78,p,frameMat,facadeGroup));
+            entryParts.push(box(.10,3.78,.075,x+.21,2.1,p,frameMat,facadeGroup));
+          }
+          for(const y of [1.1,2.1,3.1]){
+            entryParts.push(box(.12,.06,width-.5,x+.23,y,z,frameMat,facadeGroup));
+          }
+          for(const part of entryParts){part.updateWorldMatrix(true,false);surfaces.push(part);}
+          for(const part of [canopy,upper,lobby])registerObstacle("reference-entry-structure",part);
           for(const side of [-1,1]){
-            const column=new THREE.Mesh(new THREE.CylinderGeometry(.24,.24,4.1,20),columnMat);
-            column.position.set(x+2.7,2.2,z+side*(width/2-.65));column.castShadow=true;column.receiveShadow=true;
+            const column=new THREE.Mesh(new THREE.CylinderGeometry(.28,.28,3.83,32),columnMat);
+            column.position.set(x+2.7,2.275,z+side*(width/2-.65));column.castShadow=true;column.receiveShadow=true;
             facadeGroup.add(column);column.updateWorldMatrix(true,false);registerObstacle("reference-entry-column",column);surfaces.push(column);
           }
         }
