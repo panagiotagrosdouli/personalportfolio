@@ -43,9 +43,11 @@ function linkMaterial(visual: Element, materials: Map<string, Element>) {
 }
 function meshUrl(basePath: string, model: "icub" | "turtlebot3", filename: string) {
   const normalized = filename;
-  const relative = normalized.includes("meshes/")
-    ? normalized.slice(normalized.lastIndexOf("meshes/") + "meshes/".length)
-    : normalized.split("/").pop() ?? normalized;
+  const relative = model === "icub"
+    ? normalized.split("/").pop() ?? normalized
+    : normalized.includes("meshes/")
+      ? normalized.slice(normalized.lastIndexOf("meshes/") + "meshes/".length)
+      : normalized.split("/").pop() ?? normalized;
   return model === "turtlebot3"
     ? basePath + "/models/turtlebot3/meshes/meshes/" + relative
     : basePath + "/models/icub/meshes/" + relative;
