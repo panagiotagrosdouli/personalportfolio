@@ -116,6 +116,8 @@ export function PortfolioRobot() {
   const [message, setMessage] = useState(0);
   const [voice, setVoice] = useState(false);
   const guideButton = useRef<HTMLButtonElement>(null);
+  const closeButton = useRef<HTMLButtonElement>(null);
+  useEffect(() => { if (guide) closeButton.current?.focus(); }, [guide]);
   const messages = [
     { title: "Meet Panagiota", body: "Welcome to my world. Meet Panagiota Grosdouli, an Electrical and Computer Engineer who completed her five-year Integrated MEng at Democritus University of Thrace in 2026. Her passion is robotics and intelligent systems." },
     { title: "What she does", body: "Her background combines artificial intelligence, machine learning, computer vision and hands-on robotic perception." },
@@ -259,6 +261,9 @@ export function PortfolioRobot() {
     let attentionY = 0;
     let beat = 0;
     let lastBeat = speechBeat.current;
+    let portraitAttention=0;
+    let lastSpeaking=false;
+    let introductionStart=-10;
     let cinematic = false;
     const damp = THREE.MathUtils.damp;
     const draw = (milliseconds: number) => {
@@ -279,7 +284,14 @@ export function PortfolioRobot() {
       attentionY = damp(attentionY, pointer.y, 3.8, dt);
       if (lastBeat !== speechBeat.current) { lastBeat = speechBeat.current; beat = 1; }
       beat = damp(beat, 0, 7, dt);
-      const portrait = guideOpen.current && speaking.current && Math.sin(time * 0.65) > 0.7 ? 0.2 : 0;
+      if(speaking.current && !lastSpeaking) introductionStart=time;
+      lastSpeaking=speaking.current;
+      const introductionAge=time-introductionStart;
+      // A brief glance during introduction, not a periodic head oscillation.
+      portraitAttention=damp(portraitAttention,guideOpen.current&&speaking.current&&introductionAge>.8&&introductionAge<2.1?.2:0,4,dt);
+      const portrait=portraitAttention;
+      const activity=wave>.02?"greeting":talking>.05?"introducing":guideOpen.current?"attentive":curiosity>.15?"observing":"resting";
+      element.dataset.behavior=activity;
       robot.head.rotation.y = damp(robot.head.rotation.y, (attentionX * 0.43 * (1 - 0.65 * talking) + portrait) * motion, 5, dt);
       robot.head.rotation.x = damp(robot.head.rotation.x, (attentionY * 0.22 + talking * (0.025 * Math.sin(time * 3) + 0.035 * beat)) * motion, 5, dt);
       robot.head.rotation.z = damp(robot.head.rotation.z, (-pointer.x * 0.055 + curiosity * 0.035) * motion, 4, dt);
@@ -296,10 +308,10 @@ export function PortfolioRobot() {
       robot.core.scale.set(pulse, pulse, 0.3);
 
       for (const eye of robot.eyes) {
-        const targetX = (pointer.x * (1 - 0.65 * talking) + portrait) * (eye.side < 0 ? 0.016 : 0.018);
-        const targetY = -pointer.y * (eye.side < 0 ? 0.013 : 0.015);
-        eye.iris.position.x = damp(eye.iris.position.x, targetX, 13, dt);
-        eye.iris.position.y = damp(eye.iris.position.y, targetY, 13, dt);
+        const targetX = THREE.MathUtils.clamp((pointer.x * (1 - 0.65 * talking) + portrait) * (eye.side < 0 ? 0.016 : 0.018),-.018,.018);
+        const targetY = THREE.MathUtils.clamp(-pointer.y * (eye.side < 0 ? 0.013 : 0.015),-.015,.015);
+        eye.iris.position.x = damp(eye.iris.position.x, targetX*motion, 13, dt);
+        eye.iris.position.y = damp(eye.iris.position.y, targetY*motion, 13, dt);
         const blinkPhase = time - blinkAt;
         const blink = !reducedMotion.matches && blinkPhase > 0 && blinkPhase < 0.17
           ? Math.sin((blinkPhase / 0.17) * Math.PI)
@@ -309,7 +321,7 @@ export function PortfolioRobot() {
       const gaze = robot.eyes.map((eye) => `${eye.iris.position.x.toFixed(4)},${eye.iris.position.y.toFixed(4)}`).join(";");
       element.dataset.eyeGaze = gaze;
       if (element.parentElement) element.parentElement.dataset.eyeGaze = gaze;
-      if (time > blinkAt + 0.17) blinkAt = time + 3.2 + ((Math.sin(time * 0.37) + 1) * 0.6);
+      if (time > blinkAt + 0.17) blinkAt = time + 2.8 + Math.random()*2.2;
       renderer.render(scene, camera);
       schedule();
     };
@@ -384,7 +396,7 @@ export function PortfolioRobot() {
     </div>
     <aside className="pg-guide pg-companion-guide" aria-label="Portfolio profile guide" onKeyDown={(event) => { if (event.key === "Escape" && guide) closeGuide(); }}>
       {guide && <section id="pg-companion-guide-panel" className="pg-guide-panel" aria-labelledby="pg-guide-title">
-        <div className="pg-guide-head"><span>PG / PROFILE GUIDE</span><button type="button" onClick={closeGuide} aria-label="Close guide">×</button></div>
+        <div className="pg-guide-head"><span>PG / PROFILE GUIDE</span><button ref={closeButton} type="button" onClick={closeGuide} aria-label="Close guide">×</button></div>
         <strong id="pg-guide-title">{messages[message].title}</strong>
         <p aria-live="polite">{messages[message].body}</p>
         <div className="pg-guide-actions">
