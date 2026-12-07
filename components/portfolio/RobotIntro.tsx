@@ -29,6 +29,7 @@ export function RobotIntro() {
   const [engineering, setEngineering] = useState(false);
   const engineeringRef = useRef(false);
   const doneAtRef = useRef(0);
+  const flightPending = useRef(false);
   const [stats, setStats] = useState({ scans: 0, cells: 0, error: 0, drift: 0, edges: 0 });
   const keys = useRef(new Set<string>());
   const manualRef = useRef(false);
@@ -38,6 +39,7 @@ export function RobotIntro() {
   useEffect(() => { engineeringRef.current = engineering; }, [engineering]);
 
   const finish = () => {
+    flightPending.current = false;
     markIntroductionSeen();
     if ("speechSynthesis" in window) window.speechSynthesis.cancel();
     setVoice(false);
@@ -59,6 +61,7 @@ export function RobotIntro() {
         summaryReturnFocus.current = true;
         setSummary(true);
       } else {
+        flightPending.current = true;
         setFlight(true);
       }
     };
@@ -84,9 +87,11 @@ export function RobotIntro() {
       keys.current.clear();
       setSummary(false);
       setActive(false);
+      flightPending.current = true;
       setFlight(true);
     };
     const launchSlam = () => {
+      flightPending.current = false;
       if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
         summaryReturnFocus.current = true;
         setSummary(true);
@@ -176,7 +181,7 @@ export function RobotIntro() {
     const draw = (now: number) => {
       if (document.hidden) { lastFrame = 0; animationFrame = requestAnimationFrame(draw); return; }
       if (!startedAt) startedAt = now;
-      const deltaTime = Math.min(0.05, (now - (lastFrame || now)) / 1000);
+      const deltaTime = Math.min(0.12, (now - (lastFrame || now)) / 1000);
       lastFrame = now;
       simulatedTime += deltaTime * 1000;
       let speed = 0;
@@ -202,7 +207,7 @@ export function RobotIntro() {
       turn = angularVelocity;
       const angle = truth.a + turn * deltaTime;
       const next = { x: truth.x + Math.cos(angle) * speed * deltaTime, y: truth.y + Math.sin(angle) * speed * deltaTime, a: angle };
-      const moved = canMove(next);
+      const moved = canMove(next) && canMove({ x: (truth.x + next.x) / 2, y: (truth.y + next.y) / 2, a: angle });
       truth = moved ? next : { ...truth, a: angle };
       const distance = moved ? speed * deltaTime : 0;
       biasedOdometry = { x: biasedOdometry.x + Math.cos(biasedOdometry.a + turn * deltaTime) * distance * 1.045, y: biasedOdometry.y + Math.sin(biasedOdometry.a + turn * deltaTime) * distance * 1.045, a: biasedOdometry.a + turn * deltaTime * 1.06 };
@@ -374,6 +379,8 @@ export function RobotIntro() {
       enabled={flight || active}
       intro={flight}
       onComplete={() => {
+        if (!flightPending.current) return;
+        flightPending.current = false;
         setFlight(false);
         setStage(0);
         setRun((value) => value + 1);

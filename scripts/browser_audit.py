@@ -223,7 +223,7 @@ def main() -> int:
                     response = page.goto(origin + "/", wait_until="domcontentloaded", timeout=25000)
                     if not response or response.status != 200:
                         failures.append(f"robotics [{name}] homepage did not return HTTP 200")
-                    page.get_by_role("button", name="Replay the cinematic experience").click()
+                    page.get_by_role("button", name="Open SLAM simulator").click()
                     page.get_by_role("heading", name="Understanding the world").wait_for(state="visible")
                     if not page.get_by_text("SYNTHETIC 2D SLAM", exact=False).is_visible():
                         failures.append(f"robotics [{name}] SLAM diagnostics are not visible")
@@ -233,8 +233,9 @@ def main() -> int:
                         failures.append(f"robotics [{name}] engineering detail toggle failed to open")
                     page.screenshot(path=str(TARGET / f"robotics-engineering-{name}.png"), full_page=False, animations="disabled")
                     page.get_by_role("button", name="Hide engineering details", exact=True).click(timeout=5000, force=True)
-                    # Take control before the short reference route reaches its final pose.
-                    page.get_by_role("button", name="Drive simulation", exact=True).click(timeout=5000, force=True)
+                    # Direct SLAM starts in manual mode; verify both transitions without racing the automatic introduction.
+                    page.get_by_role("button", name="Autonomous demo", exact=True).click(timeout=10000, force=True)
+                    page.get_by_role("button", name="Drive simulation", exact=True).click(timeout=10000, force=True)
                     if not page.get_by_role("button", name="Autonomous demo").is_visible():
                         failures.append(f"robotics [{name}] manual driving toggle failed")
                     page.screenshot(path=str(TARGET / f"robotics-slam-{name}.png"), full_page=False, animations="disabled")
@@ -323,16 +324,16 @@ def main() -> int:
                 if not cinematic.get_by_text("Where it all began.", exact=False).is_visible():
                     failures.append("cinematic [scene 1] DUTH introduction caption is missing")
                 assert_scene_clear(cinematic, "takeoff", failures)
-                cinematic.wait_for_function("() => document.querySelector('.pg-campus-render')?.dataset.storyScene === 'takeoff'", timeout=4000)
-                takeoff_position = cinematic.locator(".pg-campus-render").get_attribute("data-drone-position")
+                cinematic.wait_for_function("() => Boolean(document.querySelector('.pg-campus-render')?.dataset.takeoffPosition)", timeout=10000)
+                takeoff_position = cinematic.locator(".pg-campus-render").get_attribute("data-takeoff-position")
                 cinematic.wait_for_function("() => Number(document.querySelector('.pg-campus-render')?.dataset.rotorCount) === 4 && Number(document.querySelector('.pg-campus-render')?.dataset.rotorAngle) > 0", timeout=6000)
                 cinematic.screenshot(path=str(TARGET / "01-duth-takeoff.png"), full_page=False)
-                cinematic.wait_for_function("() => {const e=document.querySelector('.pg-campus-render');return e?.dataset.storyScene==='perception' && Number(e?.dataset.pointCloudSamples || 0)>0 && Number(e?.dataset.architectureHits || 0)>0;}", timeout=10000)
+                cinematic.wait_for_function("() => {const e=document.querySelector('.pg-campus-render');return Boolean(e?.dataset.perceptionPosition) && Number(e?.dataset.pointCloudSamples || 0)>0 && Number(e?.dataset.architectureHits || 0)>0;}", timeout=10000)
                 if not cinematic.evaluate("Number(document.querySelector('.pg-campus-render')?.dataset.pointCloudSamples || 0) > 0"):
                     failures.append("cinematic [aerial] point cloud did not receive any geometric hits")
                 if not cinematic.evaluate("Number(document.querySelector('.pg-campus-render')?.dataset.architectureHits || 0) > 0"):
                     failures.append("cinematic [aerial] sensor rays did not hit modeled architecture")
-                flight_position = cinematic.locator(".pg-campus-render").get_attribute("data-drone-position")
+                flight_position = cinematic.locator(".pg-campus-render").get_attribute("data-perception-position")
                 if not takeoff_position or takeoff_position == flight_position:
                     failures.append(f"cinematic [aerial] drone did not move from takeoff: {takeoff_position} -> {flight_position}")
                 assert_scene_clear(cinematic, "aerial perception", failures)

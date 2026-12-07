@@ -738,7 +738,7 @@ export function CampusFlight({
       lastRenderFrame = now;
       const dt = Math.min(0.1, frameMs / 1000);
       if (frameMs > 50) slowFrames += 1; else slowFrames = Math.max(0, slowFrames - 1);
-      if (!reducedResolution && slowFrames >= 6) { reducedResolution = true; renderer.setPixelRatio(0.8); resize(); }
+      if (!reducedResolution && slowFrames >= 3) { reducedResolution = true; renderer.setPixelRatio(0.65); resize(); }
       if (wasFlight && !introMode.current) { camera.position.set(0, 2.85, 8.5); camera.lookAt(0, 0.9, 0); cameraInitialized = false; }
       wasFlight = introMode.current;
       let progress = 0;
@@ -760,6 +760,7 @@ export function CampusFlight({
         element.dataset.flightProgress = progress.toFixed(3);
         element.dataset.storyScene = progress < 0.48 ? "takeoff" : "perception";
         element.dataset.cameraSubject = "drone";
+        if (modelReady && progress < 0.48 && !element.dataset.takeoffPosition) element.dataset.takeoffPosition = drone.position.toArray().map(value => value.toFixed(2)).join(",");
         if (storyMarker.current) storyMarker.current.textContent = progress < 0.48 ? "01 / THE BEGINNING" : "02 / PERCEIVE";
         const lift = THREE.MathUtils.smoothstep(progress, 0.18, 0.52);
         const travel = THREE.MathUtils.smoothstep(progress, 0.42, 1);
@@ -768,6 +769,7 @@ export function CampusFlight({
         drone.rotation.x = -0.11 * Math.sin(travel * Math.PI);
         const rotorRamp = THREE.MathUtils.smoothstep(progress, 0.015, 0.18);
         if (motionAllowed) spinRotors(now, rotorRamp);
+        if (progress >= 0.48 && modelReady) element.dataset.perceptionPosition = drone.position.toArray().map(value => value.toFixed(2)).join(",");
 
       } else {
         drone.visible = false;
@@ -942,7 +944,7 @@ export function CampusFlight({
       element.dataset.droneCollision = droneCollision;
       element.dataset.cameraCollision = cameraCollision;
       element.dataset.collisionFrames = String(collisionFrames);
-      renderer.shadowMap.needsUpdate = !reducedResolution || collisionFrames === 0 && Math.floor(now / 250) !== Math.floor((now - frameMs) / 250);
+      renderer.shadowMap.needsUpdate = !reducedResolution || Math.floor(now / 350) !== Math.floor((now - frameMs) / 350);
       renderer.render(scene, camera);
       element.dataset.frameMs = frameMs.toFixed(1);
       if (introMode.current && progress >= 1 && !completed) { completed = true; finish.current(); }
