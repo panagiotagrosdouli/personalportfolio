@@ -129,7 +129,7 @@ export function ProjectSpecificVisual({ slug }: { slug: string }) {
         {item.figures?.length ? <div className={"mt-9 grid gap-7 " + (item.figures.length > 1 ? "md:grid-cols-2" : "")}>
           {item.figures.map(fig=><figure key={fig.src} className="min-w-0">
             <div className="overflow-hidden rounded-xl border border-[#dbe8f0] bg-white"><Image src={assetBase + fig.src} alt={fig.alt} width={1200} height={780} className="max-h-[380px] w-full object-contain"/></div>
-            <figcaption className="mt-3"><p className="text-xs font-semibold uppercase tracking-[.12em] text-[#078da8]">{fig.type}</p><p className="mt-2 font-serif text-2xl font-semibold">{fig.title}</p><p className="mt-1 text-xs leading-6 text-[#526780]">{fig.caption}</p>{fig.source ? <a href={fig.source} target="_blank" rel="noreferrer" className="mt-2 inline-block text-xs font-semibold text-[#078da8] hover:underline">Source repository ↗</a>:null}</figcaption>
+            <figcaption className="mt-3"><p className="text-xs font-semibold uppercase tracking-[.12em] text-[#078da8]">{fig.type}</p><p className="mt-2 font-serif text-2xl font-semibold">{fig.title}</p><p className="mt-1 text-xs leading-6 text-[#526780]">{fig.caption}</p>{fig.source ? <a href={fig.source} target="_blank" rel="noreferrer" className="mt-2 inline-block text-xs font-semibold text-[#078da8] hover:underline">Source repository →</a>:null}</figcaption>
           </figure>)}
         </div>:null}
       </div>

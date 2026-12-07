@@ -345,7 +345,7 @@ def main() -> int:
             cinematic_context.add_init_script('try{localStorage.removeItem("pg-cinematic-intro-v1")}catch{}')
             # Record actual rendered states in the page, independently of slow CI
             # screenshots and Playwright round trips. Each checkpoint is retained.
-            cinematic_context.add_init_script("""(() => {() => {
+            cinematic_context.add_init_script("""(() => {
               const evidence = window.__auditScenes = {};
               let startedAt;
               const visible = el => {
@@ -372,8 +372,8 @@ def main() -> int:
                   evidence.photo = {src: image.currentSrc, width: image.naturalWidth, height: image.naturalHeight, elapsed:(performance.now()-startedAt)/1000};
                 }
                 if (d.storyScene === 'takeoff' && visible(skip) &&
-                    visible(document.querySelector('.pg-campus-caption p')) &&
-                    document.querySelector('.pg-campus-caption p').textContent.includes('Where it all began.')) save('caption');
+                    visible(document.querySelector('.pg-campus-caption strong')) &&
+                    document.querySelector('.pg-campus-caption strong').textContent.trim() === 'Every journey begins somewhere.') save('caption');
                 if (d.storyScene === 'takeoff' && d.droneReady === 'true' &&
                     d.environmentReady === 'true' && d.takeoffPosition &&
                     Number(d.rotorCount) === 4 && Number(d.rotorAngle) > 0) save('takeoff');
@@ -442,8 +442,11 @@ def main() -> int:
                 if not str(photo.get("src", "")).endswith("/media/duth-campus-2026.jpg") or photo.get("width") != 3829:
                     failures.append(f"cinematic [photo] verified local photograph did not render: {photo}")
                 final = evidence["humanoid"]
-                if final.get("routeComplete") != "true" or final.get("waypoint") != "8" or final.get("blockedSteps") != "0":
-                    failures.append(f"cinematic [route] autonomous loop did not finish safely: {final}")
+                drone_waypoint_count = final.get("surveyWaypointCount")
+                slam_waypoint_count = final.get("waypointCount")
+                if (final.get("routeComplete") != "true" or final.get("waypoint") != slam_waypoint_count
+                        or final.get("surveyWaypoint") != drone_waypoint_count or final.get("blockedSteps") != "0"):
+                    failures.append(f"cinematic [route] autonomous drone and SLAM routes did not finish safely: {final}")
                 sim_time = float(final.get("simTime", "0"))
                 performance["courtyard_simulated_seconds"] = sim_time
                 if not 12 <= sim_time <= 25:

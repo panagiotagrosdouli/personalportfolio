@@ -30,7 +30,7 @@ jobs:
       - name: Use stable npm
         run: npm install --global npm@11.6.2
       - name: Install dependencies
-        run: npm install --package-lock=false --legacy-peer-deps
+        run: npm ci --no-audit --fund=false
       - name: Fetch and verify licensed campus photograph
         run: bash scripts/fetch-campus-photo.sh
       - name: Fetch mapped ECE footprint and metric plan

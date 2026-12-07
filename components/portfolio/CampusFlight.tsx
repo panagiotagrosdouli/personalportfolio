@@ -131,6 +131,7 @@ export function CampusFlight({
   const storyTitle = useRef<HTMLElement>(null);
   const storyText = useRef<HTMLParagraphElement>(null);
   const referenceDialog=useRef<HTMLDialogElement>(null);
+  const photoState = useRef<{ status: "loading" | "ready" | "failed"; loadedAt: number }>({ status: "loading", loadedAt: 0 });
   const [pilot,setPilot]=useState(false);
   const pilotRef=useRef(false);
   const [flightCamera,setFlightCamera]=useState("follow");
@@ -153,7 +154,7 @@ export function CampusFlight({
     const element = host.current;
     if (!element) return;
 
-    element.dataset.photoGate="disabled";
+    element.dataset.photoGate = introMode.current ? photoState.current.status : "inactive";
     let renderer: THREE.WebGLRenderer;
     try {
       renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false });
@@ -192,7 +193,9 @@ export function CampusFlight({
       () => { element.dataset.environmentReady = "false"; },
     );
     scene.fog = new THREE.Fog(0xb9cbd4, 75, 170);
-    const camera = new THREE.PerspectiveCamera(60, 1, 0.1, 180);
+    // A restrained documentary lens keeps architectural lines composed and
+    // avoids the action-camera distortion of a wide field of view.
+    const camera = new THREE.PerspectiveCamera(48, 1, 0.1, 180);
     camera.position.set(0, 3.8, 11);
     camera.lookAt(0, 1.3, 0);
     scene.add(new THREE.HemisphereLight(0xe5efff, 0x77766b, 1.45));
@@ -261,19 +264,46 @@ export function CampusFlight({
     // Retired illustrative indoor set: never display it over the courtyard.
     lab.visible = false;
     const concreteTextureCanvas = document.createElement("canvas");
-    concreteTextureCanvas.width = 128;
-    concreteTextureCanvas.height = 128;
+    concreteTextureCanvas.width = 256;
+    concreteTextureCanvas.height = 256;
     const textureContext = concreteTextureCanvas.getContext("2d");
     if (textureContext) {
-      const image = textureContext.createImageData(128, 128);
-      const base = new THREE.Color(0xb9bdb8);
-      for (let y = 0; y < 128; y += 1) {
-        for (let x = 0; x < 128; x += 1) {
-          const index = (y * 128 + x) * 4;
-          const grain = Math.sin(x * 0.19 + Math.cos(y * 0.13)) * 2.2 + Math.sin(y * 0.07 + x * 0.04) * 1.8;
-          image.data[index] = THREE.MathUtils.clamp(base.r * 255 + grain, 0, 255);
-          image.data[index + 1] = THREE.MathUtils.clamp(base.g * 255 + grain, 0, 255);
-          image.data[index + 2] = THREE.MathUtils.clamp(base.b * 255 + grain, 0, 255);
+      const size = concreteTextureCanvas.width;
+      const image = textureContext.createImageData(size, size);
+      // The canvas is tagged sRGB, so write sRGB bytes. The previous version
+      // wrote Three.js linear color values directly, which darkened the facade.
+      const base = new THREE.Color(0xe5e3dd).getHex(THREE.SRGBColorSpace);
+      const channels = [(base >> 16) & 255, (base >> 8) & 255, base & 255];
+      const hash = (x: number, y: number, period: number) => {
+        const px = ((x % period) + period) % period;
+        const py = ((y % period) + period) % period;
+        let value = Math.imul(px + 1, 0x45d9f3b) ^ Math.imul(py + 1, 0x119de1f3);
+        value = Math.imul(value ^ (value >>> 16), 0x45d9f3b);
+        return ((value ^ (value >>> 16)) >>> 0) / 0xffffffff;
+      };
+      const fade = (value: number) => value * value * (3 - 2 * value);
+      const noise = (u: number, v: number, period: number) => {
+        const px = u * period;
+        const py = v * period;
+        const x = Math.floor(px);
+        const y = Math.floor(py);
+        const tx = fade(px - x);
+        const ty = fade(py - y);
+        const top = THREE.MathUtils.lerp(hash(x, y, period), hash(x + 1, y, period), tx);
+        const bottom = THREE.MathUtils.lerp(hash(x, y + 1, period), hash(x + 1, y + 1, period), tx);
+        return THREE.MathUtils.lerp(top, bottom, ty) * 2 - 1;
+      };
+      for (let y = 0; y < size; y += 1) {
+        for (let x = 0; x < size; x += 1) {
+          const index = (y * size + x) * 4;
+          const u = x / size;
+          const v = y / size;
+          // Low-amplitude, tileable mineral variation avoids a visible sine
+          // pattern while keeping the reference facade light and matte.
+          const grain = noise(u, v, 8) * 2.1 + noise(u, v, 24) * 1.25 + noise(u, v, 64) * 0.7;
+          image.data[index] = THREE.MathUtils.clamp(channels[0] + grain + 0.25, 0, 255);
+          image.data[index + 1] = THREE.MathUtils.clamp(channels[1] + grain, 0, 255);
+          image.data[index + 2] = THREE.MathUtils.clamp(channels[2] + grain - 0.35, 0, 255);
           image.data[index + 3] = 255;
         }
       }
@@ -292,7 +322,15 @@ export function CampusFlight({
     concrete.needsUpdate = true;
     const labFloor = new THREE.MeshStandardMaterial({ color: 0x929996, map: concreteTexture, bumpMap: concreteTexture, bumpScale: 0.012, metalness: 0.08, roughness: 0.72 });
     const labGlass = new THREE.MeshPhysicalMaterial({ color: 0x45646a, metalness: 0.24, roughness: 0.18, transmission: 0, transparent: true, opacity: 0.7, side: THREE.DoubleSide });
-    const facadeGlass = new THREE.MeshPhysicalMaterial({ color: 0x7f989b, metalness: 0.34, roughness: 0.21, transmission: 0, transparent: true, opacity: 0.78 });
+    const facadeGlass = new THREE.MeshPhysicalMaterial({
+      color: 0x849a98,
+      metalness: 0.08,
+      roughness: 0.26,
+      clearcoat: 0.28,
+      clearcoatRoughness: 0.22,
+      transparent: true,
+      opacity: 0.88,
+    });
     const labSteel = material(0x687579, 0.68, 0.34);
     const floorPlane = new THREE.Mesh(new THREE.PlaneGeometry(11.8, 6.8), labFloor);
     floorPlane.rotation.x = -Math.PI / 2;
@@ -457,9 +495,14 @@ export function CampusFlight({
     }
     const paneInstances = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), facadeGlass, windowPanes.length);
     const frameInstances = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), labSteel, windowFrames.length);
-    windowPanes.forEach((matrix, index) => paneInstances.setMatrixAt(index, matrix));
+    windowPanes.forEach((matrix, index) => {
+      paneInstances.setMatrixAt(index, matrix);
+      const shade = 0.94 + ((index * 7) % 6) * 0.012;
+      paneInstances.setColorAt(index, new THREE.Color().setRGB(shade * 0.97, shade, shade * 1.015));
+    });
     windowFrames.forEach((matrix, index) => frameInstances.setMatrixAt(index, matrix));
     paneInstances.instanceMatrix.needsUpdate = true;
+    if (paneInstances.instanceColor) paneInstances.instanceColor.needsUpdate = true;
     frameInstances.instanceMatrix.needsUpdate = true;
     paneInstances.receiveShadow = true;
     frameInstances.castShadow = true;
@@ -519,27 +562,54 @@ export function CampusFlight({
     const illustrativeObjects = scene.children.filter(object=>!illustrativeStart.has(object));
     const illustrativeObstacles = new Set(obstacles.slice(illustrativeObstacleStart));
     const illustrativeSurfaces = new Set(surfaces.slice(illustrativeSurfaceStart));
-    const treeMaterial = material(0x536343, 0, 0.96);
-    const trunkMaterial = material(0x6a5546);
+    const treeMaterial = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.96 });
+    const trunkMaterial = material(0x756658, 0, 0.98);
+    const foliageGeometry = new THREE.SphereGeometry(1, 16, 11);
+    const foliageInstances = new THREE.InstancedMesh(foliageGeometry, treeMaterial, 24 * 3);
+    foliageInstances.name = "Varied broadleaf canopy clusters";
+    foliageInstances.castShadow = true;
+    foliageInstances.receiveShadow = true;
+    const foliageTransform = new THREE.Object3D();
+    let foliageInstance = 0;
     for (let index = 0; index < 24; index += 1) {
       const x = (index % 2 ? 1 : -1) * (8 + (index % 3) * 1.8);
       const z = -36 + index * 3;
       if (Math.abs(z - 6) <= 4.5) continue;
+      const canopyHeight = 3.65 + (index % 4) * 0.13;
       const foliageBounds = new THREE.Box3(
         new THREE.Vector3(x - 1.25, 0, z - 1.25),
-        new THREE.Vector3(x + 1.25, 4.25, z + 1.25),
+        new THREE.Vector3(x + 1.25, canopyHeight + 0.5, z + 1.25),
       );
       if (obstacles.some((obstacle) => foliageBounds.intersectsBox(obstacle.bounds))) continue;
-      const trunk = box(0.22, 1.4, 0.22, x, 0.7, z, trunkMaterial);
-      const tree = new THREE.Mesh(new THREE.IcosahedronGeometry(1.2, 2), treeMaterial);
-      tree.scale.y = 1.45;
-      tree.position.set(x, 2.5, z);
-      tree.castShadow = true;
-      scene.add(tree);
-      surfaces.push(trunk, tree);
+      const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.13, 1.75, 10), trunkMaterial);
+      trunk.name = `campus-tree-trunk-${index}`;
+      trunk.position.set(x, 0.875, z);
+      trunk.castShadow = true;
+      trunk.receiveShadow = true;
+      scene.add(trunk);
+      surfaces.push(trunk);
       registerObstacle(`tree-trunk-${index}`, trunk);
-      registerObstacle(`tree-canopy-${index}`, tree, 0.04);
+      const tint = new THREE.Color().setHSL(0.27 + (index % 5) * 0.004, 0.16, 0.40 + (index % 3) * 0.018);
+      for (let cluster = 0; cluster < 3; cluster += 1) {
+        const height = canopyHeight * (0.56 + cluster * 0.13);
+        const spread = 0.58 + ((index + cluster * 3) % 4) * 0.045;
+        const offsetX = cluster === 0 ? 0 : (cluster === 1 ? -1 : 1) * (0.23 + (index % 3) * 0.045);
+        const offsetZ = cluster === 2 ? 0.13 : -0.08;
+        foliageTransform.position.set(x + offsetX, height, z + offsetZ);
+        foliageTransform.rotation.set(0, ((index * 17 + cluster * 31) % 360) * Math.PI / 180, 0);
+        foliageTransform.scale.set(spread, 0.92 + ((index + cluster) % 3) * 0.06, spread * (0.94 + (cluster % 2) * 0.08));
+        foliageTransform.updateMatrix();
+        foliageInstances.setMatrixAt(foliageInstance, foliageTransform.matrix);
+        foliageInstances.setColorAt(foliageInstance, tint);
+        foliageInstance += 1;
+      }
+      obstacles.push({ name: `tree-canopy-${index}`, bounds: foliageBounds.clone().expandByScalar(0.04) });
     }
+    foliageInstances.count = foliageInstance;
+    foliageInstances.instanceMatrix.needsUpdate = true;
+    if (foliageInstances.instanceColor) foliageInstances.instanceColor.needsUpdate = true;
+    scene.add(foliageInstances);
+    surfaces.push(foliageInstances);
 
     const drone = new THREE.Group();
     drone.position.set(0, 0.18, 30);
@@ -792,6 +862,10 @@ export function CampusFlight({
         box(groundExtent,.15,groundExtent,0,-.23,0,grass);
         // Paved central circulation zone, inferred from the aerial image.
         const plaza=box(19,.035,16,0,.005,0,paving);surfaces.push(plaza);
+        const mappedLandingPad=box(2.8,.12,2.8,0,.06,4,roof);
+        mappedLandingPad.name="mapped-campus-landing-pad";
+        surfaces.push(mappedLandingPad);
+        registerObstacle("takeoff-pad-roof",mappedLandingPad,.005);
         const joints:number[]=[];
         for(let x=-9.5;x<=9.5;x+=1.05)joints.push(x,.027,-8,x,.027,8);
         for(let z=-8;z<=8;z+=1.05)joints.push(-9.5,.027,z,9.5,.027,z);
@@ -816,7 +890,10 @@ export function CampusFlight({
           new THREE.Vector3(east,altitude,north),
           new THREE.Vector3(east,altitude,4),
           new THREE.Vector3(0,altitude,4),
-          new THREE.Vector3(0,4,4));
+          new THREE.Vector3(0,7,14),
+          new THREE.Vector3(0,3.8,9),
+          new THREE.Vector3(0,1.3,5.5),
+          new THREE.Vector3(0,.18,4));
         drone.position.copy(surveyRoute[0]);
         element.dataset.surveyGeometry="mapped-bounds";
         mappedReady=true;element.dataset.campusGeometry="osm-footprint-assumed-height";refreshStatic();
@@ -837,14 +914,36 @@ export function CampusFlight({
     element.dataset.droneCollision = "none";
     element.dataset.cameraCollision = "none";
     element.dataset.collisionFrames = "0";
-    const rotorParts: { node: THREE.Object3D; axis: 'y' | 'z'; direction: number }[] = [];
+    const rotorParts: { node: THREE.Object3D; axis: 'y' | 'z'; direction: number; blur: THREE.Mesh }[] = [];
     let rotorAngle = 0;
     let rotorLastFrame = 0;
+    const addRotorBlur = (node: THREE.Object3D, axis: 'y' | 'z', radius: number) => {
+      const disc = new THREE.Mesh(
+        new THREE.CircleGeometry(radius, 28),
+        new THREE.MeshBasicMaterial({ color: 0x899894, transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide }),
+      );
+      disc.name = "Rotor motion blur approximation";
+      if (axis === "y") {
+        disc.rotation.x = -Math.PI / 2;
+        disc.position.y = 0.014;
+      } else {
+        disc.position.z = 0.014;
+      }
+      disc.visible = false;
+      disc.renderOrder = 2;
+      node.add(disc);
+      return disc;
+    };
     const spinRotors = (now: number, throttle: number) => {
       const dt = rotorLastFrame ? Math.min(0.05, Math.max(0, (now - rotorLastFrame) / 1000)) : 0;
       rotorLastFrame = now;
       rotorAngle = (rotorAngle + dt * 48 * throttle) % (Math.PI * 2);
-      rotorParts.forEach(({ node, axis, direction }) => { node.rotation[axis] = rotorAngle * direction; });
+      rotorParts.forEach(({ node, axis, direction, blur }) => {
+        node.rotation[axis] = rotorAngle * direction;
+        const blurMaterial = blur.material as THREE.MeshBasicMaterial;
+        blur.visible = throttle > 0.12;
+        blurMaterial.opacity = blur.visible ? Math.min(0.12, throttle * 0.12) : 0;
+      });
       element.dataset.rotorCount = String(rotorParts.length);
       element.dataset.rotorAngle = rotorAngle.toFixed(3);
     };
@@ -934,7 +1033,7 @@ export function CampusFlight({
         arm.rotation.y = Math.atan2(z, x);
         mesh(new THREE.CylinderGeometry(0.055, 0.075, 0.11, 12), carbon, x, 0.12, z);
         const propeller = mesh(propellerGeometry, accent, x, 0.19, z);
-        rotorParts.push({ node: propeller, axis: 'y', direction: Math.sign(x * z) });
+        rotorParts.push({ node: propeller, axis: 'y', direction: Math.sign(x * z), blur: addRotorBlur(propeller, 'y', 0.27) });
       }
       fallbackDrone = fallback;
       drone.add(fallback);
@@ -974,7 +1073,7 @@ export function CampusFlight({
             fallbackDrone = undefined;
             rotorParts.length = 0;
           }
-          rotorParts.push(...extracted.map((node, index) => ({ node, axis: 'z' as const, direction: index === 0 || index === 3 ? 1 : -1 })));
+          rotorParts.push(...extracted.map((node, index) => ({ node, axis: 'z' as const, direction: index === 0 || index === 3 ? 1 : -1, blur: addRotorBlur(node, 'z', 0.20) })));
           model.updateMatrixWorld(true);
           const rawBounds = new THREE.Box3().setFromObject(model);
           const rawSize = rawBounds.getSize(new THREE.Vector3());
@@ -1193,8 +1292,12 @@ export function CampusFlight({
       new THREE.Vector3(5, 12, -16),
       new THREE.Vector3(5, 12, 4),
       new THREE.Vector3(0, 12, 4),
-      new THREE.Vector3(0, 4, 4),
+      new THREE.Vector3(0, 7, 10),
+      new THREE.Vector3(0, 3.8, 24),
+      new THREE.Vector3(0, 1.3, 30),
+      new THREE.Vector3(0, 0.18, 30),
     ];
+    element.dataset.surveyWaypointCount = String(surveyRoute.length - 1);
     const surveyVelocity = new THREE.Vector3();
     const surveyDelta = new THREE.Vector3();
     let surveyIndex = 1;
@@ -1218,8 +1321,7 @@ export function CampusFlight({
       {at:0,label:"01 / THE BEGINNING",title:"Every journey begins somewhere.",text:"Mine began at Democritus University of Thrace (DUTH), a public university in Greece, where I studied Electrical and Computer Engineering in Xanthi."},
       {at:.20,label:"02 / DISCOVERY",title:"Learning to understand the world.",text:"During my studies, I discovered how mathematics, software and artificial intelligence can help machines perceive and interpret their surroundings."},
       {at:.43,label:"03 / FROM THEORY TO PRACTICE",title:"Taking engineering into industry.",text:"In 2025, my robotics and computer vision internship at OZZIE Robotics brought academic knowledge into an industrial setting."},
-      {at:.65,label:"04 / A NEW CHAPTER",title:"From university to engineering.",text:"In 2026, I completed my five-year Integrated MEng and diploma thesis on vulnerable road-user trajectory prediction."},
-      {at:.85,label:"05 / PERCEPTION INTO ACTION",title:"The curiosity continues.",text:"Robotics connects my interests in perception, intelligence and autonomous motion. Now, let us explore how a mobile robot builds a map of its surroundings."}
+      {at:.65,label:"04 / A NEW CHAPTER",title:"A new chapter in engineering.",text:"In 2026, I completed my five-year Integrated MEng and diploma thesis on vulnerable road-user trajectory prediction."},
     ];
     const motionPreference = window.matchMedia("(prefers-reduced-motion: reduce)");
     let motionAllowed = !motionPreference.matches;
@@ -1265,9 +1367,19 @@ export function CampusFlight({
         if (humanoid) humanoid.root.visible = false;
         pointCloud.visible = true;
         beams.visible = true;
-        // Hold the opening tableau until the licensed aircraft is actually in the
-        // scene. The GLB load must never consume the takeoff or hide its subject.
-        const photoFinished=true;
+        // Hold the real, licensed campus reference as an establishing shot.
+        // A bounded failure path keeps the simulation usable when the asset is absent.
+        if (photoState.current.status === "loading" && now - ambientStart > 4500) {
+          photoState.current.status = "failed";
+          element.dataset.photoGate = "timeout";
+        }
+        const photoFinished = photoState.current.status === "failed"
+          || (photoState.current.status === "ready" && now - photoState.current.loadedAt >= 2600);
+        if (photoFinished && photoState.current.status === "ready") {
+          photoState.current.status = "failed";
+          element.dataset.photoGate = "transitioned";
+          element.parentElement?.querySelector(".pg-campus-real-photo")?.setAttribute("data-visible", "false");
+        }
         if (!start && photoFinished && modelReady && (element.dataset.campusGeometry!=="loading" || now-ambientStart>5000) && (element.dataset.environmentReady !== "loading" || now - ambientStart > 4000)) start = now;
         if (start && motionAllowed && !pilotRef.current && !referenceDialog.current?.open) {
           if (lastFlightFrame) flightElapsed += Math.max(0, now - lastFlightFrame);
@@ -1275,6 +1387,7 @@ export function CampusFlight({
         }
         progress = Math.min(1, (surveyIndex - 1) / (surveyRoute.length - 1));
         element.dataset.flightProgress = progress.toFixed(3);
+        element.dataset.surveyWaypointCount = String(surveyRoute.length - 1);
         element.dataset.storyScene = progress < 0.48 ? "takeoff" : "perception";
         element.dataset.cameraSubject = "drone";
         if (modelReady && progress < 0.48 && !element.dataset.takeoffPosition) element.dataset.takeoffPosition = drone.position.toArray().map(value => value.toFixed(2)).join(",");
@@ -1292,9 +1405,12 @@ export function CampusFlight({
           if(start && motionAllowed && !referenceDialog.current?.open && flightElapsed > 700 && surveyIndex < surveyRoute.length){
             surveyDelta.subVectors(surveyRoute[surveyIndex],drone.position);
             const distance=surveyDelta.length();
-            if(distance < 0.18 && surveyVelocity.length() < 0.4){
+            // Advance through a waypoint while retaining momentum. Requiring a
+            // near-stop at every corner made the survey feel like a sequence
+            // of unrelated camera marks instead of one continuous flight.
+            const finalApproach = surveyIndex === surveyRoute.length - 1;
+            if(distance < (finalApproach ? 0.055 : 0.42) && (!finalApproach || surveyVelocity.length() < 0.18)){
               surveyIndex++;
-              surveyVelocity.set(0,0,0);
             }else{
               surveyDelta.multiplyScalar(Math.min(5, distance*2)/Math.max(distance,1e-6));
               surveyVelocity.lerp(surveyDelta,1-Math.exp(-3*dt));
@@ -1302,7 +1418,7 @@ export function CampusFlight({
               if(droneLocalBounds)pilotBounds.copy(droneLocalBounds).translate(pilotCandidate).expandByScalar(.15);
               else pilotBounds.setFromCenterAndSize(pilotCandidate,new THREE.Vector3(2,1,2));
               // The launch pad is the intentional support surface during vertical lift-off.
-              surveyBlocked=obstacles.some(obstacle=>!(surveyIndex===1&&obstacle.name==="takeoff-pad-roof")&&intersectsObstacle(pilotBounds,obstacle));
+              surveyBlocked=obstacles.some(obstacle=>!(obstacle.name==="takeoff-pad-roof"&&(surveyIndex===1||surveyIndex>=surveyRoute.length-2))&&intersectsObstacle(pilotBounds,obstacle));
               if(!surveyBlocked){drone.position.copy(pilotCandidate);surveyBlockedTime=0;}
               else {surveyVelocity.set(0,0,0);surveyBlockedTime+=dt;}
               if(surveyBlockedTime>2){pilotRef.current=true;setPilot(true);setFlightHud("Survey blocked · Manual recovery required");surveyBlockedTime=0;}
@@ -1347,7 +1463,14 @@ export function CampusFlight({
         drone.rotation.x = THREE.MathUtils.clamp(velocity.z*.035,-.2,.2);
         drone.rotation.z = THREE.MathUtils.clamp(-velocity.x*.035,-.2,.2);
         const rotorRamp = THREE.MathUtils.smoothstep(flightElapsed, 0, 700);
-        if (motionAllowed) spinRotors(now, pilotRef.current?1:rotorRamp);
+        const landingStart = surveyRoute[surveyRoute.length - 4];
+        const landingEnd = surveyRoute[surveyRoute.length - 1];
+        const landingLength = landingStart.distanceTo(landingEnd);
+        const landingProgress = THREE.MathUtils.clamp(1 - drone.position.distanceTo(landingEnd) / landingLength, 0, 1);
+        const landingRotorRamp = surveyIndex >= surveyRoute.length - 4
+          ? 1 - THREE.MathUtils.smoothstep(landingProgress, 0.72, 1)
+          : 1;
+        if (motionAllowed) spinRotors(now, pilotRef.current ? 1 : rotorRamp * landingRotorRamp);
         if (progress >= 0.48 && modelReady) element.dataset.perceptionPosition = drone.position.toArray().map(value => value.toFixed(2)).join(",");
 
       } else {
@@ -1577,7 +1700,10 @@ export function CampusFlight({
       let droneCollision = "none";
       if (drone.visible && droneLocalBounds) {
         droneBounds.copy(droneLocalBounds).applyMatrix4(drone.matrixWorld);
-        droneCollision = obstacles.find((obstacle) => intersectsObstacle(droneBounds,obstacle))?.name ?? "none";
+        droneCollision = obstacles.find((obstacle) => {
+          const expectedPadContact = introMode.current && !pilotRef.current && obstacle.name === "takeoff-pad-roof" && (surveyIndex === 1 || surveyIndex >= surveyRoute.length - 2);
+          return !expectedPadContact && intersectsObstacle(droneBounds, obstacle);
+        })?.name ?? "none";
       }
       if (cameraInitialized) {
         const candidate = cameraCandidate.copy(camera.position);
@@ -1664,6 +1790,28 @@ export function CampusFlight({
       aria-hidden={intro ? "false" : "true"}
     >
       <div className="pg-campus-render" ref={host} />
+      {intro && <figure className="pg-campus-real-photo" data-visible="false" aria-hidden="true">
+        <Image
+          className="pg-campus-real-photo-image"
+          src={photoSrc}
+          alt=""
+          width={3829}
+          height={1934}
+          unoptimized
+          priority
+          onLoad={() => {
+            if (photoState.current.status === "failed") return;
+            photoState.current.status = "ready";
+            photoState.current.loadedAt = performance.now();
+            host.current?.parentElement?.querySelector(".pg-campus-real-photo")?.setAttribute("data-visible", "true");
+            if (host.current) host.current.dataset.photoGate = "ready";
+          }}
+          onError={() => {
+            photoState.current.status = "failed";
+            if (host.current) host.current.dataset.photoGate = "unavailable";
+          }}
+        />
+      </figure>}
       <div className="pg-campus-caption">
         <span ref={storyMarker}>01 / THE BEGINNING</span>
         <strong ref={storyTitle}>Every journey begins somewhere.</strong>
@@ -1696,12 +1844,12 @@ export function CampusFlight({
           {flightCamera==="free" && <button type="button" aria-label="Rotate drone camera with arrow keys or drag" onKeyDown={event=>{const delta:Record<string,[number,number]>={ArrowLeft:[-.15,0],ArrowRight:[.15,0],ArrowUp:[0,.12],ArrowDown:[0,-.12]};if(!delta[event.key])return;event.preventDefault();event.stopPropagation();freeOrbit.current.yaw+=delta[event.key][0];freeOrbit.current.pitch=THREE.MathUtils.clamp(freeOrbit.current.pitch+delta[event.key][1],.1,1.4);}} onPointerDown={event=>{event.currentTarget.setPointerCapture(event.pointerId);orbitDrag.current={x:event.clientX,y:event.clientY};}} onPointerMove={event=>{if(!orbitDrag.current)return;freeOrbit.current.yaw+=(event.clientX-orbitDrag.current.x)*.012;freeOrbit.current.pitch=THREE.MathUtils.clamp(freeOrbit.current.pitch+(event.clientY-orbitDrag.current.y)*.008,.1,1.4);orbitDrag.current={x:event.clientX,y:event.clientY};}} onPointerUp={()=>{orbitDrag.current=null;}} onPointerCancel={()=>{orbitDrag.current=null;}} onLostPointerCapture={()=>{orbitDrag.current=null;}}>Rotate camera ↔</button>}
           <div className="pg-flight-pad">{[["w","Forward"],["a","Left"],["s","Back"],["d","Right"],["e","Ascend"],["q","Descend"],["arrowleft","Yaw left"],["arrowright","Yaw right"],[" ","Brake"]].map(([key,label])=><button type="button" key={key} onPointerDown={event=>{event.currentTarget.setPointerCapture(event.pointerId);flightKeys.current.add(key);}} onPointerUp={()=>flightKeys.current.delete(key)} onPointerCancel={()=>flightKeys.current.delete(key)} onLostPointerCapture={()=>flightKeys.current.delete(key)}>{label}</button>)}</div>
           <small>WASD · Q/E altitude · ←/→ yaw · Space brake</small>
-          <button type="button" onClick={()=>{flightKeys.current.clear();finish.current();}}>Continue to courtyard SLAM ↗</button>
+          <button type="button" onClick={()=>{flightKeys.current.clear();finish.current();}}>Continue to courtyard SLAM →</button>
         </>}
       </aside>}
       {intro && (
         <button ref={skipButton} className="pg-flight-skip" type="button" onClick={onSkip}>
-          Skip intro <span aria-hidden="true">↗</span>
+          Skip intro <span aria-hidden="true">→</span>
         </button>
       )}
     </div>

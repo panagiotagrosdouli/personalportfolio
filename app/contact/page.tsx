@@ -14,7 +14,7 @@ export default function ContactPage(){
   <p className="clean-label pg-edition">06 / CONNECT</p><h1 className="clean-page-title">Let’s build something meaningful.</h1>
   <p className="mt-6 max-w-xl text-base leading-8 text-[var(--clean-muted)]">I would love to connect with people who share my curiosity about robotics, autonomous systems, computer vision and intelligent machines. Open to scientific and engineering collaboration.</p>
   <div className="mt-12 divide-y divide-[var(--world-border)] border-y border-[var(--world-border)]">
-   {channels.map(ch=><a href={ch.href} key={ch.title} target={ch.title==="Email"?undefined:"_blank"} rel={ch.title==="Email"?undefined:"noreferrer"} className="pg-contact-channel"><h2 className="font-serif text-2xl font-semibold">{ch.title}</h2><div><p className="text-sm font-semibold text-[var(--teal)]">{ch.label} ↗</p></div></a>)}
+   {channels.map(ch=><a href={ch.href} key={ch.title} target={ch.title==="Email"?undefined:"_blank"} rel={ch.title==="Email"?undefined:"noreferrer"} className="pg-contact-channel"><h2 className="font-serif text-2xl font-semibold">{ch.title}</h2><div><p className="text-sm font-semibold text-[var(--teal)]">{ch.label} →</p></div></a>)}
   </div>
  </div><Footer/></main>;
 }

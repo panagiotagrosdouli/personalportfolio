@@ -30,8 +30,8 @@ export default function Home() {
             <p className="research-intro">I explore how machines perceive, learn and move through the physical world. Robotics brings my interests in software, mathematics and computer vision together. I completed my five-year Integrated MEng at Democritus University of Thrace (DUTH), Greece, in 2026.</p>
             <div className="pg-sensor-strip" aria-label="Engineering fields"><span>Robotics</span><span>AI</span><span>Machine learning</span><span>Computer vision</span></div>
             <div className="clean-actions"><WorldLaunch />
-              <Link className="clean-link" href="/projects/safecrossai">Explore my diploma thesis <span aria-hidden="true">↗</span></Link>
-              <Link className="clean-link" href="/cv">CV ↗</Link>
+              <Link className="clean-link" href="/projects/safecrossai">Explore my diploma thesis <span aria-hidden="true">→</span></Link>
+              <Link className="clean-link" href="/cv">CV →</Link>
               
               
               <Link className="clean-link" href="/contact">Contact</Link>
@@ -47,9 +47,9 @@ export default function Home() {
           </div>
         </section>
         <nav className="pg-world-index" aria-label="Explore the portfolio">
-          <Link href="/research"><span>01 / RESEARCH</span><strong>Intelligence under uncertainty</strong><small>Scientific questions &amp; methods ↗</small></Link>
-          <Link href="/projects/safecrossai"><span>02 / DIPLOMA THESIS</span><strong>Predicting motion, improving safety</strong><small>Trajectory forecasting at smart intersections ↗</small></Link>
-          <Link href="/about"><span>03 / BACKGROUND</span><strong>The person behind the work</strong><small>Education &amp; experience ↗</small></Link>
+          <Link href="/research"><span>01 / RESEARCH</span><strong>Intelligence under uncertainty</strong><small>Scientific questions &amp; methods →</small></Link>
+          <Link href="/projects/safecrossai"><span>02 / DIPLOMA THESIS</span><strong>Predicting motion, improving safety</strong><small>Trajectory forecasting at smart intersections →</small></Link>
+          <Link href="/about"><span>03 / BACKGROUND</span><strong>The person behind the work</strong><small>Education &amp; experience →</small></Link>
         </nav>
         <section className="clean-section personal-practice" aria-labelledby="practice-heading"><div className="clean-section-title"><h2 id="practice-heading">The disciplines behind robotics</h2></div><div className="practice-grid"><article><span aria-hidden="true">01</span><h3>Software engineering</h3><p>Python, C/C++, data processing and reproducible development workflows.</p></article><article><span aria-hidden="true">02</span><h3>Machine learning &amp; vision</h3><p>Model development, trajectory forecasting, image segmentation and evaluation.</p></article><article><span aria-hidden="true">03</span><h3>Robotic perception</h3><p>Applying computer vision to scene understanding for autonomous systems.</p></article></div></section>
         <section className="clean-section" aria-labelledby="thesis-heading">
@@ -60,14 +60,14 @@ export default function Home() {
               <p className="clean-label">2026 · Completed</p>
               <h3>{thesis.title}</h3>
               <p>Predicting how pedestrians and cyclists move through smart intersections to support safer autonomous driving.</p>
-              <span className="clean-link">Thesis overview ↗</span>
+              <span className="clean-link">Thesis overview →</span>
             </div>
           </Link>
         </section>
 
         <section className="clean-section clean-experience pg-experience-record"><div><p className="clean-label">INDUSTRY / 2025</p><h2 className="font-serif text-3xl font-semibold">Experience</h2></div><div><h3 className="text-base font-semibold">OZZIE Robotics</h3><p className="mt-1 text-sm text-[var(--clean-muted)]">Robotics and Computer Vision Intern · July–August 2025</p><p className="mt-3 text-sm leading-7 text-[var(--clean-muted)]">Dataset preparation, annotation and evaluation of a YOLO-based semantic segmentation model for an autonomous delivery robot.</p></div></section>
 
-        <section className="clean-section pg-contact-band"><div><p className="clean-label">Next chapter</p><h2>Building intelligence for the physical world.</h2><p>I welcome conversations about robotics, perception, autonomous systems and scientific collaboration.</p></div><Link href="/contact" className="clean-primary">Get in touch ↗</Link></section>
+        <section className="clean-section pg-contact-band"><div><p className="clean-label">Next chapter</p><h2>Building intelligence for the physical world.</h2><p>I welcome conversations about robotics, perception, autonomous systems and scientific collaboration.</p></div><Link href="/contact" className="clean-primary">Get in touch →</Link></section>
       </div>
       <Footer />
       <RobotIntro />

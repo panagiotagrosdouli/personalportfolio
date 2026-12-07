@@ -400,12 +400,12 @@ export function PortfolioRobot() {
         <strong id="pg-guide-title">{messages[message].title}</strong>
         <p aria-live="polite">{messages[message].body}</p>
         <div className="pg-guide-actions">
-          <button type="button" onClick={() => { stopVoice(); setMessage(n => (n + 1) % messages.length); waveRequest.current += 1; }}>Next ↗</button>
+          <button type="button" onClick={() => { stopVoice(); setMessage(n => (n + 1) % messages.length); waveRequest.current += 1; }}>Next →</button>
           <button type="button" onClick={listen}>{voice ? "Stop voice" : "Listen"}</button>
           <button type="button" onClick={() => { closeGuide(); window.dispatchEvent(new Event("pg-open-slam")); }}>SLAM demo</button>
         </div>
       </section>}
-      <button type="button" className="pg-world-replay" onClick={() => { closeGuide(); window.dispatchEvent(new Event("pg-open-slam")); }}>Open SLAM simulator ↗</button>
+      <button type="button" className="pg-world-replay" onClick={() => { closeGuide(); window.dispatchEvent(new Event("pg-open-slam")); }}>Open SLAM simulator →</button>
       <button ref={guideButton} type="button" className="pg-guide-button" aria-expanded={guide} aria-controls={guide ? "pg-companion-guide-panel" : undefined} onClick={() => guide ? closeGuide() : openGuide()}>
         <svg width="34" height="34" viewBox="0 0 34 34" aria-hidden="true"><rect x="5" y="6" width="24" height="22" rx="10" fill="#e9ece8" stroke="#71878a"/><circle cx="12" cy="16" r="2.5" fill="#273c43"/><circle cx="22" cy="16" r="2.5" fill="#273c43"/><path d="M14 22q3 2 6 0" fill="none" stroke="#418c8b" strokeWidth="1.5"/></svg>
         <span>Meet me</span>

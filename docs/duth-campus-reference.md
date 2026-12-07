@@ -9,7 +9,7 @@ The Kimmeria department buildings are documented as two-storey buildings. The of
 ## Photographic references
 - DUTH archive, Xanthi campus: https://www.archive.duth.gr/ (building infrastructure gallery). White façades, flat roofs, courtyards and covered walkways inform the visual treatment; the archive image is not verified to depict the exact ECE wing.
 - ECE study guide 2010–11 cover: https://www.yumpu.com/xx/document/view/16564589/etepiko-teiko-new-tel2007-08- . Red columns and glazed entrance inform a procedural entrance approximation. Their exact placement is not verified.
-No photograph is copied into the site. All geometry is original procedural geometry.
+The site uses the separately licensed CC0 aerial image below only as a cited, brief establishing view. The courtyard and building geometry remain original illustrative reconstructions; source images are not used as textures or represented as a photogrammetric model.
 
 ## Courtyard SLAM
 The visitor-supplied photograph informs the courtyard scene: light paving, white facade, reddish facade accents, dark openings, and a tapered grass island. The scene uses an illustrative enclosed navigation area and simplified curb heights; it is not a measured model. SLAM rays and collision checks share the same planar segments. The route loops around the lawn; this is a simulated route, not a recorded experiment or validated loop-closure algorithm.
