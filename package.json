@@ -4,7 +4,9 @@
   "private": true,
   "scripts": {
     "dev": "next dev",
-    "build": "npm run assets:convert-icub && next build --webpack",
+    "build": "npm run assets:optimize && npm run assets:convert-icub && next build --webpack",
+    "predev": "npm run assets:optimize",
+    "assets:optimize": "node scripts/optimize_public_assets.mjs",
     "assets:convert-icub": "node scripts/convert_icub_assets.mjs",
     "start": "next start",
     "lint": "eslint .",

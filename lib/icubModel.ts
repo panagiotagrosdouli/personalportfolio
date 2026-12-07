@@ -101,13 +101,16 @@ async function loadUrdfRobot(basePath: string, model: "icub" | "turtlebot3", lab
       const material = linkMaterial(visual, materials) ?? new THREE.MeshStandardMaterial({ color: 0x87939b, metalness: 0.28, roughness: 0.56 });
       const extension = convertedModel ? "glb" : sourceExtension;
       if (extension === "stl") {
-        pending.push(stl.loadAsync(url).then((geometry) => {
+        pending.push(gltf.loadAsync(url.replace(/\.stl$/i,".glb")).then((asset)=>{
+          asset.scene.traverse(object=>{if(object instanceof THREE.Mesh){object.material=material;object.castShadow=true;object.receiveShadow=true;}});
+          visualGroup.add(asset.scene);
+        }).catch(()=>stl.loadAsync(url).then((geometry) => {
           if (!geometry.getAttribute("normal")) geometry.computeVertexNormals();
           const object = new THREE.Mesh(geometry, material);
           object.castShadow = true;
           object.receiveShadow = true;
           visualGroup.add(object);
-        }));
+        })));
       } else if (extension === "glb") {
         pending.push(gltf.loadAsync(url).then((asset) => {
           asset.scene.traverse((object) => {

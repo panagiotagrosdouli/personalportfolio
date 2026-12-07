@@ -617,3 +617,9 @@ body:has(.pg-opening-cover),body:has(.pg-campus-flight){overflow:hidden}
 .pg-campus-flight[data-camera-composition="campus-overview"] .pg-campus-caption{padding-block:36px 24px;gap:6px;background:linear-gradient(0deg,#081014ef, #08101485 65%,transparent)}
 .pg-campus-flight[data-camera-composition="campus-overview"] .pg-campus-caption>strong{font-size:clamp(22px,2.7vw,38px)}
 .pg-campus-flight[data-camera-composition="campus-overview"] .pg-campus-caption>p{font-size:clamp(12px,1.2vw,15px)}
+
+/* Defer layout and paint for below-the-fold editorial sections without hiding links or content from assistive technology. */
+@supports (content-visibility:auto){
+ .pg-signature-home .clean-section{content-visibility:auto;contain-intrinsic-size:auto 480px;}
+}
+@media (prefers-reduced-motion:reduce){html{scroll-behavior:auto!important;}}
