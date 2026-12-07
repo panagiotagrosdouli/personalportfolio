@@ -328,9 +328,9 @@ export function PortfolioRobot() {
       robot.head.rotation.y = damp(robot.head.rotation.y, (attentionX * 0.43 * (1 - 0.65 * talking) + portrait) * motion, 5, dt);
       robot.head.rotation.x = damp(robot.head.rotation.x, (attentionY * 0.22 + talking * (0.025 * Math.sin(time * 3) + 0.035 * beat)) * motion, 5, dt);
       robot.head.rotation.z = damp(robot.head.rotation.z, (-pointer.x * 0.055 + curiosity * 0.035) * motion, 4, dt);
-      robot.root.position.y = 0;
+      robot.root.position.y = (.004+.004*Math.sin(time*1.35))*motion;
       robot.root.rotation.y = damp(robot.root.rotation.y, attentionX * curiosity * 0.035 * motion, 2.8, dt);
-      robot.root.rotation.z = damp(robot.root.rotation.z, 0, 3.2, dt);
+      robot.root.rotation.z = damp(robot.root.rotation.z, (Math.sin(time*.8)*.008+attentionX*.009)*motion, 3.2, dt);
       robot.shoulders[0].rotation.z = -0.13 - Math.sin(time * 0.72) * 0.018 * motion;
       robot.shoulders[1].rotation.z = damp(robot.shoulders[1].rotation.z,0.13 + Math.sin(time * 0.72) * 0.018 * motion + wave * 1.75,9,dt);
       robot.elbows[0].rotation.x = Math.sin(time * 0.6) * 0.018 * motion - talking * (0.14 + 0.1 * Math.sin(time * 2.2));
