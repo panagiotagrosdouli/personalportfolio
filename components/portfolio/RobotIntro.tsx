@@ -6,12 +6,12 @@ import { CampusFlight } from "./CampusFlight";
 
 // Reset on a new document visit, not on internal client-side navigation.
 let introductionSeen = false;
-const WELCOME = "Every journey begins somewhere. Mine began at Democritus University of Thrace, known as DUTH, a public university in Greece, where I studied Electrical and Computer Engineering in Xanthi. Through engineering, I discovered the fascinating relationship between perception, intelligence and motion. My studies led to practical experience in robotics and computer vision during my internship in 2025. After completing my five-year Integrated MEng in 2026, I carry that same curiosity into the next chapter of my professional journey. Welcome to my world.";
+const SLAM_NARRATION = "After the flight, a simulated TurtleBot explores a small campus courtyard. Range scans and noisy odometry feed an occupancy map while the robot estimates its position. This fixed-step demonstration uses illustrative geometry; it is not a measured campus digital twin or a hardware validation.";
 const phases = [
   "03 / UNDERSTAND · DUTH courtyard · simulated SLAM",
   "03 / UNDERSTAND · geometric LiDAR and noisy odometry",
   "03 / UNDERSTAND · occupancy mapping and scan matching",
-  "04 / MEET PANAGIOTA",
+  "04 / GROUND ROBOTICS",
 ];
 
 function markIntroductionSeen() {
@@ -342,7 +342,7 @@ export function RobotIntro() {
       return;
     }
     setAutomatic(false);
-    const utterance = new SpeechSynthesisUtterance(WELCOME);
+    const utterance = new SpeechSynthesisUtterance(SLAM_NARRATION);
     utterance.lang = "en-US";
     utterance.rate = 0.92;
     utterance.onend = () => setVoice(false);
@@ -374,10 +374,10 @@ export function RobotIntro() {
       }}
       onSkip={finish}
     />}
-    {active && <div className="pg-intro-overlay" data-stage={stage} data-waypoint={stats.waypoint} data-sim-time={stats.simTime.toFixed(2)} data-blocked-steps={stats.blocked} data-route-complete={stage===3&&stats.waypoint===route.length-1} role="dialog" aria-labelledby="beyond-map-title" aria-modal="false">
+    {active && <div className="pg-intro-overlay" data-stage={stage} data-waypoint={stats.waypoint} data-waypoint-count={route.length-1} data-sim-time={stats.simTime.toFixed(2)} data-blocked-steps={stats.blocked} data-route-complete={stage===3&&stats.waypoint===route.length-1} role="dialog" aria-labelledby="beyond-map-title" aria-modal="false">
       <div className="pg-intro-top">
         <h2 id="beyond-map-title">Understanding the world</h2>
-        <button type="button" onClick={finish}>Continue to portfolio ↗</button>
+        <button type="button" onClick={finish}>Continue to portfolio →</button>
       </div>
       <div className="pg-intro-scene">
         <div className="pg-live-map"><canvas ref={canvas} width={900} height={500} aria-hidden="true" /></div>
@@ -385,9 +385,9 @@ export function RobotIntro() {
         {stage === 3 && <div className="pg-intro-reveal">
           <strong>Panagiota Grosdouli</strong>
           <span>Electrical &amp; Computer Engineer</span>
-          <p className="pg-narration-caption" aria-live="polite">{WELCOME}</p>
+          <p className="pg-narration-caption" aria-live="polite">{SLAM_NARRATION}</p>
           <p>Integrated MEng · Democritus University of Thrace · 2026</p>
-          <button type="button" onClick={toggleNarration}>{voice ? "Stop narration" : "Listen to the welcome"}</button>
+          <button type="button" onClick={toggleNarration}>{voice ? "Stop narration" : "Listen to the scene"}</button>
         </div>}
       </div>
       <div className="pg-intro-bottom">
@@ -442,7 +442,7 @@ export function RobotIntro() {
           <li><strong>Meet Panagiota.</strong> A friendly humanoid connects her academic journey, industry experience and passion for robotics.</li>
         </ol>
         <button ref={summaryClose} type="button" onClick={finish}>Continue to portfolio</button>
-        <button type="button" onClick={toggleNarration}>{voice ? "Stop narration" : "Listen to the welcome"}</button>
+        <button type="button" onClick={toggleNarration}>{voice ? "Stop narration" : "Listen to the introduction"}</button>
       </div>
     </div>}
   </>;

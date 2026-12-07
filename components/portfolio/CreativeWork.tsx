@@ -8,7 +8,7 @@ const items = [
 ];
 export function CreativeWork() {
   return <section className="clean-section" aria-label="Creative work">
-    <div className="research-card-grid creative-grid">{items.map(item => <article key={item.title} className="research-card"><figure className={"creative-media "+item.media}><Image src={base+item.image} alt={item.alt} width={400} height={260} /></figure><div className="research-card-body" style={{minHeight:0}}><p className="clean-label">{item.category}</p><h3>{item.title}</h3><a className="clean-link" href={item.href} target="_blank" rel="noopener noreferrer">{item.label} ↗</a>{item.title === "Wattpad" && <a className="clean-link" href="https://panagiotagrosdouli.github.io/books/" target="_blank" rel="noopener noreferrer">My books website ↗</a>}</div></article>)}</div>
-    <p className="mt-4"><a className="clean-link" href="https://panagiotagrosdouli.github.io/" target="_blank" rel="noopener noreferrer">Academic website ↗</a></p>
+    <div className="research-card-grid creative-grid">{items.map(item => <article key={item.title} className="research-card"><figure className={"creative-media "+item.media}><Image src={base+item.image} alt={item.alt} width={400} height={260} /></figure><div className="research-card-body" style={{minHeight:0}}><p className="clean-label">{item.category}</p><h3>{item.title}</h3><a className="clean-link" href={item.href} target="_blank" rel="noopener noreferrer">{item.label} →</a>{item.title === "Wattpad" && <a className="clean-link" href="https://panagiotagrosdouli.github.io/books/" target="_blank" rel="noopener noreferrer">My books website →</a>}</div></article>)}</div>
+    <p className="mt-4"><a className="clean-link" href="https://panagiotagrosdouli.github.io/" target="_blank" rel="noopener noreferrer">Academic website →</a></p>
   </section>;
 }

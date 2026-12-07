@@ -29,7 +29,7 @@ export default function ProjectsPage() {
               <p className="clean-label">Diploma thesis · 2026</p>
               <h2 className="thesis-card-title">{thesis.title}</h2>
               <p>Comparison of deterministic and probabilistic trajectory prediction models for vulnerable road users.</p>
-              <span className="clean-link">Thesis overview ↗</span>
+              <span className="clean-link">Thesis overview →</span>
             </div>
           </Link>
         </section>
@@ -37,7 +37,7 @@ export default function ProjectsPage() {
           <p className="clean-label">Independent robotics research · 2025–present</p>
           <h2 className="thesis-card-title">{dynnav.title}</h2>
           <p className="mt-4 max-w-3xl text-sm leading-7 text-[var(--clean-muted)]">{dynnav.overview}</p>
-          <Link href="/research" className="clean-link mt-5 mr-6 inline-block">Research context ↗</Link><a className="clean-link mt-5 inline-block" href={dynnav.repositoryUrl} target="_blank" rel="noreferrer">DynNav repository ↗</a>
+          <Link href="/research" className="clean-link mt-5 mr-6 inline-block">Research context →</Link><a className="clean-link mt-5 inline-block" href={dynnav.repositoryUrl} target="_blank" rel="noreferrer">DynNav repository →</a>
         </section>
       </div>
       <Footer />

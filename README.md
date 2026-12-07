@@ -13,7 +13,7 @@ Trajectory Prediction of Vulnerable Road Users at Smart Intersections for Road S
 Built with Next.js, React, TypeScript and Tailwind CSS.
 
 ```bash
-npm install
+npm ci
 npm run dev
 npm run build
 ```

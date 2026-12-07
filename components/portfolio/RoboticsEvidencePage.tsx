@@ -31,8 +31,8 @@ export function RoboticsEvidencePage({ item }: { item: RoboticsEvidence }) {
           <h1 className="mt-5 max-w-5xl font-serif text-5xl font-semibold leading-[.98] tracking-[-.05em] md:text-7xl">{item.title}</h1>
           <p className="mt-6 max-w-3xl text-lg leading-9 text-[#526780]">{item.subtitle}</p>
           <div className="mt-6 flex flex-wrap gap-6 text-sm font-semibold text-[#087e99]">
-            <a href={item.source} rel="noreferrer" target="_blank" className="hover:underline">Source repository ↗</a>
-            <a href={item.workflow} rel="noreferrer" target="_blank" className="hover:underline">{item.workflowLabel} ↗</a>
+            <a href={item.source} rel="noreferrer" target="_blank" className="hover:underline">Source repository →</a>
+            <a href={item.workflow} rel="noreferrer" target="_blank" className="hover:underline">{item.workflowLabel} →</a>
           </div>
         </header>
 
