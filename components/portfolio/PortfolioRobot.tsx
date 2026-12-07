@@ -300,10 +300,10 @@ export function PortfolioRobot() {
       robot.root.rotation.y = damp(robot.root.rotation.y, attentionX * curiosity * 0.035 * motion, 2.8, dt);
       robot.root.rotation.z = damp(robot.root.rotation.z, 0, 3.2, dt);
       robot.shoulders[0].rotation.z = -0.13 - Math.sin(time * 0.72) * 0.018 * motion;
-      robot.shoulders[1].rotation.z = 0.13 + Math.sin(time * 0.72) * 0.018 * motion + wave * 2.05;
+      robot.shoulders[1].rotation.z = damp(robot.shoulders[1].rotation.z,0.13 + Math.sin(time * 0.72) * 0.018 * motion + wave * 1.75,9,dt);
       robot.elbows[0].rotation.x = Math.sin(time * 0.6) * 0.018 * motion - talking * (0.14 + 0.1 * Math.sin(time * 2.2));
       robot.elbows[1].rotation.x = -Math.sin(time * 0.6) * 0.018 * motion - wave * 0.25;
-      robot.elbows[1].rotation.z = wave * (0.45 + Math.sin(waveTime * 11) * 0.36) + talking * (1 - wave) * (0.09 + 0.12 * beat);
+      robot.elbows[1].rotation.z = damp(robot.elbows[1].rotation.z,wave * (0.52 + Math.sin(waveTime * 8.5 - .35) * 0.28) + talking * (1 - wave) * (0.09 + 0.12 * beat),12,dt);
       (robot.core.material as THREE.MeshStandardMaterial).emissiveIntensity = 0.12 + talking * (0.08 + 0.12 * beat);
       const pulse = 1 + (0.012 * Math.sin(time * 1.4) + talking * beat * 0.02) * motion;
       robot.core.scale.set(pulse, pulse, 0.3);

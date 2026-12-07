@@ -1147,6 +1147,10 @@ export function CampusFlight({
     const robotQuaternion = new THREE.Quaternion();
 
     const maxPoints = 12000;
+    const scanChannels=4, beamsPerScan=24;
+    let scanNumber=0, pointCursor=0, missedReturns=0;
+    const measuredPoint=new THREE.Vector3();
+    const rangeNoise=()=>{const u=Math.max(1e-9,Math.random());return Math.sqrt(-2*Math.log(u))*Math.cos(2*Math.PI*Math.random())*.035;};
     const pointPositions = new Float32Array(maxPoints * 3);
     const pointColors = new Float32Array(maxPoints * 3);
     const pointColor = new THREE.Color();
@@ -1544,31 +1548,37 @@ export function CampusFlight({
       scene.updateMatrixWorld(true);
       if (introMode.current && modelReady && now - lastScan > 100 && (motionAllowed || pointCount === 0)) {
         lastScan = now;
-        for (let index = 0; index < 24; index += 1) {
-          const angle = index * Math.PI * 2 / 24;
-          const spread = 0.25 + (index % 4) * 0.26;
+        scanNumber++;
+        for (let index = 0; index < beamsPerScan; index += 1) {
+          // Interleaved downward channels with rotating azimuth, not a certified hardware model.
+          const angle = (Math.floor(index/scanChannels)*scanChannels+index%scanChannels)*Math.PI*2/beamsPerScan + scanNumber*.381966;
+          const spread = [0.18,.42,.75,1.15][index%scanChannels];
           direction.set(Math.cos(angle) * spread, -1, Math.sin(angle) * spread).normalize().applyQuaternion(drone.quaternion);
           raycaster.set(origin, direction);
           const hits = raycaster.intersectObjects(surfaces, false);
           if (hits[0]) architectureHits += 1;
           const point = hits[0]?.point ?? raycaster.ray.intersectPlane(groundPlane, hitPoint);
-          if (!point || origin.distanceTo(point) > AERIAL_SENSOR_RANGE) {
+          if (!point || origin.distanceTo(point) > AERIAL_SENSOR_RANGE || origin.distanceTo(point)<.12) {
+            missedReturns++;
             rayData.set([origin.x,origin.y,origin.z,origin.x,origin.y,origin.z], index*6);
             continue;
           }
-          rayData.set([origin.x, origin.y, origin.z, point.x, point.y, point.z], index * 6);
-          if (pointCount < maxPoints) {
-            pointPositions.set([point.x, point.y, point.z], pointCount * 3);
-            pointColor.setHSL(.52-.39*THREE.MathUtils.clamp(point.y/18,0,1),.68,.56);
-            pointColors.set([pointColor.r,pointColor.g,pointColor.b],pointCount*3);
-            pointCount += 1;
-          }
+          const measuredRange=THREE.MathUtils.clamp(origin.distanceTo(point)+rangeNoise(),.12,AERIAL_SENSOR_RANGE);
+          measuredPoint.copy(origin).addScaledVector(direction,measuredRange);
+          rayData.set([origin.x,origin.y,origin.z,measuredPoint.x,measuredPoint.y,measuredPoint.z],index*6);
+          pointPositions.set([measuredPoint.x,measuredPoint.y,measuredPoint.z],pointCursor*3);
+          pointColor.setHSL(.55-.43*THREE.MathUtils.clamp(measuredPoint.y/18,0,1),.65,.59);
+          pointColors.set([pointColor.r,pointColor.g,pointColor.b],pointCursor*3);
+          pointCursor=(pointCursor+1)%maxPoints;
+          pointCount=Math.min(maxPoints,pointCount+1);
         }
         pointGeometry.attributes.position.needsUpdate = true;
         pointGeometry.attributes.color.needsUpdate = true;
         pointGeometry.setDrawRange(0, pointCount);
         element.dataset.pointCloudSamples = String(pointCount);
         element.dataset.architectureHits = String(architectureHits);
+        element.dataset.lidarMissedReturns=String(missedReturns);
+        element.dataset.lidarScanCount=String(scanNumber);
         rayGeometry.attributes.position.needsUpdate = true;
       }
       if (introMode.current && pilotRef.current) {
@@ -1759,7 +1769,7 @@ export function CampusFlight({
         <span ref={storyMarker}>01 / THE BEGINNING</span>
         <strong ref={storyTitle}>Every journey begins somewhere.</strong>
         <p ref={storyText} aria-live="polite">Mine began at Democritus University of Thrace (DUTH), a public university in Greece, where I studied Electrical and Computer Engineering in Xanthi.</p>
-        <small>Educational simulation · mapped footprint where available · approximate heights · kinematic flight · finite-range synthetic LiDAR</small>
+        <small>Educational simulation · mapped footprint where available · approximate heights · kinematic flight · finite-range synthetic LiDAR with illustrative range noise</small>
       </div>
       {intro && <dialog ref={referenceDialog} aria-labelledby="campus-reference-title" onClose={()=>flightKeys.current.clear()} style={{width:"min(92vw, 900px)",maxHeight:"86dvh",overflow:"auto",background:"#f5f4ef",color:"#222",border:"1px solid #aaa",borderRadius:8,padding:20}}>
         <button type="button" onClick={()=>referenceDialog.current?.close()} style={{float:"right"}}>Return to simulation</button>
