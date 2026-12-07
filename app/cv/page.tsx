@@ -27,9 +27,9 @@ const skills = [
 
 export default function CVPage() {
   return (
-    <main id="cv" className="folio clean-portfolio clean-document">
+    <main id="cv" className="folio clean-portfolio clean-document pg-inner pg-cv">
       <SiteNav />
-      <div className="mx-auto max-w-5xl px-6 py-16 md:px-10 lg:px-12">
+      <div className="clean-wrap pg-cv-sheet">
         <div className="p-0">
           <div className="flex flex-wrap items-start justify-between gap-6 pb-10">
             <div>
@@ -51,7 +51,7 @@ export default function CVPage() {
 
 
           <Section label="Education">
-            <div className="rounded-2xl border border-[var(--line)] bg-[var(--background)]/40 p-5">
+            <div className="pg-cv-record">
               <div className="flex flex-wrap items-start justify-between gap-4">
                 <h2 className="text-lg font-semibold tracking-tight text-[var(--foreground)]">Five-year Diploma in Electrical & Computer Engineering (Integrated Master&apos;s level)</h2>
                 <span className="mt-1.5 shrink-0 font-mono text-xs text-[var(--muted)]">2020–2026</span>
@@ -62,7 +62,7 @@ export default function CVPage() {
           </Section>
 
           <Section label="Industry Experience">
-            <div className="rounded-2xl border border-[var(--line)] bg-[var(--background)]/40 p-5">
+            <div className="pg-cv-record">
               <h2 className="text-lg font-semibold">OZZIE Robotics — Robotics and Computer Vision Internship</h2>
               <p className="mt-1 text-sm text-[var(--muted)]">July–August 2025 · Thessaloniki, Greece</p>
               <p className="mt-3 text-sm leading-7 text-[var(--muted)]">Curated and annotated a task-specific dataset, trained and evaluated a YOLO-based semantic segmentation model, and contributed to the scene-understanding pipeline for an autonomous delivery robot.</p>
@@ -74,7 +74,7 @@ export default function CVPage() {
           <Section label="Technical skills">
             <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
               {skills.map(([category, items]) => (
-                <div key={category as string} className="rounded-2xl border border-[var(--line)] bg-[var(--background)]/40 p-5">
+                <div key={category as string} className="pg-cv-record">
                   <p className="mb-3 font-mono text-[10px] font-semibold uppercase tracking-[0.22em] text-[var(--accent)]">{category as string}</p>
                   <ul className="space-y-2">
                     {(items as string[]).map((skill) => (
