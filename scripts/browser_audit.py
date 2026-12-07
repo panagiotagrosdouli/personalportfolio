@@ -78,6 +78,14 @@ def assert_scene_clear(page, stage: str, failures: list[str]) -> None:
         failures.append(f"cinematic [{stage}] observed {frames} collision frames")
 
 
+def dismiss_initial_intro(page) -> None:
+    """Dismiss the actual hydrated first-visit dialog before page-only checks."""
+    button = page.locator(".pg-flight-skip, .pg-reduced-summary button:first-of-type, .pg-intro-top button").first
+    button.wait_for(state="visible", timeout=20000)
+    button.click(timeout=15000)
+    page.wait_for_function("() => !document.querySelector('.pg-campus-render,.pg-intro-overlay,.pg-reduced-summary')", timeout=10000)
+
+
 def main() -> int:
     if not OUT.exists():
         raise FileNotFoundError("Static build missing; run npm run build first")
@@ -113,19 +121,13 @@ def main() -> int:
                     page = browser.new_page(viewport={"width": width, "height": 860}, device_scale_factor=1, reduced_motion="reduce")
                     # The route matrix measures page controls, not the first-visit
                     # onboarding overlay. Dedicated tests below cover that flow.
-                    page.add_init_script("""() => {
-                      const dismiss = () => {
-                        const button = document.querySelector('.pg-flight-skip, .pg-reduced-summary button, .pg-intro-top button');
-                        if (button) { button.click(); observer.disconnect(); }
-                      };
-                      const observer = new MutationObserver(dismiss);
-                      observer.observe(document, {subtree: true, childList: true});
-                    }""")
                     errors: list[str] = []
                     page.on("pageerror", lambda exc: errors.append(str(exc)))
                     response = None
                     try:
                         response = page.goto(origin + route, wait_until="domcontentloaded", timeout=25000)
+                        if route == "/":
+                            dismiss_initial_intro(page)
                         page.wait_for_timeout(170)
                         navigation_metrics = page.evaluate("""() => {
                           const nav = performance.getEntriesByType('navigation')[0];
@@ -224,21 +226,20 @@ def main() -> int:
             for name, width in (("desktop", 1440), ("mobile", 390)):
                 page = browser.new_page(viewport={"width": width, "height": 860}, device_scale_factor=1, reduced_motion="no-preference")
                 errors: list[str] = []
-                page.add_init_script("""() => {
-                      const dismiss = () => {
-                        const button = document.querySelector('.pg-flight-skip, .pg-reduced-summary button, .pg-intro-top button');
-                        if (button) { button.click(); observer.disconnect(); }
-                      };
-                      const observer = new MutationObserver(dismiss);
-                      observer.observe(document, {subtree: true, childList: true});
-                    }""")
                 page.on("pageerror", lambda exc: errors.append(str(exc)))
                 try:
                     response = page.goto(origin + "/", wait_until="domcontentloaded", timeout=25000)
+                    dismiss_initial_intro(page)
                     if not response or response.status != 200:
                         failures.append(f"robotics [{name}] homepage did not return HTTP 200")
                     page.get_by_role("button", name="Open SLAM simulator").click()
                     page.get_by_role("heading", name="Understanding the world").wait_for(state="visible")
+                    for mode in ("Top", "Front", "Left", "Right", "Rear", "Follow", "Orbit"):
+                        camera_button = page.get_by_role("button", name=mode, exact=True)
+                        camera_button.click(timeout=10000)
+                        page.wait_for_function("(mode) => document.querySelector('.pg-campus-render')?.dataset.slamCamera === mode", arg=mode.lower(), timeout=10000)
+                        if camera_button.get_attribute("aria-pressed") != "true":
+                            failures.append(f"robotics [{name}] camera mode did not activate: {mode}")
                     if not page.get_by_text("SYNTHETIC 2D SLAM", exact=False).is_visible():
                         failures.append(f"robotics [{name}] SLAM diagnostics are not visible")
                     engineering = page.get_by_role("button", name="Engineering details", exact=True)
@@ -350,8 +351,13 @@ def main() -> int:
                 if (startedAt === undefined && visible(skip)) startedAt = performance.now();
                 if (startedAt === undefined) return;
                 const save = key => {
-                  if (!evidence[key]) evidence[key] = {...d, elapsed: (performance.now() - startedAt) / 1000};
+                  if (!evidence[key]) evidence[key] = {...d, ...document.querySelector(".pg-intro-overlay")?.dataset, elapsed: (performance.now() - startedAt) / 1000};
                 };
+                const photo = document.querySelector('.pg-campus-real-photo');
+                const image = photo?.querySelector('img');
+                if (photo?.dataset.visible === 'true' && visible(photo) && image?.complete && image.naturalWidth > 0 && !evidence.photo) {
+                  evidence.photo = {src: image.currentSrc, width: image.naturalWidth, height: image.naturalHeight, elapsed:(performance.now()-startedAt)/1000};
+                }
                 if (d.storyScene === 'takeoff' && visible(skip) &&
                     visible(document.querySelector('.pg-campus-caption p')) &&
                     document.querySelector('.pg-campus-caption p').textContent.includes('Where it all began.')) save('caption');
@@ -395,7 +401,7 @@ def main() -> int:
                     ("humanoid", "04-humanoid-greeting.png"),
                 ):
                     cinematic.wait_for_function(
-                        "(key) => Boolean(window.__auditScenes?.[key])", arg=key, timeout=25000
+                        "(key) => Boolean(window.__auditScenes?.[key])", arg=key, timeout=120000
                     )
                     checkpoint = cinematic.evaluate("(key) => window.__auditScenes[key]", key)
                     for field in ("droneCollision", "cameraCollision", "collisionFrames"):
@@ -418,8 +424,20 @@ def main() -> int:
                     failures.append(f"cinematic [aerial] drone did not move from takeoff: {takeoff_position} -> {flight_position}")
                 elapsed = evidence["humanoid"]["elapsed"]
                 performance["first_visit_intro_seconds"] = float(elapsed)
-                if not 12 <= elapsed <= 20:
-                    failures.append(f"cinematic [duration] first-visit experience lasted {elapsed:.1f}s (expected 12–20s)")
+                photo = evidence.get("photo", {})
+                if not str(photo.get("src", "")).endswith("/media/duth-campus-2026.jpg") or photo.get("width") != 3829:
+                    failures.append(f"cinematic [photo] verified local photograph did not render: {photo}")
+                final = evidence["humanoid"]
+                if final.get("routeComplete") != "true" or final.get("waypoint") != "8" or final.get("blockedSteps") != "0":
+                    failures.append(f"cinematic [route] autonomous loop did not finish safely: {final}")
+                sim_time = float(final.get("simTime", "0"))
+                performance["courtyard_simulated_seconds"] = sim_time
+                if not 12 <= sim_time <= 25:
+                    failures.append(f"cinematic [simulation duration] full loop took {sim_time:.1f}s")
+                # A verified photo, 6.5 s flight, and the complete fixed-step
+                # courtyard loop now take longer than the old timed teaser.
+                if not 20 <= elapsed <= 120:
+                    failures.append(f"cinematic [duration] first-visit experience lasted {elapsed:.1f}s")
                 # Verify automatic handoff without clicking Continue.
                 cinematic.locator(".pg-intro-overlay").wait_for(state="hidden", timeout=15000)
                 cinematic.wait_for_function("() => !document.querySelector('.pg-campus-render')", timeout=5000)
@@ -453,16 +471,9 @@ def main() -> int:
                 cinematic_context.close()
 
             chapters = browser.new_page(viewport={"width": 1440, "height": 900}, reduced_motion="reduce")
-            chapters.add_init_script("""() => {
-                      const dismiss = () => {
-                        const button = document.querySelector('.pg-flight-skip, .pg-reduced-summary button, .pg-intro-top button');
-                        if (button) { button.click(); observer.disconnect(); }
-                      };
-                      const observer = new MutationObserver(dismiss);
-                      observer.observe(document, {subtree: true, childList: true});
-                    }""")
             try:
                 chapters.goto(origin + "/", wait_until="domcontentloaded", timeout=25000)
+                dismiss_initial_intro(chapters)
                 chapters.get_by_role("heading", name="Diploma thesis").scroll_into_view_if_needed()
                 chapters.wait_for_timeout(350)
                 chapters.screenshot(path=str(TARGET / "07-scroll-thesis-chapter.png"), full_page=False)
@@ -478,18 +489,11 @@ def main() -> int:
             # cursor-aware companion. The cinematic renderer must not persist.
             for name, width in (("desktop", 1440), ("mobile", 390)):
                 page = browser.new_page(viewport={"width": width, "height": 860}, reduced_motion="no-preference")
-                page.add_init_script("""() => {
-                      const dismiss = () => {
-                        const button = document.querySelector('.pg-flight-skip, .pg-reduced-summary button, .pg-intro-top button');
-                        if (button) { button.click(); observer.disconnect(); }
-                      };
-                      const observer = new MutationObserver(dismiss);
-                      observer.observe(document, {subtree: true, childList: true});
-                    }""")
                 page_errors: list[str] = []
                 page.on("pageerror", lambda exc: page_errors.append(str(exc)))
                 try:
                     page.goto(origin + "/", wait_until="domcontentloaded", timeout=25000)
+                    dismiss_initial_intro(page)
                     page.get_by_role("heading", name="Panagiota Grosdouli").wait_for(state="visible")
                     page.wait_for_function("() => !document.querySelector('.pg-campus-render')", timeout=5000)
                     page.locator(".pg-robot-canvas canvas").wait_for(state="visible", timeout=10000)
@@ -548,16 +552,9 @@ def main() -> int:
                   };
                 })();
             """)
-            fallback.add_init_script("""() => {
-                      const dismiss = () => {
-                        const button = document.querySelector('.pg-flight-skip, .pg-reduced-summary button, .pg-intro-top button');
-                        if (button) { button.click(); observer.disconnect(); }
-                      };
-                      const observer = new MutationObserver(dismiss);
-                      observer.observe(document, {subtree: true, childList: true});
-                    }""")
             try:
                 fallback.goto(origin + "/", wait_until="domcontentloaded", timeout=25000)
+                dismiss_initial_intro(fallback)
                 fallback.get_by_text("Interactive 3D is unavailable in this browser.").wait_for(state="visible", timeout=8000)
                 fallback.get_by_role("img", name="White humanoid robot companion").wait_for(state="visible", timeout=1000)
                 fallback.locator("#world-replay").click()

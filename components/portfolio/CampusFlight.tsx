@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
+import Image from "next/image";
 import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { RGBELoader } from "three/addons/loaders/RGBELoader.js";
@@ -126,6 +127,12 @@ export function CampusFlight({
   const introMode = useRef(intro);
   const skipButton = useRef<HTMLButtonElement>(null);
   const storyMarker = useRef<HTMLSpanElement>(null);
+  const photoRef=useRef<HTMLElement>(null);
+  const photoStatus=useRef<"loading"|"ready"|"failed">("loading");
+  const photoLoadedAt=useRef(0);
+  const photoClosed=useRef(false);
+  const remotePhoto="https://upload.wikimedia.org/wikipedia/commons/3/3f/Democritus_University_of_Thrace_buildings_in_Xanthi.jpg";
+  const [photoSrc,setPhotoSrc]=useState((process.env.GITHUB_ACTIONS==="true"?"/personalportfolio":"")+"/media/duth-campus-2026.jpg");
 
   useEffect(() => { finish.current = onComplete; }, [onComplete]);
   useEffect(() => { introMode.current = intro; }, [intro]);
@@ -136,12 +143,24 @@ export function CampusFlight({
     const element = host.current;
     if (!element) return;
 
+    const photoGate=(now:number,started:number)=>{
+      if(photoClosed.current)return true;
+      if(photoStatus.current==="failed"||(photoStatus.current==="ready"&&now-photoLoadedAt.current>=2400)||(photoStatus.current==="loading"&&now-started>=5000)){
+        photoClosed.current=true;
+        photoRef.current?.setAttribute("data-visible","false");
+        element.dataset.photoGate=photoStatus.current==="ready"?"complete":"unavailable";
+      }
+      return photoClosed.current;
+    };
     let renderer: THREE.WebGLRenderer;
     try {
       renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false });
     } catch {
-      const frame = requestAnimationFrame(() => finish.current());
-      return () => cancelAnimationFrame(frame);
+      let frame=0;
+      const began=performance.now();
+      const tick=(now:number)=>{if(!introMode.current||photoGate(now,began))finish.current();else frame=requestAnimationFrame(tick);};
+      frame=requestAnimationFrame(tick);
+      return ()=>cancelAnimationFrame(frame);
     }
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, window.innerWidth < 700 ? 1 : 1.35));
     renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -515,6 +534,8 @@ export function CampusFlight({
     let pointerX = 0;
     let slamPose: Pose | undefined;
     let physicalPose: Pose | undefined;
+    let scanPose: Pose | undefined;
+    let mobilePoseInitialized=false;
     let sensorBeams: Beam[] = [];
     let slamActive = false;
     let introScene = 0;
@@ -732,10 +753,13 @@ export function CampusFlight({
     const sensorListener = (event: Event) => {
       const detail = (event as CustomEvent<{pose:Pose;beams:Beam[]}>).detail;
       if (detail?.pose && Array.isArray(detail.beams)) {
-        physicalPose = detail.pose;
+        scanPose = detail.pose;
+        if(!physicalPose)physicalPose=detail.pose;
         sensorBeams = detail.beams;
       }
     };
+    const motionListener=(event:Event)=>{const pose=(event as CustomEvent<Pose>).detail;if(pose&&Number.isFinite(pose.x)&&Number.isFinite(pose.y)&&Number.isFinite(pose.a))physicalPose=pose;};
+    window.addEventListener("pg-slam-motion",motionListener);
     window.addEventListener("pg-slam-sensor",sensorListener);
     let wheelAngles = {left:0, right:0};
     const wheelsListener = (event: Event) => {
@@ -745,7 +769,7 @@ export function CampusFlight({
     window.addEventListener("pg-slam-wheels", wheelsListener);
     const stateListener = (event: Event) => {
       slamActive = Boolean((event as CustomEvent<{ active: boolean }>).detail?.active);
-      if (!slamActive) { physicalPose = undefined; sensorBeams = []; slamPose = undefined; }
+      if (!slamActive) { physicalPose = undefined; scanPose=undefined; sensorBeams = []; slamPose = undefined; mobilePoseInitialized=false; }
     };
     const sceneListener = (event: Event) => {
       const sceneIndex = (event as CustomEvent<{ stage: number }>).detail?.stage;
@@ -889,7 +913,8 @@ export function CampusFlight({
         beams.visible = true;
         // Hold the opening tableau until the licensed aircraft is actually in the
         // scene. The GLB load must never consume the takeoff or hide its subject.
-        if (!start && modelReady && (element.dataset.environmentReady !== "loading" || now - ambientStart > 4000)) start = now;
+        const photoFinished=photoGate(now,ambientStart);
+        if (!start && photoFinished && modelReady && (element.dataset.environmentReady !== "loading" || now - ambientStart > 4000)) start = now;
         if (start && motionAllowed) {
           if (lastFlightFrame) flightElapsed += Math.max(0, now - lastFlightFrame);
           lastFlightFrame = now;
@@ -946,9 +971,9 @@ export function CampusFlight({
       const showSlamLab = !introMode.current && slamActive && introScene !== 3;
       lab.visible = !showSlamLab;
       slamLab.visible = showSlamLab;
-      slamRays.visible = showSlamLab && Boolean(physicalPose) && sensorBeams.length > 0;
-      if (slamRays.visible && physicalPose) {
-        const p = physicalPose;
+      slamRays.visible = showSlamLab && Boolean(scanPose) && sensorBeams.length > 0;
+      if (slamRays.visible && scanPose) {
+        const p = scanPose;
         const start = mapToScene(p.x,p.y);
         sensorBeams.slice(0,90).forEach((beam,index) => {
           const end = mapToScene(p.x+beam.r*Math.cos(p.a+beam.a),p.y+beam.r*Math.sin(p.a+beam.a));
@@ -1008,7 +1033,8 @@ export function CampusFlight({
           moving = robot.position.distanceTo(robotTarget) > 0.08;
           yaw = moving ? -Math.atan2(robotTarget.x - robot.position.x, robotTarget.z - robot.position.z) : robot.rotation.y;
         }
-        robot.position.lerp(robotTarget, 1 - Math.exp(-(slamActive ? 12 : 3.4) * dt));
+        if(showSlamLab&&physicalPose&&!mobilePoseInitialized){robot.position.copy(robotTarget);mobilePoseInitialized=true;}
+        else robot.position.lerp(robotTarget, 1 - Math.exp(-(slamActive ? 12 : 3.4) * dt));
         element.dataset.turtlebotPosition = [robot.position.x, robot.position.y, robot.position.z].map((v) => v.toFixed(2)).join(",");
         robotEuler.set(0, yaw, 0);
         robotQuaternion.setFromEuler(robotEuler);
@@ -1132,6 +1158,7 @@ export function CampusFlight({
       window.removeEventListener("pointermove", onPointerMove);
       window.removeEventListener("pg-slam-pose", poseListener);
       window.removeEventListener("pg-slam-sensor",sensorListener);
+      window.removeEventListener("pg-slam-motion",motionListener);
       window.removeEventListener("pg-slam-wheels", wheelsListener);
       window.removeEventListener("pg-slam-state", stateListener);
       window.removeEventListener("pg-slam-camera",cameraModeListener);
@@ -1167,15 +1194,15 @@ export function CampusFlight({
       aria-hidden={intro ? "false" : "true"}
     >
       <div className="pg-campus-render" ref={host} />
-      {intro && <figure className="pg-campus-real-photo" aria-label="Actual aerial photograph of Kimmeria campus">
-        <div className="pg-campus-real-photo-image" role="img" aria-label="Aerial view of Kimmeria campus, with Electrical and Computer Engineering buildings in the background on the right" style={{backgroundImage:"url('https://upload.wikimedia.org/wikipedia/commons/3/3f/Democritus_University_of_Thrace_buildings_in_Xanthi.jpg')"}} />
+      {intro && <figure ref={photoRef} className="pg-campus-real-photo" data-visible="false" aria-label="Actual aerial photograph of Kimmeria campus">
+        <Image src={photoSrc} alt="Actual aerial photograph of Kimmeria campus; the ECE building is in the background on the right" fill unoptimized priority sizes="100vw" className="pg-campus-real-photo-image" onLoad={()=>{photoStatus.current="ready";photoLoadedAt.current=performance.now();if(!photoClosed.current)photoRef.current?.setAttribute("data-visible","true");}} onError={()=>{if(photoSrc!==remotePhoto)setPhotoSrc(remotePhoto);else photoStatus.current="failed";}} />
         <figcaption>Actual campus · September 2026 · <a href="https://commons.wikimedia.org/wiki/File:Democritus_University_of_Thrace_buildings_in_Xanthi.jpg" target="_blank" rel="noreferrer">Gepsimos / CC0 ↗</a></figcaption>
       </figure>}
       <div className="pg-campus-caption">
         <span ref={storyMarker}>01 / THE BEGINNING</span>
         <strong>Democritus University of Thrace</strong>
         <p>Where it all began. Kimmeria campus, Xanthi — actual aerial photography and a reconstructed quadrotor scene.</p>
-        <small>Actual campus photograph above · 3D flight and LiDAR are simulated on approximate geometry</small>
+        <small>Actual campus photograph precedes a simulated 3D flight and LiDAR on approximate geometry</small>
       </div>
       {intro && (
         <button ref={skipButton} className="pg-flight-skip" type="button" onClick={onSkip}>

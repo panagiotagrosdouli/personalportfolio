@@ -1,5 +1,5 @@
 import {describe,it,expect} from "vitest";
-import {safeVelocity,occupancyProbability,angleResidual,mapToScene,route,advancePose,wheelTravel,noisyScan,ray,scan,integrate,match,index,canMove,cameraFrame,NX,NY} from "./portfolioSlam";
+import {safeVelocity,occupancyProbability,angleResidual,mapToScene,route,createCourtyardSimulation,advanceCourtyardSimulation,courtyardRouteComplete,SLAM_DT,advancePose,wheelTravel,noisyScan,ray,scan,integrate,match,index,canMove,cameraFrame,NX,NY} from "./portfolioSlam";
 describe("portfolio simulator",()=>{
  it("returns nearest wall intersection",()=>{const b=ray({x:100,y:100,a:Math.PI},0);expect(b.hit).toBe(true);expect(b.r).toBeCloseTo(60);});
  it("updates free space and occupied endpoints",()=>{const map=new Float32Array(NX*NY);integrate(map,{x:100,y:100,a:Math.PI},[{a:0,r:60,hit:true}]);expect(map[index(80,100)]).toBeLessThan(0);expect(map[index(40,100)]).toBeGreaterThan(0);});
@@ -22,3 +22,16 @@ describe("range-based braking and probability",()=>{
 });
 
 it("keeps the planned courtyard loop clear of modeled obstacles",()=>{for(let k=1;k<route.length;k++){const a=route[k-1],b=route[k];for(let j=0;j<=20;j++){const u=j/20;expect(canMove({x:a.x+(b.x-a.x)*u,y:a.y+(b.y-a.y)*u,a:0})).toBe(true);}}});
+
+describe("complete autonomous courtyard simulation",()=>{
+ it("completes every waypoint without collisions using five independent noise seeds",()=>{
+  for(const seed of [1,42,2026,9999,123456]){
+   const sim=createCourtyardSimulation(seed);
+   for(let n=0;n<Math.ceil(25/SLAM_DT)&&!courtyardRouteComplete(sim);n++)advanceCourtyardSimulation(sim);
+   expect(courtyardRouteComplete(sim),`seed ${seed}`).toBe(true);
+   expect(sim.blockedSteps).toBe(0);
+   expect(Math.sqrt(sim.squaredError/sim.scans)).toBeLessThan(20);
+   expect(Math.hypot(sim.truth.x-route[0].x,sim.truth.y-route[0].y)).toBeLessThan(35);
+  }
+ });
+});

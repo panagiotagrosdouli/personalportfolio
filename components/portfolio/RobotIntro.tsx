@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { noisyScan, advancePose, wheelTravel, safeVelocity, occupancyProbability, angleResidual, integrate, match, canMove, route, cameraFrame, W, H, CELL, NX, NY, type Pose } from "@/lib/portfolioSlam";
+import { createCourtyardSimulation, advanceCourtyardSimulation, courtyardRouteComplete, SLAM_DT, occupancyProbability, route, cameraFrame, W, H, CELL, NX, NY } from "@/lib/portfolioSlam";
 import { CampusFlight } from "./CampusFlight";
 
 // Reset on a new document visit, not on internal client-side navigation.
@@ -34,7 +34,7 @@ export function RobotIntro() {
   const engineeringRef = useRef(false);
   const doneAtRef = useRef(0);
   const flightPending = useRef(false);
-  const [stats, setStats] = useState({ scans: 0, cells: 0, error: 0, drift: 0, edges: 0, velocity: 0, limited: false, rmse: 0 });
+  const [stats, setStats] = useState({ scans: 0, cells: 0, error: 0, drift: 0, edges: 0, velocity: 0, limited: false, rmse: 0, waypoint: 0, simTime: 0, blocked: 0 });
   const keys = useRef(new Set<string>());
   const manualRef = useRef(false);
   const summaryClose = useRef<HTMLButtonElement>(null);
@@ -87,7 +87,7 @@ export function RobotIntro() {
       doneAtRef.current = 0;
       setManual(false);
       setEngineering(false);
-      setStats({ scans: 0, cells: 0, error: 0, drift: 0, edges: 0, velocity: 0, limited: false, rmse: 0 });
+      setStats({ scans: 0, cells: 0, error: 0, drift: 0, edges: 0, velocity: 0, limited: false, rmse: 0, waypoint: 0, simTime: 0, blocked: 0 });
       setStage(0);
       keys.current.clear();
       setSummary(false);
@@ -108,7 +108,7 @@ export function RobotIntro() {
       setManual(true);
       setEngineering(false);
       keys.current.clear();
-      setStats({ scans: 0, cells: 0, error: 0, drift: 0, edges: 0, velocity: 0, limited: false, rmse: 0 });
+      setStats({ scans: 0, cells: 0, error: 0, drift: 0, edges: 0, velocity: 0, limited: false, rmse: 0, waypoint: 0, simTime: 0, blocked: 0 });
       setStage(0);
       setSummary(false);
       setFlight(false);
@@ -131,11 +131,8 @@ export function RobotIntro() {
     const context = element?.getContext("2d");
     if (!element || !context) return;
 
-    const map = new Float32Array(NX * NY);
-    let truth: Pose = { x: 100, y: 380, a: -1.2 };
-    let estimate = { ...truth };
-    let odometry = { ...truth };
-    let biasedOdometry = { ...truth };
+    const sim=createCourtyardSimulation();
+    const map=sim.map;
     const pressed = keys.current;
     const cameraCanvas = document.createElement("canvas");
     cameraCanvas.width = 160;
@@ -146,23 +143,11 @@ export function RobotIntro() {
     edgeCanvas.height = 80;
     const edgeContext = edgeCanvas.getContext("2d");
     let edgeCount = 0;
-    let waypoint = 1;
-    let frames = 0;
-    let animationFrame = 0;
-
-    let lastFrame = 0;
-    let lastScan = 0;
-    let seed = 2026;
-    const random = () => { seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0; return seed / 4294967296; };
-    let beams = noisyScan(truth, random);
-    let leftWheel = 0, rightWheel = 0;
-    const trail: Pose[] = [{ ...estimate }];
-    let scans = 0;
-    let squaredError = 0;
-    let linearVelocity = 0;
-    let angularVelocity = 0;
-    let simulatedTime = 0;
-    let lastTelemetry = -250;
+    let animationFrame=0;
+    let lastFrame=0;
+    let accumulator=0;
+    let lastTelemetry=-1;
+    let lastStage=0;
     const occupancyCanvas = document.createElement("canvas");
     occupancyCanvas.width = W;
     occupancyCanvas.height = H;
@@ -171,13 +156,15 @@ export function RobotIntro() {
     let observedCells = 0;
     const cameraPixels = cameraContext?.createImageData(160, 80);
     const edgePixels = edgeContext?.createImageData(160, 80);
-    integrate(map, estimate, beams);
+
 
     const keyDown = (event: KeyboardEvent) => {
       if (event.altKey || event.ctrlKey || event.metaKey || (event.target instanceof HTMLElement && event.target.closest("input,textarea,select,[contenteditable=true]"))) return;
       if (["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "w", "a", "s", "d"].includes(event.key)) {
         event.preventDefault();
         manualRef.current = true;
+        setAutomatic(false);
+        doneAtRef.current=0;
         setManual(true);
         pressed.add(event.key);
       }
@@ -191,79 +178,44 @@ export function RobotIntro() {
     const draw = (now: number) => {
       if (document.hidden) { lastFrame = 0; animationFrame = requestAnimationFrame(draw); return; }
 
-      const deltaTime = Math.min(0.12, (now - (lastFrame || now)) / 1000);
-      lastFrame = now;
-      simulatedTime += deltaTime * 1000;
-      let speed = 0;
-      let turn = 0;
-      if (manualRef.current) {
-        speed = (pressed.has("ArrowUp") || pressed.has("w") ? 105 : 0) - (pressed.has("ArrowDown") || pressed.has("s") ? 75 : 0);
-        turn = (pressed.has("ArrowRight") || pressed.has("d") ? 2.3 : 0) - (pressed.has("ArrowLeft") || pressed.has("a") ? 2.3 : 0);
-      } else if (waypoint < route.length) {
-        const goal = route[waypoint];
-        const distance = Math.hypot(goal.x - estimate.x, goal.y - estimate.y);
-        if (distance < 12) waypoint += 1;
-        else {
-          const target = Math.atan2(goal.y - estimate.y, goal.x - estimate.x);
-          const error = angleResidual(target, estimate.a);
-          turn = Math.max(-4, Math.min(4, error * 7));
-          speed = 165 * Math.max(0, Math.cos(error)) * Math.min(1, distance / 35) * Math.max(0, 1 - Math.abs(error) / 0.8);
+      const elapsed=Math.max(0,Math.min(.25,(now-(lastFrame||now))/1000));
+      lastFrame=now;
+      accumulator+=elapsed;
+      const command=manualRef.current?{
+        speed:(pressed.has("ArrowUp")||pressed.has("w")?105:0)-(pressed.has("ArrowDown")||pressed.has("s")?75:0),
+        turn:(pressed.has("ArrowRight")||pressed.has("d")?2.3:0)-(pressed.has("ArrowLeft")||pressed.has("a")?2.3:0)
+      }:doneAtRef.current?{speed:0,turn:0}:undefined;
+      let scanned=false;
+      while(accumulator+1e-9>=SLAM_DT){
+        scanned=advanceCourtyardSimulation(sim,command)||scanned;
+        accumulator-=SLAM_DT;
+      }
+      const {truth,estimate,biasedOdometry,beams,trail}=sim;
+      window.dispatchEvent(new CustomEvent("pg-slam-motion",{detail:{...truth}}));
+      window.dispatchEvent(new CustomEvent("pg-slam-wheels",{detail:{left:sim.leftWheel,right:sim.rightWheel}}));
+      // Keep each range scan fixed at its own acquisition pose.
+      if(scanned||sim.scans===0){
+        window.dispatchEvent(new CustomEvent("pg-slam-pose",{detail:{...estimate}}));
+        window.dispatchEvent(new CustomEvent("pg-slam-sensor",{detail:{pose:{...sim.scanPose},beams}}));
+        mapDirty=true;
+        observedCells=map.reduce((count,value)=>count+(Math.abs(value)>.2?1:0),0);
+        if(engineeringRef.current){
+          const image=cameraFrame(truth);
+          edgeCount=image.features;
+          if(cameraContext&&cameraPixels){cameraPixels.data.set(image.rgb);cameraContext.putImageData(cameraPixels,0,0);}
+          if(edgeContext&&edgePixels){edgePixels.data.set(image.edges);edgeContext.putImageData(edgePixels,0,0);}
         }
       }
-
-      if (doneAtRef.current && !manualRef.current && !engineeringRef.current) { speed = 0; turn = 0; }
-      const requestedSpeed = speed;
-      speed = safeVelocity(beams, speed);
-      linearVelocity += Math.max(-440 * deltaTime, Math.min(440 * deltaTime, speed - linearVelocity));
-      angularVelocity += Math.max(-12 * deltaTime, Math.min(12 * deltaTime, turn - angularVelocity));
-      speed = linearVelocity;
-      turn = angularVelocity;
-      const yawDelta = turn * deltaTime;
-      const requestedDistance = speed * deltaTime;
-      const next = advancePose(truth, requestedDistance, yawDelta);
-      const moved = canMove(next) && canMove(advancePose(truth, requestedDistance / 2, yawDelta / 2));
-      truth = moved ? next : advancePose(truth, 0, yawDelta);
-      if (!moved) linearVelocity = 0;
-      const distance = moved ? requestedDistance : 0;
-      biasedOdometry = advancePose(biasedOdometry, distance * 1.045, yawDelta * 1.06);
-      odometry = advancePose(odometry, distance * 1.012, yawDelta * 1.018);
-      // Simulator-to-scene scale is 0.012; wheel geometry is illustrative.
-      const wheels = wheelTravel(distance * 0.012, yawDelta, 0.17, 0.72);
-      leftWheel += wheels.left;
-      rightWheel += wheels.right;
-      window.dispatchEvent(new CustomEvent("pg-slam-wheels", {detail:{left:leftWheel, right:rightWheel}}));
-
-      if (simulatedTime - lastScan >= 125) {
-        lastScan = simulatedTime;
-        beams = noisyScan(truth, random);
-        estimate = match(map, odometry, beams);
-        odometry = { ...estimate };
-        integrate(map, estimate, beams);
-        window.dispatchEvent(new CustomEvent("pg-slam-pose", { detail: estimate }));
-        window.dispatchEvent(new CustomEvent("pg-slam-sensor", { detail: { pose: {...truth}, beams } }));
-        trail.push({ ...estimate });
-        if (trail.length > 180) trail.shift();
-        scans += 1;
-        squaredError += (estimate.x-truth.x)**2+(estimate.y-truth.y)**2;
-        mapDirty = true;
-        observedCells = map.reduce((count, value) => count + (Math.abs(value) > 0.2 ? 1 : 0), 0);
-        if (engineeringRef.current) {
-          const image = cameraFrame(truth);
-          edgeCount = image.features;
-          if (cameraContext && cameraPixels) { cameraPixels.data.set(image.rgb); cameraContext.putImageData(cameraPixels, 0, 0); }
-          if (edgeContext && edgePixels) { edgePixels.data.set(image.edges); edgeContext.putImageData(edgePixels, 0, 0); }
-        }
-        if (simulatedTime - lastTelemetry >= 250) {
-          lastTelemetry = simulatedTime;
-          setStats({ scans, cells: observedCells, error: Math.hypot(estimate.x - truth.x, estimate.y - truth.y), drift: Math.hypot(biasedOdometry.x - truth.x, biasedOdometry.y - truth.y), edges: edgeCount, velocity: linearVelocity, limited: Math.abs(speed-requestedSpeed)>1, rmse: Math.sqrt(squaredError/scans) });
-        }
+      const routeDone=courtyardRouteComplete(sim);
+      const nextStage=(!manualRef.current&&!engineeringRef.current&&routeDone)||doneAtRef.current?3:sim.scans<8?1:2;
+      if(nextStage!==lastStage){
+        lastStage=nextStage;
+        if(nextStage===3)doneAtRef.current=now;
+        setStage(nextStage);
       }
-
-      if ((waypoint >= route.length && Math.abs(linearVelocity)<2 && Math.abs(angularVelocity)<0.05 && scans>=12) && !manualRef.current && !engineeringRef.current && !doneAtRef.current) {
-        doneAtRef.current = now;
-        setStage(3);
-      } else if (!doneAtRef.current && frames++ % 60 === 0) {
-        setStage(scans < 8 ? 1 : 2);
+      if(sim.time-lastTelemetry>=.25||(nextStage===3&&lastTelemetry<sim.time)){
+        lastTelemetry=sim.time;
+        setStats({scans:sim.scans,cells:observedCells,error:Math.hypot(estimate.x-sim.scanPose.x,estimate.y-sim.scanPose.y),drift:Math.hypot(biasedOdometry.x-truth.x,biasedOdometry.y-truth.y),edges:edgeCount,velocity:sim.linearVelocity,limited:sim.limited,rmse:Math.sqrt(sim.squaredError/Math.max(1,sim.scans)),waypoint:Math.min(sim.waypoint-1,route.length-1),simTime:sim.time,blocked:sim.blockedSteps});
       }
 
       if (mapDirty && occupancyContext) {
@@ -402,7 +354,8 @@ export function RobotIntro() {
   const setManualMode = (enabled: boolean) => {
     setAutomatic(false);
     manualRef.current = enabled;
-    if (enabled) doneAtRef.current = 0;
+    doneAtRef.current = 0;
+    if(!enabled){setStage(0);setRun(value=>value+1);setStats({scans:0,cells:0,error:0,drift:0,edges:0,velocity:0,limited:false,rmse:0,waypoint:0,simTime:0,blocked:0});}
     setManual(enabled);
     keys.current.clear();
   };
@@ -421,7 +374,7 @@ export function RobotIntro() {
       }}
       onSkip={finish}
     />}
-    {active && <div className="pg-intro-overlay" data-stage={stage} role="dialog" aria-labelledby="beyond-map-title" aria-modal="false">
+    {active && <div className="pg-intro-overlay" data-stage={stage} data-waypoint={stats.waypoint} data-sim-time={stats.simTime.toFixed(2)} data-blocked-steps={stats.blocked} data-route-complete={stage===3&&stats.waypoint===route.length-1} role="dialog" aria-labelledby="beyond-map-title" aria-modal="false">
       <div className="pg-intro-top">
         <h2 id="beyond-map-title">Understanding the world</h2>
         <button type="button" onClick={finish}>Continue to portfolio ↗</button>
@@ -438,7 +391,7 @@ export function RobotIntro() {
         </div>}
       </div>
       <div className="pg-intro-bottom">
-        <span>SYNTHETIC 2D SLAM · {stats.scans} scans · {stats.cells} observed cells</span>
+        <span>SYNTHETIC 2D SLAM · {stats.scans} scans · {stats.cells} observed cells · {stats.waypoint}/{route.length-1} waypoints</span>
         <div>
           <button type="button" onClick={() => { setAutomatic(false); engineeringRef.current = !engineeringRef.current; doneAtRef.current = 0; setEngineering(engineeringRef.current); }} aria-expanded={engineering}>{engineering ? "Hide engineering details" : "Engineering details"}</button>
           <button type="button" onClick={() => setManualMode(!manualRef.current)}>{manual ? "Autonomous demo" : "Drive simulation"}</button>
@@ -453,6 +406,8 @@ export function RobotIntro() {
           <div><span>TRAJECTORY RMSE</span><strong>{stats.rmse.toFixed(2)} u</strong></div>
           <div><span>LINEAR SPEED</span><strong>{stats.velocity.toFixed(1)} u/s</strong></div>
           <div><span>LiDAR BRAKING</span><strong>{stats.limited ? "LIMITING" : "CLEAR"}</strong></div>
+          <div><span>ROUTE PROGRESS</span><strong>{stats.waypoint}/{route.length-1}</strong></div>
+          <div><span>CONTACT STOPS</span><strong>{stats.blocked}</strong></div>
         </div>
         <p className="pg-sim-legend">Map and pose marker: SLAM estimate · white outline: simulated ground truth · amber: biased odometry baseline. Units are simulator units; camera imagery is synthetic. The 3D TurtleBot shows simulated ground truth; the map marker shows the estimated pose. Cyan 3D rays show noisy LiDAR measurements in the shared courtyard geometry, inspired by a campus photograph; dimensions are illustrative.</p>
       </>}

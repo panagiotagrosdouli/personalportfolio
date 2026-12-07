@@ -13,7 +13,35 @@ export function ray(p:Pose,a:number):Beam{const dx=Math.cos(p.a+a),dy=Math.sin(p
 export function scan(p:Pose){return Array.from({length:90},(_,i)=>ray(p,i*Math.PI*2/90));}
 export function index(x:number,y:number){const i=Math.floor(x/CELL),j=Math.floor(y/CELL);return i>=0&&i<NX&&j>=0&&j<NY?j*NX+i:-1;}
 export function integrate(map:Float32Array,p:Pose,beams:Beam[]){for(const b of beams){const dx=Math.cos(p.a+b.a),dy=Math.sin(p.a+b.a);let prev=-1;for(let r=0;r<b.r-8;r+=5){const k=index(p.x+r*dx,p.y+r*dy);if(k>=0&&k!==prev){map[k]=Math.max(-4,map[k]-.35);prev=k;}}if(b.hit){const k=index(p.x+b.r*dx,p.y+b.r*dy);if(k>=0)map[k]=Math.min(4,map[k]+.85);}}}
-export function match(map:Float32Array,odom:Pose,beams:Beam[]):Pose{let best=odom,bestScore=-Infinity;for(const da of [-.08,-.04,0,.04,.08])for(const dx of [-12,-6,0,6,12])for(const dy of [-12,-6,0,6,12]){const p={x:odom.x+dx,y:odom.y+dy,a:odom.a+da};let s=-.025*(dx*dx+dy*dy)-15*da*da;for(let i=0;i<beams.length;i+=3){const b=beams[i];if(!b.hit)continue;const x=p.x+b.r*Math.cos(p.a+b.a),y=p.y+b.r*Math.sin(p.a+b.a);let v=0;for(const [ox,oy] of [[0,0],[CELL,0],[-CELL,0],[0,CELL],[0,-CELL]]){const k=index(x+ox,y+oy);if(k>=0)v=Math.max(v,map[k]*((ox||oy)?0.65:1));}s+=v;}if(s>bestScore){bestScore=s;best=p;}}return best;}
+// Interpolate occupied evidence at grid-cell centres rather than rewarding
+// arbitrary adjacent cells. A conservative odometry prior suppresses drift
+// along long, weakly observable facades.
+function occupiedEvidence(map:Float32Array,x:number,y:number) {
+  const fx=x/CELL-.5,fy=y/CELL-.5,ix=Math.floor(fx),iy=Math.floor(fy);
+  let score=0;
+  for(let j=0;j<2;j++)for(let i=0;i<2;i++){
+    const X=ix+i,Y=iy+j;
+    if(X>=0&&Y>=0&&X<NX&&Y<NY)
+      score+=Math.max(0,map[Y*NX+X])*(i?fx-ix:1-fx+ix)*(j?fy-iy:1-fy+iy);
+  }
+  return score;
+}
+export function match(map:Float32Array,odom:Pose,beams:Beam[]):Pose {
+  let best=odom,bestScore=-Infinity;
+  for(const da of [-.01,0,.01])for(const dx of [-1,0,1])for(const dy of [-1,0,1]){
+    const p={x:odom.x+dx,y:odom.y+dy,a:odom.a+da};
+    let score=0,hits=0;
+    for(let i=0;i<beams.length;i+=2){
+      const b=beams[i];
+      if(!b.hit)continue;
+      score+=occupiedEvidence(map,p.x+b.r*Math.cos(p.a+b.a),p.y+b.r*Math.sin(p.a+b.a));
+      hits++;
+    }
+    score=score/Math.max(1,hits)-.025*(dx*dx+dy*dy)-150*da*da;
+    if(score>bestScore){bestScore=score;best=p;}
+  }
+  return best;
+}
 export function canMove(p:Pose){return walls.every(([x,y,X,Y])=>{const dx=X-x,dy=Y-y,t=Math.max(0,Math.min(1,((p.x-x)*dx+(p.y-y)*dy)/(dx*dx+dy*dy)));return Math.hypot(p.x-x-t*dx,p.y-y-t*dy)>19;});}
 export const route=[{x:100,y:380},{x:155,y:220},{x:210,y:95},{x:450,y:95},{x:760,y:95},{x:790,y:260},{x:760,y:400},{x:450,y:400},{x:100,y:380}];
 
@@ -87,3 +115,65 @@ export function safeVelocity(beams: Beam[], requested: number, braking = 440, la
 }
 export function occupancyProbability(logOdds:number) { return 1/(1+Math.exp(-logOdds)); }
 export function angleResidual(a:number,b:number) { return Math.atan2(Math.sin(a-b),Math.cos(a-b)); }
+
+// Fixed-step simulation: controller uses encoder-predicted SLAM pose, never
+// ground truth. The sensor is sampled every eight 60 Hz physics ticks.
+export const SLAM_DT=1/60;
+export const SLAM_SCAN_TICKS=8;
+export type DriveCommand={speed:number;turn:number};
+export function createCourtyardSimulation(seed=2026) {
+  const truth:Pose={...route[0],a:-1.2};
+  const random=()=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296;};
+  const map=new Float32Array(NX*NY),beams=noisyScan(truth,random);
+  integrate(map,truth,beams); // known initial pose, not subsequent ground truth
+  return {truth,estimate:{...truth},odometry:{...truth},biasedOdometry:{...truth},
+    scanPose:{...truth},map,beams,random,trail:[{...truth}] as Pose[],
+    waypoint:1,scans:0,steps:0,time:0,squaredError:0,linearVelocity:0,
+    angularVelocity:0,leftWheel:0,rightWheel:0,blockedSteps:0,limited:false};
+}
+export type CourtyardSimulation=ReturnType<typeof createCourtyardSimulation>;
+export function advanceCourtyardSimulation(sim:CourtyardSimulation,command?:DriveCommand) {
+  const dt=SLAM_DT;
+  let speed=0,turn=0;
+  if(command){speed=command.speed;turn=command.turn;}
+  else if(sim.waypoint<route.length){
+    const goal=route[sim.waypoint],p=sim.odometry;
+    const distance=Math.hypot(goal.x-p.x,goal.y-p.y);
+    if(distance<12)sim.waypoint++;
+    else{
+      const error=angleResidual(Math.atan2(goal.y-p.y,goal.x-p.x),p.a);
+      turn=Math.max(-4,Math.min(4,error*7));
+      speed=140*Math.max(0,Math.cos(error))*Math.min(1,distance/35)*Math.max(0,1-Math.abs(error)/.8);
+    }
+  }
+  const requested=speed;
+  speed=safeVelocity(sim.beams,speed);
+  sim.limited=Math.abs(speed-requested)>1;
+  sim.linearVelocity+=Math.max(-440*dt,Math.min(440*dt,speed-sim.linearVelocity));
+  sim.angularVelocity+=Math.max(-12*dt,Math.min(12*dt,turn-sim.angularVelocity));
+  const yawDelta=sim.angularVelocity*dt,requestedDistance=sim.linearVelocity*dt;
+  const next=advancePose(sim.truth,requestedDistance,yawDelta);
+  const moved=canMove(next)&&canMove(advancePose(sim.truth,requestedDistance/2,yawDelta/2));
+  sim.truth=moved?next:advancePose(sim.truth,0,yawDelta);
+  if(!moved){sim.linearVelocity=0;sim.blockedSteps++;}
+  const distance=moved?requestedDistance:0;
+  sim.biasedOdometry=advancePose(sim.biasedOdometry,distance*1.045,yawDelta*1.06);
+  sim.odometry=advancePose(sim.odometry,distance*1.012,yawDelta*1.018);
+  const wheels=wheelTravel(distance*SCENE_SCALE,yawDelta,.17,.72);
+  sim.leftWheel+=wheels.left;sim.rightWheel+=wheels.right;
+  sim.steps++;sim.time=sim.steps*dt;
+  if(sim.steps%SLAM_SCAN_TICKS!==0)return false;
+  sim.scanPose={...sim.truth};
+  sim.beams=noisyScan(sim.scanPose,sim.random);
+  sim.estimate=match(sim.map,sim.odometry,sim.beams);
+  sim.odometry={...sim.estimate};
+  integrate(sim.map,sim.estimate,sim.beams);
+  sim.trail.push({...sim.estimate});
+  if(sim.trail.length>180)sim.trail.shift();
+  sim.scans++;
+  sim.squaredError+=(sim.estimate.x-sim.truth.x)**2+(sim.estimate.y-sim.truth.y)**2;
+  return true;
+}
+export function courtyardRouteComplete(sim:CourtyardSimulation){
+  return sim.waypoint>=route.length&&Math.abs(sim.linearVelocity)<2&&Math.abs(sim.angularVelocity)<.05&&sim.scans>=12;
+}
