@@ -15,7 +15,7 @@ export function CampusFlight({enabled,intro,onComplete,onSkip}:{enabled:boolean;
   const scene=new THREE.Scene();scene.fog=new THREE.Fog(0x9cb6c5,35,100);const camera=new THREE.PerspectiveCamera(60,1,.1,180);
   scene.add(new THREE.HemisphereLight(0xfff3df,0x354c56,2.1));const sun=new THREE.DirectionalLight(0xffe6bf,3);sun.position.set(-15,30,10);sun.castShadow=true;sun.shadow.mapSize.set(1024,1024);sun.shadow.camera.left=-55;sun.shadow.camera.right=55;sun.shadow.camera.top=55;sun.shadow.camera.bottom=-55;sun.shadow.camera.far=100;sun.shadow.bias=-.0002;scene.add(sun);
   const mat=(color:number,metalness=0,roughness=.7)=>new THREE.MeshStandardMaterial({color,metalness,roughness});
-  const concrete=mat(0xb9c4c6),roof=mat(0x485d69),glass=mat(0x234a64,.65,.25),road=mat(0x42545b),grass=mat(0x597c68),metal=mat(0xe4e9ec,.7,.25),black=mat(0x172733,.4),glow=new THREE.MeshBasicMaterial({color:0x65ffed});
+  const concrete=mat(0xb9c4c6),roof=mat(0x485d69),glass=mat(0x234a64,.65,.25),road=mat(0x42545b),grass=mat(0x597c68);
   function box(w:number,h:number,d:number,x:number,y:number,z:number,m:THREE.Material,parent:THREE.Object3D=scene){const o=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),m);o.position.set(x,y,z);o.castShadow=h>.1;o.receiveShadow=true;parent.add(o);return o;}
   box(110,.25,110,0,-.15,0,grass);box(12,.04,90,0,0,0,road);box(85,.04,6,0,.01,6,road);
   const surfaces:THREE.Mesh[]=[];
