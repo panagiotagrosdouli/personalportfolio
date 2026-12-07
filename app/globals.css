@@ -358,5 +358,12 @@ html,body{background:var(--mode-paper);color:var(--mode-ink)}
 .clean-portfolio .pg-intro-bottom button{font:11px/1.4 var(--font-inter),Arial,sans-serif;letter-spacing:0}
 @media(max-width:600px){.clean-portfolio .pg-intro-bottom{align-items:flex-start;flex-direction:column}.clean-portfolio .pg-intro-bottom>div{width:100%;justify-content:space-between}.clean-portfolio .pg-intro-overlay{backdrop-filter:blur(1px)}}
 
+/* Keep the shared robotics scene legible as a real background subject. */
+.pg-campus-flight--ambient{opacity:.48}
+[data-theme="dark"] .pg-campus-flight--ambient{opacity:.54}
+.clean-portfolio .pg-intro-overlay{background:rgba(8,11,15,.34)!important;backdrop-filter:blur(.35px)}
+@media(max-width:700px){.pg-campus-flight--ambient{opacity:.30}[data-theme="dark"] .pg-campus-flight--ambient{opacity:.39}}
+@media(prefers-reduced-motion:reduce){.pg-campus-flight--ambient{opacity:.12}[data-theme="dark"] .pg-campus-flight--ambient{opacity:.16}}
+
 
 .clean-portfolio .pg-intro-reveal .pg-narration-caption{max-width:70ch;margin:4px auto 0;font:400 clamp(11px,1.35vw,15px)/1.55 var(--font-inter),Arial,sans-serif;color:#e0e5e1;letter-spacing:0}

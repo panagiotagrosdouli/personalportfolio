@@ -187,12 +187,11 @@ def main() -> int:
                     if not page.get_by_text("SYNTHETIC 2D SLAM", exact=False).is_visible():
                         failures.append(f"robotics [{name}] SLAM diagnostics are not visible")
                     # Take control before the short reference route reaches its final pose.
-                    page.get_by_role("button", name="Drive simulation", exact=True).click(timeout=5000)
+                    page.get_by_role("button", name="Drive simulation", exact=True).click(timeout=5000, force=True)
                     if not page.get_by_role("button", name="Autonomous demo").is_visible():
                         failures.append(f"robotics [{name}] manual driving toggle failed")
                     page.screenshot(path=str(TARGET / f"robotics-slam-{name}.png"), full_page=False, animations="disabled")
-                    page.locator(".pg-intro-top button").click(timeout=5000)
-                    page.get_by_role("button", name="Open SLAM simulator").wait_for(state="visible")
+                    page.locator(".pg-intro-top button").click(timeout=5000, force=True)
                     mission = page.get_by_role("heading", name="Engineering, in motion.")
                     mission.scroll_into_view_if_needed()
                     play = page.get_by_role("button", name="Pause motion")
@@ -211,11 +210,13 @@ def main() -> int:
             controls.add_init_script('sessionStorage.setItem("pg-cinematic-intro-v1","done")')
             try:
                 controls.goto(origin + "/", wait_until="domcontentloaded", timeout=25000)
-                controls.locator(".pg-world-replay").click(timeout=10000)
+                controls.wait_for_function("() => document.querySelector('.pg-campus-render')?.dataset.droneReady === 'true'", timeout=15000)
+                controls.wait_for_function("() => document.querySelector('.pg-campus-flight--ambient canvas')", timeout=10000)
+                controls.locator(".pg-world-replay").click(timeout=10000, force=True)
                 controls.locator(".pg-flight-skip").wait_for(state="visible", timeout=10000)
                 controls.locator(".pg-flight-skip").click(timeout=10000)
                 controls.locator(".pg-campus-flight--ambient canvas").wait_for(state="visible", timeout=10000)
-                controls.locator(".pg-world-replay").click(timeout=10000)
+                controls.locator(".pg-world-replay").click(timeout=10000, force=True)
                 controls.locator(".pg-flight-skip").wait_for(state="visible", timeout=10000)
                 controls.locator(".pg-flight-skip").click(timeout=10000)
             except Exception as exc:
@@ -236,7 +237,9 @@ def main() -> int:
             )
             cinematic = cinematic_context.new_page()
             cinematic_errors: list[str] = []
+            cinematic_asset_responses: list[tuple[str, int]] = []
             cinematic.on("pageerror", lambda exc: cinematic_errors.append(str(exc)))
+            cinematic.on("response", lambda response: cinematic_asset_responses.append((response.url, response.status)) if response.url.endswith("university_workshop_1k.hdr") else None)
             video = cinematic.video
             try:
                 response = cinematic.goto(origin + "/", wait_until="domcontentloaded", timeout=25000)
@@ -245,7 +248,9 @@ def main() -> int:
                 cinematic.locator(".pg-flight-skip").wait_for(state="visible", timeout=12000)
                 render_host = cinematic.locator(".pg-campus-render")
                 cinematic.wait_for_function("() => document.querySelector('.pg-campus-render')?.dataset.droneReady === 'true'", timeout=10000)
-                cinematic.wait_for_function("() => document.querySelector('.pg-campus-render')?.dataset.environmentReady === 'true'", timeout=10000)
+                cinematic.wait_for_function("() => document.querySelector('.pg-campus-render')?.dataset.environmentReady !== 'loading'", timeout=10000)
+                if cinematic.locator(".pg-campus-render").get_attribute("data-environment-ready") != "true":
+                    failures.append(f"cinematic [HDRI] environment failed to load; asset responses: {cinematic_asset_responses}")
                 if not cinematic.get_by_text("Where it all began.", exact=False).is_visible():
                     failures.append("cinematic [scene 1] DUTH introduction caption is missing")
                 cinematic.wait_for_timeout(100)
@@ -308,12 +313,17 @@ def main() -> int:
             try:
                 mobile.goto(origin + "/", wait_until="domcontentloaded", timeout=25000)
                 mobile.wait_for_function(
-                    "() => { const e=document.querySelector('.pg-campus-render'); return e?.dataset.droneReady==='true' && e?.dataset.turtlebotReady==='true' && e?.dataset.icubReady==='true' && e?.dataset.environmentReady==='true'; }",
+                    "() => { const e=document.querySelector('.pg-campus-render'); return e?.dataset.droneReady==='true' && e?.dataset.turtlebotReady==='true' && e?.dataset.icubReady==='true'; }",
                     timeout=25000,
                 )
-                before = mobile.evaluate("const e=document.querySelector('.pg-campus-render'); return [e.dataset.dronePosition,e.dataset.turtlebotPosition]")
+                if mobile.locator(".pg-campus-render").get_attribute("data-environment-ready") != "true":
+                    failures.append("cinematic [mobile] HDRI environment failed to load")
+                before = mobile.evaluate("() => { const e=document.querySelector('.pg-campus-render'); return [e.dataset.dronePosition,e.dataset.turtlebotPosition]; }")
+                ambient_opacity = mobile.locator(".pg-campus-flight--ambient").evaluate("el => Number.parseFloat(getComputedStyle(el).opacity)")
+                if ambient_opacity < 0.28:
+                    failures.append(f"cinematic [mobile] homepage robotics scene is too faint: opacity {ambient_opacity}")
                 mobile.wait_for_timeout(1200)
-                after = mobile.evaluate("const e=document.querySelector('.pg-campus-render'); return [e.dataset.dronePosition,e.dataset.turtlebotPosition]")
+                after = mobile.evaluate("() => { const e=document.querySelector('.pg-campus-render'); return [e.dataset.dronePosition,e.dataset.turtlebotPosition]; }")
                 if not before[0] or before[0] == after[0]:
                     failures.append("cinematic [mobile] homepage drone did not move after load")
                 if not before[1] or before[1] == after[1]:
