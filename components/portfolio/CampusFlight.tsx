@@ -305,6 +305,9 @@ export function CampusFlight({
     let disposed = false;
     let humanoid: ICubRig | undefined;
     let mobileRig: RobotRig | undefined;
+    element.dataset.droneReady = "loading";
+    element.dataset.icubReady = "loading";
+    element.dataset.turtlebotReady = "loading";
     let pointerX = 0;
     let slamPose: Pose | undefined;
     let slamActive = false;
@@ -336,10 +339,12 @@ export function CampusFlight({
 
         });
         drone.add(model);
+        element.dataset.droneReady = "true";
         modelReady = true;
       },
       undefined,
       () => {
+        element.dataset.droneReady = "false";
         modelReady = true;
         if (introMode.current) finish.current();
       },
@@ -357,7 +362,8 @@ export function CampusFlight({
         }
       });
       scene.add(rig.root);
-    }).catch(() => undefined);
+      element.dataset.icubReady = "true";
+    }).catch(() => { element.dataset.icubReady = "false"; });
 
     void loadTurtlebot3(basePath).then((rig) => {
       if (disposed) return;
@@ -372,11 +378,12 @@ export function CampusFlight({
       });
       robot.add(rig.root);
       robot.visible = true;
-    }).catch(() => undefined);
+      element.dataset.turtlebotReady = "true";
+    }).catch(() => { element.dataset.turtlebotReady = "false"; });
 
     const poseListener = (event: Event) => {
       const detail = (event as CustomEvent<Pose>).detail;
-      if (detail && Number.isFinite(detail.x) && Number.isFinite(detail.y) && Number.isFinite(detail.a)) slamPose = detail;
+      if (detail && Number.isFinite(detail.x) && Number.isFinite(detail.y) && Number.isFinite(detail.a)) {\n        slamPose = detail;\n        element.dataset.slamPose = `${detail.x.toFixed(2)},${detail.y.toFixed(2)},${detail.a.toFixed(2)}`;\n      }
     };
     const stateListener = (event: Event) => {
       slamActive = Boolean((event as CustomEvent<{ active: boolean }>).detail?.active);
@@ -546,6 +553,7 @@ export function CampusFlight({
         }
         pointGeometry.attributes.position.needsUpdate = true;
         pointGeometry.setDrawRange(0, pointCount);
+        element.dataset.pointCloudSamples = String(pointCount);
         rayGeometry.attributes.position.needsUpdate = true;
       }
       if (introMode.current) {
