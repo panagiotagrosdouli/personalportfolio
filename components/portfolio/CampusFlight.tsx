@@ -677,6 +677,35 @@ export function CampusFlight({
             facadeGroup.add(column);column.updateWorldMatrix(true,false);registerObstacle("reference-entry-column",column);surfaces.push(column);
           }
         }
+        // Study guide p.122 shows a road west of both buildings, turning
+        // around the south wing. This is a schematic alignment only:
+        // no surveyed road centerline or entrance gate has been obtained.
+        const planBounds=new THREE.Box3().setFromObject(mesh);
+        const roadWest=planBounds.min.x-7;
+        const roadSouth=planBounds.max.z+9;
+        const roadNorth=planBounds.min.z-10;
+        const roadPath=new THREE.CatmullRomCurve3([
+          new THREE.Vector3(roadWest,.035,roadNorth),
+          new THREE.Vector3(roadWest,.035,(roadNorth+roadSouth)/2),
+          new THREE.Vector3(roadWest,.035,roadSouth-9),
+          new THREE.Vector3(roadWest+8,.035,roadSouth),
+          new THREE.Vector3(planBounds.max.x-8,.035,roadSouth),
+          new THREE.Vector3(planBounds.max.x+5,.035,roadSouth-12)
+        ]);
+        const roadSamples=roadPath.getPoints(96);
+        const roadVertices:number[]=[],roadIndices:number[]=[];
+        for(let i=0;i<roadSamples.length;i++){
+          const p=roadSamples[i],t=roadPath.getTangent(i/96);
+          for(const side of [-1,1])roadVertices.push(p.x-side*t.z*3.1,p.y,p.z+side*t.x*3.1);
+          if(i<96){const k=i*2;roadIndices.push(k,k+2,k+1,k+1,k+2,k+3);}
+        }
+        const roadGeometry=new THREE.BufferGeometry();
+        roadGeometry.setAttribute("position",new THREE.Float32BufferAttribute(roadVertices,3));
+        roadGeometry.setIndex(roadIndices);roadGeometry.computeVertexNormals();
+        const accessRoad=new THREE.Mesh(roadGeometry,new THREE.MeshStandardMaterial({color:0x666762,roughness:.97,side:THREE.DoubleSide}));
+        accessRoad.name="Illustrative road alignment from official site diagram";
+        accessRoad.receiveShadow=true;scene.add(accessRoad);surfaces.push(accessRoad);
+        element.dataset.roadGeometry="study-guide-schematic";
         element.dataset.facadeGeometry="reference-inspired-unmeasured";
         const groundExtent=Math.max(110,bounds.getSize(new THREE.Vector2()).length()*2+40);
         box(groundExtent,.15,groundExtent,-groundExtent/4,-.23,0,grass);
