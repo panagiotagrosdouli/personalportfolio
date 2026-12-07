@@ -288,7 +288,7 @@ def main() -> int:
                     }""")
                     if not opened:
                         failures.append(f"robotics [{name}] portfolio shortcut disappeared before activation")
-                    page.get_by_role("button", name="Meet me").wait_for(state="visible")
+                    page.get_by_role("button", name="Open portfolio profile guide").wait_for(state="visible")
                     mission = page.get_by_role("heading", name="Engineering, in motion.")
                     mission.scroll_into_view_if_needed()
                     play = page.get_by_role("button", name="Pause motion")
