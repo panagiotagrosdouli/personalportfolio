@@ -79,8 +79,14 @@ def assert_scene_clear(page, stage: str, failures: list[str]) -> None:
 
 
 def dismiss_initial_intro(page) -> None:
-    """Verify that the first visit exposes the profile without launching a tour."""
+    """Dismiss the automatic first-visit experience for independent page checks."""
     page.wait_for_function("() => document.documentElement.dataset.cinematicIntroReady === 'true'", timeout=10000)
+    if page.get_by_role("dialog", name="A journey through robotics").is_visible():
+        page.get_by_role("button", name="Continue to portfolio").click()
+    elif page.locator(".pg-campus-flight .pg-flight-skip, .pg-opening-cover .pg-flight-skip").count():
+        page.locator(".pg-campus-flight .pg-flight-skip, .pg-opening-cover .pg-flight-skip").last.click()
+    elif page.locator(".pg-intro-overlay").count():
+        page.get_by_role("button", name="Continue to portfolio").click()
     page.get_by_role("heading", name="Panagiota Grosdouli", exact=True).wait_for(state="visible", timeout=10000)
     page.wait_for_function("() => !document.querySelector('.pg-campus-render,.pg-intro-overlay,.pg-reduced-summary')", timeout=10000)
 
@@ -309,15 +315,15 @@ def main() -> int:
                     page.close()
             # Verify that replay remounts the full experience and Skip unmounts it.
             controls = browser.new_page(viewport={"width": 1280, "height": 800}, reduced_motion="no-preference")
-            controls.add_init_script('try{if(!sessionStorage.getItem("pg-intro-audit-reset")){localStorage.removeItem("pg-cinematic-intro-v1");sessionStorage.setItem("pg-intro-audit-reset","1")}}catch{}')
+            controls.add_init_script('try{if(!sessionStorage.getItem("pg-intro-audit-reset")){localStorage.removeItem("pg-cinematic-intro-v2");sessionStorage.setItem("pg-intro-audit-reset","1")}}catch{}')
             try:
                 controls.goto(origin + "/", wait_until="domcontentloaded", timeout=25000)
-                dismiss_initial_intro(controls)
-                controls.locator("#world-replay").click()
-                controls.locator(".pg-flight-skip").wait_for(state="visible", timeout=12000)
+                controls.locator(".pg-campus-flight .pg-flight-skip").wait_for(state="visible", timeout=25000)
+                controls.locator(".pg-campus-flight .pg-campus-caption p").wait_for(state="visible", timeout=10000)
+                controls.wait_for_function("() => document.querySelector('.pg-campus-render')?.dataset.storyScene === 'takeoff'", timeout=25000)
                 controls.locator(".pg-flight-skip").evaluate("el => el.click()")
                 controls.wait_for_function("() => !document.querySelector('.pg-campus-render')", timeout=5000)
-                if controls.evaluate("localStorage.getItem('pg-cinematic-intro-v1')") != "done":
+                if controls.evaluate("localStorage.getItem('pg-cinematic-intro-v2')") != "done":
                     failures.append("cinematic [first-visit] completion was not persisted")
                 controls.reload(wait_until="domcontentloaded", timeout=25000)
                 controls.wait_for_function("() => document.documentElement.dataset.cinematicIntroReady === 'true'", timeout=10000)
@@ -363,7 +369,7 @@ def main() -> int:
                 record_video_dir=str(video_dir),
                 record_video_size={"width": 1280, "height": 720},
             )
-            cinematic_context.add_init_script('try{localStorage.removeItem("pg-cinematic-intro-v1")}catch{}')
+            cinematic_context.add_init_script('try{localStorage.removeItem("pg-cinematic-intro-v2")}catch{}')
             # Record actual rendered states in the page, independently of slow CI
             # screenshots and Playwright round trips. Each checkpoint is retained.
             cinematic_context.add_init_script("""(() => {
@@ -426,10 +432,9 @@ def main() -> int:
                 response = cinematic.goto(origin + "/", wait_until="domcontentloaded", timeout=25000)
                 if not response or response.status != 200:
                     failures.append("cinematic [desktop] homepage did not return HTTP 200")
-                dismiss_initial_intro(cinematic)
-                cinematic.locator("#world-replay").click()
-                cinematic.locator(".pg-flight-skip").wait_for(state="visible", timeout=25000)
-                cinematic.screenshot(path=str(TARGET / "00-opt-in-introduction.png"), full_page=False)
+                cinematic.locator(".pg-campus-flight .pg-flight-skip").wait_for(state="visible", timeout=25000)
+                cinematic.locator(".pg-campus-flight .pg-campus-caption p").wait_for(state="visible", timeout=10000)
+                cinematic.screenshot(path=str(TARGET / "00-auto-introduction.png"), full_page=False)
                 # The authentic photo now lives in a reference dialog, not the animation.
                 cinematic.get_by_role("button", name="Environment references").click(timeout=25000)
                 reference = cinematic.get_by_role("dialog", name="Electrical and Computer Engineering · Xanthi")
@@ -512,7 +517,7 @@ def main() -> int:
                     drone: host?.dataset.droneReady || 'missing', humanoid: host?.dataset.icubReady || 'missing',
                     greeting: host?.dataset.humanoidGreeting || 'missing',
                     scene: host?.dataset.storyScene || 'none', stage: host?.dataset.storyStage || 'none',
-                    environment: host?.dataset.environmentReady || 'missing', telemetry: host ? {...host.dataset} : null, storage: localStorage.getItem('pg-cinematic-intro-v1')};
+                    environment: host?.dataset.environmentReady || 'missing', telemetry: host ? {...host.dataset} : null, storage: localStorage.getItem('pg-cinematic-intro-v2')};
                 }""")
                 failures.append(f"cinematic [desktop] checkpoint {key} interaction exception: {exc}; captured: {list(partial_evidence)}; state: {state}; assets: {cinematic_asset_responses}; failed requests: {cinematic_request_failures[:12]}; errors: {cinematic_errors[:2]}")
             finally:
@@ -581,8 +586,6 @@ def main() -> int:
             reduced = browser.new_page(viewport={"width": 390, "height": 844}, reduced_motion="reduce")
             try:
                 reduced.goto(origin + "/", wait_until="domcontentloaded", timeout=25000)
-                dismiss_initial_intro(reduced)
-                reduced.locator("#world-replay").click()
                 reduced.get_by_role("dialog", name="A journey through robotics").wait_for(state="visible", timeout=8000)
                 if reduced.locator(".pg-campus-render, .pg-campus-flight").count():
                     failures.append("cinematic [reduced-motion] 3D renderer started despite reduced-motion preference")
@@ -610,14 +613,12 @@ def main() -> int:
             """)
             try:
                 fallback.goto(origin + "/", wait_until="domcontentloaded", timeout=25000)
-                dismiss_initial_intro(fallback)
-                fallback.get_by_text("Interactive 3D is unavailable in this browser.").wait_for(state="visible", timeout=8000)
-                fallback.get_by_role("img", name="White humanoid robot companion").wait_for(state="visible", timeout=1000)
-                fallback.locator("#world-replay").click()
-                fallback.get_by_role("heading", name="Understanding the world").wait_for(state="visible", timeout=12000)
+                fallback.get_by_role("heading", name="Understanding the world").wait_for(state="visible", timeout=25000)
                 fallback.screenshot(path=str(TARGET / "07-webgl-fallback.png"), full_page=False)
                 fallback.get_by_role("button", name="Continue to portfolio").click()
                 fallback.wait_for_function("() => !document.querySelector('.pg-campus-render')", timeout=5000)
+                fallback.get_by_text("Interactive 3D is unavailable in this browser.").wait_for(state="visible", timeout=8000)
+                fallback.get_by_role("img", name="White humanoid robot companion").wait_for(state="visible", timeout=1000)
             except Exception as exc:
                 failures.append(f"cinematic [WebGL-fallback] interaction exception: {exc}")
             finally:

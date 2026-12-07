@@ -603,3 +603,10 @@ html[data-profile-handoff="true"] .pg-narrative-hero{opacity:0;transform:transla
 .pg-intro-overlay .pg-live-map{border:1px solid #6f9ca5;box-shadow:0 12px 35px #06141b55}
 .pg-intro-overlay .pg-camera-panel button[aria-pressed=true]{background:#e5f4f2;color:#132b31;border-color:#94c8c6}
 @media(max-width:600px){.clean-portfolio .pg-profile-portrait img{outline-offset:3px}.clean-portfolio .clean-projects-body .clean-section h2{text-wrap:initial}.pg-intro-overlay .pg-camera-panel button{min-height:40px}}
+
+/* Keep the opening narrative on screen during lazy loading, behind the actual live flight. */
+.pg-opening-cover{position:fixed;inset:0;z-index:9995;background:#11191c;color:#f5f5f0}
+.pg-opening-cover .pg-campus-caption{padding:clamp(24px,5vw,72px);max-width:760px;background:none}
+.pg-opening-cover .pg-campus-caption>strong{font-family:var(--font-inter),Arial,sans-serif;font-size:clamp(28px,4vw,54px);letter-spacing:-.04em}
+body:has(.pg-opening-cover),body:has(.pg-campus-flight){overflow:hidden}
+.pg-opening-cover:has(~.pg-campus-flight){display:none}
