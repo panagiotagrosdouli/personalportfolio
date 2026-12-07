@@ -1,5 +1,5 @@
 import {describe,it,expect} from "vitest";
-import {sceneToMap,routeIntersectsFootprint,safeVelocity,occupancyProbability,angleResidual,mapToScene,route,createCourtyardSimulation,advanceCourtyardSimulation,courtyardRouteComplete,SLAM_DT,advancePose,wheelTravel,noisyScan,ray,scan,integrate,match,index,canMove,cameraFrame,scanSupport,scanObservability,NX,NY} from "./portfolioSlam";
+import {simulationDiagnostics,sceneToMap,routeIntersectsFootprint,safeVelocity,occupancyProbability,angleResidual,mapToScene,route,createCourtyardSimulation,advanceCourtyardSimulation,courtyardRouteComplete,SLAM_DT,advancePose,wheelTravel,noisyScan,ray,scan,integrate,match,index,canMove,cameraFrame,scanSupport,scanObservability,NX,NY} from "./portfolioSlam";
 describe("portfolio simulator",()=>{
  it("returns nearest wall intersection",()=>{const b=ray({x:100,y:100,a:Math.PI},0);expect(b.hit).toBe(true);expect(b.r).toBeCloseTo(60);});
  it("updates free space and occupied endpoints",()=>{const map=new Float32Array(NX*NY);integrate(map,{x:100,y:100,a:Math.PI},[{a:0,r:60,hit:true}]);expect(map[index(80,100)]).toBeLessThan(0);expect(map[index(40,100)]).toBeGreaterThan(0);});
@@ -87,4 +87,9 @@ it("round-trips local coordinates and detects a mapped obstruction on the route"
  expect(q.x).toBeCloseTo(100);expect(q.y).toBeCloseTo(380);
  expect(routeIntersectsFootprint([[90,370],[110,370],[110,390],[90,390]])).toBe(true);
  expect(routeIntersectsFootprint([[400,200],[500,200],[500,300],[400,300]])).toBe(false);
+});
+
+it("reports reproducible finite metrics in the shared simulation frame",()=>{
+ const run=()=>{const sim=createCourtyardSimulation(2026);for(let n=0;n<600;n++)advanceCourtyardSimulation(sim);return simulationDiagnostics(sim);};
+ const a=run();expect(a).toEqual(run());expect(a.samples).toBeGreaterThan(0);expect(a.positionRmse).toBeGreaterThanOrEqual(0);expect(Object.values(a).every(Number.isFinite)).toBe(true);
 });

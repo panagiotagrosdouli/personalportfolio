@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { createCourtyardSimulation, advanceCourtyardSimulation, courtyardRouteComplete, SLAM_DT, occupancyProbability, route, cameraFrame, W, H, CELL, NX, NY } from "@/lib/portfolioSlam";
+import { createCourtyardSimulation, advanceCourtyardSimulation, courtyardRouteComplete, SLAM_DT, SCENE_SCALE, simulationDiagnostics, occupancyProbability, route, cameraFrame, W, H, CELL, NX, NY } from "@/lib/portfolioSlam";
 import dynamic from "next/dynamic";
 
 const CampusFlight = dynamic(() => import("./CampusFlight").then(module => module.CampusFlight), { ssr: false });
@@ -39,7 +39,7 @@ export function RobotIntro() {
   const engineeringRef = useRef(false);
   const doneAtRef = useRef(0);
   const flightPending = useRef(false);
-  const [stats, setStats] = useState({ scans: 0, cells: 0, error: 0, drift: 0, edges: 0, velocity: 0, limited: false, rmse: 0, waypoint: 0, simTime: 0, blocked: 0, support: 0, observability: 0, recovery: 0, recovering: false });
+  const [stats, setStats] = useState({ scans: 0, cells: 0, error: 0, drift: 0, edges: 0, velocity: 0, limited: false, rmse: 0, baselineRmse: 0, headingRmse: 0, waypoint: 0, simTime: 0, blocked: 0, support: 0, observability: 0, recovery: 0, recovering: false });
   const keys = useRef(new Set<string>());
   const manualRef = useRef(false);
   const summaryClose = useRef<HTMLButtonElement>(null);
@@ -83,7 +83,7 @@ export function RobotIntro() {
       doneAtRef.current = 0;
       setManual(false);
       setEngineering(false);
-      setStats({ scans: 0, cells: 0, error: 0, drift: 0, edges: 0, velocity: 0, limited: false, rmse: 0, waypoint: 0, simTime: 0, blocked: 0, support: 0, observability: 0, recovery: 0, recovering: false });
+      setStats({ scans: 0, cells: 0, error: 0, drift: 0, edges: 0, velocity: 0, limited: false, rmse: 0, baselineRmse: 0, headingRmse: 0, waypoint: 0, simTime: 0, blocked: 0, support: 0, observability: 0, recovery: 0, recovering: false });
       setStage(0);
       keys.current.clear();
       setSummary(false);
@@ -104,7 +104,7 @@ export function RobotIntro() {
       setManual(true);
       setEngineering(false);
       keys.current.clear();
-      setStats({ scans: 0, cells: 0, error: 0, drift: 0, edges: 0, velocity: 0, limited: false, rmse: 0, waypoint: 0, simTime: 0, blocked: 0, support: 0, observability: 0, recovery: 0, recovering: false });
+      setStats({ scans: 0, cells: 0, error: 0, drift: 0, edges: 0, velocity: 0, limited: false, rmse: 0, baselineRmse: 0, headingRmse: 0, waypoint: 0, simTime: 0, blocked: 0, support: 0, observability: 0, recovery: 0, recovering: false });
       setStage(0);
       setSummary(false);
       setFlight(false);
@@ -211,7 +211,7 @@ export function RobotIntro() {
       }
       if(sim.time-lastTelemetry>=.25||(nextStage===3&&lastTelemetry<sim.time)){
         lastTelemetry=sim.time;
-        setStats({scans:sim.scans,cells:observedCells,error:Math.hypot(estimate.x-sim.scanPose.x,estimate.y-sim.scanPose.y),drift:Math.hypot(biasedOdometry.x-truth.x,biasedOdometry.y-truth.y),edges:edgeCount,velocity:sim.linearVelocity,limited:sim.limited,rmse:Math.sqrt(sim.squaredError/Math.max(1,sim.scans)),waypoint:Math.min(sim.waypoint-1,route.length-1),simTime:sim.time,blocked:sim.blockedSteps,support:sim.scanSupport,observability:sim.observability,recovery:sim.recoveryAttempts,recovering:sim.recoveryTicks>0});
+        setStats({scans:sim.scans,cells:observedCells,error:Math.hypot(estimate.x-sim.scanPose.x,estimate.y-sim.scanPose.y),drift:Math.hypot(biasedOdometry.x-truth.x,biasedOdometry.y-truth.y),edges:edgeCount,velocity:sim.linearVelocity,limited:sim.limited,rmse:simulationDiagnostics(sim).positionRmse,baselineRmse:simulationDiagnostics(sim).baselineRmse,headingRmse:simulationDiagnostics(sim).headingRmseDeg,waypoint:Math.min(sim.waypoint-1,route.length-1),simTime:sim.time,blocked:sim.blockedSteps,support:sim.scanSupport,observability:sim.observability,recovery:sim.recoveryAttempts,recovering:sim.recoveryTicks>0});
       }
 
       if (mapDirty && occupancyContext) {
@@ -351,7 +351,7 @@ export function RobotIntro() {
     setAutomatic(false);
     manualRef.current = enabled;
     doneAtRef.current = 0;
-    if(!enabled){setStage(0);setRun(value=>value+1);setStats({scans:0,cells:0,error:0,drift:0,edges:0,velocity:0,limited:false,rmse:0,waypoint:0,simTime:0,blocked:0,support:0,observability:0,recovery:0,recovering:false});}
+    if(!enabled){setStage(0);setRun(value=>value+1);setStats({scans:0,cells:0,error:0,drift:0,edges:0,velocity:0,limited:false,rmse:0,baselineRmse:0,headingRmse:0,waypoint:0,simTime:0,blocked:0,support:0,observability:0,recovery:0,recovering:false});}
     setManual(enabled);
     keys.current.clear();
   };
@@ -396,10 +396,13 @@ export function RobotIntro() {
       {engineering && <>
         <div className="pg-telemetry" aria-label="Live simulation diagnostics">
           <div><span>MAP OBSERVED</span><strong>{(stats.cells / (NX * NY) * 100).toFixed(1)}%</strong></div>
-          <div><span>SLAM POSITION ERROR</span><strong>{stats.error.toFixed(1)} u</strong></div>
-          <div><span>ODOMETRY BASELINE ERROR</span><strong>{stats.drift.toFixed(1)} u</strong></div>
+          <div><span>SLAM POSITION ERROR</span><strong>{(stats.error*SCENE_SCALE).toFixed(3)} m*</strong></div>
+          <div><span>ODOMETRY BASELINE ERROR</span><strong>{(stats.drift*SCENE_SCALE).toFixed(3)} m*</strong></div>
           <div><span>SOBEL EDGE PIXELS</span><strong>{stats.edges}</strong></div>
-          <div><span>TRAJECTORY RMSE</span><strong>{stats.rmse.toFixed(2)} u</strong></div>
+          <div><span>SLAM POSITION RMSE</span><strong>{stats.rmse.toFixed(3)} m*</strong></div>
+           <div><span>ODOMETRY POSITION RMSE</span><strong>{stats.baselineRmse.toFixed(3)} m*</strong></div>
+           <div><span>HEADING RMSE</span><strong>{stats.headingRmse.toFixed(2)}°</strong></div>
+           <div><span>SCAN SAMPLES</span><strong>{stats.scans}</strong></div>
           <div><span>LINEAR SPEED</span><strong>{stats.velocity.toFixed(1)} u/s</strong></div>
           <div><span>LiDAR BRAKING</span><strong>{stats.limited ? "LIMITING" : "CLEAR"}</strong></div>
           <div><span>ROUTE PROGRESS</span><strong>{stats.waypoint}/{route.length-1}</strong></div>
@@ -409,7 +412,7 @@ export function RobotIntro() {
           <div><span>RECOVERY ATTEMPTS</span><strong>{stats.recovery}{stats.recovering ? " · TURNING" : ""}</strong></div>
           <div><span>SIMULATION TIME</span><strong>{stats.simTime.toFixed(1)} s</strong></div>
         </div>
-        <p className="pg-sim-legend">Map and pose marker: SLAM estimate · white outline: simulated ground truth · amber: biased odometry baseline. Units are simulator units (1 u = 0.012 m in the illustrative rendering scale, not a surveyed distance); camera imagery is synthetic. The 3D TurtleBot shows simulated ground truth; the map marker shows the estimated pose. Cyan 3D rays show noisy LiDAR measurements in the shared courtyard geometry, inspired by a campus photograph; dimensions are illustrative.</p>
+        <p className="pg-sim-legend">Map and pose marker: SLAM estimate · white outline: simulated ground truth · amber: biased odometry baseline. * Metres use the illustrative rendering scale (1 u = 0.012 m), not surveyed distances. RMSE is sampled at scan updates in the known initial frame. The biased odometry baseline has deliberately larger drift; this is a demonstration, not a controlled comparison of identical odometry inputs. Camera imagery is synthetic. The 3D TurtleBot shows simulated ground truth; the map marker shows the estimated pose. Cyan 3D rays show noisy LiDAR measurements in the shared courtyard geometry, inspired by a campus photograph; dimensions are illustrative.</p>
       </>}
       {stage!==3 && <div className="pg-camera-panel" aria-label="SLAM camera controls">
         <span>CAMERA VIEW</span>
