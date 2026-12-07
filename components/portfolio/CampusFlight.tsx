@@ -128,6 +128,7 @@ export function CampusFlight({
   const skipButton = useRef<HTMLButtonElement>(null);
   const storyMarker = useRef<HTMLSpanElement>(null);
   const photoRef=useRef<HTMLElement>(null);
+  const referenceDialog=useRef<HTMLDialogElement>(null);
   const [pilot,setPilot]=useState(false);
   const pilotRef=useRef(false);
   const [flightCamera,setFlightCamera]=useState("follow");
@@ -897,7 +898,7 @@ export function CampusFlight({
     const pilotCandidate=new THREE.Vector3();
     const pilotBounds=new THREE.Box3();
     const keyDown=(event:KeyboardEvent)=>{
-      if(!introMode.current||!pilotRef.current||event.altKey||event.ctrlKey||event.metaKey)return;
+      if(referenceDialog.current?.open||!introMode.current||!pilotRef.current||event.altKey||event.ctrlKey||event.metaKey)return;
       if(event.target instanceof HTMLElement&&event.target.closest("input,textarea,select,[contenteditable=true]"))return;
       const key=event.key.toLowerCase();
       if(["w","a","s","d","q","e","arrowup","arrowdown","arrowleft","arrowright"," "].includes(key)){event.preventDefault();flightKeys.current.add(key);}
@@ -975,7 +976,7 @@ export function CampusFlight({
         // scene. The GLB load must never consume the takeoff or hide its subject.
         const photoFinished=photoGate(now,ambientStart);
         if (!start && photoFinished && modelReady && (element.dataset.environmentReady !== "loading" || now - ambientStart > 4000)) start = now;
-        if (start && motionAllowed && !pilotRef.current) {
+        if (start && motionAllowed && !pilotRef.current && !referenceDialog.current?.open) {
           if (lastFlightFrame) flightElapsed += Math.max(0, now - lastFlightFrame);
           lastFlightFrame = now;
         }
@@ -987,7 +988,7 @@ export function CampusFlight({
         if (storyMarker.current) storyMarker.current.textContent = progress < 0.48 ? "01 / THE BEGINNING" : "02 / PERCEIVE";
         if(!pilotRef.current){
           if(previouslyManual){surveyVelocity.copy(pilotVelocity);pilotInitialized=false;previouslyManual=false;}
-          if(start && motionAllowed && flightElapsed > 700 && surveyIndex < surveyRoute.length){
+          if(start && motionAllowed && !referenceDialog.current?.open && flightElapsed > 700 && surveyIndex < surveyRoute.length){
             surveyDelta.subVectors(surveyRoute[surveyIndex],drone.position);
             const distance=surveyDelta.length();
             if(distance < 0.18 && surveyVelocity.length() < 0.4){
@@ -1008,7 +1009,7 @@ export function CampusFlight({
           }
           element.dataset.surveyWaypoint=String(surveyIndex-1);
           element.dataset.surveyBlocked=String(surveyBlocked);
-        }else if(photoFinished&&modelReady){
+        }else if(photoFinished&&modelReady&&!referenceDialog.current?.open){
           previouslyManual=true;
           if(!pilotInitialized){pilotInitialized=true;pilotYaw=drone.rotation.y;pilotVelocity.copy(surveyVelocity);}
           const keys=flightKeys.current;
@@ -1340,7 +1341,22 @@ export function CampusFlight({
         <p>Where it all began. Kimmeria campus, Xanthi — actual aerial photography and a reconstructed quadrotor scene.</p>
         <small>Actual campus photograph precedes a simulated 3D flight and LiDAR on approximate geometry</small>
       </div>
+      {intro && <dialog ref={referenceDialog} aria-labelledby="campus-reference-title" onClose={()=>flightKeys.current.clear()} style={{width:"min(92vw, 900px)",maxHeight:"86dvh",overflow:"auto",background:"#f5f4ef",color:"#222",border:"1px solid #aaa",borderRadius:8,padding:20}}>
+        <button type="button" onClick={()=>referenceDialog.current?.close()} style={{float:"right"}}>Return to simulation</button>
+        <h2 id="campus-reference-title">The real Kimmeria campus</h2>
+        <p>Original photographs, not rendered or AI-generated. The interactive 3D environment is an approximate reconstruction, not a measured digital twin.</p>
+        <figure style={{margin:"16px 0"}}>
+          <Image src={photoSrc} alt="Kimmeria campus aerial photograph, with Electrical and Computer Engineering in the right background" width={3829} height={1934} unoptimized style={{width:"100%",height:"auto"}} />
+          <figcaption>Gepsimos, September 2026 · <a href="https://commons.wikimedia.org/wiki/File:Democritus_University_of_Thrace_buildings_in_Xanthi.jpg" target="_blank" rel="noreferrer">Original photograph</a> · <a href="https://creativecommons.org/publicdomain/zero/1.0/" target="_blank" rel="noreferrer">CC0 1.0</a></figcaption>
+        </figure>
+        <figure style={{margin:"16px 0"}}>
+          <Image src="https://upload.wikimedia.org/wikipedia/commons/c/cc/Xanthi_university_campus.jpg" alt="Real campus roadside, grass, trees and mountain landscape near the Civil Engineering department" width={1600} height={720} unoptimized loading="lazy" style={{width:"100%",height:"auto"}} />
+          <figcaption>Efsevia Makri · campus landscape reference, not an identified ECE facade · <a href="https://commons.wikimedia.org/wiki/File:Xanthi_university_campus.jpg" target="_blank" rel="noreferrer">Original unmodified photograph</a> · <a href="https://creativecommons.org/licenses/by-sa/3.0/" target="_blank" rel="noreferrer">CC BY-SA 3.0</a></figcaption>
+        </figure>
+        <p><a href="https://www.ee.duth.gr/en/the-department/facilities/" target="_blank" rel="noreferrer">Official ECE facilities and building layouts</a></p>
+      </dialog>}
       {intro && flightReady && <aside className="pg-flight-console" aria-label="Drone flight controls">
+        <button type="button" onClick={()=>{flightKeys.current.clear();referenceDialog.current?.showModal();}}>View real campus photographs</button>
         {!pilot ? <button type="button" onClick={takeControl}>Explore campus · Fly the drone</button> : <>
           <strong>MANUAL FLIGHT</strong><span aria-live="off">{flightHud}</span>
           <button type="button" onClick={()=>{flightKeys.current.clear();pilotRef.current=false;setPilot(false);}}>Resume autonomous survey</button>
