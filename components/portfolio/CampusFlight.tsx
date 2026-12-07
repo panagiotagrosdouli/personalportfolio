@@ -187,7 +187,6 @@ export function CampusFlight({
       new THREE.MeshStandardMaterial({ color, metalness, roughness });
     const concrete = material(0xb9c4c6);
     const roof = material(0x485d69);
-    const glass = material(0x234a64, 0.65, 0.25);
     const road = material(0x42545b);
     const grass = material(0x597c68);
     const box = (
@@ -241,8 +240,14 @@ export function CampusFlight({
     concreteTexture.wrapT = THREE.RepeatWrapping;
     concreteTexture.repeat.set(4, 2);
     const labWall = new THREE.MeshStandardMaterial({ color: 0xffffff, map: concreteTexture, bumpMap: concreteTexture, bumpScale: 0.006, roughness: 0.83 });
+    concrete.map = concreteTexture.clone();
+    concrete.map.repeat.set(7, 5);
+    concrete.bumpMap = concrete.map;
+    concrete.bumpScale = 0.008;
+    concrete.needsUpdate = true;
     const labFloor = new THREE.MeshStandardMaterial({ color: 0x929996, map: concreteTexture, bumpMap: concreteTexture, bumpScale: 0.012, metalness: 0.08, roughness: 0.72 });
     const labGlass = new THREE.MeshPhysicalMaterial({ color: 0x45646a, metalness: 0.24, roughness: 0.18, transmission: 0.12, transparent: true, opacity: 0.7, side: THREE.DoubleSide });
+    const facadeGlass = new THREE.MeshPhysicalMaterial({ color: 0x7f989b, metalness: 0.34, roughness: 0.21, transmission: 0.08, transparent: true, opacity: 0.78 });
     const labSteel = material(0x687579, 0.68, 0.34);
     const floorPlane = new THREE.Mesh(new THREE.PlaneGeometry(11.8, 6.8), labFloor);
     floorPlane.rotation.x = -Math.PI / 2;
@@ -281,27 +286,65 @@ export function CampusFlight({
     box(0.16, 0.09, 6.8, 5.86, 3.43, 0, labSteel, lab);
 
     const surfaces: THREE.Mesh[] = [];
+    const windowPanes: THREE.Matrix4[] = [];
+    const windowFrames: THREE.Matrix4[] = [];
+    const windowObject = new THREE.Object3D();
+    const addWindowPart = (target: THREE.Matrix4[], x: number, y: number, z: number, width: number, height: number, depth: number, rotationY: number) => {
+      windowObject.position.set(x, y, z);
+      windowObject.rotation.set(0, rotationY, 0);
+      windowObject.scale.set(width, height, depth);
+      windowObject.updateMatrix();
+      target.push(windowObject.matrix.clone());
+    };
     for (const [x, z, width, depth, height] of [
-      [-13, -8, 17, 13, 6],
-      [14, -12, 18, 14, 8],
-      [-15, 12, 16, 12, 5],
-      [14, 16, 17, 12, 6],
-      [-29, -15, 10, 14, 4],
-      [31, 6, 10, 15, 5],
+      [-13, -8, 17, 13, 12],
+      [14, -12, 18, 14, 14],
+      [-15, 12, 16, 12, 10],
+      [14, 16, 17, 12, 13],
+      [-29, -15, 10, 14, 11],
+      [31, 6, 10, 15, 12],
     ]) {
       const building = box(width, height, depth, x, height / 2, z, concrete);
       surfaces.push(building, box(width + 0.3, 0.3, depth + 0.3, x, height + 0.15, z, roof));
-      for (let floor = 1; floor < height; floor += 1.4) {
-        for (let offset = -width / 2 + 1; offset < width / 2 - 1; offset += 2) {
-          box(1.25, 0.78, 0.05, x + offset, floor, z + depth / 2 + 0.03, glass);
-          box(1.25, 0.78, 0.05, x + offset, floor, z - depth / 2 - 0.03, glass);
+      box(width + 0.42, 0.32, depth + 0.42, x, 0.16, z, material(0x899195, 0.08, 0.82));
+      const floors = Math.floor(height / 2.8);
+      for (let floor = 0; floor < floors; floor += 1) {
+        const windowY = 1.35 + floor * 2.8;
+        for (let offset = -width / 2 + 1.7; offset < width / 2 - 1.2; offset += 2.65) {
+          for (const sign of [-1, 1]) {
+            const frontZ = z + sign * (depth / 2 + 0.045);
+            addWindowPart(windowPanes, x + offset, windowY, frontZ, 1.36, 1.45, 0.08, 0);
+            const frameZ = frontZ + sign * 0.045;
+            addWindowPart(windowFrames, x + offset, windowY - 0.74, frameZ, 1.48, 0.07, 0.09, 0);
+            addWindowPart(windowFrames, x + offset, windowY + 0.74, frameZ, 1.48, 0.07, 0.09, 0);
+            addWindowPart(windowFrames, x + offset - 0.74, windowY, frameZ, 0.07, 1.48, 0.09, 0);
+            addWindowPart(windowFrames, x + offset + 0.74, windowY, frameZ, 0.07, 1.48, 0.09, 0);
+          }
         }
-        for (let offset = -depth / 2 + 1; offset < depth / 2 - 1; offset += 2) {
-          box(0.05, 0.78, 1.25, x + width / 2 + 0.03, floor, z + offset, glass);
-          box(0.05, 0.78, 1.25, x - width / 2 - 0.03, floor, z + offset, glass);
+        for (let offset = -depth / 2 + 1.5; offset < depth / 2 - 1; offset += 2.7) {
+          for (const sign of [-1, 1]) {
+            const sideX = x + sign * (width / 2 + 0.045);
+            const paneRotation = Math.PI / 2;
+            addWindowPart(windowPanes, sideX, windowY, z + offset, 1.36, 1.45, 0.08, paneRotation);
+            const frameX = sideX + sign * 0.045;
+            addWindowPart(windowFrames, frameX, windowY - 0.74, z + offset, 1.48, 0.07, 0.09, paneRotation);
+            addWindowPart(windowFrames, frameX, windowY + 0.74, z + offset, 1.48, 0.07, 0.09, paneRotation);
+            addWindowPart(windowFrames, frameX, windowY, z + offset - 0.74, 0.07, 1.48, 0.09, paneRotation);
+            addWindowPart(windowFrames, frameX, windowY, z + offset + 0.74, 0.07, 1.48, 0.09, paneRotation);
+          }
         }
       }
     }
+    const paneInstances = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), facadeGlass, windowPanes.length);
+    const frameInstances = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), labSteel, windowFrames.length);
+    windowPanes.forEach((matrix, index) => paneInstances.setMatrixAt(index, matrix));
+    windowFrames.forEach((matrix, index) => frameInstances.setMatrixAt(index, matrix));
+    paneInstances.instanceMatrix.needsUpdate = true;
+    frameInstances.instanceMatrix.needsUpdate = true;
+    paneInstances.receiveShadow = true;
+    frameInstances.castShadow = true;
+    frameInstances.receiveShadow = true;
+    scene.add(paneInstances, frameInstances);
 
     const treeMaterial = material(0x315e4d);
     const trunkMaterial = material(0x6a5546);
@@ -376,7 +419,8 @@ export function CampusFlight({
       if (disposed) return;
       humanoid = rig;
       rig.root.scale.setScalar(1.12);
-      rig.root.position.set(1.65, 0, -0.4);
+      // Keep the figure in the clear column between the HTML name and portrait.
+      rig.root.position.set(-0.55, 0, -0.4);
       rig.root.rotation.y = Math.PI / 2;
       rig.root.traverse((object) => {
         if (object instanceof THREE.Mesh) {
@@ -446,7 +490,7 @@ export function CampusFlight({
     pointGeometry.setDrawRange(0, 0);
     const pointCloud = new THREE.Points(
       pointGeometry,
-      new THREE.PointsMaterial({ color: 0x8db8b5, size: 0.045, transparent: true, opacity: 0.52 }),
+      new THREE.PointsMaterial({ color: 0xb3c2ba, size: 0.095, transparent: true, opacity: 0.68, sizeAttenuation: true }),
     );
     pointCloud.frustumCulled = false;
     scene.add(pointCloud);
@@ -523,7 +567,7 @@ export function CampusFlight({
         progress = motionAllowed ? Math.min(1, (now - start) / 6500) : 0;
         const lift = THREE.MathUtils.smoothstep(progress, 0.18, 0.52);
         const travel = THREE.MathUtils.clamp((progress - 0.32) / 0.68, 0, 1);
-        drone.position.set(Math.sin(travel * Math.PI) * 1.6, 0.18 + lift * 13, 30 - travel * 56);
+        drone.position.set(Math.sin(travel * Math.PI) * 1.6, 0.18 + lift * 7.5, 30 - travel * 45);
         drone.rotation.x = -0.11 * Math.sin(travel * Math.PI);
         const rotorRamp = THREE.MathUtils.smoothstep(progress, 0.06, 0.3);
         if (motionAllowed) rotorParts.forEach((rotor, index) => {
@@ -574,9 +618,9 @@ export function CampusFlight({
       roof.transparent = true;
       roof.opacity = 1 - perceptionReveal * 0.58;
       roof.depthWrite = perceptionReveal < 0.22;
-      glass.transparent = true;
-      glass.opacity = 1 - perceptionReveal * 0.62;
-      glass.depthWrite = perceptionReveal < 0.22;
+      facadeGlass.transparent = true;
+      facadeGlass.opacity = 0.78 - perceptionReveal * 0.42;
+      facadeGlass.depthWrite = perceptionReveal < 0.22;
       grass.transparent = true;
       grass.opacity = 1 - perceptionReveal * 0.42;
       grass.depthWrite = perceptionReveal < 0.22;
@@ -590,6 +634,9 @@ export function CampusFlight({
         const chapterAttention = (activeChapter - 2) * 0.08;
         const greeting = introPlayed && introScene === 3;
         animateICub(humanoid, elapsed, motionAllowed ? pointerX * 0.65 + chapterAttention : 0, greeting);
+        const head = humanoid.joints.get("neck_yaw")?.node;
+        element.dataset.humanoidPosition = humanoid.root.position.toArray().map((value) => value.toFixed(2)).join(",");
+        element.dataset.humanoidAttention = head?.quaternion.toArray().map((value) => value.toFixed(3)).join(",") ?? "untracked";
       }
       if (mobileRig) {
         const seconds = motionAllowed ? (now - ambientStart) / 1000 : 0;
@@ -646,9 +693,9 @@ export function CampusFlight({
         camera.position.set(
           drone.position.x + 3 * (1 - progress),
           drone.position.y + 1.6 + 2 * progress,
-          drone.position.z + 4 + 5 * progress,
+          drone.position.z + 4 + 4.5 * progress,
         );
-        camera.lookAt(drone.position.x, Math.max(1, drone.position.y - 2.1), drone.position.z - 4);
+        camera.lookAt(drone.position.x, Math.max(1, drone.position.y - 1.7), drone.position.z - 4);
       } else if (slamActive && introScene === 3 && humanoid) {
         element.dataset.cameraSubject = "humanoid";
         cameraGoal.set(humanoid.root.position.x + 3.2, 2.7, humanoid.root.position.z + 4.7);

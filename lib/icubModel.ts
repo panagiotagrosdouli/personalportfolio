@@ -174,14 +174,20 @@ export function loadTurtlebot3(basePath: string) {
   return loadUrdfRobot(basePath, "turtlebot3", "TurtleBot3 Burger");
 }
 const greetingStartedAt = new WeakMap<ICubRig, number>();
+const greetingOrigin = new WeakMap<ICubRig, THREE.Vector3>();
 
 export function animateICub(rig: ICubRig, elapsedSeconds: number, pointerX = 0, greeting = false) {
-  if (greeting && !greetingStartedAt.has(rig)) greetingStartedAt.set(rig, elapsedSeconds);
+  if (greeting && !greetingStartedAt.has(rig)) {
+    greetingStartedAt.set(rig, elapsedSeconds);
+    greetingOrigin.set(rig, rig.root.position.clone());
+  }
   if (!greeting) greetingStartedAt.delete(rig);
   const greetingTime = greeting ? elapsedSeconds - (greetingStartedAt.get(rig) ?? elapsedSeconds) : 0;
   const rise = THREE.MathUtils.smoothstep(greetingTime, 0, 0.8);
   const settle = 1 - THREE.MathUtils.smoothstep(greetingTime, 2.4, 3);
   const wave = greeting ? rise * settle : 0;
+  const origin = greetingOrigin.get(rig);
+  if (greeting && origin) rig.root.position.z = origin.z + 0.38 * THREE.MathUtils.smoothstep(greetingTime, 0, 1.15);
   const motion = wave > 0 ? Math.sin(elapsedSeconds * 7) * wave : 0;
   const idle = Math.sin(elapsedSeconds * 0.24);
   const poses: Record<string, number> = {

@@ -186,6 +186,11 @@ def main() -> int:
                     page.get_by_role("heading", name="Beyond the Map").wait_for(state="visible")
                     if not page.get_by_text("SYNTHETIC 2D SLAM", exact=False).is_visible():
                         failures.append(f"robotics [{name}] SLAM diagnostics are not visible")
+                    engineering = page.get_by_role("button", name="Engineering details", exact=True)
+                    engineering.click(timeout=5000, force=True)
+                    if engineering.get_attribute("aria-expanded") != "true":
+                        failures.append(f"robotics [{name}] engineering detail toggle failed to open")
+                    page.get_by_role("button", name="Hide engineering details", exact=True).click(timeout=5000, force=True)
                     # Take control before the short reference route reaches its final pose.
                     page.get_by_role("button", name="Drive simulation", exact=True).click(timeout=5000, force=True)
                     if not page.get_by_role("button", name="Autonomous demo").is_visible():
@@ -235,6 +240,7 @@ def main() -> int:
                 record_video_dir=str(video_dir),
                 record_video_size={"width": 1280, "height": 720},
             )
+            cinematic_context.add_init_script('sessionStorage.removeItem("pg-cinematic-intro-v1")')
             cinematic = cinematic_context.new_page()
             cinematic_errors: list[str] = []
             cinematic_asset_responses: list[tuple[str, int]] = []
@@ -322,6 +328,14 @@ def main() -> int:
                 ambient_opacity = mobile.locator(".pg-campus-flight--ambient").evaluate("el => Number.parseFloat(getComputedStyle(el).opacity)")
                 if ambient_opacity < 0.28:
                     failures.append(f"cinematic [mobile] homepage robotics scene is too faint: opacity {ambient_opacity}")
+                mobile.mouse.move(24, 420)
+                mobile.wait_for_timeout(500)
+                humanoid_left = mobile.evaluate("() => (document.querySelector('.pg-campus-render')?.dataset.humanoidAttention || '').split(',').map(Number)")
+                mobile.mouse.move(366, 420)
+                mobile.wait_for_timeout(500)
+                humanoid_right = mobile.evaluate("() => (document.querySelector('.pg-campus-render')?.dataset.humanoidAttention || '').split(',').map(Number)")
+                if len(humanoid_left) != 4 or len(humanoid_right) != 4 or sum((a-b)**2 for a,b in zip(humanoid_left, humanoid_right)) ** 0.5 < 0.025:
+                    failures.append("cinematic [mobile] humanoid head did not respond to visitor pointer movement")
                 mobile.wait_for_timeout(1200)
                 after = mobile.evaluate("() => { const e=document.querySelector('.pg-campus-render'); return [e.dataset.dronePosition,e.dataset.turtlebotPosition]; }")
                 if not before[0] or before[0] == after[0]:
