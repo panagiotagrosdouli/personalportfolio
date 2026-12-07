@@ -632,6 +632,16 @@ export function CampusFlight({
           drone.position.z + 4 + 5 * progress,
         );
         camera.lookAt(drone.position.x, Math.max(1, drone.position.y - 2.1), drone.position.z - 4);
+      } else if (slamActive && introScene === 3 && humanoid) {
+        cameraGoal.set(humanoid.root.position.x + 3.2, 2.7, humanoid.root.position.z + 4.7);
+        camera.position.lerp(cameraGoal, 0.065);
+        camera.lookAt(humanoid.root.position.x, 1.05, humanoid.root.position.z);
+        sun.intensity = 2.9;
+      } else if (slamActive && mobileRig) {
+        cameraGoal.set(robot.position.x + 3.1, 2.65, robot.position.z + 4.8);
+        camera.position.lerp(cameraGoal, 0.055);
+        camera.lookAt(robot.position.x, 0.88, robot.position.z);
+        sun.intensity = 2.75;
       } else {
         const perspective = (activeChapter - 2) * 0.22;
         cameraGoal.set(perspective, 3.8, 11);
