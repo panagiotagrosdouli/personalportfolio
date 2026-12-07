@@ -406,6 +406,9 @@ export function CampusFlight({
     }, { threshold: [0.25, 0.5, 0.75] });
     chapterNodes.forEach((node) => chapterObserver.observe(node));
     const cameraGoal = new THREE.Vector3(0, 3.8, 11);
+    const robotTarget = new THREE.Vector3();
+    const robotEuler = new THREE.Euler(0, 0, 0);
+    const robotQuaternion = new THREE.Quaternion();
 
     const maxPoints = 12000;
     const pointPositions = new Float32Array(maxPoints * 3);
@@ -455,14 +458,32 @@ export function CampusFlight({
     let frame = 0;
     let completed = false;
     let introPlayed = false;
-    const motionAllowed = !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const motionPreference = window.matchMedia("(prefers-reduced-motion: reduce)");
+    let motionAllowed = !motionPreference.matches;
     const resume = () => {
-      if (document.visibilityState === "visible") frame = requestAnimationFrame(draw);
+      if (document.visibilityState === "visible" && !frame) frame = requestAnimationFrame(draw);
     };
+    const motionChange = () => {
+      motionAllowed = !motionPreference.matches;
+      if (!motionAllowed) {
+        cancelAnimationFrame(frame);
+        frame = 0;
+        if (introMode.current && !completed) {
+          completed = true;
+          finish.current();
+        } else {
+          frame = requestAnimationFrame(draw);
+        }
+      } else if (document.visibilityState === "visible") {
+        frame = requestAnimationFrame(draw);
+      }
+    };
+    motionPreference.addEventListener("change", motionChange);
     const draw = (now: number) => {
+      frame = 0;
       if (!modelReady) {
         renderer.render(scene, camera);
-        frame = requestAnimationFrame(draw);
+        if (motionAllowed || !completed) frame = requestAnimationFrame(draw);
         return;
       }
       if (!ambientStart) ambientStart = now;
@@ -484,8 +505,8 @@ export function CampusFlight({
           finish.current();
         }
       } else {
-        const seconds = (now - ambientStart) / 1000;
-        const scroll = window.scrollY;
+        const seconds = motionAllowed ? (now - ambientStart) / 1000 : 0;
+        const scroll = motionAllowed ? window.scrollY : 0;
         drone.position.set(
           Math.sin(seconds * 0.16 + scroll * 0.0005) * 3.4,
           3.4 + Math.sin(seconds * 0.23) * 0.35,
@@ -514,26 +535,32 @@ export function CampusFlight({
 
       if (humanoid) {
         const elapsed = start ? (now - start) / 1000 : (now - ambientStart) / 1000;
-        const chapterAttention = (chapter - 2) * 0.08;
+        const activeChapter = motionAllowed ? chapter : 0;
+        const chapterAttention = (activeChapter - 2) * 0.08;
         const greeting = introPlayed && elapsed > 5.4 && elapsed < 9;
-        animateICub(humanoid, elapsed, pointerX * 0.65 + chapterAttention, greeting);
+        animateICub(humanoid, elapsed, motionAllowed ? pointerX * 0.65 + chapterAttention : 0, greeting);
       }
       if (mobileRig) {
-        const seconds = (now - ambientStart) / 1000;
+        const seconds = motionAllowed ? (now - ambientStart) / 1000 : 0;
+        let yaw = 0;
         if (slamActive && slamPose) {
-          robot.position.set((slamPose.x - 450) * 0.012, 0, (slamPose.y - 250) * 0.012);
-          robot.rotation.y = -slamPose.a;
+          robotTarget.set((slamPose.x - 450) * 0.012, 0, (slamPose.y - 250) * 0.012);
+          yaw = -slamPose.a;
         } else {
-          const scrollPhase = window.scrollY / Math.max(1, document.documentElement.scrollHeight) * Math.PI * 2;
+          const scrollPhase = motionAllowed ? window.scrollY / Math.max(1, document.documentElement.scrollHeight) * Math.PI * 2 : 0;
           const phase = seconds * 0.16 + scrollPhase;
-          robot.position.set(Math.sin(phase) * 3.7, 0, Math.cos(phase) * 2.6);
-          robot.rotation.y = -Math.atan2(Math.cos(phase) * 2.6, Math.cos(phase) * 3.7);
+          robotTarget.set(Math.sin(phase) * 3.7, 0, Math.cos(phase) * 2.6);
+          yaw = -Math.atan2(Math.cos(phase) * 2.6, Math.cos(phase) * 3.7);
         }
-        animateTurtlebot3(mobileRig, seconds, slamActive || motionAllowed);
+        robot.position.lerp(robotTarget, slamActive ? 0.28 : 0.055);
+        robotEuler.set(0, yaw, 0);
+        robotQuaternion.setFromEuler(robotEuler);
+        robot.quaternion.slerp(robotQuaternion, slamActive ? 0.28 : 0.055);
+        animateTurtlebot3(mobileRig, seconds, motionAllowed);
       }
 
-      if (motionAllowed) rotorParts.forEach((rotor, index) => {
-        rotor.rotation.y = now * 0.12 * (index % 2 ? 1 : -1);
+      if (!introMode.current && motionAllowed) rotorParts.forEach((rotor, index) => {
+        rotor.rotation.z = now * 0.018 * (index % 2 ? -1 : 1);
       });
 
       origin.copy(drone.position);
@@ -568,14 +595,15 @@ export function CampusFlight({
         );
         camera.lookAt(drone.position.x, Math.max(1, drone.position.y - 2.1), drone.position.z - 4);
       } else {
-        const perspective = (chapter - 2) * 0.22;
+        const activeChapter = motionAllowed ? chapter : 0;
+        const perspective = (activeChapter - 2) * 0.22;
         cameraGoal.set(perspective, 3.8, 11);
         camera.position.lerp(cameraGoal, 0.025);
-        camera.lookAt((chapter - 2) * 0.066, 1.3 + Math.sin(chapter * 0.7) * 0.05, 0);
-        sun.intensity = 2.8 + chapter * 0.07;
+        camera.lookAt((activeChapter - 2) * 0.066, 1.3 + Math.sin(activeChapter * 0.7) * 0.05, 0);
+        sun.intensity = 2.8 + activeChapter * 0.07;
       }
       renderer.render(scene, camera);
-      if (document.visibilityState === "visible") frame = requestAnimationFrame(draw);
+      if (document.visibilityState === "visible" && motionAllowed) frame = requestAnimationFrame(draw);
     };
 
     frame = requestAnimationFrame(draw);
@@ -586,6 +614,7 @@ export function CampusFlight({
       window.removeEventListener("pg-slam-pose", poseListener);
       window.removeEventListener("pg-slam-state", stateListener);
       document.removeEventListener("visibilitychange", resume);
+      motionPreference.removeEventListener("change", motionChange);
       cancelAnimationFrame(frame);
       resizeObserver.disconnect();
       chapterObserver.disconnect();
