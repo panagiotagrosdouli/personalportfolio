@@ -499,15 +499,15 @@ def main() -> int:
                 elapsed = evidence["humanoid"]["elapsed"]
                 performance["automatic_tour_wall_seconds"] = float(elapsed)
                 final = evidence["humanoid"]
-                if final.get("routeComplete") != "true" or final.get("waypoint") != "8" or final.get("blockedSteps") != "0":
-                    failures.append(f"cinematic [route] autonomous loop did not finish safely: {final}")
+                if final.get("previewComplete") != "true" or final.get("blockedSteps") != "0":
+                    failures.append(f"cinematic [preview] short autonomous mapping demonstration did not finish safely: {final}")
                 sim_time = float(final.get("simTime", "0"))
                 performance["courtyard_simulated_seconds"] = sim_time
-                if not 12 <= sim_time <= 25:
-                    failures.append(f"cinematic [simulation duration] full loop took {sim_time:.1f}s")
+                if not 10 <= sim_time <= 14:
+                    failures.append(f"cinematic [simulation duration] preview took {sim_time:.1f}s")
                 # The automatic first-visit tour wall time includes reference-dialog
                 # inspection and software-rendered CI. Keep the simulated-time
-                # bound above and the bounded checkpoint waits as correctness gates.
+                # bound above and the bounded checkpoint waits as correctness gates.\n                # Full-loop safety remains independently checked by slamFullRoute.test.ts.
                 # Verify automatic handoff without clicking Continue.
                 cinematic.locator(".pg-intro-overlay").wait_for(state="hidden", timeout=15000)
                 cinematic.wait_for_function("() => !document.querySelector('.pg-campus-render')", timeout=5000)

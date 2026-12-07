@@ -866,13 +866,8 @@ export function CampusFlight({
         surveyRoute.splice(0,surveyRoute.length,
           new THREE.Vector3(0,.18,4),
           new THREE.Vector3(0,altitude,4),
-          new THREE.Vector3(east,altitude,south),
-          new THREE.Vector3(west,altitude,south),
-          new THREE.Vector3(west,altitude,north),
-          new THREE.Vector3(east,altitude,north),
-          new THREE.Vector3(east,altitude,4),
-          new THREE.Vector3(0,altitude,4),
-          new THREE.Vector3(0,4,4));
+          new THREE.Vector3(0,altitude,26),
+          new THREE.Vector3(0,altitude,4));
         drone.position.copy(surveyRoute[0]);
         element.dataset.surveyGeometry="mapped-bounds";
         mappedReady=true;element.dataset.campusGeometry="osm-footprint-assumed-height";refreshStatic();
