@@ -839,6 +839,7 @@ export function CampusFlight({
         scene.fog=new THREE.Fog(0xb9cbd4,Math.max(75,groundExtent*.65),Math.max(170,groundExtent*1.6));
 
         const mappedBounds=new THREE.Box3().setFromObject(buildingGroup);
+        campusFramingBounds.copy(mappedBounds);
         campusOverview.copy(mappedBounds.getCenter(new THREE.Vector3()));
         campusOverviewRadius=mappedBounds.getSize(new THREE.Vector3()).length()/2;
         const west=mappedBounds.min.x-8,east=mappedBounds.max.x+8;
@@ -1131,6 +1132,8 @@ export function CampusFlight({
     chapterNodes.forEach((node) => chapterObserver.observe(node));
     const cameraGoal = new THREE.Vector3(0, 3.8, 11);
     const campusOverview=new THREE.Vector3();
+    const campusFramingBounds=new THREE.Box3();
+    const projectedCorner=new THREE.Vector3();
     let campusOverviewRadius=0;
     const cinematicTarget=new THREE.Vector3(0,1.3,0);
     const cinematicLook=new THREE.Vector3();
@@ -1704,6 +1707,20 @@ export function CampusFlight({
       element.dataset.collisionFrames = String(collisionFrames);
       renderer.shadowMap.needsUpdate = now-lastShadowUpdate>=(reducedResolution?1250:100);
       if(renderer.shadowMap.needsUpdate)lastShadowUpdate=now;
+      if(introMode.current&&mappedReady&&element.dataset.flightCamera==="campus-overview"){
+        camera.updateMatrixWorld(true);
+        let maxX=0,maxY=0,allInFront=true;
+        for(const x of [campusFramingBounds.min.x,campusFramingBounds.max.x])
+          for(const y of [campusFramingBounds.min.y,campusFramingBounds.max.y])
+            for(const z of [campusFramingBounds.min.z,campusFramingBounds.max.z]){
+              projectedCorner.set(x,y,z).project(camera);
+              maxX=Math.max(maxX,Math.abs(projectedCorner.x));maxY=Math.max(maxY,Math.abs(projectedCorner.y));
+              allInFront=allInFront&&projectedCorner.z>=-1&&projectedCorner.z<=1;
+            }
+        element.dataset.campusFrameX=maxX.toFixed(3);
+        element.dataset.campusFrameY=maxY.toFixed(3);
+        element.dataset.campusFullyFramed=String(allInFront&&maxX<.95&&maxY<.95);
+      }else element.dataset.campusFullyFramed="false";
       renderer.render(scene, camera);
       element.dataset.frameMs = frameMs.toFixed(1);
       if(now-lastMetricsUpdate>=1000){

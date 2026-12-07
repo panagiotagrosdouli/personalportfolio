@@ -404,6 +404,7 @@ def main() -> int:
                 if (d.storyScene === 'takeoff' && d.droneReady === 'true' &&
                     d.environmentReady === 'true' && d.takeoffPosition &&
                     Number(d.rotorCount) === 4 && Number(d.rotorAngle) > 0) save('takeoff');
+                if (d.flightCamera === 'campus-overview' && d.campusFullyFramed === 'true' && d.campusGeometry === 'osm-footprint-assumed-height') save('campus-overview');
                 if (d.storyScene === 'perception' && d.perceptionPosition &&
                     Number(d.pointCloudSamples) > 0 && Number(d.architectureHits) > 0) save('perception');
                 if (d.storyScene === 'slam' && d.turtlebotReady === 'true' &&
@@ -450,6 +451,7 @@ def main() -> int:
                 # Retained checkpoints cannot be missed while a screenshot is encoding.
                 for key, filename in (
                     ("takeoff", "01-duth-takeoff.png"),
+                    ("campus-overview", "02-campus-overhead.png"),
                     ("perception", "02-aerial-perception.png"),
                     ("slam", "03-mobile-slam.png"),
                     ("humanoid", "04-humanoid-greeting.png"),
@@ -465,13 +467,13 @@ def main() -> int:
                     # Do not mislabel a later scene as an earlier screenshot.
                     # The complete video is retained even if a still is missed.
                     scene_is_current = cinematic.evaluate(
-                        "(key) => document.querySelector('.pg-campus-render')?.dataset.storyScene === key",
+                        "(key) => {const d=document.querySelector('.pg-campus-render')?.dataset;return key==='campus-overview'?d?.campusFullyFramed==='true':d?.storyScene===key;}",
                         key,
                     )
                     if scene_is_current:
                         cinematic.screenshot(path=str(TARGET / filename), full_page=False)
                         if not cinematic.evaluate(
-                            "(key) => document.querySelector('.pg-campus-render')?.dataset.storyScene === key",
+                            "(key) => {const d=document.querySelector('.pg-campus-render')?.dataset;return key==='campus-overview'?d?.campusFullyFramed==='true':d?.storyScene===key;}",
                             key,
                         ):
                             (TARGET / filename).unlink(missing_ok=True)
@@ -484,7 +486,7 @@ def main() -> int:
                 if takeoff_position == flight_position:
                     failures.append(f"cinematic [aerial] drone did not move from takeoff: {takeoff_position} -> {flight_position}")
                 elapsed = evidence["humanoid"]["elapsed"]
-                performance["opt_in_tour_wall_seconds"] = float(elapsed)
+                performance["automatic_tour_wall_seconds"] = float(elapsed)
                 final = evidence["humanoid"]
                 if final.get("routeComplete") != "true" or final.get("waypoint") != "8" or final.get("blockedSteps") != "0":
                     failures.append(f"cinematic [route] autonomous loop did not finish safely: {final}")
@@ -492,7 +494,7 @@ def main() -> int:
                 performance["courtyard_simulated_seconds"] = sim_time
                 if not 12 <= sim_time <= 25:
                     failures.append(f"cinematic [simulation duration] full loop took {sim_time:.1f}s")
-                # The tour is optional and its wall time includes reference-dialog
+                # The automatic first-visit tour wall time includes reference-dialog
                 # inspection and software-rendered CI. Keep the simulated-time
                 # bound above and the bounded checkpoint waits as correctness gates.
                 # Verify automatic handoff without clicking Continue.
