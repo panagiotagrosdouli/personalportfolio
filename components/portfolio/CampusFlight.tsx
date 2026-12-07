@@ -905,6 +905,21 @@ export function CampusFlight({
     window.addEventListener("keydown",keyDown);
     window.addEventListener("keyup",keyUp);
     window.addEventListener("blur",clearFlightKeys);
+    const surveyRoute = [
+      new THREE.Vector3(0, 0.18, 30),
+      new THREE.Vector3(0, 12, 30),
+      new THREE.Vector3(-15, 12, 24),
+      new THREE.Vector3(-30, 12, 12),
+      new THREE.Vector3(-29, 12, -16),
+      new THREE.Vector3(-12, 12, -30),
+      new THREE.Vector3(5, 12, -16),
+      new THREE.Vector3(5, 10, 4),
+      new THREE.Vector3(0, 4, 4),
+    ];
+    const surveyVelocity = new THREE.Vector3();
+    const surveyDelta = new THREE.Vector3();
+    let surveyIndex = 1;
+    let surveyBlocked = false;
     let lastFlightFrame = 0;
     let lastRenderFrame = 0;
     let slowFrames = 0;
@@ -959,18 +974,35 @@ export function CampusFlight({
           if (lastFlightFrame) flightElapsed += Math.max(0, now - lastFlightFrame);
           lastFlightFrame = now;
         }
-        progress = Math.min(1, flightElapsed / 6500);
+        progress = Math.min(1, (surveyIndex - 1) / (surveyRoute.length - 1));
         element.dataset.flightProgress = progress.toFixed(3);
         element.dataset.storyScene = progress < 0.48 ? "takeoff" : "perception";
         element.dataset.cameraSubject = "drone";
         if (modelReady && progress < 0.48 && !element.dataset.takeoffPosition) element.dataset.takeoffPosition = drone.position.toArray().map(value => value.toFixed(2)).join(",");
         if (storyMarker.current) storyMarker.current.textContent = progress < 0.48 ? "01 / THE BEGINNING" : "02 / PERCEIVE";
-        const lift = THREE.MathUtils.smoothstep(progress, 0.18, 0.52);
-        const travel = THREE.MathUtils.smootherstep(progress, 0.42, 0.88);
         if(!pilotRef.current){
-          drone.position.set(Math.sin(travel * Math.PI) * 1.6, 0.18 + lift * 7.5, 30 - travel * 23);
+          if(start && motionAllowed && flightElapsed > 700 && surveyIndex < surveyRoute.length){
+            surveyDelta.subVectors(surveyRoute[surveyIndex],drone.position);
+            const distance=surveyDelta.length();
+            if(distance < 0.18 && surveyVelocity.length() < 0.4){
+              surveyIndex++;
+              surveyVelocity.set(0,0,0);
+            }else{
+              surveyDelta.multiplyScalar(Math.min(5, distance*2)/Math.max(distance,1e-6));
+              surveyVelocity.lerp(surveyDelta,1-Math.exp(-3*dt));
+              pilotCandidate.copy(drone.position).addScaledVector(surveyVelocity,dt);
+              if(droneLocalBounds)pilotBounds.copy(droneLocalBounds).translate(pilotCandidate).expandByScalar(.15);
+              else pilotBounds.setFromCenterAndSize(pilotCandidate,new THREE.Vector3(2,1,2));
+              // The launch pad is the intentional support surface during vertical lift-off.
+              surveyBlocked=obstacles.some(obstacle=>!(surveyIndex===1&&obstacle.name==="takeoff-pad-roof")&&pilotBounds.intersectsBox(obstacle.bounds));
+              if(!surveyBlocked)drone.position.copy(pilotCandidate);
+              else surveyVelocity.set(0,0,0);
+            }
+          }
+          element.dataset.surveyWaypoint=String(surveyIndex-1);
+          element.dataset.surveyBlocked=String(surveyBlocked);
         }else if(photoFinished&&modelReady){
-          if(!pilotInitialized){pilotInitialized=true;pilotYaw=0;pilotVelocity.set(0,0,0);drone.position.y=Math.max(2,drone.position.y);}
+          if(!pilotInitialized){pilotInitialized=true;pilotYaw=drone.rotation.y;pilotVelocity.copy(surveyVelocity);}
           const keys=flightKeys.current;
           const forward=Number(keys.has("w")||keys.has("arrowup"))-Number(keys.has("s")||keys.has("arrowdown"));
           const side=Number(keys.has("d"))-Number(keys.has("a"));
@@ -983,7 +1015,7 @@ export function CampusFlight({
           pilotVelocity.lerp(pilotTarget,1-Math.exp(-5*dt));
           pilotCandidate.copy(drone.position).addScaledVector(pilotVelocity,dt);
           pilotCandidate.x=THREE.MathUtils.clamp(pilotCandidate.x,-42,42);
-          pilotCandidate.y=THREE.MathUtils.clamp(pilotCandidate.y,1.8,28);
+          pilotCandidate.y=THREE.MathUtils.clamp(pilotCandidate.y,Math.min(1.8,drone.position.y),28);
           pilotCandidate.z=THREE.MathUtils.clamp(pilotCandidate.z,-42,42);
           if(droneLocalBounds){
             pilotBounds.copy(droneLocalBounds).translate(pilotCandidate);
@@ -995,9 +1027,10 @@ export function CampusFlight({
         }
         if(photoFinished&&modelReady&&!element.dataset.pilotAvailable){element.dataset.pilotAvailable="true";setFlightReady(true);}
         element.dataset.dronePosition = drone.position.toArray().map((value) => value.toFixed(2)).join(",");
-        drone.rotation.x = pilotRef.current?THREE.MathUtils.clamp(pilotVelocity.z*.035,-.2,.2):-0.11 * Math.sin(travel * Math.PI);
-        drone.rotation.z = pilotRef.current?THREE.MathUtils.clamp(-pilotVelocity.x*.035,-.2,.2):0;
-        const rotorRamp = THREE.MathUtils.smoothstep(progress, 0.015, 0.18);
+        const velocity=pilotRef.current?pilotVelocity:surveyVelocity;
+        drone.rotation.x = THREE.MathUtils.clamp(velocity.z*.035,-.2,.2);
+        drone.rotation.z = THREE.MathUtils.clamp(-velocity.x*.035,-.2,.2);
+        const rotorRamp = THREE.MathUtils.smoothstep(flightElapsed, 0, 700);
         if (motionAllowed) spinRotors(now, pilotRef.current?1:rotorRamp);
         if (progress >= 0.48 && modelReady) element.dataset.perceptionPosition = drone.position.toArray().map(value => value.toFixed(2)).join(",");
 
@@ -1221,7 +1254,7 @@ export function CampusFlight({
       renderer.shadowMap.needsUpdate = !reducedResolution || Math.floor(now / 350) !== Math.floor((now - frameMs) / 350);
       renderer.render(scene, camera);
       element.dataset.frameMs = frameMs.toFixed(1);
-      if (introMode.current && !pilotRef.current && progress >= 1 && !completed) { completed = true; finish.current(); }
+      if (introMode.current && !pilotRef.current && surveyIndex >= surveyRoute.length && !completed) { completed = true; finish.current(); }
       if (document.visibilityState === "visible" && (motionAllowed || !modelReady)) frame = requestAnimationFrame(draw);
     };
 
