@@ -694,6 +694,10 @@ export function CampusFlight({
     let start = 0;
     let flightElapsed = 0;
     let lastFlightFrame = 0;
+    let lastRenderFrame = 0;
+    let slowFrames = 0;
+    let reducedResolution = false;
+    let wasFlight = introMode.current;
     let ambientStart = 0;
     let frame = 0;
     let completed = false;
@@ -701,7 +705,7 @@ export function CampusFlight({
     const motionPreference = window.matchMedia("(prefers-reduced-motion: reduce)");
     let motionAllowed = !motionPreference.matches;
     const resume = () => {
-      if (document.visibilityState === "visible" && !frame) frame = requestAnimationFrame(draw);
+      if (document.visibilityState === "visible") { lastFlightFrame = 0; lastRenderFrame = 0; if (!frame) frame = requestAnimationFrame(draw); } else { cancelAnimationFrame(frame); frame = 0; lastFlightFrame = 0; lastRenderFrame = 0; }
     };
     const motionChange = () => {
       motionAllowed = !motionPreference.matches;
@@ -722,6 +726,13 @@ export function CampusFlight({
     const draw = (now: number) => {
       frame = 0;
       if (!ambientStart) ambientStart = now;
+      const frameMs = lastRenderFrame ? Math.max(0, now - lastRenderFrame) : 16.7;
+      lastRenderFrame = now;
+      const dt = Math.min(0.1, frameMs / 1000);
+      if (frameMs > 50) slowFrames += 1; else slowFrames = Math.max(0, slowFrames - 1);
+      if (!reducedResolution && slowFrames >= 6) { reducedResolution = true; renderer.setPixelRatio(0.8); resize(); }
+      if (wasFlight && !introMode.current) { camera.position.set(0, 2.85, 8.5); camera.lookAt(0, 0.9, 0); }
+      wasFlight = introMode.current;
       let progress = 0;
       if (introMode.current) {
         drone.visible = modelReady && element.dataset.droneReady === "true";
@@ -732,9 +743,9 @@ export function CampusFlight({
         introPlayed = true;
         // Hold the opening tableau until the licensed aircraft is actually in the
         // scene. The GLB load must never consume the takeoff or hide its subject.
-        if (!start && modelReady && element.dataset.environmentReady !== "loading" && element.dataset.icubReady !== undefined && element.dataset.turtlebotReady !== undefined) start = now;
+        if (!start && modelReady && (element.dataset.environmentReady !== "loading" || now - ambientStart > 4000)) start = now;
         if (start && motionAllowed) {
-          if (lastFlightFrame) flightElapsed += Math.min(100, now - lastFlightFrame);
+          if (lastFlightFrame) flightElapsed += Math.max(0, now - lastFlightFrame);
           lastFlightFrame = now;
         }
         progress = Math.min(1, flightElapsed / 6500);
@@ -743,16 +754,13 @@ export function CampusFlight({
         element.dataset.cameraSubject = "drone";
         if (storyMarker.current) storyMarker.current.textContent = progress < 0.48 ? "01 / THE BEGINNING" : "02 / PERCEIVE";
         const lift = THREE.MathUtils.smoothstep(progress, 0.18, 0.52);
-        const travel = THREE.MathUtils.clamp((progress - 0.32) / 0.68, 0, 1);
+        const travel = THREE.MathUtils.smoothstep(progress, 0.42, 1);
         drone.position.set(Math.sin(travel * Math.PI) * 1.6, 0.18 + lift * 7.5, 30 - travel * 45);
         element.dataset.dronePosition = drone.position.toArray().map((value) => value.toFixed(2)).join(",");
         drone.rotation.x = -0.11 * Math.sin(travel * Math.PI);
         const rotorRamp = THREE.MathUtils.smoothstep(progress, 0.06, 0.3);
         if (motionAllowed) spinRotors(now, rotorRamp);
-        if (progress >= 1 && !completed) {
-          completed = true;
-          finish.current();
-        }
+
       } else {
         drone.visible = false;
         const seconds = motionAllowed ? (now - ambientStart) / 1000 : 0;
@@ -812,7 +820,7 @@ export function CampusFlight({
         const chapterAttention = (activeChapter - 2) * 0.08;
         const greeting = introPlayed && introScene === 3;
         element.dataset.humanoidGreeting = greeting ? "true" : "false";
-        animateICub(humanoid, elapsed, motionAllowed ? pointerX * 0.65 + chapterAttention : 0, greeting);
+        if (humanoid.root.visible) animateICub(humanoid, elapsed, motionAllowed ? pointerX * 0.65 + chapterAttention : 0, greeting);
         const head = humanoid.joints.get("neck_yaw")?.node;
         element.dataset.humanoidPosition = humanoid.root.position.toArray().map((value) => value.toFixed(2)).join(",");
         element.dataset.humanoidYaw = humanoid.root.rotation.y.toFixed(3);
@@ -834,12 +842,12 @@ export function CampusFlight({
           moving = robot.position.distanceTo(robotTarget) > 0.08;
           yaw = moving ? -Math.atan2(robotTarget.x - robot.position.x, robotTarget.z - robot.position.z) : robot.rotation.y;
         }
-        robot.position.lerp(robotTarget, slamActive ? 0.28 : 0.055);
+        robot.position.lerp(robotTarget, 1 - Math.exp(-(slamActive ? 12 : 3.4) * dt));
         element.dataset.turtlebotPosition = [robot.position.x, robot.position.y, robot.position.z].map((v) => v.toFixed(2)).join(",");
         robotEuler.set(0, yaw, 0);
         robotQuaternion.setFromEuler(robotEuler);
-        robot.quaternion.slerp(robotQuaternion, slamActive ? 0.28 : 0.055);
-        animateTurtlebot3(mobileRig, seconds, moving);
+        robot.quaternion.slerp(robotQuaternion, 1 - Math.exp(-(slamActive ? 12 : 3.4) * dt));
+        if (robot.visible) animateTurtlebot3(mobileRig, seconds, moving);
       }
 
       pointCloud.visible = introMode.current;
@@ -850,7 +858,7 @@ export function CampusFlight({
       origin.copy(drone.position);
       origin.y += 0.24;
       scene.updateMatrixWorld(true);
-      if (now - lastScan > 65 && (motionAllowed || pointCount === 0)) {
+      if (introMode.current && now - lastScan > 100 && (motionAllowed || pointCount === 0)) {
         lastScan = now;
         for (let index = 0; index < 24; index += 1) {
           const angle = index * Math.PI * 2 / 24 + now * 0.001;
@@ -884,14 +892,14 @@ export function CampusFlight({
         element.dataset.storyScene = "humanoid";
         element.dataset.cameraSubject = "humanoid";
         cameraGoal.set(humanoid.root.position.x + 3.2, 2.7, humanoid.root.position.z + 4.7);
-        camera.position.lerp(cameraGoal, 0.065);
+        camera.position.lerp(cameraGoal, 1 - Math.exp(-4 * dt));
         camera.lookAt(humanoid.root.position.x, 1.05, humanoid.root.position.z);
         sun.intensity = 2.9;
       } else if (slamActive && mobileRig) {
         element.dataset.storyScene = "slam";
         element.dataset.cameraSubject = "turtlebot3";
         cameraGoal.set(THREE.MathUtils.clamp(robot.position.x + 3.1, -4.25, 4.25), 2.65, robot.position.z + 4.8);
-        camera.position.lerp(cameraGoal, 0.055);
+        camera.position.lerp(cameraGoal, 1 - Math.exp(-3.4 * dt));
         camera.lookAt(robot.position.x, 0.88, robot.position.z);
         sun.intensity = 2.75;
       } else {
@@ -916,6 +924,7 @@ export function CampusFlight({
       element.dataset.cameraCollision = cameraCollision;
       element.dataset.collisionFrames = String(collisionFrames);
       renderer.render(scene, camera);
+      if (introMode.current && progress >= 1 && !completed) { completed = true; finish.current(); }
       if (document.visibilityState === "visible" && (motionAllowed || !modelReady)) frame = requestAnimationFrame(draw);
     };
 

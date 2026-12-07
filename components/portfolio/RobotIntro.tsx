@@ -229,7 +229,7 @@ export function RobotIntro() {
         }
       }
 
-      if ((waypoint >= route.length || now - startedAt > 7500) && !manualRef.current && !engineeringRef.current && !doneAtRef.current) {
+      if ((waypoint >= route.length || (now - startedAt > 7500 && scans >= 8)) && !manualRef.current && !engineeringRef.current && !doneAtRef.current) {
         doneAtRef.current = now;
         setStage(3);
       } else if (!doneAtRef.current && frames++ % 60 === 0) {
