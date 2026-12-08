@@ -1761,8 +1761,8 @@ export function CampusFlight({
         element.closest(".pg-campus-flight")?.setAttribute("data-camera-composition",mode==="campus"&&mappedReady?"campus-overview":"aircraft-follow");
         element.dataset.flightControl="manual";
       } else if (introMode.current) {
-        // Follow the takeoff and landing, but during the survey use a wide
-        // aerial composition derived from the actual mapped bounds and aspect.
+        // Follow takeoff, then track the nearest facade from outside the flight lap.
+        // Never pull back to a high aerial overview in automatic mode.
         const blend=mappedReady?THREE.MathUtils.smootherstep(progress,.02,.15):0;
         const opening=1-THREE.MathUtils.smootherstep(progress,.025,.13);
         // Chase from the actual direction of travel. During vertical segments retain the last heading.
@@ -1782,11 +1782,17 @@ export function CampusFlight({
         cameraGoal.set(drone.position.x+cameraHeading.x*chaseDistance+cameraHeading.z*sideOffset,drone.position.y+chaseHeight,drone.position.z+cameraHeading.z*chaseDistance-cameraHeading.x*sideOffset);
         cinematicLook.set(drone.position.x,drone.position.y+THREE.MathUtils.lerp(-.45,.18,opening),drone.position.z);
         if(blend>0){
-          outwardCamera.set(drone.position.x-campusOverview.x,0,drone.position.z-campusOverview.z).normalize();
-          cameraGoal.addScaledVector(outwardCamera,5*blend);
-          cameraGoal.y=THREE.MathUtils.lerp(cameraGoal.y,drone.position.y+2.2,blend);
-          cinematicLook.addScaledVector(outwardCamera,-5*blend);
-          cinematicLook.y=THREE.MathUtils.lerp(cinematicLook.y,3.8,blend);
+          // Use the nearest point of the mapped bounds rather than a radial
+          // vector to the campus centre. This stays nearly normal to each facade.
+          const facadeX=THREE.MathUtils.clamp(drone.position.x,campusFramingBounds.min.x,campusFramingBounds.max.x);
+          const facadeZ=THREE.MathUtils.clamp(drone.position.z,campusFramingBounds.min.z,campusFramingBounds.max.z);
+          outwardCamera.set(drone.position.x-facadeX,0,drone.position.z-facadeZ).normalize();
+          cameraGoal.addScaledVector(outwardCamera,7*blend);
+          cameraGoal.y=THREE.MathUtils.lerp(cameraGoal.y,drone.position.y+1.6,blend);
+          // Focus between the drone and the facade, retaining both in the shot.
+          cinematicLook.x=THREE.MathUtils.lerp(cinematicLook.x,facadeX,.45*blend);
+          cinematicLook.z=THREE.MathUtils.lerp(cinematicLook.z,facadeZ,.45*blend);
+          cinematicLook.y=THREE.MathUtils.lerp(cinematicLook.y,4.7,blend);
         }
         if((!cameraInitialized||!cameraGeometryReady)&&modelReady&&mappedReady&&!!start){
           // Geometry arrives asynchronously. Establish a valid eye before the first mapped frame.
