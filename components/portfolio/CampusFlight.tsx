@@ -1404,6 +1404,9 @@ export function CampusFlight({
       // Keep the scripted flight on elapsed time when software rendering is slow.
       // The survey collision check below covers the full swept drone bounds.
       const dt = Math.min(0.20, frameMs / 1000);
+      // Automatic survey uses elapsed time with bounded 60 Hz substeps.
+      // Keep manual physics and camera damping on their existing short timestep.
+      const surveyDt = Math.min(1.5, frameMs / 1000);
       const cameraDt=Math.min(.10,dt);
       if (frameMs > 50) slowFrames += 1; else slowFrames = Math.max(0, slowFrames - 1);
       if (!reducedResolution && slowFrames >= 3) {
@@ -1438,7 +1441,7 @@ export function CampusFlight({
           start=now;drone.visible=true;element.dataset.droneReady="true";
         }
         if (start && motionAllowed && !pilotRef.current && !referenceDialog.current?.open) {
-          if (lastFlightFrame) flightElapsed += Math.min(200,Math.max(0, now - lastFlightFrame));
+          if (lastFlightFrame) flightElapsed += Math.min(1500,Math.max(0, now - lastFlightFrame));
           lastFlightFrame = now;
         }else lastFlightFrame=0;
         // Continuous, monotonic narrative progress, rather than discrete waypoint jumps.
@@ -1447,7 +1450,7 @@ export function CampusFlight({
           const a=surveyRoute[surveyIndex-1],b=surveyRoute[surveyIndex];
           const dx=b.x-a.x,dy=b.y-a.y,dz=b.z-a.z;
           const fraction=THREE.MathUtils.clamp(((drone.position.x-a.x)*dx+(drone.position.y-a.y)*dy+(drone.position.z-a.z)*dz)/Math.max(1e-6,dx*dx+dy*dy+dz*dz),0,1);
-          surveyProgress=Math.max(surveyProgress,(surveyIndex-1+fraction)/(surveyRoute.length-1));
+          surveyProgress=Math.min(.999,Math.max(surveyProgress,(surveyIndex-1+fraction)/(surveyRoute.length-1)));
         }
         progress=surveyProgress;
         if(progress>.12)requestMobile();
@@ -1470,8 +1473,8 @@ export function CampusFlight({
           if(start && motionAllowed && !referenceDialog.current?.open && flightElapsed > 1500 && surveyIndex < surveyRoute.length){
             // Subdivide long render frames so steering and swept collision checks
             // use bounded integration steps, even on a constrained renderer.
-            const surveySteps=Math.max(1,Math.ceil(dt*60));
-            const surveyStep=dt/surveySteps;
+            const surveySteps=Math.max(1,Math.ceil(surveyDt*60));
+            const surveyStep=surveyDt/surveySteps;
             for(let step=0;step<surveySteps&&surveyIndex<surveyRoute.length&&!pilotRef.current;step++){
               surveyDelta.subVectors(surveyRoute[surveyIndex],drone.position);
               const distance=surveyDelta.length();
@@ -1484,7 +1487,7 @@ export function CampusFlight({
               incomingLeg.subVectors(waypoint,previous).normalize();
               const sharpTurn=next?incomingLeg.dot(outgoingLeg.subVectors(next,waypoint).normalize())<.35:false;
               const canBlend=!verticalGate&&!sharpTurn;
-              if((canBlend&&distance<1.6)||(!canBlend&&distance<.18&&surveyVelocity.length()<.4)){
+              if((canBlend&&distance<1.6)||(!canBlend&&distance<.35&&surveyVelocity.length()<.75)){
                 surveyIndex++;
                 if(!canBlend){surveyVelocity.set(0,0,0);surveyAcceleration.set(0,0,0);}
               }else{
