@@ -204,6 +204,23 @@ export function correctScanHistory(history:Keyframe[],anchorScan:number,endScan:
 }
 // Aerial ground returns only: a weak free-space prior, never a projected roof
 // or a claim that the full vertical column is obstacle-free.
+// Campus-scale observed-return raster in the same simulated metre frame.
+export const CAMPUS_GRID_SIZE=256,CAMPUS_GRID_RESOLUTION=1;
+export type CampusEvidence={ground:Uint8Array;elevated:Uint8Array};
+export function campusCell(x:number,z:number){
+  const i=Math.floor(x/CAMPUS_GRID_RESOLUTION+CAMPUS_GRID_SIZE/2);
+  const j=Math.floor(z/CAMPUS_GRID_RESOLUTION+CAMPUS_GRID_SIZE/2);
+  return Number.isFinite(i)&&Number.isFinite(j)&&i>=0&&j>=0&&i<CAMPUS_GRID_SIZE&&j<CAMPUS_GRID_SIZE?j*CAMPUS_GRID_SIZE+i:-1;
+}
+export function recordCampusReturn(evidence:CampusEvidence,x:number,y:number,z:number){
+  const k=campusCell(x,z);if(k<0||!Number.isFinite(y))return;
+  // Returns are observations, not proof of traversability or occupancy.
+  if(Math.abs(y)<=.12)evidence.ground[k]=1;
+  else if(y>.12)evidence.elevated[k]=1;
+}
+export function createCampusEvidence():CampusEvidence{
+  return {ground:new Uint8Array(CAMPUS_GRID_SIZE**2),elevated:new Uint8Array(CAMPUS_GRID_SIZE**2)};
+}
 export function aerialGroundPrior(points: ArrayLike<number>, count: number) {
   const prior=new Float32Array(NX*NY);
   for(let i=0;i<Math.min(count,Math.floor(points.length/3));i++){
