@@ -776,6 +776,22 @@ export function CampusFlight({
           band(8.83,.34,.15,.34,slabMat);
           band(9.12,.24,.05,.20,plinthMat);
           if(length<2.8)continue;
+          // The official study guide (2022–23, PDF page 4) shows narrow
+          // vertical glazed stair cores interrupting broad white wings.
+          // Their exact locations on unseen elevations are not surveyed.
+          // Only use a small fraction of long inner-facing facade edges.
+          const innerFacing=nx*((bounds.min.x+bounds.max.x)/2-cx)+nz*(-(bounds.min.y+bounds.max.y)/2-cz)>0;
+          if(innerFacing&&length>12){
+            const u=length*.34;
+            const px=cx+tx*u,pz=cz+tz*u;
+            const coreWidth=.88;
+            const core=(w:number,h:number,d:number,offset:number,y:number,mat:THREE.Material)=>
+              addPanel(w,h,d,px+nx*offset,y,pz+nz*offset,angle,mat);
+            core(coreWidth+.18,8.35,.17,.12,4.55,slabMat);
+            core(coreWidth,8.05,.08,.24,4.55,glazing);
+            for(let level=1;level<9;level++)
+              core(coreWidth,.055,.09,.30,level,frameMat);
+          }
           // The official 2022–23 guide shows grouped horizontal openings
           // separated by broad opaque white piers, not a glass curtain wall.
           // Bay dimensions and distribution on unphotographed faces are estimates.
@@ -786,6 +802,7 @@ export function CampusFlight({
           for(const y of ECE_ELEVATION.windowCenters){
             for(let j=0;j<count;j++){
               const along=(j+.5)*pitch-length/2;
+              if(innerFacing&&length>12&&Math.abs(along-length*.34)<bayWidth/2+.65)continue;
               const px=cx+tx*along,pz=cz+tz*along;
               const panel=(w:number,h:number,d:number,u:number,v:number,offset:number,mat:THREE.Material)=>
                 addPanel(w,h,d,px+tx*u+nx*offset,y+v,pz+tz*u+nz*offset,angle,mat);
