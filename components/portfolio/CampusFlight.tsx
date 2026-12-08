@@ -8,6 +8,7 @@ import * as THREE from "three";
 import { ECE_ELEVATION, facadeOutwardNormal, matchConnectorAnchors } from "@/lib/campusArchitecture";
 import { createSurfaceMaps, applySurfaceMaps } from "@/lib/campusMaterials";
 import { RGBELoader } from "three/addons/loaders/RGBELoader.js";
+import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import {
   animateICub,
   animateTurtlebot3,
@@ -157,6 +158,7 @@ export function CampusFlight({
     applySurfaceMaps(road,asphaltMaps,3,.012);
     applySurfaceMaps(grass,grassMaps,5,.008);
     applySurfaceMaps(roof,concreteMaps,5,.018);
+    applySurfaceMaps(concrete,concreteMaps,1,.006);
     const box = (
       width: number,
       height: number,
@@ -625,6 +627,9 @@ export function CampusFlight({
         const buildingGroup=new THREE.Group();buildingGroup.name="Mapped ECE wings and elevated connector";scene.add(buildingGroup);distantCampusGroups.push(buildingGroup);
         const bridgeMat=material(0xd9dfe0,.08,.77);
         let routeFootprintOverlap=false;
+        // Batch opaque mapped surfaces by material while keeping the original
+        // per-triangle collision volumes. Avoid a draw call per clipped prism.
+        const shellBatches=new Map<THREE.Material,THREE.BufferGeometry[]>();
         const addPrism=(poly:THREE.Vector2[],bottom:number,top:number,name:string)=>{
           if(poly.length<3||Math.abs(THREE.ShapeUtils.area(poly))<1e-5)return;
           if(bottom<.5&&routeIntersectsFootprint(poly.map(p=>{const q=sceneToMap(p.x,-p.y);return [q.x,q.y] as const;})))routeFootprintOverlap=true;
@@ -635,8 +640,19 @@ export function CampusFlight({
           const uv=g.getAttribute("uv");
           for(let i=0;i<uv.count;i++)uv.setXY(i,uv.getX(i)/6,uv.getY(i)/6);
           uv.needsUpdate=true;
-          const part=new THREE.Mesh(g,[roof,bottom>0?bridgeMat:concrete]);
-          part.name=name;part.castShadow=true;part.receiveShadow=true;buildingGroup.add(part);part.updateWorldMatrix(true,false);surfaces.push(part);
+          for(const group of g.groups){
+            const mat=group.materialIndex===0?roof:bottom>0?bridgeMat:concrete;
+            const face=new THREE.BufferGeometry();
+            for(const attr of ["position","normal","uv"]){
+              const source=g.getAttribute(attr);
+              const values=new Float32Array(group.count*source.itemSize);
+              for(let i=0;i<values.length;i++)values[i]=source.array[group.start*source.itemSize+i];
+              face.setAttribute(attr,new THREE.BufferAttribute(values,source.itemSize));
+            }
+            const batch=shellBatches.get(mat)??[];
+            batch.push(face);shellBatches.set(mat,batch);
+          }
+          g.dispose();
           for(const [a,b,c] of THREE.ShapeUtils.triangulateShape(poly.slice(),[])){
             const tri=new THREE.Triangle(...[a,b,c].map(i=>new THREE.Vector3(poly[i].x,0,-poly[i].y)) as [THREE.Vector3,THREE.Vector3,THREE.Vector3]);
             const bb=new THREE.Box3().setFromPoints([tri.a,tri.b,tri.c]);bb.min.y=bottom;bb.max.y=top;bb.expandByScalar(.08);
@@ -654,6 +670,18 @@ export function CampusFlight({
           addPrism(clip(middle,p=>-across(p)*westSign),0,9,"mapped-wing-return");
           addPrism(clip(middle,p=>across(p)*westSign),3.3,6.35,"mapped-elevated-connector");
         }
+        for(const [mat,parts] of shellBatches){
+          const shell=mergeGeometries(parts,false);
+          if(shell){
+            shell.computeBoundingBox();shell.computeBoundingSphere();
+            const mesh=new THREE.Mesh(shell,mat);
+            mesh.name="Mapped ECE batched architectural shell";
+            mesh.castShadow=true;mesh.receiveShadow=true;
+            buildingGroup.add(mesh);mesh.updateWorldMatrix(true,false);surfaces.push(mesh);
+          }
+          parts.forEach(part=>part.dispose());
+        }
+        element.dataset.shellBatches=String(shellBatches.size);
         const supportMat=material(0x35645c,.48,.55);
         const bridgeWindowMat=material(0x38474c,.22,.33);
         const direction=new THREE.Vector2(axis.y,-axis.x).multiplyScalar(westSign);
@@ -714,7 +742,7 @@ export function CampusFlight({
         const facadeGroup=new THREE.Group();
         facadeGroup.name="ECE reference-inspired architectural elevations";
         scene.add(facadeGroup);distantCampusGroups.push(facadeGroup);
-        const glazing=new THREE.MeshPhysicalMaterial({color:0x839da9,metalness:.12,roughness:.25,clearcoat:.55,clearcoatRoughness:.23,envMapIntensity:1.15});
+        const glazing=new THREE.MeshStandardMaterial({color:0x738b96,metalness:.22,roughness:.34,envMapIntensity:.85});
         const recessMat=material(0x353c3e,.05,.79);
         const frameMat=material(0x55595a,.45,.48);
         const slabMat=material(0xf0eee5,0,.82);
