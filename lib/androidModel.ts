@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import {RoundedBoxGeometry} from "three/addons/geometries/RoundedBoxGeometry.js";
 import type {RobotRig,RobotJoint} from "./icubModel";
 
 // Original, life-size kinematic android. Geometry is real 3-D, not a billboard.
@@ -21,10 +22,30 @@ export function createAndroid():RobotRig{
  const pivot=(p:THREE.Object3D,name:string,x:number,y:number,z:number,axis:[number,number,number],lower:number,upper:number)=>{
   const node=new THREE.Group();node.name=name;node.position.set(x,y,z);p.add(node);joints.set(name,{name,node,axis:new THREE.Vector3(...axis),lower,upper});return node;
  };
+ // Tapered cross-sections form actual industrial shell panels, rather than
+ // overlapping ellipsoids. Round bevels catch the environmental lighting.
+ const armor=(p:THREE.Object3D,x:number,y:number,z:number,w:number,h:number,d:number,taper=.77)=>{
+  const outline=new THREE.Shape();
+  outline.moveTo(-w*.5,h*.31);outline.lineTo(-w*.37,h*.5);
+  outline.lineTo(w*.37,h*.5);outline.lineTo(w*.5,h*.31);
+  outline.lineTo(w*.5*taper,-h*.34);outline.lineTo(w*.32*taper,-h*.5);
+  outline.lineTo(-w*.32*taper,-h*.5);outline.lineTo(-w*.5*taper,-h*.34);outline.closePath();
+  const g=new THREE.ExtrudeGeometry(outline,{depth:d,bevelEnabled:true,bevelSize:.008,bevelThickness:.006,bevelSegments:3,steps:1});
+  g.translate(0,0,-d/2);
+  return mesh(p,g,shell,x,y,z,1,1,1);
+ };
+ const smallBolt=new THREE.CylinderGeometry(.003,.003,.003,8);
+ const bolt=(p:THREE.Object3D,x:number,y:number,z:number)=>{
+  const o=mesh(p,smallBolt,metal,x,y,z,1,1,1);o.rotation.x=Math.PI/2;
+ };
+ const rounded=(p:THREE.Object3D,m:THREE.Material,x:number,y:number,z:number,w:number,h:number,d:number,r:number)=>
+  mesh(p,new RoundedBoxGeometry(w,h,d,3,r),m,x,y,z,1,1,1);
  const motor=(p:THREE.Object3D,r:number)=>{
   ell(p,dark,0,0,0,r,r,r);
   const cap=tube(p,metal,r*.8,0,0,r*.78,r*.3);cap.rotation.z=Math.PI/2;
   const seal=mesh(p,ring,metal,r*.97,0,0,r*.54,r*.54,r*.54);seal.rotation.y=Math.PI/2;
+  const axle=tube(p,metal,-r*.85,0,0,r*.56,r*.22);axle.rotation.z=Math.PI/2;
+  const hub=tube(p,dark,r*1.03,0,0,r*.32,r*.10);hub.rotation.z=Math.PI/2;
  };
  // Segmented waist, torso armor and sensor module.
  ell(root,dark,0,.98,0,.18,.12,.12);
@@ -32,12 +53,19 @@ export function createAndroid():RobotRig{
  for(let i=0;i<4;i++)tube(root,i%2?metal:rubber,0,1.04+i*.035,0,.087,.025);
  ell(root,dark,0,1.29,0,.225,.22,.13);
  for(const side of [-1,1]){
-  const panel=ell(root,shell,side*.102,1.34,.073,.12,.15,.082);panel.rotation.z=side*.16;
-  ell(root,shell,side*.095,1.17,.055,.092,.09,.075);
+  const panel=armor(root,side*.109,1.335,.108,.185,.245,.072,.77);panel.rotation.z=side*.10;
+  armor(root,side*.091,1.17,.083,.15,.088,.058,.85);
+  bolt(root,side*.16,1.40,.153);bolt(root,side*.055,1.40,.153);
+  for(let i=0;i<3;i++)rounded(root,dark,side*.114,1.176+i*.014,.118,.053,.005,.006,.002);
+  armor(root,side*.101,1.31,-.105,.18,.26,.055,.8);
  }
  ell(root,optic,0,1.39,.151,.044,.026,.012);
  for(const x of [-.018,.018])ell(root,light,x,1.39,.162,.006,.006,.004);
  ell(root,metal,0,1.22,.13,.035,.035,.014);
+ const chestRing=mesh(root,ring,light,0,1.22,.15,.023,.023,.009);
+ chestRing.castShadow=false;
+ rounded(root,dark,0,1.30,-.138,.105,.18,.035,.018);
+ for(let i=0;i<5;i++)rounded(root,metal,0,1.24+i*.025,-.159,.075,.009,.006,.002);
  // Independent neck yaw and pitch, with optical eyes and split face panels.
  tube(root,metal,0,1.49,0,.045,.11);
  const yaw=pivot(root,"neck_yaw",0,1.53,0,[0,1,0],-.55,.55);
@@ -67,11 +95,16 @@ export function createAndroid():RobotRig{
   motor(arm,.078);
   ell(arm,shell,side*.025,-.035,0,.081,.094,.08);
   tube(arm,metal,0,-.153,0,.035,.22);
-  ell(arm,shell,side*.014,-.15,.016,.055,.105,.052);
+  armor(arm,side*.010,-.15,.037,.089,.165,.045,.80);
+  armor(arm,0,-.15,-.039,.078,.152,.025,.78);
+  bolt(arm,side*.024,-.095,.066);bolt(arm,side*.021,-.207,.066);
   const elbow=pivot(arm,n+"_elbow",0,-.265,0,[1,0,0],-2.25,.05);
   motor(elbow,.047);
   tube(elbow,metal,0,-.105,0,.026,.18);
-  ell(elbow,shell,0,-.115,.018,.052,.09,.048);
+  armor(elbow,0,-.111,.033,.091,.147,.044,.74);
+  tube(elbow,metal,side*.035,-.106,-.025,.009,.139);
+  rounded(elbow,dark,0,-.103,.061,.035,.035,.006,.005);
+  rounded(elbow,light,0,-.103,.065,.021,.005,.003,.001);
   const hand=pivot(elbow,n+"_wrist_pitch",0,-.215,0,[1,0,0],-.6,.6);
   ell(hand,dark,0,-.045,0,.045,.055,.023);
   ell(hand,shell,0,-.035,-.013,.044,.039,.017);
@@ -85,12 +118,21 @@ export function createAndroid():RobotRig{
   const thumb=pivot(hand,n+"_thumb",side*-.047,-.034,0,[0,0,1],-.6,.6);
   ell(thumb,metal,side*-.012,-.025,0,.012,.035,.012);
   const hip=pivot(root,n+"_hip",side*.105,.91,0,[1,0,0],-.7,.7);motor(hip,.083);
-  tube(hip,metal,0,-.21,0,.045,.33);ell(hip,shell,0,-.18,.023,.082,.17,.078);
+  tube(hip,metal,0,-.21,0,.045,.33);
+  armor(hip,0,-.18,.054,.143,.272,.072,.72);
+  armor(hip,0,-.19,-.048,.115,.245,.038,.72);
+  tube(hip,metal,side*.048,-.20,-.026,.012,.22);
+  bolt(hip,side*.042,-.085,.098);bolt(hip,side*.039,-.27,.098);
   const knee=pivot(hip,n+"_knee",0,-.40,0,[1,0,0],0,1.4);motor(knee,.065);
-  tube(knee,metal,0,-.19,0,.035,.31);ell(knee,shell,0,-.17,.026,.064,.155,.066);
+  tube(knee,metal,0,-.19,0,.035,.31);
+  armor(knee,0,-.17,.05,.108,.255,.057,.69);
+  tube(knee,metal,side*.034,-.181,-.037,.013,.235);
+  rounded(knee,dark,0,-.12,.084,.034,.064,.006,.004);
+  for(let i=0;i<3;i++)rounded(knee,metal,0,-.105-i*.016,.088,.025,.004,.002,.001);
   const ankle=pivot(knee,n+"_ankle",0,-.39,0,[1,0,0],-.65,.65);motor(ankle,.042);
-  ell(ankle,rubber,0,-.078,.055,.071,.036,.13);
-  ell(ankle,shell,0,-.049,.06,.068,.052,.125);
+  rounded(ankle,rubber,0,-.095,.055,.142,.038,.26,.014);
+  rounded(ankle,shell,0,-.058,.062,.131,.057,.23,.023);
+  for(const z of [-.03,.03,.09,.15])rounded(ankle,dark,0,-.109,z,.116,.006,.013,.002);
  }
  return {root,joints};
 }
