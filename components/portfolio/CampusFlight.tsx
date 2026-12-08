@@ -9,15 +9,13 @@ import { ECE_ELEVATION, facadeOutwardNormal, matchConnectorAnchors } from "@/lib
 import { createSurfaceMaps, applySurfaceMaps } from "@/lib/campusMaterials";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import {
-  animateICub,
   animateTurtlebot3,
-  createFallbackICub,
   createFallbackTurtlebot3,
-  loadICub,
   loadTurtlebot3,
   type ICubRig,
   type RobotRig,
 } from "@/lib/icubModel";
+import {createAndroid,animateAndroid} from "@/lib/androidModel";
 
 import { createRangeNoise, surveyTargetSpeed, limitVelocityStep, AERIAL_SENSOR_RANGE, createRotorMotorState, stepRotorMotor, ROTOR_MAX_ANGULAR_SPEED, createQuadrotorDynamicsState, stepQuadrotorDynamics } from "@/lib/dronePhysics";
 import { walls, lawns, mapToScene, sceneToMap, routeIntersectsFootprint, aerialGroundPrior, createCampusEvidence, recordCampusReturn, type CampusEvidence, type Beam, type Pose } from "@/lib/portfolioSlam";
@@ -1084,9 +1082,9 @@ export function CampusFlight({
         fallbackHumanoid = undefined;
       }
       humanoid = rig;
-      rig.root.scale.setScalar(1.12);
+      rig.root.scale.setScalar(1);
       rig.root.position.set(1.05, 0, 4.5);
-      if (authored) rig.root.rotation.y = Math.PI / 2;
+      rig.root.rotation.y = .55;
       rig.root.traverse((object) => {
         if (object instanceof THREE.Mesh) {
           object.castShadow = true;
@@ -1095,7 +1093,8 @@ export function CampusFlight({
       });
       scene.add(rig.root);
       element.dataset.icubReady = "true";
-      element.dataset.icubModel = authored ? "authored-urdf" : "procedural-fallback";
+      element.dataset.icubModel = authored ? "articulated-android" : "articulated-android";
+      element.dataset.humanoidModel="articulated-android";
       refreshStatic();
     };
     const attachMobile = (rig: RobotRig, authored: boolean) => {
@@ -1121,7 +1120,7 @@ export function CampusFlight({
     };
     const humanoidFallbackTimer = window.setTimeout(() => {
       if (!humanoid && !disposed) {
-        fallbackHumanoid = createFallbackICub();
+        fallbackHumanoid = createAndroid();
         attachHumanoid(fallbackHumanoid, false);
       }
     }, 1400);
@@ -1196,17 +1195,8 @@ export function CampusFlight({
     let humanoidRequested=false,mobileRequested=false;
     const requestHumanoid=()=>{
       if(humanoidRequested||disposed)return;humanoidRequested=true;
-      void loadICub(basePath).then((rig) => {
-      if (disposed) { disposeRig(rig); return; }
       window.clearTimeout(humanoidFallbackTimer);
-      attachHumanoid(rig, true);
-    }).catch(() => {
-      window.clearTimeout(humanoidFallbackTimer);
-      if (!humanoid && !disposed) {
-        fallbackHumanoid = createFallbackICub();
-        attachHumanoid(fallbackHumanoid, false);
-      }
-    });
+      if(!humanoid&&!disposed)attachHumanoid(createAndroid(),true);
 
     };
     const requestMobile=()=>{
@@ -1766,7 +1756,7 @@ export function CampusFlight({
         const chapterAttention = (activeChapter - 2) * 0.08;
         const greeting = introScene === 3;
         element.dataset.humanoidGreeting = greeting ? "true" : "false";
-        if (humanoid.root.visible) animateICub(humanoid, elapsed, motionAllowed ? pointerX * 0.65 + chapterAttention : 0, greeting);
+        if (humanoid.root.visible) animateAndroid(humanoid, elapsed, motionAllowed ? pointerX * 0.65 + chapterAttention : 0, greeting);
         const head = humanoid.joints.get("neck_yaw")?.node;
         element.dataset.humanoidPosition = humanoid.root.position.toArray().map((value) => value.toFixed(2)).join(",");
         element.dataset.humanoidYaw = humanoid.root.rotation.y.toFixed(3);
