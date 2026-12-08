@@ -277,7 +277,14 @@ export function CampusFlight({
     type CampusObstacle={name:string;bounds:THREE.Box3;triangle?:THREE.Triangle};
     const obstacles: CampusObstacle[] = [];
     // Exact triangle-vs-box narrow phase for the mapped polygon extrusion.
-    const intersectsObstacle=(bounds:THREE.Box3, obstacle:CampusObstacle)=>bounds.intersectsBox(obstacle.bounds)&&(!obstacle.triangle||collisionFootprint.set(new THREE.Vector3(bounds.min.x-.08,-.01,bounds.min.z-.08),new THREE.Vector3(bounds.max.x+.08,.01,bounds.max.z+.08)).intersectsTriangle(obstacle.triangle));
+    const intersectsObstacle=(bounds:THREE.Box3, obstacle:CampusObstacle)=>{
+      if(!bounds.intersectsBox(obstacle.bounds))return false;
+      if(!obstacle.triangle)return true;
+      // Reuse the narrow-phase box and its vectors during swept collision checks.
+      collisionFootprint.min.set(bounds.min.x-.08,-.01,bounds.min.z-.08);
+      collisionFootprint.max.set(bounds.max.x+.08,.01,bounds.max.z+.08);
+      return collisionFootprint.intersectsTriangle(obstacle.triangle);
+    };
     const cameraCollisionBox=new THREE.Box3();
     const collisionFootprint=new THREE.Box3();
     const cameraCollisionSize=new THREE.Vector3();
@@ -1335,6 +1342,9 @@ export function CampusFlight({
     const surveyVelocity = new THREE.Vector3();
     const surveyPreviousVelocity = new THREE.Vector3();
     const surveyAcceleration = new THREE.Vector3();
+    const surveyTiltDemand = new THREE.Vector3();
+    const worldUp = new THREE.Vector3(0,1,0);
+    let surveyYawRate = 0;
     const nextDirection = new THREE.Vector3();
     const cameraHeading = new THREE.Vector3(0,0,1);
     let surveyProgress = 0;
@@ -1347,6 +1357,7 @@ export function CampusFlight({
     let lastRenderFrame = 0;
     let slowFrames = 0;
     let reducedResolution = false;
+    let localDetailLatched = false;
     let lastShadowUpdate=-Infinity;
     let lastMetricsUpdate=-Infinity;
     const frameHistory=new Float32Array(120);
@@ -1379,7 +1390,9 @@ export function CampusFlight({
         } else {
           frame = requestAnimationFrame(draw);
         }
-      } else if (document.visibilityState === "visible") {
+      } else if (document.visibilityState === "visible" && !frame) {
+        lastRenderFrame = 0;
+        lastFlightFrame = 0;
         frame = requestAnimationFrame(draw);
       }
     };
@@ -1459,7 +1472,7 @@ export function CampusFlight({
             const canBlend=!verticalGate;
             if((canBlend&&distance<1.6)||(!canBlend&&distance<.18&&surveyVelocity.length()<.4)){
               surveyIndex++;
-              if(!canBlend)surveyVelocity.set(0,0,0);
+              if(!canBlend){surveyVelocity.set(0,0,0);surveyAcceleration.set(0,0,0);}
             }else{
               surveyDelta.normalize();
               // Reach the waypoint acceptance sphere before changing the target.
@@ -1480,7 +1493,7 @@ export function CampusFlight({
               // The launch pad is the intentional support surface during vertical lift-off.
               surveyBlocked=obstacles.some(obstacle=>!(surveyIndex===1&&obstacle.name==="takeoff-pad-roof")&&intersectsObstacle(pilotBounds,obstacle));
               if(!surveyBlocked){drone.position.copy(pilotCandidate);surveyBlockedTime=0;}
-              else {surveyVelocity.set(0,0,0);surveyBlockedTime+=dt;}
+              else {surveyVelocity.set(0,0,0);surveyAcceleration.set(0,0,0);surveyBlockedTime+=dt;}
               if(surveyBlockedTime>2){pilotRef.current=true;setPilot(true);setFlightHud("Survey blocked · Manual recovery required");surveyBlockedTime=0;}
             }
           }
@@ -1529,18 +1542,26 @@ export function CampusFlight({
         if(photoFinished&&modelReady&&(element.dataset.campusGeometry!=="loading"||now-ambientStart>5000)&&!element.dataset.pilotAvailable){element.dataset.pilotAvailable="true";setFlightReady(true);}
         element.dataset.dronePosition = drone.position.toArray().map((value) => value.toFixed(2)).join(",");
         const velocity=pilotRef.current?pilotVelocity:surveyVelocity;
-        if(!pilotRef.current && Math.hypot(velocity.x,velocity.z)>.1){
-          const desiredYaw=Math.atan2(-velocity.x,-velocity.z);
-          const delta=Math.atan2(Math.sin(desiredYaw-drone.rotation.y),Math.cos(desiredYaw-drone.rotation.y));
-          drone.rotation.y+=THREE.MathUtils.clamp(delta,-1.2*dt,1.2*dt);
+        if(!pilotRef.current){
+          let targetYawRate=0;
+          if(Math.hypot(velocity.x,velocity.z)>.25){
+            const desiredYaw=Math.atan2(-velocity.x,-velocity.z);
+            const delta=Math.atan2(Math.sin(desiredYaw-drone.rotation.y),Math.cos(desiredYaw-drone.rotation.y));
+            targetYawRate=THREE.MathUtils.clamp(delta*2,-1.05,1.05);
+          }
+          surveyYawRate=THREE.MathUtils.lerp(surveyYawRate,targetYawRate,1-Math.exp(-4*dt));
+          drone.rotation.y+=surveyYawRate*dt;
         }
         if(now-lastHud>250){lastHud=now;setFlightHud(`Altitude ${drone.position.y.toFixed(1)} u · Speed ${velocity.length().toFixed(1)} u/s · Yaw ${THREE.MathUtils.radToDeg(drone.rotation.y).toFixed(0)}°`);}
-        // The scripted route uses velocity-following tilt; manual piloting uses
-        // its integrated attitude state and the thrust/drag model.
+        // Approximate thrust attitude from horizontal acceleration plus drag.
+        // Unlike velocity-only tilt, this banks into turns and pitches back to brake.
         if(!pilotRef.current){
-          localVelocity.copy(velocity).applyAxisAngle(new THREE.Vector3(0,1,0), -drone.rotation.y);
-          drone.rotation.x = THREE.MathUtils.lerp(drone.rotation.x, THREE.MathUtils.clamp(localVelocity.z*.035,-.2,.2), 1-Math.exp(-5*dt));
-          drone.rotation.z = THREE.MathUtils.lerp(drone.rotation.z, THREE.MathUtils.clamp(-localVelocity.x*.035,-.2,.2), 1-Math.exp(-5*dt));
+          surveyTiltDemand.copy(surveyAcceleration).addScaledVector(velocity,.32);
+          localVelocity.copy(surveyTiltDemand).applyAxisAngle(worldUp,-drone.rotation.y);
+          const pitch=THREE.MathUtils.clamp(Math.atan2(localVelocity.z,9.81),-.35,.35);
+          const roll=THREE.MathUtils.clamp(-Math.atan2(localVelocity.x,9.81),-.35,.35);
+          drone.rotation.x=THREE.MathUtils.lerp(drone.rotation.x,pitch,1-Math.exp(-4*dt));
+          drone.rotation.z=THREE.MathUtils.lerp(drone.rotation.z,roll,1-Math.exp(-4*dt));
         }
         const rotorRamp = THREE.MathUtils.smootherstep(flightElapsed,0,1350);
         // The route remains kinematic, but rotor speed responds to vertical
@@ -1588,7 +1609,11 @@ export function CampusFlight({
       // Preserve the full aerial campus and normal-GPU rendering. On persistently
       // constrained renderers, the independent local courtyard geometry is enough
       // for SLAM and greeting; avoid drawing the distant decorative campus.
-      const localDetailOnly=!introMode.current&&slamActive&&reducedResolution&&slowFrames>=12;
+      // Latch the local courtyard detail level until the SLAM scene ends.
+      // A fluctuating frame-time counter must not make buildings flicker.
+      if(!slamActive||introMode.current)localDetailLatched=false;
+      else if(reducedResolution&&slowFrames>=12)localDetailLatched=true;
+      const localDetailOnly=localDetailLatched;
       for(const group of distantCampusGroups)group.visible=!localDetailOnly;
       element.dataset.campusDetail=localDetailOnly?"local-courtyard":"full-campus";
       lab.visible = false;
@@ -1669,8 +1694,9 @@ export function CampusFlight({
       if (!introMode.current) spinRotors(now, ambientDroneFlying && motionAllowed ? 1 : 0);
 
       origin.set(0, 0.24, 0).applyQuaternion(drone.quaternion).add(drone.position);
-      scene.updateMatrixWorld(true);
       if (introMode.current && modelReady && pointCloud.visible && now - lastScan > (reducedResolution?1200:180) && (motionAllowed || pointCount === 0)) {
+        // Raycasting needs current world transforms only when a scan is due.
+        scene.updateMatrixWorld(true);
         lastScan = now;
         scanNumber++;
         const scanSurfaces=surfaces.filter(surface=>{for(let node:THREE.Object3D|null=surface;node;node=node.parent)if(!node.visible)return false;return true;});
@@ -1741,7 +1767,13 @@ export function CampusFlight({
         // Chase from the actual direction of travel. During vertical segments retain the last heading.
         if(Math.hypot(surveyVelocity.x,surveyVelocity.z)>.4){
           nextDirection.set(-surveyVelocity.x,0,-surveyVelocity.z).normalize();
-          cameraHeading.lerp(nextDirection,1-Math.exp(-1.6*dt)).normalize();
+          // Interpolate the heading angle, not opposing direction vectors.
+          // A 180-degree reversal must rotate continuously rather than flip.
+          const headingAngle=Math.atan2(cameraHeading.x,cameraHeading.z);
+          const targetAngle=Math.atan2(nextDirection.x,nextDirection.z);
+          const difference=Math.atan2(Math.sin(targetAngle-headingAngle),Math.cos(targetAngle-headingAngle));
+          const angle=headingAngle+difference*(1-Math.exp(-1.6*cameraDt));
+          cameraHeading.set(Math.sin(angle),0,Math.cos(angle));
         }
         const chaseDistance=THREE.MathUtils.lerp(6,3.8,opening);
         const chaseHeight=THREE.MathUtils.lerp(2.6,1.35,opening);
@@ -1782,7 +1814,7 @@ export function CampusFlight({
         camera.position.lerp(cameraGoal, 1 - Math.exp(-4 * dt));
         cinematicLook.set(humanoid.root.position.x,1.05,humanoid.root.position.z);
         cinematicTarget.lerp(cinematicLook,1-Math.exp(-3.2*dt));camera.lookAt(cinematicTarget);
-        sun.intensity = 2.9;
+        sun.intensity += (2.9-sun.intensity)*(1-Math.exp(-2*cameraDt));
       } else if (slamActive && mobileRig) {
         element.dataset.storyScene = "slam";
         element.dataset.cameraSubject = "turtlebot3";
@@ -1809,20 +1841,21 @@ export function CampusFlight({
         cinematicLook.set(robot.position.x,.5,robot.position.z);
         cinematicTarget.lerp(cinematicLook,1-Math.exp(-5*dt));camera.lookAt(cinematicTarget);
         element.dataset.slamCamera=slamCameraMode;
-        sun.intensity = 2.75;
+        sun.intensity += (2.75-sun.intensity)*(1-Math.exp(-2*cameraDt));
       } else {
         element.dataset.storyScene = "homepage";
         element.dataset.cameraSubject = "campus";
         const perspective = (activeChapter - 2) * 0.22;
         cameraGoal.set(perspective, 3.8, 11);
-        camera.position.lerp(cameraGoal, 0.025);
+        camera.position.lerp(cameraGoal, 1-Math.exp(-1.52*cameraDt));
         camera.lookAt((activeChapter - 2) * 0.066, 1.3 + Math.sin(activeChapter * 0.7) * 0.05, 0);
-        sun.intensity = 2.8 + activeChapter * 0.07;
+        sun.intensity += (2.8+activeChapter*.07-sun.intensity)*(1-Math.exp(-2*cameraDt));
       }
-      sky.position.copy(camera.position);sky.scale.setScalar(Math.max(100,camera.far*.85));
-      scene.updateMatrixWorld(true);
       let droneCollision = "none";
       if (drone.visible && droneLocalBounds) {
+        // Only the drone world matrix is needed for this collision probe.
+        // WebGLRenderer updates the scene before rendering below.
+        drone.updateWorldMatrix(true, false);
         droneBounds.copy(droneLocalBounds).applyMatrix4(drone.matrixWorld);
         droneCollision = obstacles.find((obstacle) => intersectsObstacle(droneBounds,obstacle))?.name ?? "none";
       }
@@ -1848,6 +1881,8 @@ export function CampusFlight({
       if(introMode.current&&!pilotRef.current)camera.lookAt(cinematicTarget);
       cameraInitialized=cameraClear(camera.position);
       if(cameraInitialized)previousCamera.copy(camera.position);
+      // Center the sky on the final collision-corrected camera position.
+      sky.position.copy(camera.position);sky.scale.setScalar(Math.max(100,camera.far*.85));
       cameraProbe.center.copy(camera.position);
       const cameraCollision = obstacles.find((obstacle) => cameraIntersectsObstacle(cameraProbe,obstacle))?.name ?? "none";
       if (droneCollision !== "none" || cameraCollision !== "none") collisionFrames += 1;
