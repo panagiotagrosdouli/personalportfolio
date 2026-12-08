@@ -277,7 +277,14 @@ export function CampusFlight({
     type CampusObstacle={name:string;bounds:THREE.Box3;triangle?:THREE.Triangle};
     const obstacles: CampusObstacle[] = [];
     // Exact triangle-vs-box narrow phase for the mapped polygon extrusion.
-    const intersectsObstacle=(bounds:THREE.Box3, obstacle:CampusObstacle)=>bounds.intersectsBox(obstacle.bounds)&&(!obstacle.triangle||collisionFootprint.set(new THREE.Vector3(bounds.min.x-.08,-.01,bounds.min.z-.08),new THREE.Vector3(bounds.max.x+.08,.01,bounds.max.z+.08)).intersectsTriangle(obstacle.triangle));
+    const intersectsObstacle=(bounds:THREE.Box3, obstacle:CampusObstacle)=>{
+      if(!bounds.intersectsBox(obstacle.bounds))return false;
+      if(!obstacle.triangle)return true;
+      // Reuse the narrow-phase box and its vectors during swept collision checks.
+      collisionFootprint.min.set(bounds.min.x-.08,-.01,bounds.min.z-.08);
+      collisionFootprint.max.set(bounds.max.x+.08,.01,bounds.max.z+.08);
+      return collisionFootprint.intersectsTriangle(obstacle.triangle);
+    };
     const cameraCollisionBox=new THREE.Box3();
     const collisionFootprint=new THREE.Box3();
     const cameraCollisionSize=new THREE.Vector3();
