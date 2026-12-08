@@ -20,7 +20,7 @@ import {
 } from "@/lib/icubModel";
 
 import { createRangeNoise, surveyTargetSpeed, limitVelocityStep, AERIAL_SENSOR_RANGE, createRotorMotorState, stepRotorMotor, ROTOR_MAX_ANGULAR_SPEED, createQuadrotorDynamicsState, stepQuadrotorDynamics } from "@/lib/dronePhysics";
-import { walls, lawns, mapToScene, sceneToMap, routeIntersectsFootprint, type Beam, type Pose } from "@/lib/portfolioSlam";
+import { walls, lawns, mapToScene, sceneToMap, routeIntersectsFootprint, aerialGroundPrior, type Beam, type Pose } from "@/lib/portfolioSlam";
 
 type RotorPart={node:THREE.Object3D;axis:"y"|"z";direction:number;motor:ReturnType<typeof createRotorMotorState>;blur:THREE.Mesh};
 
@@ -44,7 +44,7 @@ export function CampusFlight({
 }: {
   enabled: boolean;
   intro: boolean;
-  onComplete: () => void;
+  onComplete: (prior?:Float32Array) => void;
   onSkip: () => void;
 }) {
   const host = useRef<HTMLDivElement>(null);
@@ -2048,7 +2048,7 @@ export function CampusFlight({
         element.dataset.drawCalls=String(renderer.info.render.calls);
         element.dataset.triangles=String(renderer.info.render.triangles);
       }
-      if (introMode.current && !pilotRef.current && surveyIndex >= surveyRoute.length && !completed && (!mappedReady||(landed&&now-touchdownTime>=1800))) { completed = true; finish.current(); }
+      if (introMode.current && !pilotRef.current && surveyIndex >= surveyRoute.length && !completed && (!mappedReady||(landed&&now-touchdownTime>=1800))) { completed = true; finish.current(landed?aerialGroundPrior(pointPositions,pointCount):undefined); }
       if (document.visibilityState === "visible" && (motionAllowed || !modelReady)) frame = requestAnimationFrame(draw);
     };
 
