@@ -7,7 +7,6 @@ import { campusFrameDistance, findClearCameraAltitude } from "@/lib/campusFramin
 import * as THREE from "three";
 import { ECE_ELEVATION, facadeOutwardNormal, matchConnectorAnchors } from "@/lib/campusArchitecture";
 import { createSurfaceMaps, applySurfaceMaps } from "@/lib/campusMaterials";
-import { RGBELoader } from "three/addons/loaders/RGBELoader.js";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import {
   animateICub,
@@ -113,21 +112,31 @@ export function CampusFlight({
       }`.replace("; #include",";\n#include")
     }));
     sky.scale.setScalar(100);sky.frustumCulled=false;sky.renderOrder=-100;scene.add(sky);
-    let environmentTexture: THREE.DataTexture | undefined;
-    element.dataset.environmentReady = "loading";
-    new RGBELoader().load(
-      basePath + "/env/university_workshop_1k.hdr",
-      (texture) => {
-        environmentTexture = texture;
-        texture.mapping = THREE.EquirectangularReflectionMapping;
-        scene.environment = texture;
-        scene.environmentIntensity = 0.9;
-        element.dataset.environmentReady = "true";
-        refreshStatic();
-      },
-      undefined,
-      () => { element.dataset.environmentReady = "false"; },
-    );
+    // Procedural outdoor radiance map: the previous indoor workshop HDR
+    // introduced artificial ceiling reflections on exterior windows.
+    // Generate a small linear HDR sky once, then let Three prefilter it.
+    const environmentPixels=new Float32Array(256*128*4);
+    const skyTop=new THREE.Color(0x91bde6),skyHorizon=new THREE.Color(0xe4e9e9);
+    const earth=new THREE.Color(0x777e58),skyColor=new THREE.Color();
+    const sunDir=new THREE.Vector3(-28,38,19).normalize();
+    const skyDirection=new THREE.Vector3();
+    for(let y=0;y<128;y++)for(let x=0;x<256;x++){
+      const theta=(y+.5)/128*Math.PI,phi=(x+.5)/256*2*Math.PI;
+      skyDirection.set(-Math.sin(theta)*Math.cos(phi),Math.cos(theta),Math.sin(theta)*Math.sin(phi));
+      const h=skyDirection.y;
+      if(h>=0)skyColor.copy(skyHorizon).lerp(skyTop,Math.pow(h,.55));
+      else skyColor.copy(skyHorizon).lerp(earth,Math.min(1,-h*4));
+      const glow=Math.pow(Math.max(0,skyDirection.dot(sunDir)),64)*1.6;
+      const i=(y*256+x)*4;
+      environmentPixels[i]=skyColor.r+glow;environmentPixels[i+1]=skyColor.g+glow*.91;
+      environmentPixels[i+2]=skyColor.b+glow*.74;environmentPixels[i+3]=1;
+    }
+    const environmentTexture=new THREE.DataTexture(environmentPixels,256,128,THREE.RGBAFormat,THREE.FloatType);
+    environmentTexture.mapping=THREE.EquirectangularReflectionMapping;
+    environmentTexture.needsUpdate=true;
+    scene.environment=environmentTexture;scene.environmentIntensity=.65;
+    element.dataset.environmentReady="true";
+    element.dataset.environmentSource="procedural-outdoor-sky";
     scene.fog = new THREE.Fog(0xb9cbd4, 75, 170);
     const camera = new THREE.PerspectiveCamera(60, 1, 0.1, 180);
     camera.position.set(0, 3.8, 11);
@@ -962,7 +971,7 @@ export function CampusFlight({
         // and label the planting as illustrative rather than surveyed.
         const shrubs=new THREE.Group();shrubs.name="Illustrative east-side planting";scene.add(shrubs);distantCampusGroups.push(shrubs);
         const plantingMaterial=material(0x697b4a,0,.98);
-        const plantingGeometry=new THREE.IcosahedronGeometry(1,2);
+        const plantingGeometry=new THREE.IcosahedronGeometry(1,1);
         const plantingPositions:THREE.Vector3[]=[];
         for(let z=mappedBounds.min.z+5;z<mappedBounds.max.z-5;z+=4.5){
           const x=mappedBounds.max.x+3.1;
@@ -972,12 +981,21 @@ export function CampusFlight({
           plantingPositions.push(new THREE.Vector3(x,.48,z));
         }
         if(plantingPositions.length){
-          const plants=new THREE.InstancedMesh(plantingGeometry,plantingMaterial,plantingPositions.length);
+          // Clustered irregular foliage instead of single identical spheres.
+          // Keep the entire planting strip below the low flight envelope.
+          const plants=new THREE.InstancedMesh(plantingGeometry,plantingMaterial,plantingPositions.length*5);
           const pose=new THREE.Object3D();
+          const foliageColor=new THREE.Color();
           plantingPositions.forEach((point,i)=>{
-            pose.position.copy(point);pose.rotation.y=i*2.399963;
-            pose.scale.set(.7+.15*Math.sin(i),.48,.65+.12*Math.cos(i));
-            pose.updateMatrix();plants.setMatrixAt(i,pose.matrix);
+            for(let j=0;j<5;j++){
+              const angle=j*2.399963+i*.83,spread=j===0?0:.38;
+              pose.position.set(point.x+Math.cos(angle)*spread,.38+(j===0?.19:.06*Math.sin(angle)),point.z+Math.sin(angle)*spread);
+              pose.rotation.set(.2*Math.sin(angle),angle,.15*Math.cos(angle));
+              pose.scale.set(.44+.08*Math.sin(i+j),.39+.08*Math.cos(i+j),.43);
+              pose.updateMatrix();const instance=i*5+j;plants.setMatrixAt(instance,pose.matrix);
+              foliageColor.setHSL(.23+.025*Math.sin(i+j),.24+.08*Math.cos(j),.55+.10*Math.sin(angle));
+              plants.setColorAt(instance,foliageColor);
+            }
           });
           plants.instanceMatrix.needsUpdate=true;plants.computeBoundingSphere();plants.receiveShadow=true;shrubs.add(plants);
         }else{plantingGeometry.dispose();plantingMaterial.dispose();}
