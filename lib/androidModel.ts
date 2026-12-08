@@ -223,4 +223,5 @@ export function animateAndroid(rig:RobotRig,time:number,attention:number,greetin
   const angle=targets[name]??(name.includes("_finger_")||name.includes("_tip_") ? .16*(1-wave) : 0);
   q.setFromAxisAngle(j.axis,THREE.MathUtils.clamp(angle,j.lower,j.upper));if(approach&&/_(hip|knee|ankle)$/.test(name))j.node.quaternion.copy(q);else j.node.quaternion.slerp(q,1-Math.exp(-8*dt));
  }
+ return !walking&&greeting&&t>=3.8;
 }

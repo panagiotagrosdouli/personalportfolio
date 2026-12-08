@@ -395,17 +395,20 @@ export function RobotIntro() {
   useEffect(() => { window.dispatchEvent(new CustomEvent("pg-intro-stage", { detail: { stage } })); }, [stage]);
   useEffect(() => {
     if (!active || !automatic || stage !== 3) return;
-    const timer = window.setTimeout(() => {
-      markIntroductionSeen();
-      setAutomatic(false);
-      setActive(false);
-      setEngineering(false);
-      setVoice(false);
-      keys.current.clear();
-      if ("speechSynthesis" in window) window.speechSynthesis.cancel();
-      requestAnimationFrame(() => document.getElementById("world-replay")?.focus({preventScroll:true}));
-    }, 5000);
-    return () => window.clearTimeout(timer);
+    let timer:number|undefined;
+    const complete=()=>{
+      if(timer!==undefined)return;
+      if(document.querySelector<HTMLElement>(".pg-campus-render")?.dataset.humanoidGreetingComplete!=="true")return;
+      timer=window.setTimeout(()=>{
+        markIntroductionSeen();setAutomatic(false);setActive(false);setEngineering(false);setVoice(false);
+        keys.current.clear();
+        if("speechSynthesis" in window)window.speechSynthesis.cancel();
+        requestAnimationFrame(()=>document.getElementById("world-replay")?.focus({preventScroll:true}));
+      },2500);
+    };
+    document.addEventListener("pg-rendered-frame",complete);
+    complete();
+    return()=>{document.removeEventListener("pg-rendered-frame",complete);if(timer!==undefined)window.clearTimeout(timer);};
   }, [active, automatic, stage]);
   useEffect(() => () => { if ("speechSynthesis" in window) window.speechSynthesis.cancel(); }, []);
   useEffect(() => {
