@@ -23,3 +23,9 @@ if(!validOutline())throw new Error("Missing or invalid ECE mapped assets");
 if(!existsSync(photo)||createHash("sha1").update(readFileSync(photo)).digest("hex")!==expected)run("bash",["scripts/fetch-campus-photo.sh"]);
 if(createHash("sha1").update(readFileSync(photo)).digest("hex")!==expected)throw new Error("Campus photo checksum mismatch");
 console.log("Campus reference photograph and OSM geometry verified for production build.");
+
+// Optional regional relief: do not make a third-party API outage block the portfolio.
+const dem="public/media/duth-ece-terrain.json";
+function validDem(){try{const d=JSON.parse(readFileSync(dem,"utf8"));return d.dataset==="eudem25m"&&d.latitude===41.13966&&d.longitude===24.91409&&d.size===31&&d.step===100&&Array.isArray(d.heights)&&d.heights.length===961&&d.heights.every(Number.isFinite);}catch{return false;}}
+if(!validDem()){try{run("python3",["scripts/fetch-campus-terrain.py"]);}catch(error){console.warn("Regional DEM unavailable; retaining flat fallback:",String(error));}}
+if(validDem())console.log("Regional EU-DEM terrain validated.");

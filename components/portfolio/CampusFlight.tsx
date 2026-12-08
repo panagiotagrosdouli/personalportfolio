@@ -531,11 +531,16 @@ export function CampusFlight({
     // Optional retained EU-DEM data, aligned to the same local east/north
     // projection as the OSM footprint. Keep the synthetic operating area flat:
     // survey-grade local heights and collision geometry are not available.
-    element.dataset.terrainGeometry="unavailable";
+    let regionalTerrainReady=false;
+    const applyRegionalVisibility=()=>{
+      camera.far=Math.max(camera.far,2600);camera.updateProjectionMatrix();
+      scene.fog=new THREE.Fog(0xb9cbd4,500,2300);
+    };
+    element.dataset.terrainGeometry="loading";
     void fetch(basePath+"/media/duth-ece-terrain.json",{signal:footprintAbort.signal})
       .then(response=>{if(!response.ok)throw Error("DEM unavailable");return response.json();})
       .then(data=>{
-        if(disposed||start||data.dataset!=="eudem25m"||data.latitude!==41.13966||data.longitude!==24.91409||data.size!==31||data.step!==100||!Array.isArray(data.heights)||data.heights.length!==961||!data.heights.every(Number.isFinite))return;
+        if(disposed||start||data.dataset!=="eudem25m"||data.latitude!==41.13966||data.longitude!==24.91409||data.size!==31||data.step!==100||!Array.isArray(data.heights)||data.heights.length!==961||!data.heights.every(Number.isFinite)){if(!disposed)element.dataset.terrainGeometry="unavailable";return;}
         const size=31,step=100,datum=data.heights[480];
         const positions:number[]=[],indices:number[]=[],colors:number[]=[];
         const low=new THREE.Color(0x788151),high=new THREE.Color(0x55664b),shade=new THREE.Color();
@@ -544,7 +549,7 @@ export function CampusFlight({
           const radius=Math.hypot(x,z);
           const height=(data.heights[j*size+i]-datum)*THREE.MathUtils.smoothstep(radius,160,360);
           // Keep the DEM below the operating floor at the inner transition.
-          positions.push(x,height-.045,z);
+          positions.push(x,height-.055,z);
           shade.copy(low).lerp(high,THREE.MathUtils.clamp((height+20)/180,0,1));
           colors.push(shade.r,shade.g,shade.b);
           if(i<size-1&&j<size-1){const k=j*size+i;indices.push(k,k+1,k+size,k+1,k+size+1,k+size);}
@@ -555,11 +560,15 @@ export function CampusFlight({
         geometry.setIndex(indices);geometry.computeVertexNormals();
         const terrain=new THREE.Mesh(geometry,new THREE.MeshStandardMaterial({vertexColors:true,roughness:1}));
         terrain.name="EU-DEM regional surface (local operational area flattened)";
+        terrain.receiveShadow=true;
         scene.add(terrain);
+        continuousGround.geometry.dispose();
+        continuousGround.geometry=new THREE.PlaneGeometry(300,300);
         // DEM is backdrop only, outside the bounded operational flight area.
+        regionalTerrainReady=true;applyRegionalVisibility();
         element.dataset.terrainGeometry="eudem25m-regional-local-flat";
         refreshStatic();
-      }).catch(()=>{/* Keep the explicitly illustrative flat environment. */});
+      }).catch(()=>{if(!disposed)element.dataset.terrainGeometry="unavailable";});
     element.dataset.campusGeometry="loading";
     void fetch(basePath+"/media/duth-ece-footprint.geojson",{signal:footprintAbort.signal})
       .then(response=>{if(!response.ok)throw Error("footprint unavailable");return response.json();})
@@ -603,7 +612,7 @@ export function CampusFlight({
           return out;
         };
         const buildingGroup=new THREE.Group();buildingGroup.name="Mapped ECE wings and elevated connector";scene.add(buildingGroup);distantCampusGroups.push(buildingGroup);
-        const bridgeMat=material(0xe4e6e1,.05,.79);
+        const bridgeMat=material(0xd9dfe0,.08,.77);
         let routeFootprintOverlap=false;
         const addPrism=(poly:THREE.Vector2[],bottom:number,top:number,name:string)=>{
           if(poly.length<3||Math.abs(THREE.ShapeUtils.area(poly))<1e-5)return;
@@ -634,7 +643,9 @@ export function CampusFlight({
         const direction=new THREE.Vector2(axis.y,-axis.x).multiplyScalar(westSign);
         const angle=Math.atan2(axis.y,axis.x);
         const bridgeWidth=Math.min(Math.abs(across(vertices[outerStart])),Math.abs(across(vertices[outerEnd])));
-        const bridgeRoofMat=material(0x596668,.42,.69);
+        const bridgeRoofMat=material(0x87999e,.40,.65);
+        const bridgeEdgeMat=material(0x427b72,.35,.64);
+        const bridgeFrameMat=material(0xc8d3d4,.32,.55);
         const ridge=.32;
         // Two shallow pitched roof panels and regular raised seam detail,
         // reflecting the metal-clad connector visible in the supplied image.
@@ -647,7 +658,7 @@ export function CampusFlight({
           const g=new THREE.BufferGeometry();
           g.setAttribute("position",new THREE.Float32BufferAttribute(roofPoints.flat(),3));
           g.setIndex([0,2,1,1,2,3]);g.computeVertexNormals();
-          const sheet=new THREE.Mesh(g,new THREE.MeshStandardMaterial({color:0x596668,metalness:.42,roughness:.69,side:THREE.DoubleSide}));
+          const sheet=new THREE.Mesh(g,new THREE.MeshStandardMaterial({color:0x9caeb3,metalness:.35,roughness:.66,side:THREE.DoubleSide}));
           sheet.castShadow=true;sheet.receiveShadow=true;buildingGroup.add(sheet);sheet.updateWorldMatrix(true,false);surfaces.push(sheet);
         }
         const seam=new THREE.Object3D();
@@ -659,6 +670,13 @@ export function CampusFlight({
           seam.scale.set(.035,.045,bridgeWidth/2);seam.updateMatrix();seams.setMatrixAt(i*2+side,seam.matrix);
         }
         seams.instanceMatrix.needsUpdate=true;seams.computeBoundingSphere();buildingGroup.add(seams);
+        // Continuous green eaves are visible in the official 2022–23 guide, p. 4.
+        // Profile dimensions remain approximate; decorative trim adds no collision volume.
+        for(const offset of [0,bridgeWidth]){
+          const p=bridgeStart.clone().addScaledVector(axis,span/2).addScaledVector(direction,offset);
+          const trim=box(span,.12,.12,p.x,6.36,-p.y,bridgeEdgeMat,buildingGroup);
+          trim.rotation.y=angle;trim.castShadow=false;
+        }
         for(let t=2;t<span-1;t+=3.1){
           const p=bridgeStart.clone().addScaledVector(axis,t);
           for(const offset of [.5,Math.max(.7,bridgeWidth-.5)]){
@@ -668,7 +686,9 @@ export function CampusFlight({
           }
           for(const offset of [-.04,bridgeWidth+.04]){
             const q=p.clone().addScaledVector(direction,offset);
-            const win=box(.54,1.85,.07,q.x,4.85,-q.y,bridgeWindowMat,buildingGroup);win.rotation.y=angle;win.updateWorldMatrix(true,false);
+            const surround=box(.54,1.85,.07,q.x,4.85,-q.y,bridgeFrameMat,buildingGroup);surround.rotation.y=angle;surround.castShadow=false;
+            const face=q.clone().addScaledVector(direction,offset<0?-.045:.045);
+            const win=box(.42,1.71,.045,face.x,4.85,-face.y,bridgeWindowMat,buildingGroup);win.rotation.y=angle;win.castShadow=false;win.updateWorldMatrix(true,false);
           }
         }
         element.dataset.connectorGeometry="photo-referenced-elevated-approximation";
@@ -849,6 +869,7 @@ export function CampusFlight({
         scene.add(new THREE.LineSegments(jointsGeo,new THREE.LineBasicMaterial({color:0x8c8a83,transparent:true,opacity:.48})));
         camera.far=Math.max(180,groundExtent*2);camera.updateProjectionMatrix();
         scene.fog=new THREE.Fog(0xb9cbd4,Math.max(75,groundExtent*.65),Math.max(170,groundExtent*1.6));
+        if(regionalTerrainReady)applyRegionalVisibility();
 
         const mappedBounds=new THREE.Box3().setFromObject(buildingGroup).union(new THREE.Box3().setFromObject(facadeGroup));
         campusFramingBounds.copy(mappedBounds);
@@ -1341,8 +1362,9 @@ export function CampusFlight({
         // Commit the mapped launch position before exposing the first flight frame.
         // If the mapping request times out, freeze the fallback geometry for this run.
         const photoFinished=true;
-        if (!start && photoFinished && modelReady && (element.dataset.campusGeometry!=="loading" || now-ambientStart>5000) && (element.dataset.environmentReady !== "loading" || now - ambientStart > 4000)) {
+        if (!start && photoFinished && modelReady && (element.dataset.campusGeometry!=="loading" || now-ambientStart>5000) && (element.dataset.environmentReady !== "loading" || now - ambientStart > 4000) && (element.dataset.terrainGeometry!=="loading"||now-ambientStart>5000)) {
           if(element.dataset.campusGeometry==="loading")element.dataset.campusGeometry="illustrative-fallback";
+          if(element.dataset.terrainGeometry==="loading")element.dataset.terrainGeometry="unavailable";
           start=now;drone.visible=true;element.dataset.droneReady="true";
         }
         if (start && motionAllowed && !pilotRef.current && !referenceDialog.current?.open) {

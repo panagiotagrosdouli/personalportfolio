@@ -526,6 +526,12 @@ def main() -> int:
                 takeoff_position = evidence["takeoff"]["takeoffPosition"]
                 flight_position = evidence["perception"]["perceptionPosition"]
                 takeoff=evidence["takeoff"]
+                terrain_asset = OUT / "media/duth-ece-terrain.json"
+                terrain_state = takeoff.get("terrainGeometry")
+                if terrain_asset.is_file() and terrain_state != "eudem25m-regional-local-flat":
+                    failures.append(f"cinematic [terrain] retained DEM did not load before takeoff: {terrain_state}")
+                if terrain_state not in ("eudem25m-regional-local-flat", "unavailable"):
+                    failures.append(f"cinematic [terrain] unresolved terrain state at takeoff: {terrain_state}")
                 if takeoff.get("droneModel")!="engineered-quadcopter":
                     failures.append(f"cinematic [rotors] engineered quadcopter did not initialize: {takeoff.get('droneModel')}")
                 if takeoff.get("rotorAxes")!="zzzz" or takeoff.get("rotorDirections") not in ("+--+","-++-"):
@@ -569,6 +575,14 @@ def main() -> int:
                                 for previous,current in zip(flight_samples, flight_samples[1:])
                                 if previous.get("cameraPosition") and current.get("cameraPosition")]
                 performance["camera_max_rendered_displacement_scene_units"] = max(camera_steps, default=0.0)
+                # Regression limits include a small numerical tolerance around the
+                # cinematic controller's 15 degree / 12 scene-unit frame caps.
+                if len(camera_steps) < 2:
+                    failures.append("cinematic [camera] insufficient position telemetry")
+                if performance["cameraQuaternion_max_step_deg"] > 15.5:
+                    failures.append(f"cinematic [camera] angular discontinuity: {performance['cameraQuaternion_max_step_deg']:.3f} degrees")
+                if max(camera_steps, default=0.0) > 12.5:
+                    failures.append(f"cinematic [camera] positional discontinuity: {max(camera_steps):.3f} scene units")
                 if len(flight_samples) < 3:
                     failures.append("cinematic [flight] insufficient rendered position samples")
                 # Guard the observed 26-unit late-map teleport. The current
