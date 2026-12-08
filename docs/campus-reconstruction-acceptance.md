@@ -14,3 +14,7 @@ Act as a 3D architectural reconstruction engineer and real-time robotics graphic
 4. Eliminate coplanar geometry, depth flicker, duplicate animation loops, sudden LOD changes, camera jumps and layout shifts. Profile GPU and CPU separately. Use bounded simulation steps and smooth presentation.
 5. Verify all existing tests, Chromium desktop/mobile tour, rendered trajectory and collision telemetry, screenshots and video. Compare against source photographs. Report frame time percentiles with hardware context. Never claim zero glitches or exact reconstruction solely because CI passes.
 6. Keep draft until evidence gaps and observed defects are resolved; document blockers instead of fabricating details. A true surveyed digital twin requires measured dimensions and adequate imagery. No generated concept render counts as evidence.
+
+
+### Connector photographic refinement
+Official 2022–23 study guide, PDF page 4, upper photograph: https://www.ee.duth.gr/wp-content/uploads/odigos-spoudon-2022-2023.pdf . Direct visual review confirms a light blue-grey metal roof, continuous green edge trim, pale cladding and narrow vertically oriented framed windows. The lower photograph depicts the old city laboratories and is excluded. Roof and trim colors are visual approximations, not measured reflectance; profile sizes and window spacing are inferred. No additional collision geometry is claimed.
