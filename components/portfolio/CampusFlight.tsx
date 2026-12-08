@@ -943,6 +943,8 @@ export function CampusFlight({
         }else{plantingGeometry.dispose();plantingMaterial.dispose();}
         element.dataset.landscapeGeometry="illustrative-east-shrubs";
         element.dataset.surveyGeometry="mapped-low-perimeter-lap";
+        element.dataset.lapCenter=[campusOverview.x,campusOverview.z].map(v=>v.toFixed(4)).join(",");
+        element.dataset.lapBounds=[lapWest,lapEast,lapNorth,lapSouth].map(v=>v.toFixed(4)).join(",");
         mappedReady=true;element.dataset.campusGeometry="osm-footprint-assumed-height";refreshStatic();
       }).catch(()=>{if(!disposed)element.dataset.campusGeometry="illustrative-fallback";});
 
