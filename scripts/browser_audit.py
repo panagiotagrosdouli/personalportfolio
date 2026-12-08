@@ -504,6 +504,14 @@ def main() -> int:
                     failures.append("cinematic [scene 1] DUTH introduction caption is missing")
                 takeoff_position = evidence["takeoff"]["takeoffPosition"]
                 flight_position = evidence["perception"]["perceptionPosition"]
+                takeoff=evidence["takeoff"]
+                if takeoff.get("droneModel")!="authored-glb":
+                    failures.append(f"cinematic [rotors] authored drone GLB did not load: {takeoff.get('droneModel')}")
+                if takeoff.get("rotorAxes")!="zzzz" or takeoff.get("rotorDirections") not in ("+--+","-++-"):
+                    failures.append(
+                        f"cinematic [rotors] expected four local-Z pivots with alternating rotation: "
+                        f"axes={takeoff.get('rotorAxes')} directions={takeoff.get('rotorDirections')}"
+                    )
                 if takeoff_position == flight_position:
                     failures.append(f"cinematic [aerial] drone did not move from takeoff: {takeoff_position} -> {flight_position}")
                 elapsed = evidence["humanoid"]["elapsed"]

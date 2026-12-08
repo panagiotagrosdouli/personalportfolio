@@ -31,6 +31,81 @@ export function stepRotorMotor(
   return state;
 }
 
+export type FlightControls = { forward:number; right:number; climb:number; yaw:number; brake?:boolean };
+export type QuadrotorDynamicsState = {
+  position:{x:number;y:number;z:number};
+  velocity:{x:number;y:number;z:number};
+  roll:number; pitch:number; yaw:number;
+  rollRate:number; pitchRate:number; yawRate:number;
+  throttle:number; accumulator:number;
+  motor:RotorMotorState;
+};
+
+const GRAVITY=9.81;
+const MAX_THRUST_ACCELERATION=GRAVITY*2.15;
+const PHYSICS_STEP=1/120;
+const MAX_ATTITUDE=Math.PI*24/180;
+const clampControl=(value:number)=>Number.isFinite(value)?Math.max(-1,Math.min(1,value)):0;
+
+/** Create a bounded, illustrative quadrotor flight state in scene units. */
+export function createQuadrotorDynamicsState(position={x:0,y:1.8,z:0},yaw=0):QuadrotorDynamicsState{
+  return {
+    position:{...position},velocity:{x:0,y:0,z:0},roll:0,pitch:0,yaw,
+    rollRate:0,pitchRate:0,yawRate:0,throttle:0,accumulator:0,motor:createRotorMotorState(),
+  };
+}
+
+/**
+ * Fixed-step rigid-body approximation for manual piloting. Collective thrust
+ * follows motor speed squared; attitude uses a damped rate controller, with
+ * gravity and linear aerodynamic drag applied in world coordinates.
+ */
+export function stepQuadrotorDynamics(state:QuadrotorDynamicsState,controls:FlightControls,dt:number){
+  const elapsed=Number.isFinite(dt)?Math.min(.2,Math.max(0,dt)):0;
+  state.accumulator+=elapsed;
+  const forward=clampControl(controls.forward),right=clampControl(controls.right);
+  const climbInput=clampControl(controls.climb),yawCommand=clampControl(controls.yaw);
+  while(state.accumulator+1e-10>=PHYSICS_STEP){
+    const h=PHYSICS_STEP;
+    let rollTarget=right*MAX_ATTITUDE;
+    let pitchTarget=-forward*MAX_ATTITUDE;
+    let climb=climbInput;
+    if(controls.brake){
+      const forwardSpeed=-(state.velocity.x*Math.sin(state.yaw)+state.velocity.z*Math.cos(state.yaw));
+      const rightSpeed=state.velocity.x*Math.cos(state.yaw)-state.velocity.z*Math.sin(state.yaw);
+      pitchTarget=Math.max(-MAX_ATTITUDE,Math.min(MAX_ATTITUDE,forwardSpeed*.14));
+      rollTarget=Math.max(-MAX_ATTITUDE,Math.min(MAX_ATTITUDE,-rightSpeed*.14));
+      climb=Math.max(-1,Math.min(1,-state.velocity.y*.22));
+    }
+    state.rollRate=Math.max(-2.2,Math.min(2.2,state.rollRate+((rollTarget-state.roll)*15-state.rollRate*5.4)*h));
+    state.pitchRate=Math.max(-2.2,Math.min(2.2,state.pitchRate+((pitchTarget-state.pitch)*15-state.pitchRate*5.4)*h));
+    state.roll+=state.rollRate*h;
+    state.pitch+=state.pitchRate*h;
+    const targetYawRate=yawCommand*1.35;
+    state.yawRate+=(targetYawRate-state.yawRate)*(1-Math.exp(-7*h));
+    state.yaw+=state.yawRate*h;
+
+    const verticalSupport=Math.max(.55,Math.cos(state.roll)*Math.cos(state.pitch));
+    const hoverCommand=Math.sqrt(GRAVITY/(MAX_THRUST_ACCELERATION*verticalSupport));
+    state.throttle=Math.max(0,Math.min(1,hoverCommand+climb*.14));
+    stepRotorMotor(state.motor,state.throttle,h);
+    const rotorFraction=state.motor.angularVelocity/ROTOR_MAX_ANGULAR_SPEED;
+    const thrust=MAX_THRUST_ACCELERATION*rotorFraction*rotorFraction;
+    const sinRoll=Math.sin(state.roll),cosRoll=Math.cos(state.roll);
+    const sinPitch=Math.sin(state.pitch),cosPitch=Math.cos(state.pitch);
+    const localUpX=sinRoll*cosPitch,localUpY=cosRoll*cosPitch,localUpZ=sinPitch;
+    const cosYaw=Math.cos(state.yaw),sinYaw=Math.sin(state.yaw);
+    const drag=.32;
+    const ax=(cosYaw*localUpX+sinYaw*localUpZ)*thrust-state.velocity.x*drag;
+    const ay=localUpY*thrust-GRAVITY-state.velocity.y*drag;
+    const az=(-sinYaw*localUpX+cosYaw*localUpZ)*thrust-state.velocity.z*drag;
+    state.velocity.x+=ax*h;state.velocity.y+=ay*h;state.velocity.z+=az*h;
+    state.position.x+=state.velocity.x*h;state.position.y+=state.velocity.y*h;state.position.z+=state.velocity.z*h;
+    state.accumulator-=h;
+  }
+  return state;
+}
+
 export function limitVelocityStep(current: Vector3, target: Vector3, dt: number, acceleration: number) {
   const dx = target.x-current.x, dy=target.y-current.y, dz=target.z-current.z;
   const distance=Math.hypot(dx,dy,dz);

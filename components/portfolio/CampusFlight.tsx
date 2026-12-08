@@ -20,7 +20,7 @@ import {
   type RobotRig,
 } from "@/lib/icubModel";
 
-import { createRangeNoise, surveyTargetSpeed, limitVelocityStep, AERIAL_SENSOR_RANGE, createRotorMotorState, stepRotorMotor, ROTOR_MAX_ANGULAR_SPEED } from "@/lib/dronePhysics";
+import { createRangeNoise, surveyTargetSpeed, limitVelocityStep, AERIAL_SENSOR_RANGE, createRotorMotorState, stepRotorMotor, ROTOR_MAX_ANGULAR_SPEED, createQuadrotorDynamicsState, stepQuadrotorDynamics } from "@/lib/dronePhysics";
 import { walls, lawns, mapToScene, sceneToMap, routeIntersectsFootprint, type Beam, type Pose } from "@/lib/portfolioSlam";
 
 type RotorPart={node:THREE.Object3D;axis:"y"|"z";direction:number;motor:ReturnType<typeof createRotorMotorState>;blur:THREE.Mesh};
@@ -936,6 +936,8 @@ export function CampusFlight({
       element.dataset.rotorCount = String(rotorParts.length);
       element.dataset.rotorAngle = (meanPhase/Math.max(1,rotorParts.length)).toFixed(3);
       element.dataset.rotorAngularVelocity=(meanSpeed/Math.max(1,rotorParts.length)).toFixed(2);
+      element.dataset.rotorAxes=rotorParts.map(({axis})=>axis).join("");
+      element.dataset.rotorDirections=rotorParts.map(({direction})=>direction>0?"+":"-").join("");
     };
     const loader = new GLTFLoader();
     const disposeRig = (rig: RobotRig) => {
@@ -1303,7 +1305,7 @@ export function CampusFlight({
     let pilotOrbit=0;
     let lastHud=0;
     const pilotVelocity=new THREE.Vector3();
-    const pilotTarget=new THREE.Vector3();
+    const manualFlight=createQuadrotorDynamicsState();
     const pilotCandidate=new THREE.Vector3();
     const pilotBounds=new THREE.Box3();
     const sweptDroneBounds=new THREE.Box3();
@@ -1486,27 +1488,42 @@ export function CampusFlight({
           element.dataset.surveyBlocked=String(surveyBlocked);
         }else if(photoFinished&&modelReady&&!referenceDialog.current?.open){
           previouslyManual=true;
-          if(!pilotInitialized){pilotInitialized=true;pilotYaw=drone.rotation.y;pilotVelocity.copy(surveyVelocity);}
+          if(!pilotInitialized){
+            pilotInitialized=true;pilotYaw=drone.rotation.y;pilotVelocity.copy(surveyVelocity);
+            manualFlight.position.x=drone.position.x;manualFlight.position.y=drone.position.y;manualFlight.position.z=drone.position.z;
+            manualFlight.velocity.x=pilotVelocity.x;manualFlight.velocity.y=pilotVelocity.y;manualFlight.velocity.z=pilotVelocity.z;
+            manualFlight.yaw=pilotYaw;
+            manualFlight.motor.angularVelocity=rotorParts.reduce((sum,part)=>sum+part.motor.angularVelocity,0)/Math.max(1,rotorParts.length);
+          }
           const keys=flightKeys.current;
           const forward=Number(keys.has("w")||keys.has("arrowup"))-Number(keys.has("s")||keys.has("arrowdown"));
           const side=Number(keys.has("d"))-Number(keys.has("a"));
           const vertical=Number(keys.has("e"))-Number(keys.has("q"));
-          pilotYaw+=(Number(keys.has("arrowleft"))-Number(keys.has("arrowright")))*dt*1.6;
-          drone.rotation.y=pilotYaw;
-          pilotTarget.set(side,vertical,-forward).applyAxisAngle(new THREE.Vector3(0,1,0),pilotYaw);
-          if(pilotTarget.length()>1)pilotTarget.normalize();
-          pilotTarget.multiplyScalar(keys.has(" ")?0:5);
-          limitVelocityStep(pilotVelocity, pilotTarget, dt, 12);
-          pilotCandidate.copy(drone.position).addScaledVector(pilotVelocity,dt);
-          pilotCandidate.x=THREE.MathUtils.clamp(pilotCandidate.x,-flightLimit,flightLimit);
-          pilotCandidate.y=THREE.MathUtils.clamp(pilotCandidate.y,Math.min(1.8,drone.position.y),28);
-          pilotCandidate.z=THREE.MathUtils.clamp(pilotCandidate.z,-flightLimit,flightLimit);
+          stepQuadrotorDynamics(manualFlight,{forward,right:side,climb:vertical,yaw:Number(keys.has("arrowleft"))-Number(keys.has("arrowright")),brake:keys.has(" ")},dt);
+          if(droneLocalBounds)pilotBounds.copy(droneLocalBounds).translate(drone.position);
+          else pilotBounds.setFromCenterAndSize(drone.position,new THREE.Vector3(2,1,2));
+          manualFlight.position.x=THREE.MathUtils.clamp(manualFlight.position.x,-flightLimit,flightLimit);
+          manualFlight.position.y=THREE.MathUtils.clamp(manualFlight.position.y,.18,28);
+          manualFlight.position.z=THREE.MathUtils.clamp(manualFlight.position.z,-flightLimit,flightLimit);
+          if(Math.abs(manualFlight.position.x)===flightLimit)manualFlight.velocity.x=0;
+          if(manualFlight.position.y===.18||manualFlight.position.y===28)manualFlight.velocity.y=0;
+          if(Math.abs(manualFlight.position.z)===flightLimit)manualFlight.velocity.z=0;
+          pilotCandidate.set(manualFlight.position.x,manualFlight.position.y,manualFlight.position.z);
           if(droneLocalBounds){
-            pilotBounds.copy(droneLocalBounds).translate(pilotCandidate);
-            pilotBounds.expandByScalar(.35);
-          }else pilotBounds.setFromCenterAndSize(pilotCandidate,new THREE.Vector3(2,1,2));
+            sweptDroneBounds.copy(droneLocalBounds).translate(pilotCandidate);
+            pilotBounds.union(sweptDroneBounds).expandByScalar(.35);
+          }else{
+            sweptDroneBounds.setFromCenterAndSize(pilotCandidate,new THREE.Vector3(2,1,2));
+            pilotBounds.union(sweptDroneBounds);
+          }
           if(!obstacles.some(obstacle=>intersectsObstacle(pilotBounds,obstacle)))drone.position.copy(pilotCandidate);
-          else pilotVelocity.set(0,0,0);
+          else{
+            manualFlight.position.x=drone.position.x;manualFlight.position.y=drone.position.y;manualFlight.position.z=drone.position.z;
+            manualFlight.velocity.x=0;manualFlight.velocity.y=0;manualFlight.velocity.z=0;
+          }
+          pilotYaw=manualFlight.yaw;
+          drone.rotation.set(manualFlight.pitch,manualFlight.yaw,-manualFlight.roll);
+          pilotVelocity.set(manualFlight.velocity.x,manualFlight.velocity.y,manualFlight.velocity.z);
 
         }
         if(photoFinished&&modelReady&&(element.dataset.campusGeometry!=="loading"||now-ambientStart>5000)&&!element.dataset.pilotAvailable){element.dataset.pilotAvailable="true";setFlightReady(true);}
@@ -1518,15 +1535,18 @@ export function CampusFlight({
           drone.rotation.y+=THREE.MathUtils.clamp(delta,-1.2*dt,1.2*dt);
         }
         if(now-lastHud>250){lastHud=now;setFlightHud(`Altitude ${drone.position.y.toFixed(1)} u · Speed ${velocity.length().toFixed(1)} u/s · Yaw ${THREE.MathUtils.radToDeg(drone.rotation.y).toFixed(0)}°`);}
-        // Tilt in the vehicle frame, not world coordinates; illustrative kinematic flight.
-        localVelocity.copy(velocity).applyAxisAngle(new THREE.Vector3(0,1,0), -drone.rotation.y);
-        drone.rotation.x = THREE.MathUtils.lerp(drone.rotation.x, THREE.MathUtils.clamp(localVelocity.z*.035,-.2,.2), 1-Math.exp(-5*dt));
-        drone.rotation.z = THREE.MathUtils.lerp(drone.rotation.z, THREE.MathUtils.clamp(-localVelocity.x*.035,-.2,.2), 1-Math.exp(-5*dt));
+        // The scripted route uses velocity-following tilt; manual piloting uses
+        // its integrated attitude state and the thrust/drag model.
+        if(!pilotRef.current){
+          localVelocity.copy(velocity).applyAxisAngle(new THREE.Vector3(0,1,0), -drone.rotation.y);
+          drone.rotation.x = THREE.MathUtils.lerp(drone.rotation.x, THREE.MathUtils.clamp(localVelocity.z*.035,-.2,.2), 1-Math.exp(-5*dt));
+          drone.rotation.z = THREE.MathUtils.lerp(drone.rotation.z, THREE.MathUtils.clamp(-localVelocity.x*.035,-.2,.2), 1-Math.exp(-5*dt));
+        }
         const rotorRamp = THREE.MathUtils.smootherstep(flightElapsed,0,1350);
         // The route remains kinematic, but rotor speed responds to vertical
         // acceleration demand and climb/descent rate instead of teleporting to RPM.
         const liftDemand=THREE.MathUtils.clamp(.72+velocity.y*.035+(pilotRef.current?0:surveyAcceleration.y*.025),.18,1);
-        const rotorCommand=pilotRef.current?THREE.MathUtils.clamp(.68+pilotVelocity.y*.025,.45,.9):rotorRamp*liftDemand;
+        const rotorCommand=pilotRef.current?manualFlight.throttle:rotorRamp*liftDemand;
         spinRotors(now,motionAllowed?rotorCommand:0);
         if (progress >= 0.48 && modelReady) element.dataset.perceptionPosition = drone.position.toArray().map(value => value.toFixed(2)).join(",");
 
