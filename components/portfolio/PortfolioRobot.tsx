@@ -442,12 +442,12 @@ export function PortfolioRobot() {
         <strong id="pg-guide-title">{messages[message].title}</strong>
         <p aria-live="polite">{messages[message].body}</p>
         <form className="pg-guide-search" onSubmit={event=>{event.preventDefault();stopVoice();setAnswer(retrievePortfolioTopic(question));waveRequest.current+=1;}}>
-          <label htmlFor="pg-guide-question">Ask about my work</label><input id="pg-guide-question" value={question} onChange={event=>setQuestion(event.target.value)} placeholder="Thesis, SLAM, experience…" maxLength={240} required/><button type="submit">Ask ↗</button>
+          <label htmlFor="pg-guide-question">Ask about my work</label><input id="pg-guide-question" value={question} onChange={event=>setQuestion(event.target.value)} placeholder="Thesis, CV, SLAM, experience…" maxLength={240} required/><button type="submit">Ask ↗</button>
         </form>
-        {answer!==undefined&&<div className="pg-guide-answer" aria-live="polite">{answer?<><strong>{answer.title}</strong><p>{answer.body}</p><Link className="clean-link" href={answer.href}>Read source ↗</Link></>:<p>I could not match that question. Try thesis, SLAM, education or experience.</p>}</div>}
+        {answer!==undefined&&<div className="pg-guide-answer" aria-live="polite">{answer?<><strong>{answer.title}</strong><p>{answer.body}</p><Link className="clean-link" href={answer.href}>Read source ↗</Link></>:<p>I could not match that question. Try thesis, CV, SLAM, education or experience.</p>}</div>}
         <small>Local portfolio knowledge guide · not generative AI</small>
         <div className="pg-guide-actions">
-          <button type="button" onClick={() => { stopVoice(); setMessage(n => (n + 1) % messages.length); waveRequest.current += 1; }}>Next ↗</button>
+          <button type="button" onClick={() => { stopVoice(); setAnswer(undefined); setMessage(n => (n + 1) % messages.length); waveRequest.current += 1; }}>Next ↗</button>
           <button type="button" onClick={listen}>{voice ? "Stop voice" : "Listen"}</button>
           <button type="button" onClick={() => { closeGuide(); window.dispatchEvent(new Event("pg-open-slam")); }}>SLAM demo</button>
         </div>
