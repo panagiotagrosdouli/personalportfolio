@@ -1,5 +1,5 @@
 import {describe,it,expect} from "vitest";
-import {aerialGroundPrior,rebuildScanHistory,simulationDiagnostics,sceneToMap,routeIntersectsFootprint,safeVelocity,occupancyProbability,angleResidual,mapToScene,route,createCourtyardSimulation,advanceCourtyardSimulation,courtyardRouteComplete,SLAM_DT,advancePose,wheelTravel,noisyScan,ray,scan,integrate,match,index,canMove,cameraFrame,scanSupport,scanObservability,NX,NY} from "./portfolioSlam";
+import {createCampusEvidence,recordCampusReturn,campusCell,aerialGroundPrior,rebuildScanHistory,simulationDiagnostics,sceneToMap,routeIntersectsFootprint,safeVelocity,occupancyProbability,angleResidual,mapToScene,route,createCourtyardSimulation,advanceCourtyardSimulation,courtyardRouteComplete,SLAM_DT,advancePose,wheelTravel,noisyScan,ray,scan,integrate,match,index,canMove,cameraFrame,scanSupport,scanObservability,NX,NY} from "./portfolioSlam";
 describe("portfolio simulator",()=>{
  it("returns nearest wall intersection",()=>{const b=ray({x:100,y:100,a:Math.PI},0);expect(b.hit).toBe(true);expect(b.r).toBeCloseTo(60);});
  it("updates free space and occupied endpoints",()=>{const map=new Float32Array(NX*NY);integrate(map,{x:100,y:100,a:Math.PI},[{a:0,r:60,hit:true}]);expect(map[index(80,100)]).toBeLessThan(0);expect(map[index(40,100)]).toBeGreaterThan(0);});
@@ -122,4 +122,9 @@ describe("aerial-to-ground evidence transfer",()=>{
   const handoff=createCourtyardSimulation(2026,1.2,true,prior);
   expect(Array.from(handoff.map)).toEqual(Array.from(standalone.map));
  });
+});
+
+it("retains campus returns outside the local SLAM grid and separates height classes",()=>{
+ const evidence=createCampusEvidence();recordCampusReturn(evidence,30,0,50);recordCampusReturn(evidence,30,8,50);recordCampusReturn(evidence,500,0,0);
+ const k=campusCell(30,50);expect(evidence.ground[k]).toBe(1);expect(evidence.elevated[k]).toBe(1);expect(evidence.ground.reduce((a,b)=>a+b,0)).toBe(1);
 });
