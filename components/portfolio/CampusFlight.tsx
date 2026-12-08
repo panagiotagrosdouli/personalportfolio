@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import Image from "next/image";
 import MappedEceView from "./MappedEceView";
-import { campusFrameDistance, campusOverviewWeight } from "@/lib/campusFraming";
+import { campusFrameDistance, campusOverviewWeight, findClearCameraAltitude } from "@/lib/campusFraming";
 import * as THREE from "three";
 import { ECE_ELEVATION, facadeOutwardNormal, matchConnectorAnchors } from "@/lib/campusArchitecture";
 import { createSurfaceMaps, applySurfaceMaps } from "@/lib/campusMaterials";
@@ -20,8 +20,22 @@ import {
   type RobotRig,
 } from "@/lib/icubModel";
 
-import { createRangeNoise, surveyTargetSpeed, limitVelocityStep, AERIAL_SENSOR_RANGE, } from "@/lib/dronePhysics";
+import { createRangeNoise, surveyTargetSpeed, limitVelocityStep, AERIAL_SENSOR_RANGE, createRotorMotorState, stepRotorMotor, ROTOR_MAX_ANGULAR_SPEED, createQuadrotorDynamicsState, stepQuadrotorDynamics } from "@/lib/dronePhysics";
 import { walls, lawns, mapToScene, sceneToMap, routeIntersectsFootprint, type Beam, type Pose } from "@/lib/portfolioSlam";
+
+type RotorPart={node:THREE.Object3D;axis:"y"|"z";direction:number;motor:ReturnType<typeof createRotorMotorState>;blur:THREE.Mesh};
+
+function addRotorBlur(pivot:THREE.Object3D,radius:number,axis:"y"|"z"){
+  const sweep=new THREE.Mesh(
+    new THREE.RingGeometry(Math.max(.001,radius*.58),Math.max(.002,radius*1.04),64),
+    new THREE.MeshBasicMaterial({color:0x829c9e,transparent:true,opacity:0,depthWrite:false,side:THREE.DoubleSide}),
+  );
+  sweep.name="rotor-sweep";
+  if(axis==="y"){sweep.rotation.x=-Math.PI/2;sweep.position.y=.025;}
+  else sweep.position.z=.025;
+  pivot.add(sweep);
+  return sweep;
+}
 
 function extractQuadrotorPropellers(root: THREE.Object3D) {
   let mesh: THREE.Mesh | undefined;
@@ -99,18 +113,22 @@ function extractQuadrotorPropellers(root: THREE.Object3D) {
   for (const hub of hubs) {
     if (!hub.pieces) continue;
     const center = new THREE.Vector3(hub.x, hub.y, hub.zTotal / hub.pieces);
+    let bladeRadius=0;
+    for(const index of hub.indices){
+      bladeRadius=Math.max(bladeRadius,Math.hypot(position.getX(index)-center.x,position.getY(index)-center.y));
+    }
     const partGeometry = geometry.clone();
     partGeometry.setIndex(new THREE.BufferAttribute(new Uint32Array(hub.indices), 1));
     partGeometry.translate(-center.x, -center.y, -center.z);
     const pivot = new THREE.Group();
     pivot.name = "propeller rotor";
     pivot.position.copy(center);
+    pivot.userData.bladeRadius=bladeRadius;
     const propeller = new THREE.Mesh(partGeometry, mesh.material);
     propeller.castShadow = true;
     propeller.receiveShadow = true;
     pivot.add(propeller);
-    const sweep=new THREE.Mesh(new THREE.RingGeometry(1,5.6,48),new THREE.MeshBasicMaterial({color:0x728c92,transparent:true,opacity:0,depthWrite:false,side:THREE.DoubleSide}));
-    sweep.name="rotor-sweep";pivot.add(sweep);
+    addRotorBlur(pivot,bladeRadius,"z");
     mesh.add(pivot);
     pivots.push(pivot);
   }
@@ -902,20 +920,24 @@ export function CampusFlight({
     element.dataset.droneCollision = "none";
     element.dataset.cameraCollision = "none";
     element.dataset.collisionFrames = "0";
-    const rotorParts: { node: THREE.Object3D; axis: 'y' | 'z'; direction: number }[] = [];
-    let rotorAngle = 0;
+    const rotorParts: RotorPart[] = [];
     let rotorLastFrame = 0;
     const spinRotors = (now: number, throttle: number) => {
       const dt = rotorLastFrame ? Math.min(0.25, Math.max(0, (now - rotorLastFrame) / 1000)) : 0;
       rotorLastFrame = now;
-      rotorAngle = (rotorAngle + dt * 48 * throttle) % (Math.PI * 2);
-      rotorParts.forEach(({ node, axis, direction },index) => {
-        node.rotation[axis] = rotorAngle * direction+index*.47;
-        const sweep=node.getObjectByName("rotor-sweep");
-        if(sweep instanceof THREE.Mesh){const mat=sweep.material as THREE.MeshBasicMaterial;mat.opacity=THREE.MathUtils.smoothstep(throttle,.12,.65)*.22;}
+      let meanPhase=0,meanSpeed=0;
+      rotorParts.forEach(({ node, axis, direction, motor, blur }) => {
+        stepRotorMotor(motor,throttle,dt);
+        node.rotation[axis] = motor.phase * direction;
+        const material=blur.material as THREE.MeshBasicMaterial;
+        material.opacity=THREE.MathUtils.clamp(motor.angularVelocity/ROTOR_MAX_ANGULAR_SPEED,0,1)*.24;
+        meanPhase+=motor.phase;meanSpeed+=motor.angularVelocity;
       });
       element.dataset.rotorCount = String(rotorParts.length);
-      element.dataset.rotorAngle = rotorAngle.toFixed(3);
+      element.dataset.rotorAngle = (meanPhase/Math.max(1,rotorParts.length)).toFixed(3);
+      element.dataset.rotorAngularVelocity=(meanSpeed/Math.max(1,rotorParts.length)).toFixed(2);
+      element.dataset.rotorAxes=rotorParts.map(({axis})=>axis).join("");
+      element.dataset.rotorDirections=rotorParts.map(({direction})=>direction>0?"+":"-").join("");
     };
     const loader = new GLTFLoader();
     const disposeRig = (rig: RobotRig) => {
@@ -1003,9 +1025,8 @@ export function CampusFlight({
         arm.rotation.y = -Math.atan2(z, x);
         mesh(new THREE.CylinderGeometry(0.055, 0.075, 0.11, 12), carbon, x, 0.12, z);
         const propeller = mesh(propellerGeometry, accent, x, 0.19, z);
-        const sweep=new THREE.Mesh(new THREE.RingGeometry(.045,.32,40),new THREE.MeshBasicMaterial({color:0x649b96,transparent:true,opacity:0,depthWrite:false,side:THREE.DoubleSide}));
-        sweep.rotation.x=-Math.PI/2;sweep.name="rotor-sweep";propeller.add(sweep);
-        rotorParts.push({ node: propeller, axis: 'y', direction: Math.sign(x * z) });
+        const blur=addRotorBlur(propeller,.32,"y");
+        rotorParts.push({ node: propeller, axis: 'y', direction: Math.sign(x * z),motor:createRotorMotorState(),blur });
       }
       fallbackDrone = fallback;
       drone.add(fallback);
@@ -1050,7 +1071,13 @@ export function CampusFlight({
             fallbackDrone = undefined;
             rotorParts.length = 0;
           }
-          rotorParts.push(...extracted.map((node, index) => ({ node, axis: 'z' as const, direction: index === 0 || index === 3 ? 1 : -1 })));
+          rotorParts.push(...extracted.map((node, index) => ({
+            node,
+            axis: 'z' as const,
+            direction: index === 0 || index === 3 ? 1 : -1,
+            motor:createRotorMotorState(),
+            blur:node.getObjectByName("rotor-sweep") as THREE.Mesh,
+          })));
           model.updateMatrixWorld(true);
           const rawBounds = new THREE.Box3().setFromObject(model);
           const rawSize = rawBounds.getSize(new THREE.Vector3());
@@ -1230,6 +1257,15 @@ export function CampusFlight({
     const safeCameraEye=new THREE.Vector3();
     const cameraRecoveryEye=new THREE.Vector3();
     const cameraClear = (point: THREE.Vector3) => { cameraProbe.center.copy(point); return !obstacles.some(obstacle => cameraIntersectsObstacle(cameraProbe,obstacle)); };
+    const liftCameraUntilClear=(point:THREE.Vector3,roofMargin=3)=>{
+      if(cameraClear(point))return true;
+      const originalY=point.y;
+      const minimumY=Math.max(originalY,mappedReady?campusFramingBounds.max.y+roofMargin:originalY+2);
+      const clearY=findClearCameraAltitude(minimumY,minimumY+48,(height)=>{point.y=height;return cameraClear(point);});
+      if(clearY===null){point.y=originalY;return false;}
+      point.y=clearY;
+      return true;
+    };
     let collisionFrames = 0;
     const origin = new THREE.Vector3();
     const direction = new THREE.Vector3();
@@ -1269,7 +1305,7 @@ export function CampusFlight({
     let pilotOrbit=0;
     let lastHud=0;
     const pilotVelocity=new THREE.Vector3();
-    const pilotTarget=new THREE.Vector3();
+    const manualFlight=createQuadrotorDynamicsState();
     const pilotCandidate=new THREE.Vector3();
     const pilotBounds=new THREE.Box3();
     const sweptDroneBounds=new THREE.Box3();
@@ -1452,27 +1488,42 @@ export function CampusFlight({
           element.dataset.surveyBlocked=String(surveyBlocked);
         }else if(photoFinished&&modelReady&&!referenceDialog.current?.open){
           previouslyManual=true;
-          if(!pilotInitialized){pilotInitialized=true;pilotYaw=drone.rotation.y;pilotVelocity.copy(surveyVelocity);}
+          if(!pilotInitialized){
+            pilotInitialized=true;pilotYaw=drone.rotation.y;pilotVelocity.copy(surveyVelocity);
+            manualFlight.position.x=drone.position.x;manualFlight.position.y=drone.position.y;manualFlight.position.z=drone.position.z;
+            manualFlight.velocity.x=pilotVelocity.x;manualFlight.velocity.y=pilotVelocity.y;manualFlight.velocity.z=pilotVelocity.z;
+            manualFlight.yaw=pilotYaw;
+            manualFlight.motor.angularVelocity=rotorParts.reduce((sum,part)=>sum+part.motor.angularVelocity,0)/Math.max(1,rotorParts.length);
+          }
           const keys=flightKeys.current;
           const forward=Number(keys.has("w")||keys.has("arrowup"))-Number(keys.has("s")||keys.has("arrowdown"));
           const side=Number(keys.has("d"))-Number(keys.has("a"));
           const vertical=Number(keys.has("e"))-Number(keys.has("q"));
-          pilotYaw+=(Number(keys.has("arrowleft"))-Number(keys.has("arrowright")))*dt*1.6;
-          drone.rotation.y=pilotYaw;
-          pilotTarget.set(side,vertical,-forward).applyAxisAngle(new THREE.Vector3(0,1,0),pilotYaw);
-          if(pilotTarget.length()>1)pilotTarget.normalize();
-          pilotTarget.multiplyScalar(keys.has(" ")?0:5);
-          limitVelocityStep(pilotVelocity, pilotTarget, dt, 12);
-          pilotCandidate.copy(drone.position).addScaledVector(pilotVelocity,dt);
-          pilotCandidate.x=THREE.MathUtils.clamp(pilotCandidate.x,-flightLimit,flightLimit);
-          pilotCandidate.y=THREE.MathUtils.clamp(pilotCandidate.y,Math.min(1.8,drone.position.y),28);
-          pilotCandidate.z=THREE.MathUtils.clamp(pilotCandidate.z,-flightLimit,flightLimit);
+          stepQuadrotorDynamics(manualFlight,{forward,right:side,climb:vertical,yaw:Number(keys.has("arrowleft"))-Number(keys.has("arrowright")),brake:keys.has(" ")},dt);
+          if(droneLocalBounds)pilotBounds.copy(droneLocalBounds).translate(drone.position);
+          else pilotBounds.setFromCenterAndSize(drone.position,new THREE.Vector3(2,1,2));
+          manualFlight.position.x=THREE.MathUtils.clamp(manualFlight.position.x,-flightLimit,flightLimit);
+          manualFlight.position.y=THREE.MathUtils.clamp(manualFlight.position.y,.18,28);
+          manualFlight.position.z=THREE.MathUtils.clamp(manualFlight.position.z,-flightLimit,flightLimit);
+          if(Math.abs(manualFlight.position.x)===flightLimit)manualFlight.velocity.x=0;
+          if(manualFlight.position.y===.18||manualFlight.position.y===28)manualFlight.velocity.y=0;
+          if(Math.abs(manualFlight.position.z)===flightLimit)manualFlight.velocity.z=0;
+          pilotCandidate.set(manualFlight.position.x,manualFlight.position.y,manualFlight.position.z);
           if(droneLocalBounds){
-            pilotBounds.copy(droneLocalBounds).translate(pilotCandidate);
-            pilotBounds.expandByScalar(.35);
-          }else pilotBounds.setFromCenterAndSize(pilotCandidate,new THREE.Vector3(2,1,2));
+            sweptDroneBounds.copy(droneLocalBounds).translate(pilotCandidate);
+            pilotBounds.union(sweptDroneBounds).expandByScalar(.35);
+          }else{
+            sweptDroneBounds.setFromCenterAndSize(pilotCandidate,new THREE.Vector3(2,1,2));
+            pilotBounds.union(sweptDroneBounds);
+          }
           if(!obstacles.some(obstacle=>intersectsObstacle(pilotBounds,obstacle)))drone.position.copy(pilotCandidate);
-          else pilotVelocity.set(0,0,0);
+          else{
+            manualFlight.position.x=drone.position.x;manualFlight.position.y=drone.position.y;manualFlight.position.z=drone.position.z;
+            manualFlight.velocity.x=0;manualFlight.velocity.y=0;manualFlight.velocity.z=0;
+          }
+          pilotYaw=manualFlight.yaw;
+          drone.rotation.set(manualFlight.pitch,manualFlight.yaw,-manualFlight.roll);
+          pilotVelocity.set(manualFlight.velocity.x,manualFlight.velocity.y,manualFlight.velocity.z);
 
         }
         if(photoFinished&&modelReady&&(element.dataset.campusGeometry!=="loading"||now-ambientStart>5000)&&!element.dataset.pilotAvailable){element.dataset.pilotAvailable="true";setFlightReady(true);}
@@ -1484,13 +1535,19 @@ export function CampusFlight({
           drone.rotation.y+=THREE.MathUtils.clamp(delta,-1.2*dt,1.2*dt);
         }
         if(now-lastHud>250){lastHud=now;setFlightHud(`Altitude ${drone.position.y.toFixed(1)} u · Speed ${velocity.length().toFixed(1)} u/s · Yaw ${THREE.MathUtils.radToDeg(drone.rotation.y).toFixed(0)}°`);}
-        // Tilt in the vehicle frame, not world coordinates; illustrative kinematic flight.
-        localVelocity.copy(velocity).applyAxisAngle(new THREE.Vector3(0,1,0), -drone.rotation.y);
-        drone.rotation.x = THREE.MathUtils.lerp(drone.rotation.x, THREE.MathUtils.clamp(localVelocity.z*.035,-.2,.2), 1-Math.exp(-5*dt));
-        drone.rotation.z = THREE.MathUtils.lerp(drone.rotation.z, THREE.MathUtils.clamp(-localVelocity.x*.035,-.2,.2), 1-Math.exp(-5*dt));
+        // The scripted route uses velocity-following tilt; manual piloting uses
+        // its integrated attitude state and the thrust/drag model.
+        if(!pilotRef.current){
+          localVelocity.copy(velocity).applyAxisAngle(new THREE.Vector3(0,1,0), -drone.rotation.y);
+          drone.rotation.x = THREE.MathUtils.lerp(drone.rotation.x, THREE.MathUtils.clamp(localVelocity.z*.035,-.2,.2), 1-Math.exp(-5*dt));
+          drone.rotation.z = THREE.MathUtils.lerp(drone.rotation.z, THREE.MathUtils.clamp(-localVelocity.x*.035,-.2,.2), 1-Math.exp(-5*dt));
+        }
         const rotorRamp = THREE.MathUtils.smootherstep(flightElapsed,0,1350);
-        const thrustCue=THREE.MathUtils.clamp(.78+velocity.y*.045+(pilotRef.current?0:surveyAcceleration.y*.018),.65,1.15);
-        if(motionAllowed)spinRotors(now,(pilotRef.current?1:rotorRamp)*thrustCue);
+        // The route remains kinematic, but rotor speed responds to vertical
+        // acceleration demand and climb/descent rate instead of teleporting to RPM.
+        const liftDemand=THREE.MathUtils.clamp(.72+velocity.y*.035+(pilotRef.current?0:surveyAcceleration.y*.025),.18,1);
+        const rotorCommand=pilotRef.current?manualFlight.throttle:rotorRamp*liftDemand;
+        spinRotors(now,motionAllowed?rotorCommand:0);
         if (progress >= 0.48 && modelReady) element.dataset.perceptionPosition = drone.position.toArray().map(value => value.toFixed(2)).join(",");
 
       } else {
@@ -1609,8 +1666,7 @@ export function CampusFlight({
 
       pointCloud.visible = introMode.current && (progress>=.43||pilotRef.current);
       beams.visible = introMode.current && (progress>=.43||pilotRef.current);
-      if (!introMode.current && ambientDroneFlying && motionAllowed) spinRotors(now, 1);
-      else if (!introMode.current) rotorLastFrame = 0;
+      if (!introMode.current) spinRotors(now, ambientDroneFlying && motionAllowed ? 1 : 0);
 
       origin.set(0, 0.24, 0).applyQuaternion(drone.quaternion).add(drone.position);
       scene.updateMatrixWorld(true);
@@ -1694,10 +1750,11 @@ export function CampusFlight({
         cinematicLook.set(drone.position.x,drone.position.y+THREE.MathUtils.lerp(-.45,.18,opening),drone.position.z);
         if((!cameraInitialized||!cameraGeometryReady)&&modelReady&&mappedReady){
           // Geometry arrives asynchronously. Establish a valid eye before the first mapped frame.
-          cameraGeometryReady=true;
           safeCameraEye.copy(cameraGoal);
-          if(!cameraClear(safeCameraEye)){safeCameraEye.y=Math.max(safeCameraEye.y,campusFramingBounds.max.y+3);}
-          if(cameraClear(safeCameraEye)){camera.position.copy(safeCameraEye);previousCamera.copy(safeCameraEye);cinematicTarget.copy(cinematicLook);}
+          if(liftCameraUntilClear(safeCameraEye,3)){
+            cameraGeometryReady=true;
+            camera.position.copy(safeCameraEye);previousCamera.copy(safeCameraEye);cinematicTarget.copy(cinematicLook);
+          }
         }
         if(blend>0){
           // Fit once per viewport/geometry change, rather than orbiting the target each frame.
@@ -1712,8 +1769,7 @@ export function CampusFlight({
           cameraGoal.lerp(overviewEye,blend);
           cinematicLook.lerp(campusOverview,blend);
         }
-        if(!cameraClear(cameraGoal))cameraGoal.y=Math.max(cameraGoal.y,campusFramingBounds.max.y+3);
-        if(cameraClear(cameraGoal))camera.position.lerp(cameraGoal,1-Math.exp(-3.2*cameraDt));
+        if(liftCameraUntilClear(cameraGoal,3))camera.position.lerp(cameraGoal,1-Math.exp(-3.2*cameraDt));
         cinematicTarget.lerp(cinematicLook,1-Math.exp(-3*cameraDt));
         camera.lookAt(cinematicTarget);
         element.dataset.flightCamera=blend>.98?"campus-overview":"cinematic-follow";
@@ -1774,8 +1830,7 @@ export function CampusFlight({
       // be used as the anchor, otherwise every subsequent frame remains trapped.
       if(cameraInitialized&&!cameraClear(previousCamera)){
         cameraRecoveryEye.copy(camera.position);
-        cameraRecoveryEye.y=Math.max(cameraRecoveryEye.y,mappedReady?campusFramingBounds.max.y+4:12);
-        if(cameraClear(cameraRecoveryEye)){camera.position.copy(cameraRecoveryEye);previousCamera.copy(cameraRecoveryEye);}
+        if(liftCameraUntilClear(cameraRecoveryEye,4)){camera.position.copy(cameraRecoveryEye);previousCamera.copy(cameraRecoveryEye);}
       }
       if (cameraInitialized&&cameraClear(previousCamera)) {
         const candidate = cameraCandidate.copy(camera.position);
@@ -1787,12 +1842,12 @@ export function CampusFlight({
       }
       if (!cameraClear(camera.position)) {
         if(cameraClear(previousCamera))camera.position.copy(previousCamera);
-        else{cameraRecoveryEye.copy(camera.position);cameraRecoveryEye.y=Math.max(cameraRecoveryEye.y,mappedReady?campusFramingBounds.max.y+4:12);if(cameraClear(cameraRecoveryEye))camera.position.copy(cameraRecoveryEye);}
+        else{cameraRecoveryEye.copy(camera.position);if(liftCameraUntilClear(cameraRecoveryEye,4))camera.position.copy(cameraRecoveryEye);}
       }
       // Collision correction changes the eye position; update orientation before drawing.
       if(introMode.current&&!pilotRef.current)camera.lookAt(cinematicTarget);
-      previousCamera.copy(camera.position);
-      cameraInitialized = true;
+      cameraInitialized=cameraClear(camera.position);
+      if(cameraInitialized)previousCamera.copy(camera.position);
       cameraProbe.center.copy(camera.position);
       const cameraCollision = obstacles.find((obstacle) => cameraIntersectsObstacle(cameraProbe,obstacle))?.name ?? "none";
       if (droneCollision !== "none" || cameraCollision !== "none") collisionFrames += 1;
