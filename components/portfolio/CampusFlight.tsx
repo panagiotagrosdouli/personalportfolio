@@ -1389,7 +1389,9 @@ export function CampusFlight({
         } else {
           frame = requestAnimationFrame(draw);
         }
-      } else if (document.visibilityState === "visible") {
+      } else if (document.visibilityState === "visible" && !frame) {
+        lastRenderFrame = 0;
+        lastFlightFrame = 0;
         frame = requestAnimationFrame(draw);
       }
     };
@@ -1760,7 +1762,13 @@ export function CampusFlight({
         // Chase from the actual direction of travel. During vertical segments retain the last heading.
         if(Math.hypot(surveyVelocity.x,surveyVelocity.z)>.4){
           nextDirection.set(-surveyVelocity.x,0,-surveyVelocity.z).normalize();
-          cameraHeading.lerp(nextDirection,1-Math.exp(-1.6*dt)).normalize();
+          // Interpolate the heading angle, not opposing direction vectors.
+          // A 180-degree reversal must rotate continuously rather than flip.
+          const headingAngle=Math.atan2(cameraHeading.x,cameraHeading.z);
+          const targetAngle=Math.atan2(nextDirection.x,nextDirection.z);
+          const difference=Math.atan2(Math.sin(targetAngle-headingAngle),Math.cos(targetAngle-headingAngle));
+          const angle=headingAngle+difference*(1-Math.exp(-1.6*cameraDt));
+          cameraHeading.set(Math.sin(angle),0,Math.cos(angle));
         }
         const chaseDistance=THREE.MathUtils.lerp(6,3.8,opening);
         const chaseHeight=THREE.MathUtils.lerp(2.6,1.35,opening);
@@ -1834,11 +1842,10 @@ export function CampusFlight({
         element.dataset.cameraSubject = "campus";
         const perspective = (activeChapter - 2) * 0.22;
         cameraGoal.set(perspective, 3.8, 11);
-        camera.position.lerp(cameraGoal, 0.025);
+        camera.position.lerp(cameraGoal, 1-Math.exp(-1.52*cameraDt));
         camera.lookAt((activeChapter - 2) * 0.066, 1.3 + Math.sin(activeChapter * 0.7) * 0.05, 0);
         sun.intensity = 2.8 + activeChapter * 0.07;
       }
-      sky.position.copy(camera.position);sky.scale.setScalar(Math.max(100,camera.far*.85));
       let droneCollision = "none";
       if (drone.visible && droneLocalBounds) {
         // Only the drone world matrix is needed for this collision probe.
@@ -1869,6 +1876,8 @@ export function CampusFlight({
       if(introMode.current&&!pilotRef.current)camera.lookAt(cinematicTarget);
       cameraInitialized=cameraClear(camera.position);
       if(cameraInitialized)previousCamera.copy(camera.position);
+      // Center the sky on the final collision-corrected camera position.
+      sky.position.copy(camera.position);sky.scale.setScalar(Math.max(100,camera.far*.85));
       cameraProbe.center.copy(camera.position);
       const cameraCollision = obstacles.find((obstacle) => cameraIntersectsObstacle(cameraProbe,obstacle))?.name ?? "none";
       if (droneCollision !== "none" || cameraCollision !== "none") collisionFrames += 1;
