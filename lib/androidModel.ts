@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import {RoundedBoxGeometry} from "three/addons/geometries/RoundedBoxGeometry.js";
 import type {RobotRig,RobotJoint} from "./icubModel";
+import {batchRigidAndroidMeshes} from "./androidMeshBatch";
 
 // Original, life-size kinematic android. Geometry is real 3-D, not a billboard.
 // Front is +Z; all articulated groups use anatomical local pivots.
@@ -134,6 +135,7 @@ export function createAndroid():RobotRig{
   rounded(ankle,shell,0,-.058,.062,.131,.057,.23,.023);
   for(const z of [-.03,.03,.09,.15])rounded(ankle,dark,0,-.109,z,.116,.006,.013,.002);
  }
+ batchRigidAndroidMeshes(root);
  return {root,joints};
 }
 // Short, scripted approach using sagittal two-link inverse kinematics.
