@@ -20,7 +20,7 @@ import {
 } from "@/lib/icubModel";
 
 import { createRangeNoise, surveyTargetSpeed, limitVelocityStep, AERIAL_SENSOR_RANGE, createRotorMotorState, stepRotorMotor, ROTOR_MAX_ANGULAR_SPEED, createQuadrotorDynamicsState, stepQuadrotorDynamics } from "@/lib/dronePhysics";
-import { walls, lawns, mapToScene, sceneToMap, routeIntersectsFootprint, aerialGroundPrior, type Beam, type Pose } from "@/lib/portfolioSlam";
+import { walls, lawns, mapToScene, sceneToMap, routeIntersectsFootprint, aerialGroundPrior, createCampusEvidence, recordCampusReturn, type CampusEvidence, type Beam, type Pose } from "@/lib/portfolioSlam";
 
 type RotorPart={node:THREE.Object3D;axis:"y"|"z";direction:number;motor:ReturnType<typeof createRotorMotorState>;blur:THREE.Mesh};
 
@@ -44,7 +44,7 @@ export function CampusFlight({
 }: {
   enabled: boolean;
   intro: boolean;
-  onComplete: (prior?:Float32Array) => void;
+  onComplete: (prior?:Float32Array,evidence?:CampusEvidence) => void;
   onSkip: () => void;
 }) {
   const host = useRef<HTMLDivElement>(null);
@@ -1301,6 +1301,7 @@ export function CampusFlight({
     const robotEuler = new THREE.Euler(0, 0, 0);
     const robotQuaternion = new THREE.Quaternion();
 
+    const campusEvidence=createCampusEvidence();
     const maxPoints = 12000;
     const scanChannels=4, beamsPerScan=24;
     let scanNumber=0, pointCursor=0, missedReturns=0;
@@ -1826,6 +1827,7 @@ export function CampusFlight({
           const measuredRange=THREE.MathUtils.clamp(origin.distanceTo(point)+rangeNoise(),.12,AERIAL_SENSOR_RANGE);
           measuredPoint.copy(origin).addScaledVector(direction,measuredRange);
           rayData.set([origin.x,origin.y,origin.z,measuredPoint.x,measuredPoint.y,measuredPoint.z],index*6);
+          recordCampusReturn(campusEvidence,measuredPoint.x,measuredPoint.y,measuredPoint.z);
           pointPositions.set([measuredPoint.x,measuredPoint.y,measuredPoint.z],pointCursor*3);
           pointColor.setHSL(.55-.43*THREE.MathUtils.clamp(measuredPoint.y/18,0,1),.65,.59);
           pointColors.set([pointColor.r,pointColor.g,pointColor.b],pointCursor*3);
@@ -2048,7 +2050,7 @@ export function CampusFlight({
         element.dataset.drawCalls=String(renderer.info.render.calls);
         element.dataset.triangles=String(renderer.info.render.triangles);
       }
-      if (introMode.current && !pilotRef.current && surveyIndex >= surveyRoute.length && !completed && (!mappedReady||(landed&&now-touchdownTime>=1800))) { completed = true; finish.current(landed?aerialGroundPrior(pointPositions,pointCount):undefined); }
+      if (introMode.current && !pilotRef.current && surveyIndex >= surveyRoute.length && !completed && (!mappedReady||(landed&&now-touchdownTime>=1800))) { completed = true; finish.current(landed?aerialGroundPrior(pointPositions,pointCount):undefined,landed?campusEvidence:undefined); }
       if (document.visibilityState === "visible" && (motionAllowed || !modelReady)) frame = requestAnimationFrame(draw);
     };
 
