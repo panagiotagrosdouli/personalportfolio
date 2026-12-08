@@ -13,7 +13,9 @@ The target is the constructed Electrical and Computer Engineering department at 
 
 ## Reconstruction status
 
-The render now represents three above-ground window levels and corrects outward facade normals after the north-to-negative-Z coordinate transform. The assumed 9 m height, uniform window spacing, roof and bridge dimensions, local road and landscaping, and courtyard simulation remain approximations. The official site schematic has not been metrically registered. No claim of 100% accuracy or measured digital twin is warranted.
+The build now retrieves the closed 50-vertex OSM way 468190902 and derives a local equirectangular plan: 89.50 m east-west, 137.42 m north-south, 4,180.66 m² polygon area and 674.79 m perimeter. These are measurements of the mapped polygon, not an independently surveyed footprint. The official schematic has not been metrically registered to the polygon. OSM tags `building:levels=3`, while the department's official facilities page describes A and B as two-storey; the floor-count conflict remains unresolved.
+
+The render uses the mapped outline where available, with three above-ground window levels. Outward facade normals account for the north-to-negative-Z transform. The assumed 9 m height, uniform window spacing, roof and bridge dimensions, local road and landscaping, facade appearance, and courtyard simulation remain approximations. Ground-level front, rear and side photographs for every elevation were not available, so window locations and architectural details are not photo-verified. No claim of exact photogrammetric fidelity or a measured digital twin is warranted.
 
 ## To achieve survey-grade accuracy
 
