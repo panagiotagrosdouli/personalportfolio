@@ -202,6 +202,10 @@ export function CampusFlight({
     // One continuous world-space ground surface, shared by both campus layouts.
     const continuousGround=new THREE.Mesh(new THREE.PlaneGeometry(2000,2000),grass);
     continuousGround.rotation.x=-Math.PI/2;continuousGround.position.y=-.025;
+    // UVs in 20 m tiles rather than a single image stretched over 2 km.
+    const groundUV=continuousGround.geometry.getAttribute("uv");
+    for(let i=0;i<groundUV.count;i++)groundUV.setXY(i,groundUV.getX(i)*100,groundUV.getY(i)*100);
+    groundUV.needsUpdate=true;
     continuousGround.receiveShadow=true;scene.add(continuousGround);
     for(const tex of [grass.map,grass.bumpMap])if(tex){tex.repeat.set(90,90);tex.needsUpdate=true;}
     box(12, 0.04, 90, 0, 0, 0, road);
@@ -564,6 +568,10 @@ export function CampusFlight({
         scene.add(terrain);
         continuousGround.geometry.dispose();
         continuousGround.geometry=new THREE.PlaneGeometry(300,300);
+        // Use the same physical texture scale when the local plane shrinks.
+        const groundUV=continuousGround.geometry.getAttribute("uv");
+        for(let i=0;i<groundUV.count;i++)groundUV.setXY(i,groundUV.getX(i)*15,groundUV.getY(i)*15);
+        groundUV.needsUpdate=true;
         // DEM is backdrop only, outside the bounded operational flight area.
         regionalTerrainReady=true;applyRegionalVisibility();
         element.dataset.terrainGeometry="eudem25m-regional-local-flat";
@@ -619,6 +627,11 @@ export function CampusFlight({
           if(bottom<.5&&routeIntersectsFootprint(poly.map(p=>{const q=sceneToMap(p.x,-p.y);return [q.x,q.y] as const;})))routeFootprintOverlap=true;
           const g=new THREE.ExtrudeGeometry(new THREE.Shape(poly),{depth:top-bottom,bevelEnabled:false});
           g.rotateX(-Math.PI/2);g.translate(0,bottom,0);
+          // ExtrudeGeometry supplies world-unit UVs. Normalize to 6 m
+          // tiles before the existing material repetition, avoiding tiny noise.
+          const uv=g.getAttribute("uv");
+          for(let i=0;i<uv.count;i++)uv.setXY(i,uv.getX(i)/6,uv.getY(i)/6);
+          uv.needsUpdate=true;
           const part=new THREE.Mesh(g,[roof,bottom>0?bridgeMat:concrete]);
           part.name=name;part.castShadow=true;part.receiveShadow=true;buildingGroup.add(part);part.updateWorldMatrix(true,false);surfaces.push(part);
           for(const [a,b,c] of THREE.ShapeUtils.triangulateShape(poly.slice(),[])){
