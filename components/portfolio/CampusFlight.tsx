@@ -1414,6 +1414,9 @@ export function CampusFlight({
     const surveyVelocity = new THREE.Vector3();
     const surveyPreviousVelocity = new THREE.Vector3();
     const surveyAcceleration = new THREE.Vector3();
+    const smoothSurveyAcceleration = new THREE.Vector3();
+    const smoothOutward = new THREE.Vector3();
+    const desiredAcceleration = new THREE.Vector3();
     const surveyTiltDemand = new THREE.Vector3();
     const worldUp = new THREE.Vector3(0,1,0);
     let surveyYawRate = 0;
@@ -1486,7 +1489,7 @@ export function CampusFlight({
       // Automatic survey uses elapsed time with bounded 60 Hz substeps.
       // Keep manual physics and camera damping on their existing short timestep.
       const surveyDt = Math.min(1.5, frameMs / 1000);
-      const cameraDt=Math.min(.10,dt);
+      const cameraDt=Math.min(.20,frameMs/1000);
       if (frameMs > 50) slowFrames += 1; else slowFrames = Math.max(0, slowFrames - 1);
       if (!reducedResolution && slowFrames >= 3) {
         reducedResolution = true; renderer.setPixelRatio(0.85); resize();
@@ -1575,8 +1578,11 @@ export function CampusFlight({
                 // Acceleration limiting provides the continuous turn into the next leg.
                 surveyDelta.multiplyScalar(mappedReady&&surveyIndex===surveyRoute.length-1?Math.min(1.25,surveyTargetSpeed(distance,false,1)):surveyTargetSpeed(distance,canBlend,Math.abs(surveyDelta.y)));
                 surveyPreviousVelocity.copy(surveyVelocity);
-                limitVelocityStep(surveyVelocity,surveyDelta,surveyStep,canBlend?5:2.5);
-                surveyAcceleration.copy(surveyVelocity).sub(surveyPreviousVelocity).multiplyScalar(1/Math.max(surveyStep,.001));
+                limitVelocityStep(surveyVelocity,surveyDelta,surveyStep,canBlend?3.2:2.5);
+                desiredAcceleration.copy(surveyVelocity).sub(surveyPreviousVelocity).multiplyScalar(1/Math.max(surveyStep,.001));
+                // Low-pass the thrust attitude demand, while preserving the tested
+                // velocity controller and swept collision checks.
+                surveyAcceleration.lerp(desiredAcceleration,1-Math.exp(-5*surveyStep));
                 pilotCandidate.copy(drone.position).addScaledVector(surveyVelocity,surveyStep);
                 if(droneLocalBounds){
                   pilotBounds.copy(droneLocalBounds).translate(drone.position);
@@ -1663,7 +1669,8 @@ export function CampusFlight({
         // Approximate thrust attitude from horizontal acceleration plus drag.
         // Unlike velocity-only tilt, this banks into turns and pitches back to brake.
         if(!pilotRef.current){
-          surveyTiltDemand.copy(surveyAcceleration).addScaledVector(velocity,.32);
+          smoothSurveyAcceleration.lerp(surveyAcceleration,1-Math.exp(-3.5*dt));
+          surveyTiltDemand.copy(smoothSurveyAcceleration).addScaledVector(velocity,.22);
           localVelocity.copy(surveyTiltDemand).applyAxisAngle(worldUp,-drone.rotation.y);
           const pitch=THREE.MathUtils.clamp(Math.atan2(localVelocity.z,9.81),-.20,.20);
           const roll=THREE.MathUtils.clamp(-Math.atan2(localVelocity.x,9.81),-.20,.20);
@@ -1913,6 +1920,16 @@ export function CampusFlight({
           const facadeX=THREE.MathUtils.clamp(drone.position.x,campusFramingBounds.min.x,campusFramingBounds.max.x);
           const facadeZ=THREE.MathUtils.clamp(drone.position.z,campusFramingBounds.min.z,campusFramingBounds.max.z);
           outwardCamera.set(drone.position.x-facadeX,0,drone.position.z-facadeZ).normalize();
+          if(outwardCamera.lengthSq()>.5){
+            if(smoothOutward.lengthSq()<.5)smoothOutward.copy(outwardCamera);
+            else{
+              const from=Math.atan2(smoothOutward.x,smoothOutward.z),to=Math.atan2(outwardCamera.x,outwardCamera.z);
+              const delta=Math.atan2(Math.sin(to-from),Math.cos(to-from));
+              const angle=from+THREE.MathUtils.clamp(delta,-.85*cameraDt,.85*cameraDt);
+              smoothOutward.set(Math.sin(angle),0,Math.cos(angle));
+            }
+          }
+          outwardCamera.copy(smoothOutward);
           // Stable exterior view: no chase-heading reversal or camera orbit
           // after takeoff. Smoothly approach a fixed offset from the aircraft.
           cameraGoal.x=THREE.MathUtils.lerp(cameraGoal.x,drone.position.x+outwardCamera.x*9,blend);
@@ -1931,8 +1948,8 @@ export function CampusFlight({
             camera.position.copy(safeCameraEye);previousCamera.copy(safeCameraEye);cinematicTarget.copy(cinematicLook);
           }
         }
-        if(liftCameraUntilClear(cameraGoal,3))camera.position.lerp(cameraGoal,1-Math.exp(-3.2*cameraDt));
-        cinematicTarget.lerp(cinematicLook,1-Math.exp(-3*cameraDt));
+        if(liftCameraUntilClear(cameraGoal,3))camera.position.lerp(cameraGoal,1-Math.exp(-2.2*cameraDt));
+        cinematicTarget.lerp(cinematicLook,1-Math.exp(-2.4*cameraDt));
         camera.lookAt(cinematicTarget);
         element.dataset.flightCamera=blend>.98?"campus-low-lap":"cinematic-follow";
         element.dataset.overviewBlend=blend.toFixed(3);
@@ -2007,7 +2024,7 @@ export function CampusFlight({
         // reveal must not produce a large single-frame jump on slow renderers.
         if(introMode.current&&!pilotRef.current&&renderedFlightPose){
           const distance=previousCamera.distanceTo(camera.position);
-          const maxStep=120*cameraDt;
+          const maxStep=24*cameraDt;
           if(distance>maxStep)camera.position.lerpVectors(previousCamera,camera.position,maxStep/distance);
         }
         const candidate = cameraCandidate.copy(camera.position);
@@ -2026,7 +2043,7 @@ export function CampusFlight({
         camera.lookAt(cinematicTarget);
         if(renderedFlightPose){
           const angle=previousRenderedOrientation.angleTo(camera.quaternion);
-          const maxAngle=THREE.MathUtils.degToRad(150)*cameraDt;
+          const maxAngle=THREE.MathUtils.degToRad(70)*cameraDt;
           if(angle>maxAngle)camera.quaternion.slerp(previousRenderedOrientation,1-maxAngle/angle);
         }
       }
