@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { createCourtyardSimulation, advanceCourtyardSimulation, courtyardRouteComplete, SLAM_DT, SCENE_SCALE, simulationDiagnostics, occupancyProbability, route, cameraFrame, W, H, CELL, NX, NY } from "@/lib/portfolioSlam";
+import { createCourtyardSimulation, advanceCourtyardSimulation, courtyardRouteComplete, SLAM_DT, SCENE_SCALE, simulationDiagnostics, occupancyProbability, route, cameraFrame, campusCell, CAMPUS_GRID_SIZE, mapToScene, type CampusEvidence, W, H, CELL, NX, NY } from "@/lib/portfolioSlam";
 import dynamic from "next/dynamic";
 import {planKnownPath,followKnownPath,type Goal} from "@/lib/slamNavigation";
 
@@ -43,6 +43,21 @@ export function RobotIntro() {
   const doneAtRef = useRef(0);
   const flightPending = useRef(false);
   const aerialPriorRef=useRef<Float32Array|undefined>(undefined);
+  const [campusEvidence,setCampusEvidence]=useState<CampusEvidence|undefined>(undefined);
+  const campusCanvas=useRef<HTMLCanvasElement>(null);
+  const [groundPose,setGroundPose]=useState({x:0,z:0});
+  useEffect(()=>{
+    const ctx=campusCanvas.current?.getContext('2d');if(!ctx||!campusEvidence)return;
+    const n=CAMPUS_GRID_SIZE,image=ctx.createImageData(n,n);
+    for(let k=0;k<n*n;k++){
+      const ground=campusEvidence.ground[k],elevated=campusEvidence.elevated[k];
+      image.data.set(elevated?[216,153,76,255]:ground?[67,164,183,255]:[35,45,55,255],k*4);
+    }
+    ctx.putImageData(image,0,0);
+    ctx.strokeStyle='#e2e8f0';ctx.strokeRect(n/2-5.4,n/2-3,10.8,6);
+    const k=campusCell(groundPose.x,groundPose.z);
+    if(k>=0){ctx.fillStyle='#fff';ctx.beginPath();ctx.arc(k%n+.5,Math.floor(k/n)+.5,2,0,Math.PI*2);ctx.fill();}
+  },[campusEvidence,groundPose,engineering]);
   const [aerialPriorCells,setAerialPriorCells]=useState(0);
   const briefPreview=useRef(false);
   const goalRef=useRef<Goal|null>(null);
@@ -59,7 +74,7 @@ export function RobotIntro() {
   const finish = () => {
     goalRef.current=null;setGoalMode(false);setGoalStatus("");
     flightPending.current = false;
-    aerialPriorRef.current=undefined;setAerialPriorCells(0);
+    aerialPriorRef.current=undefined;setAerialPriorCells(0);setCampusEvidence(undefined);
     markIntroductionSeen();
     if ("speechSynthesis" in window) window.speechSynthesis.cancel();
     setVoice(false);
@@ -109,7 +124,7 @@ export function RobotIntro() {
 
   useEffect(() => {
     const launch = () => {
-      aerialPriorRef.current=undefined;setAerialPriorCells(0);
+      aerialPriorRef.current=undefined;setAerialPriorCells(0);setCampusEvidence(undefined);
       goalRef.current=null;setGoalMode(false);setGoalStatus("");
       briefPreview.current=true;
       setAutomatic(true);
@@ -132,7 +147,7 @@ export function RobotIntro() {
       setFlight(true);
     };
     const launchSlam = () => {
-      aerialPriorRef.current=undefined;setAerialPriorCells(0);
+      aerialPriorRef.current=undefined;setAerialPriorCells(0);setCampusEvidence(undefined);
       goalRef.current=null;setGoalMode(false);setGoalStatus("");
       briefPreview.current=false;
       setAutomatic(false);
@@ -264,6 +279,7 @@ export function RobotIntro() {
       }
       if(sim.time-lastTelemetry>=.25||(nextStage===3&&lastTelemetry<sim.time)){
         lastTelemetry=sim.time;
+        if(engineeringRef.current)setGroundPose(mapToScene(sim.estimate.x,sim.estimate.y));
         setStats({scans:sim.scans,cells:observedCells,error:Math.hypot(estimate.x-sim.scanPose.x,estimate.y-sim.scanPose.y),drift:Math.hypot(biasedOdometry.x-truth.x,biasedOdometry.y-truth.y),edges:edgeCount,velocity:sim.linearVelocity,limited:sim.limited,rmse:simulationDiagnostics(sim).positionRmse,baselineRmse:simulationDiagnostics(sim).rawOdometryRmse,headingRmse:simulationDiagnostics(sim).headingRmseDeg,loops:sim.loopClosures,rpe:simulationDiagnostics(sim).rpeMeters,waypoint:Math.min(sim.waypoint-1,route.length-1),simTime:sim.time,blocked:sim.blockedSteps,support:sim.scanSupport,observability:sim.observability,recovery:sim.recoveryAttempts,recovering:sim.recoveryTicks>0,routeComplete:routeDone});
       }
 
@@ -430,8 +446,9 @@ export function RobotIntro() {
       key={flightRun}
       enabled={flight || active}
       intro={flight}
-      onComplete={(prior) => {
+      onComplete={(prior,evidence) => {
         if (!flightPending.current) return;
+        setCampusEvidence(evidence);
         aerialPriorRef.current=prior;setAerialPriorCells(prior?.reduce((n,v)=>n+Number(v!==0),0)??0);
         flightPending.current = false;
         setFlight(false);
@@ -472,6 +489,7 @@ export function RobotIntro() {
       </div>
       {goalMode&&<p role="status" className="pg-sim-legend">{goalStatus}</p>}
       {engineering && <>
+        {campusEvidence&&<details style={{maxWidth:320,margin:"8px auto",color:"inherit"}}><summary>Campus survey · observed returns</summary><canvas ref={campusCanvas} width={CAMPUS_GRID_SIZE} height={CAMPUS_GRID_SIZE} aria-label="Campus aerial returns and local ground robot position" style={{width:"100%",imageRendering:"pixelated"}}/><p>Blue: ground returns · amber: elevated returns · white: estimated UGV position and local mapping area. Dark: unobserved. Simulated coordinates; not a traversability map.</p></details>}
         <div className="pg-telemetry" aria-label="Live simulation diagnostics">
           <div><span>MAP OBSERVED</span><strong>{(stats.cells / (NX * NY) * 100).toFixed(1)}%</strong></div>
           <div><span>SLAM POSITION ERROR</span><strong>{(stats.error*SCENE_SCALE).toFixed(3)} m*</strong></div>
