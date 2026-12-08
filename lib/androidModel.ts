@@ -94,13 +94,42 @@ export function createAndroid():RobotRig{
  }
  return {root,joints};
 }
-const clocks=new WeakMap<RobotRig,{last:number;start:number}>();
-export function animateAndroid(rig:RobotRig,time:number,attention:number,greeting:boolean,speaking=false){
+// Short, scripted approach using sagittal two-link inverse kinematics.
+export const ANDROID_APPROACH_DURATION=2.4;
+const STEP_TIME=.6,THIGH=.40,SHIN=.39;
+export function androidApproachPose(time:number){
+ const t=THREE.MathUtils.clamp(time,0,ANDROID_APPROACH_DURATION);
+ const step=Math.min(3,Math.floor(t/STEP_TIME)),u=THREE.MathUtils.clamp((t-step*STEP_TIME)/STEP_TIME,0,1);
+ const smooth=u*u*(3-2*u);
+ // Each swing moves one foot from its previous planted world position.
+ // First and last steps are half-strides, so both feet finish together.
+ const feet=[0,0],lift=[0,0];
+ const endpoints=[.18,.36,.54,.54];
+ for(let i=0;i<step;i++)feet[i%2]=endpoints[i];
+ const side=step%2;
+ feet[side]=THREE.MathUtils.lerp(feet[side],endpoints[step],smooth);
+ lift[side]=.055*Math.sin(Math.PI*u)**2;
+ const forward=(feet[0]+feet[1])/2;
+ const hipHeight=.765+.025*THREE.MathUtils.smootherstep(t,2.1,2.4);
+ const solve=(foot:number,h:number)=>{
+  const z=foot-forward,y=hipHeight-h;
+  const d=THREE.MathUtils.clamp(Math.hypot(y,z),.01,THIGH+SHIN-1e-6);
+  const knee=Math.PI-Math.acos(THREE.MathUtils.clamp((THIGH**2+SHIN**2-d*d)/(2*THIGH*SHIN),-1,1));
+  const hip=Math.atan2(-z,y)-Math.acos(THREE.MathUtils.clamp((THIGH**2+d*d-SHIN**2)/(2*THIGH*d),-1,1));
+  return {hip,knee,ankle:-(hip+knee)};
+ };
+ return {forward,hipHeight,left:solve(feet[0],lift[0]),right:solve(feet[1],lift[1]),swing:Math.sin(t/STEP_TIME*Math.PI)*Math.sin(Math.PI*t/ANDROID_APPROACH_DURATION)};
+}
+const clocks=new WeakMap<RobotRig,{last:number;start:number;origin:THREE.Vector3;approach:number}>();
+export function animateAndroid(rig:RobotRig,time:number,attention:number,greeting:boolean,speaking=false,approach=false){
  const old=clocks.get(rig),dt=THREE.MathUtils.clamp(time-(old?.last??time-1/60),0,.1);
- const start=greeting?(old&&old.start>=0?old.start:time):-1;
- clocks.set(rig,{last:time,start});
+ const origin=old?.origin??rig.root.position.clone();
+ const approachTime=approach?Math.min(ANDROID_APPROACH_DURATION,(old?.approach??0)+dt):ANDROID_APPROACH_DURATION;
+ const walking=approach&&approachTime<ANDROID_APPROACH_DURATION;
+ const start=greeting&&!walking?(old&&old.start>=0?old.start:time):-1;
+ clocks.set(rig,{last:time,start,origin,approach:approachTime});
  const t=Math.max(0,time-start);
- const wave=greeting?THREE.MathUtils.smootherstep(t,0,.9)*(1-THREE.MathUtils.smootherstep(t,2.8,3.8)):0;
+ const wave=greeting&&!walking?THREE.MathUtils.smootherstep(t,0,.9)*(1-THREE.MathUtils.smootherstep(t,2.8,3.8)):0;
  const targets:Record<string,number>={neck_yaw:attention*.35,neck_pitch:.025*Math.sin(time*.8),left_eye:attention*.12,right_eye:attention*.12,
  r_shoulder_pitch:-.12-.72*wave,r_shoulder_roll:.12+.75*wave,r_elbow:-.18-1.12*wave,r_wrist_pitch:.22*Math.sin(t*5)*wave,
  l_shoulder_pitch:-.08,l_shoulder_roll:-.10,l_elbow:-.12};
@@ -109,9 +138,17 @@ export function animateAndroid(rig:RobotRig,time:number,attention:number,greetin
  const blinkPhase=((time%4.3)+4.3)%4.3;
  const blink=.82*Math.max(0,1-Math.abs(blinkPhase-.17)/.13);
  targets.jaw_open=speechEnvelope;targets.left_lid=blink;targets.right_lid=blink;
+ if(approach){
+  const gait=androidApproachPose(approachTime);
+  rig.root.position.set(origin.x+Math.sin(rig.root.rotation.y)*gait.forward,origin.y+gait.hipHeight-.79,origin.z+Math.cos(rig.root.rotation.y)*gait.forward);
+  for(const [side,leg] of [["l",gait.left],["r",gait.right]] as const){
+   targets[side+"_hip"]=leg.hip;targets[side+"_knee"]=leg.knee;targets[side+"_ankle"]=leg.ankle;
+  }
+  if(walking){targets.l_shoulder_pitch=.20*gait.swing;targets.r_shoulder_pitch=-.20*gait.swing;targets.l_elbow=-.18;targets.r_elbow=-.18;}
+ }
  const q=new THREE.Quaternion();
  for(const [name,j] of rig.joints){
   const angle=targets[name]??(name.includes("_finger_")||name.includes("_tip_") ? .16*(1-wave) : 0);
-  q.setFromAxisAngle(j.axis,THREE.MathUtils.clamp(angle,j.lower,j.upper));j.node.quaternion.slerp(q,1-Math.exp(-8*dt));
+  q.setFromAxisAngle(j.axis,THREE.MathUtils.clamp(angle,j.lower,j.upper));if(approach&&/_(hip|knee|ankle)$/.test(name))j.node.quaternion.copy(q);else j.node.quaternion.slerp(q,1-Math.exp(-8*dt));
  }
 }
