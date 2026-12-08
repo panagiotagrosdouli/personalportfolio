@@ -31,6 +31,7 @@ export default function Home() {
             <div className="pg-sensor-strip" aria-label="Engineering fields"><span>Robotics</span><span>AI</span><span>Machine learning</span><span>Computer vision</span></div>
             <div className="clean-actions"><Link className="clean-primary" href="/projects/diploma-thesis">Explore my diploma thesis <span aria-hidden="true">↗</span></Link>
               <Link className="clean-link" href="/cv">View CV ↗</Link>
+              <Link className="clean-link" href="/recruiter">Recruiter overview ↗</Link>
               <WorldLaunch />
               
               
