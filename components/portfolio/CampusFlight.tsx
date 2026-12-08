@@ -531,6 +531,11 @@ export function CampusFlight({
     // Optional retained EU-DEM data, aligned to the same local east/north
     // projection as the OSM footprint. Keep the synthetic operating area flat:
     // survey-grade local heights and collision geometry are not available.
+    let regionalTerrainReady=false;
+    const applyRegionalVisibility=()=>{
+      camera.far=Math.max(camera.far,2600);camera.updateProjectionMatrix();
+      scene.fog=new THREE.Fog(0xb9cbd4,500,2300);
+    };
     element.dataset.terrainGeometry="unavailable";
     void fetch(basePath+"/media/duth-ece-terrain.json",{signal:footprintAbort.signal})
       .then(response=>{if(!response.ok)throw Error("DEM unavailable");return response.json();})
@@ -544,7 +549,7 @@ export function CampusFlight({
           const radius=Math.hypot(x,z);
           const height=(data.heights[j*size+i]-datum)*THREE.MathUtils.smoothstep(radius,160,360);
           // Keep the DEM below the operating floor at the inner transition.
-          positions.push(x,height-.025,z);
+          positions.push(x,height-.055,z);
           shade.copy(low).lerp(high,THREE.MathUtils.clamp((height+20)/180,0,1));
           colors.push(shade.r,shade.g,shade.b);
           if(i<size-1&&j<size-1){const k=j*size+i;indices.push(k,k+1,k+size,k+1,k+size+1,k+size);}
@@ -560,6 +565,7 @@ export function CampusFlight({
         continuousGround.geometry.dispose();
         continuousGround.geometry=new THREE.PlaneGeometry(300,300);
         // DEM is backdrop only, outside the bounded operational flight area.
+        regionalTerrainReady=true;applyRegionalVisibility();
         element.dataset.terrainGeometry="eudem25m-regional-local-flat";
         refreshStatic();
       }).catch(()=>{/* Keep the explicitly illustrative flat environment. */});
@@ -852,6 +858,7 @@ export function CampusFlight({
         scene.add(new THREE.LineSegments(jointsGeo,new THREE.LineBasicMaterial({color:0x8c8a83,transparent:true,opacity:.48})));
         camera.far=Math.max(180,groundExtent*2);camera.updateProjectionMatrix();
         scene.fog=new THREE.Fog(0xb9cbd4,Math.max(75,groundExtent*.65),Math.max(170,groundExtent*1.6));
+        if(regionalTerrainReady)applyRegionalVisibility();
 
         const mappedBounds=new THREE.Box3().setFromObject(buildingGroup).union(new THREE.Box3().setFromObject(facadeGroup));
         campusFramingBounds.copy(mappedBounds);
