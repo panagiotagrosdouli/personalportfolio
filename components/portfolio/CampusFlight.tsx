@@ -612,7 +612,7 @@ export function CampusFlight({
           return out;
         };
         const buildingGroup=new THREE.Group();buildingGroup.name="Mapped ECE wings and elevated connector";scene.add(buildingGroup);distantCampusGroups.push(buildingGroup);
-        const bridgeMat=material(0xe4e6e1,.05,.79);
+        const bridgeMat=material(0xd9dfe0,.08,.77);
         let routeFootprintOverlap=false;
         const addPrism=(poly:THREE.Vector2[],bottom:number,top:number,name:string)=>{
           if(poly.length<3||Math.abs(THREE.ShapeUtils.area(poly))<1e-5)return;
@@ -643,7 +643,9 @@ export function CampusFlight({
         const direction=new THREE.Vector2(axis.y,-axis.x).multiplyScalar(westSign);
         const angle=Math.atan2(axis.y,axis.x);
         const bridgeWidth=Math.min(Math.abs(across(vertices[outerStart])),Math.abs(across(vertices[outerEnd])));
-        const bridgeRoofMat=material(0x596668,.42,.69);
+        const bridgeRoofMat=material(0x87999e,.40,.65);
+        const bridgeEdgeMat=material(0x427b72,.35,.64);
+        const bridgeFrameMat=material(0xc8d3d4,.32,.55);
         const ridge=.32;
         // Two shallow pitched roof panels and regular raised seam detail,
         // reflecting the metal-clad connector visible in the supplied image.
@@ -656,7 +658,7 @@ export function CampusFlight({
           const g=new THREE.BufferGeometry();
           g.setAttribute("position",new THREE.Float32BufferAttribute(roofPoints.flat(),3));
           g.setIndex([0,2,1,1,2,3]);g.computeVertexNormals();
-          const sheet=new THREE.Mesh(g,new THREE.MeshStandardMaterial({color:0x596668,metalness:.42,roughness:.69,side:THREE.DoubleSide}));
+          const sheet=new THREE.Mesh(g,new THREE.MeshStandardMaterial({color:0x9caeb3,metalness:.35,roughness:.66,side:THREE.DoubleSide}));
           sheet.castShadow=true;sheet.receiveShadow=true;buildingGroup.add(sheet);sheet.updateWorldMatrix(true,false);surfaces.push(sheet);
         }
         const seam=new THREE.Object3D();
@@ -668,6 +670,13 @@ export function CampusFlight({
           seam.scale.set(.035,.045,bridgeWidth/2);seam.updateMatrix();seams.setMatrixAt(i*2+side,seam.matrix);
         }
         seams.instanceMatrix.needsUpdate=true;seams.computeBoundingSphere();buildingGroup.add(seams);
+        // Continuous green eaves are visible in the official 2022–23 guide, p. 4.
+        // Profile dimensions remain approximate; decorative trim adds no collision volume.
+        for(const offset of [0,bridgeWidth]){
+          const p=bridgeStart.clone().addScaledVector(axis,span/2).addScaledVector(direction,offset);
+          const trim=box(span,.12,.12,p.x,6.36,-p.y,bridgeEdgeMat,buildingGroup);
+          trim.rotation.y=angle;trim.castShadow=false;
+        }
         for(let t=2;t<span-1;t+=3.1){
           const p=bridgeStart.clone().addScaledVector(axis,t);
           for(const offset of [.5,Math.max(.7,bridgeWidth-.5)]){
@@ -677,7 +686,9 @@ export function CampusFlight({
           }
           for(const offset of [-.04,bridgeWidth+.04]){
             const q=p.clone().addScaledVector(direction,offset);
-            const win=box(.54,1.85,.07,q.x,4.85,-q.y,bridgeWindowMat,buildingGroup);win.rotation.y=angle;win.updateWorldMatrix(true,false);
+            const surround=box(.54,1.85,.07,q.x,4.85,-q.y,bridgeFrameMat,buildingGroup);surround.rotation.y=angle;surround.castShadow=false;
+            const face=q.clone().addScaledVector(direction,offset<0?-.045:.045);
+            const win=box(.42,1.71,.045,face.x,4.85,-face.y,bridgeWindowMat,buildingGroup);win.rotation.y=angle;win.castShadow=false;win.updateWorldMatrix(true,false);
           }
         }
         element.dataset.connectorGeometry="photo-referenced-elevated-approximation";
