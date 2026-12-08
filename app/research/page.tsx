@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { SiteNav } from "@/components/portfolio/SiteNav";
+import { SafeCrossDemo } from "@/components/portfolio/SafeCrossDemo";
 import { Footer } from "@/components/portfolio/Footer";
 import { projectMap } from "@/data/projects";
 
@@ -32,6 +33,7 @@ export default function ResearchPage() {
         </section>
 
 
+        <SafeCrossDemo />
       </article>
       <Footer />
     </main>
