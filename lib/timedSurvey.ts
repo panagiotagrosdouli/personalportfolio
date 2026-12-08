@@ -24,3 +24,10 @@ export function timedSurveySpeed(distance:number,verticalFraction:number,remaini
  const braking=Math.min(Math.max(0,remaining)*2,Math.sqrt(2*SURVEY_ACCELERATION*Math.max(0,remaining)));
  return Math.min(landing?SURVEY_LANDING_SPEED:speed,cornerLimit,braking,Math.max(0,distance)*2+SURVEY_CORNER_SPEED);
 }
+
+/** Bound motion between actual rendered frames, even if GPU rendering stalls.
+ * Reserve 0.4 m for the final touchdown correction below the 2.5 m audit limit. */
+export const SURVEY_MAX_FRAME_DISTANCE=2.1;
+export function boundedSurveyStep(frameSeconds:number, speed:number){
+ return Math.min(Math.max(0,frameSeconds),.5,SURVEY_MAX_FRAME_DISTANCE/Math.max(1,speed));
+}
