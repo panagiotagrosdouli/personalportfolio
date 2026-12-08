@@ -222,11 +222,16 @@ export function CampusFlight({
     // Ground UVs already encode world scale. Do not multiply by another 90.
     for(const tex of [grass.map,grass.bumpMap])if(tex){tex.repeat.set(5,5);tex.needsUpdate=true;}
     grass.bumpScale=.002;
-    box(12, 0.04, 90, 0, 0, 0, road);
-    box(85, 0.04, 6, 0, 0.01, 6, road);
-    box(3.2,0.07,70, -5.8,0.03,0,material(0xb6b0a1));
-    box(25,0.055,12,-16,0.025,4,material(0xb9b3a5));
-    const takeoffPad = box(4, 0.18, 4, 0, 0.08, 30, roof);
+    // These are fallback-only roads and paving, not part of the mapped ECE site.
+    const fallbackGroundDetails=new THREE.Group();
+    fallbackGroundDetails.name="Fallback-only roads and paving";
+    scene.add(fallbackGroundDetails);
+    box(12, 0.04, 90, 0, 0, 0, road,fallbackGroundDetails);
+    box(85, 0.04, 6, 0, 0.01, 6, road,fallbackGroundDetails);
+    box(3.2,0.07,70, -5.8,0.03,0,material(0xb6b0a1),fallbackGroundDetails);
+    box(25,0.055,12,-16,0.025,4,material(0xb9b3a5),fallbackGroundDetails);
+    const takeoffPad = box(4, 0.18, 4, 0, 0.08, 30, roof,fallbackGroundDetails);
+    element.dataset.groundDetails="fallback";
     registerObstacle("takeoff-pad-roof", takeoffPad, 0.005);
 
     const lab = new THREE.Group();
@@ -1020,6 +1025,10 @@ export function CampusFlight({
         element.dataset.surveyGeometry="mapped-low-perimeter-lap";
         element.dataset.lapCenter=[campusOverview.x,campusOverview.z].map(v=>v.toFixed(4)).join(",");
         element.dataset.lapBounds=[lapWest,lapEast,lapNorth,lapSouth].map(v=>v.toFixed(4)).join(",");
+        // Only hide fallback roads after a successful mapped reconstruction.
+        fallbackGroundDetails.visible=false;
+        for(let i=obstacles.length-1;i>=0;i--)if(obstacles[i].name==="takeoff-pad-roof")obstacles.splice(i,1);
+        element.dataset.groundDetails="mapped-only";
         mappedReady=true;element.dataset.campusGeometry="osm-footprint-assumed-height";refreshStatic();
       }).catch(()=>{if(!disposed)element.dataset.campusGeometry="illustrative-fallback";});
 
