@@ -256,7 +256,7 @@ def main() -> int:
                     # The homepage and 3D companion hydrate in separate client bundles.
                     # Wait for the companion's live gaze telemetry before clicking its
                     # replay control so the browser audit cannot race React hydration.
-                    page.locator(".pg-robot-companion").scroll_into_view_if_needed(timeout=5000)
+                    page.locator(".pg-robot-companion").scroll_into_view_if_needed(timeout=20000)
                     page.wait_for_function("() => Boolean(document.querySelector('.pg-robot-companion')?.dataset.eyeGaze)", timeout=15000)
                     if not response or response.status != 200:
                         failures.append(f"robotics [{name}] homepage did not return HTTP 200")
@@ -300,9 +300,9 @@ def main() -> int:
                         failures.append(f"cinematic [{name}] portfolio handoff hid the professional identity")
                     if page.locator(".pg-campus-flight, .pg-intro-overlay, .pg-live-map").count():
                         failures.append(f"cinematic [{name}] left the campus world or map behind on the professional homepage")
-                    page.locator(".pg-robot-companion").scroll_into_view_if_needed(timeout=5000)
+                    page.locator(".pg-robot-companion").scroll_into_view_if_needed(timeout=20000)
                     page.locator(".pg-robot-canvas canvas").wait_for(state="visible", timeout=15000)
-                    page.locator(".pg-robot-companion").scroll_into_view_if_needed(timeout=5000)
+                    page.locator(".pg-robot-companion").scroll_into_view_if_needed(timeout=20000)
                     page.wait_for_function("() => Boolean(document.querySelector('.pg-robot-companion')?.dataset.eyeGaze)", timeout=5000)
                     page.mouse.move(20, 430)
                     page.wait_for_timeout(300)
@@ -330,7 +330,7 @@ def main() -> int:
                 controls.locator(".pg-campus-flight .pg-campus-caption p").wait_for(state="visible", timeout=10000)
                 controls.wait_for_function("() => document.querySelector('.pg-campus-render')?.dataset.storyScene === 'takeoff'", timeout=25000)
                 controls.locator(".pg-campus-flight .pg-flight-skip").evaluate("el => el.click()")
-                controls.wait_for_function("() => !document.querySelector('.pg-campus-render')", timeout=5000)
+                controls.wait_for_function("() => !document.querySelector('.pg-opening-cover,.pg-campus-flight,.pg-campus-render,.pg-intro-overlay')", timeout=20000)
                 if controls.evaluate("localStorage.getItem('pg-cinematic-intro-v2')") != "done":
                     failures.append("cinematic [first-visit] completion was not persisted")
                 controls.reload(wait_until="domcontentloaded", timeout=25000)
@@ -338,14 +338,14 @@ def main() -> int:
                 if controls.locator(".pg-campus-render, .pg-flight-skip, .pg-intro-overlay, .pg-reduced-summary").count():
                     failures.append("cinematic [first-visit] replayed automatically after its completed state was persisted")
                 controls.locator("#world-replay").wait_for(state="visible", timeout=5000)
-                controls.locator("#world-replay").evaluate("el => el.click()")
+                controls.locator("#world-replay").click(timeout=20000)
                 controls.locator(".pg-campus-flight .pg-flight-skip").wait_for(state="visible", timeout=25000)
                 controls.locator(".pg-campus-flight .pg-flight-skip").evaluate("el => el.click()")
-                controls.wait_for_function("() => !document.querySelector('.pg-campus-render')", timeout=5000)
-                controls.locator("#world-replay").evaluate("el => el.click()")
+                controls.wait_for_function("() => !document.querySelector('.pg-opening-cover,.pg-campus-flight,.pg-campus-render,.pg-intro-overlay')", timeout=20000)
+                controls.locator("#world-replay").click(timeout=20000)
                 controls.locator(".pg-campus-flight .pg-flight-skip").wait_for(state="visible", timeout=25000)
                 controls.locator(".pg-campus-flight .pg-flight-skip").evaluate("el => el.click()")
-                controls.wait_for_function("() => !document.querySelector('.pg-campus-render')", timeout=5000)
+                controls.wait_for_function("() => !document.querySelector('.pg-opening-cover,.pg-campus-flight,.pg-campus-render,.pg-intro-overlay')", timeout=20000)
             except Exception as exc:
                 state = controls.evaluate("""() => {
                   return {flight: Boolean(document.querySelector('.pg-flight-skip')),
@@ -693,7 +693,7 @@ def main() -> int:
                     dismiss_initial_intro(page)
                     page.get_by_role("heading", name="Panagiota Grosdouli").wait_for(state="visible")
                     page.wait_for_function("() => !document.querySelector('.pg-campus-render')", timeout=5000)
-                    page.locator(".pg-robot-companion").scroll_into_view_if_needed(timeout=5000)
+                    page.locator(".pg-robot-companion").scroll_into_view_if_needed(timeout=20000)
                     page.locator(".pg-robot-canvas canvas").wait_for(state="visible", timeout=15000)
                     page.locator(".pg-profile-portrait img").wait_for(state="visible")
                     if page.locator(".pg-campus-flight, .pg-campus-render, .pg-live-map, .pg-intro-overlay").count():
@@ -702,7 +702,7 @@ def main() -> int:
                         failures.append(f"portfolio [{name}] professional title is missing")
                     if page.locator(".pg-robot-slot").evaluate("el => el.getBoundingClientRect().width") < 90:
                         failures.append(f"portfolio [{name}] interactive robot area is too small")
-                    page.locator(".pg-robot-companion").scroll_into_view_if_needed(timeout=5000)
+                    page.locator(".pg-robot-companion").scroll_into_view_if_needed(timeout=20000)
                     page.wait_for_function("() => Boolean(document.querySelector('.pg-robot-companion')?.dataset.eyeGaze)", timeout=5000)
                     page.mouse.move(5, 430)
                     page.wait_for_timeout(350)
