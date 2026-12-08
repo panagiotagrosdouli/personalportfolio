@@ -542,6 +542,10 @@ def main() -> int:
                 performance["flight_max_rendered_displacement_scene_units"] = max(flight_steps, default=0.0)
                 if len(flight_samples) < 3:
                     failures.append("cinematic [flight] insufficient rendered position samples")
+                # Guard the observed 26-unit late-map teleport. The current
+                # survey is speed-limited with a maximum integrated frame of 0.2 s.
+                if max(flight_steps, default=0.0) > 2.5:
+                    failures.append(f"cinematic [flight] rendered trajectory discontinuity: {max(flight_steps):.3f} scene units")
                 if len(rotor_samples) < 3 or len(rotor_phases) < 3 or rotor_peak < 40:
                     failures.append(
                         f"cinematic [rotors] four independently articulated propellers did not show continuous spin-up: "
