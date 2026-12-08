@@ -25,13 +25,13 @@ export default function Home() {
             <p className="clean-label pg-edition">ROBOTICS / INTELLIGENT SYSTEMS</p>
             <h1>Panagiota Grosdouli</h1>
             <p className="clean-lead">Electrical &amp; Computer Engineer</p>
-            <p className="pg-narrative-line">Driven by curiosity.<br/>Inspired by robotics.</p>
+            <p className="pg-narrative-line">Perception. Prediction.<br/>Human-aware autonomy.</p>
             
-            <p className="research-intro">I explore how machines perceive, learn and move through the physical world. Robotics brings my interests in software, mathematics and computer vision together. I completed my five-year Integrated MEng at Democritus University of Thrace (DUTH), Greece, in 2026.</p>
+            <p className="research-intro">I work at the intersection of robotics, machine learning and computer vision, with a focus on understanding dynamic environments and predicting human motion. Five-year Integrated MEng, Democritus University of Thrace (DUTH), 2026.</p>
             <div className="pg-sensor-strip" aria-label="Engineering fields"><span>Robotics</span><span>AI</span><span>Machine learning</span><span>Computer vision</span></div>
-            <div className="clean-actions"><WorldLaunch />
-              <Link className="clean-link" href="/projects/diploma-thesis">Explore my diploma thesis <span aria-hidden="true">↗</span></Link>
-              <Link className="clean-link" href="/cv">CV ↗</Link>
+            <div className="clean-actions"><Link className="clean-primary" href="/projects/diploma-thesis">Explore my diploma thesis <span aria-hidden="true">↗</span></Link>
+              <Link className="clean-link" href="/cv">View CV ↗</Link>
+              <WorldLaunch />
               
               
               <Link className="clean-link" href="/contact">Contact</Link>
@@ -47,6 +47,11 @@ export default function Home() {
           <div className="pg-robot-slot"><PortfolioRobot /></div>
           </div>
         </section>
+        <dl className="pg-evidence-strip" aria-label="Academic and engineering record">
+          <div><dt>Education</dt><dd>Integrated MEng <small>DUTH · 2026</small></dd></div>
+          <div><dt>Diploma thesis</dt><dd>10/10 <small>VRU trajectory forecasting</small></dd></div>
+          <div><dt>Industry</dt><dd>OZZIE Robotics <small>Computer vision · 2025</small></dd></div>
+        </dl>
         <nav className="pg-world-index" aria-label="Explore the portfolio">
           <Link href="/research"><span>01 / RESEARCH</span><strong>Intelligence under uncertainty</strong><small>Scientific questions &amp; methods ↗</small></Link>
           <Link href="/projects/diploma-thesis"><span>02 / DIPLOMA THESIS</span><strong>Predicting motion, improving safety</strong><small>Trajectory forecasting at smart intersections ↗</small></Link>
@@ -61,13 +66,14 @@ export default function Home() {
             <div className="clean-thesis-copy">
               <p className="clean-label">2026 · Completed</p>
               <h3>{thesis.title}</h3>
-              <p>Predicting how pedestrians and cyclists move through smart intersections to support safer autonomous driving.</p>
+              <p>Comparing deterministic and probabilistic trajectory forecasting for vulnerable road users, using motion history and multimodal scene context.</p>
+              <div className="pg-evidence-tags"><span>GRU / LSTM</span><span>Transformer / Mamba</span><span>GCN / MDN</span></div>
               <span className="clean-link">Thesis overview ↗</span>
             </div>
           </Link>
         </section>
 
-        <section className="clean-section clean-experience pg-experience-record"><div><p className="clean-label">INDUSTRY / 2025</p><h2 className="font-serif text-3xl font-semibold">Experience</h2></div><div><h3 className="text-base font-semibold">OZZIE Robotics</h3><p className="mt-1 text-sm text-[var(--clean-muted)]">Robotics and Computer Vision Intern · July–August 2025</p><p className="mt-3 text-sm leading-7 text-[var(--clean-muted)]">Dataset preparation, annotation and evaluation of a YOLO-based semantic segmentation model for an autonomous delivery robot.</p></div></section>
+        <section className="clean-section clean-experience pg-experience-record"><div><p className="clean-label">INDUSTRY / 2025</p><h2 className="font-serif text-3xl font-semibold">Experience</h2></div><div><h3 className="text-base font-semibold">OZZIE Robotics</h3><p className="mt-1 text-sm text-[var(--clean-muted)]">Robotics and Computer Vision Intern · July–August 2025</p><p className="mt-3 text-sm leading-7 text-[var(--clean-muted)]">Dataset preparation, annotation, training and evaluation of a YOLO-based semantic segmentation model for an autonomous delivery robot. <Link className="clean-link" href="/cv">Experience &amp; CV ↗</Link></p></div></section>
 
         <section className="clean-section pg-contact-band"><div><p className="clean-label">Next chapter</p><h2>Building intelligence for the physical world.</h2><p>I welcome conversations about robotics, perception, autonomous systems and scientific collaboration.</p></div><Link href="/contact" className="clean-primary">Get in touch ↗</Link></section>
       </div>
