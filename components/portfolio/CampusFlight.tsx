@@ -1129,6 +1129,8 @@ export function CampusFlight({
     const droneBounds = new THREE.Box3();
     const cameraProbe = new THREE.Sphere(new THREE.Vector3(), 0.18);
     const previousCamera = new THREE.Vector3();
+    const previousRenderedOrientation=new THREE.Quaternion();
+    let renderedFlightPose=false;
     const cameraSample = new THREE.Vector3();
     const cameraCandidate = new THREE.Vector3();
     let cameraInitialized = false;
@@ -1755,6 +1757,13 @@ export function CampusFlight({
         if(liftCameraUntilClear(cameraRecoveryEye,4)){camera.position.copy(cameraRecoveryEye);previousCamera.copy(cameraRecoveryEye);}
       }
       if (cameraInitialized&&cameraClear(previousCamera)) {
+        // Bound camera dolly motion before the collision sweep. The wide campus
+        // reveal must not produce a large single-frame jump on slow renderers.
+        if(introMode.current&&!pilotRef.current&&renderedFlightPose){
+          const distance=previousCamera.distanceTo(camera.position);
+          const maxStep=120*cameraDt;
+          if(distance>maxStep)camera.position.lerpVectors(previousCamera,camera.position,maxStep/distance);
+        }
         const candidate = cameraCandidate.copy(camera.position);
         const steps = Math.max(1, Math.ceil(previousCamera.distanceTo(candidate) / 0.12));
         for (let step = 1; step <= steps; step += 1) {
@@ -1767,7 +1776,16 @@ export function CampusFlight({
         else{cameraRecoveryEye.copy(camera.position);if(liftCameraUntilClear(cameraRecoveryEye,4))camera.position.copy(cameraRecoveryEye);}
       }
       // Collision correction changes the eye position; update orientation before drawing.
-      if(introMode.current&&!pilotRef.current)camera.lookAt(cinematicTarget);
+      if(introMode.current&&!pilotRef.current){
+        camera.lookAt(cinematicTarget);
+        if(renderedFlightPose){
+          const angle=previousRenderedOrientation.angleTo(camera.quaternion);
+          const maxAngle=THREE.MathUtils.degToRad(150)*cameraDt;
+          if(angle>maxAngle)camera.quaternion.slerp(previousRenderedOrientation,1-maxAngle/angle);
+        }
+      }
+      if(introMode.current&&drone.visible){previousRenderedOrientation.copy(camera.quaternion);renderedFlightPose=true;}
+      else renderedFlightPose=false;
       cameraInitialized=cameraClear(camera.position);
       if(cameraInitialized)previousCamera.copy(camera.position);
       // Center the sky on the final collision-corrected camera position.
@@ -1795,11 +1813,11 @@ export function CampusFlight({
         element.dataset.campusFullyFramed=String(allInFront&&maxX<.95&&maxY<.95);
       }else element.dataset.campusFullyFramed="false";
       renderer.render(scene, camera);
-      element.dispatchEvent(new CustomEvent('pg-rendered-frame',{bubbles:true}));
       element.dataset.cameraPosition=camera.position.toArray().map(v=>v.toFixed(4)).join(",");
       element.dataset.cameraQuaternion=camera.quaternion.toArray().map(v=>v.toFixed(6)).join(",");
       element.dataset.droneQuaternion=drone.quaternion.toArray().map(v=>v.toFixed(6)).join(",");
       element.dataset.frameMs = frameMs.toFixed(1);
+      element.dispatchEvent(new CustomEvent('pg-rendered-frame',{bubbles:true}));
       if(now-lastMetricsUpdate>=1000){
         lastMetricsUpdate=now;
         const samples=Array.from(frameHistory.subarray(0,frameHistoryCount)).sort((a,b)=>a-b);
