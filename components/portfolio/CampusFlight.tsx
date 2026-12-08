@@ -544,7 +544,7 @@ export function CampusFlight({
           const radius=Math.hypot(x,z);
           const height=(data.heights[j*size+i]-datum)*THREE.MathUtils.smoothstep(radius,160,360);
           // Keep the DEM below the operating floor at the inner transition.
-          positions.push(x,height-.045,z);
+          positions.push(x,height-.025,z);
           shade.copy(low).lerp(high,THREE.MathUtils.clamp((height+20)/180,0,1));
           colors.push(shade.r,shade.g,shade.b);
           if(i<size-1&&j<size-1){const k=j*size+i;indices.push(k,k+1,k+size,k+1,k+size+1,k+size);}
@@ -555,7 +555,10 @@ export function CampusFlight({
         geometry.setIndex(indices);geometry.computeVertexNormals();
         const terrain=new THREE.Mesh(geometry,new THREE.MeshStandardMaterial({vertexColors:true,roughness:1}));
         terrain.name="EU-DEM regional surface (local operational area flattened)";
+        terrain.receiveShadow=true;
         scene.add(terrain);
+        continuousGround.geometry.dispose();
+        continuousGround.geometry=new THREE.PlaneGeometry(300,300);
         // DEM is backdrop only, outside the bounded operational flight area.
         element.dataset.terrainGeometry="eudem25m-regional-local-flat";
         refreshStatic();
