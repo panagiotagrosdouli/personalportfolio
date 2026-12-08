@@ -254,6 +254,7 @@ def main() -> int:
                     # The homepage and 3D companion hydrate in separate client bundles.
                     # Wait for the companion's live gaze telemetry before clicking its
                     # replay control so the browser audit cannot race React hydration.
+                    page.locator(".pg-robot-companion").scroll_into_view_if_needed(timeout=5000)
                     page.wait_for_function("() => Boolean(document.querySelector('.pg-robot-companion')?.dataset.eyeGaze)", timeout=15000)
                     if not response or response.status != 200:
                         failures.append(f"robotics [{name}] homepage did not return HTTP 200")
