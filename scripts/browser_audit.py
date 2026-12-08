@@ -520,8 +520,8 @@ def main() -> int:
                 takeoff_position = evidence["takeoff"]["takeoffPosition"]
                 flight_position = evidence["perception"]["perceptionPosition"]
                 takeoff=evidence["takeoff"]
-                if takeoff.get("droneModel")!="authored-glb":
-                    failures.append(f"cinematic [rotors] authored drone GLB did not load: {takeoff.get('droneModel')}")
+                if takeoff.get("droneModel")!="engineered-quadcopter":
+                    failures.append(f"cinematic [rotors] engineered quadcopter did not initialize: {takeoff.get('droneModel')}")
                 if takeoff.get("rotorAxes")!="zzzz" or takeoff.get("rotorDirections") not in ("+--+","-++-"):
                     failures.append(
                         f"cinematic [rotors] expected four local-Z pivots with alternating rotation: "
@@ -544,7 +544,7 @@ def main() -> int:
                     failures.append("cinematic [flight] insufficient rendered position samples")
                 if len(rotor_samples) < 3 or len(rotor_phases) < 3 or rotor_peak < 40:
                     failures.append(
-                        f"cinematic [rotors] four authored propellers did not show continuous spin-up: "
+                        f"cinematic [rotors] four independently articulated propellers did not show continuous spin-up: "
                         f"{len(rotor_samples)} samples, {len(rotor_phases)} phases, peak {rotor_peak:.1f} rad/s"
                     )
                 if final.get("previewComplete") != "true" or final.get("blockedSteps") != "0":
