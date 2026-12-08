@@ -51,9 +51,15 @@ export function createAndroid():RobotRig{
   const ear=mesh(head,ring,light,side*.105,.125,0,.029,.029,.029);ear.rotation.y=Math.PI/2;
   const eye=pivot(head,side<0?"left_eye":"right_eye",side*.033,.134,.094,[0,1,0],-.22,.22);
   ell(eye,metal,0,0,0,.019,.016,.009);ell(eye,optic,0,0,.008,.012,.012,.007);ell(eye,light,0,0,.014,.005,.005,.002);
+  const lid=pivot(head,side<0?"left_lid":"right_lid",side*.033,.149,.093,[1,0,0],0,.85);
+  ell(lid,shell,0,-.003,.009,.021,.005,.008);
  }
  ell(head,shell,0,.097,.092,.012,.024,.016);
- ell(head,rubber,0,.058,.081,.031,.004,.006);
+ // A separate jaw hinge and recessed oral cavity, rather than a painted mouth.
+ ell(head,rubber,0,.054,.084,.032,.011,.007);
+ const jaw=pivot(head,"jaw_open",0,.055,.035,[1,0,0],0,.24);
+ ell(jaw,shell,0,-.013,.044,.058,.020,.032);
+ ell(jaw,dark,0,.002,.049,.029,.004,.006);
  for(const side of [-1,1]){
   const n=side<0?"l":"r";
   const shoulder=pivot(root,n+"_shoulder_pitch",side*.245,1.39,0,[1,0,0],-1.6,.6);
@@ -89,7 +95,7 @@ export function createAndroid():RobotRig{
  return {root,joints};
 }
 const clocks=new WeakMap<RobotRig,{last:number;start:number}>();
-export function animateAndroid(rig:RobotRig,time:number,attention:number,greeting:boolean){
+export function animateAndroid(rig:RobotRig,time:number,attention:number,greeting:boolean,speaking=false){
  const old=clocks.get(rig),dt=THREE.MathUtils.clamp(time-(old?.last??time-1/60),0,.1);
  const start=greeting?(old&&old.start>=0?old.start:time):-1;
  clocks.set(rig,{last:time,start});
@@ -98,9 +104,14 @@ export function animateAndroid(rig:RobotRig,time:number,attention:number,greetin
  const targets:Record<string,number>={neck_yaw:attention*.35,neck_pitch:.025*Math.sin(time*.8),left_eye:attention*.12,right_eye:attention*.12,
  r_shoulder_pitch:-.12-.72*wave,r_shoulder_roll:.12+.75*wave,r_elbow:-.18-1.12*wave,r_wrist_pitch:.22*Math.sin(t*5)*wave,
  l_shoulder_pitch:-.08,l_shoulder_roll:-.10,l_elbow:-.12};
+ // Browser speech activity drives an approximate jaw envelope, not phoneme alignment.
+ const speechEnvelope=speaking?(.05+.15*Math.pow(Math.sin(time*11.7),2)*(.55+.45*Math.sin(time*3.1)**2)):0;
+ const blinkPhase=((time%4.3)+4.3)%4.3;
+ const blink=.82*Math.max(0,1-Math.abs(blinkPhase-.17)/.13);
+ targets.jaw_open=speechEnvelope;targets.left_lid=blink;targets.right_lid=blink;
  const q=new THREE.Quaternion();
  for(const [name,j] of rig.joints){
-  const angle=targets[name]??(name.includes("_finger_")||name.includes("_tip_")?.16*(1-wave):0);
+  const angle=targets[name]??(name.includes("_finger_")||name.includes("_tip_") ? .16*(1-wave) : 0);
   q.setFromAxisAngle(j.axis,THREE.MathUtils.clamp(angle,j.lower,j.upper));j.node.quaternion.slerp(q,1-Math.exp(-8*dt));
  }
 }
