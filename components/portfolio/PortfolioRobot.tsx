@@ -11,9 +11,9 @@ type EyeRig = { eye: THREE.Group; iris: THREE.Group; lid: THREE.Mesh; side: numb
 
 function makeCompanion() {
   const root = new THREE.Group();
-  const shell = new THREE.MeshPhysicalMaterial({ color: 0xe7e8e3, metalness: 0.04, roughness: 0.37, clearcoat: 0.22, clearcoatRoughness: 0.22 });
-  const trim = new THREE.MeshPhysicalMaterial({ color: 0x34383b, metalness: 0.7, roughness: 0.42, clearcoat: 0.08 });
-  const ceramic = new THREE.MeshPhysicalMaterial({ color: 0xf8f8f2, metalness: 0.02, roughness: 0.28, clearcoat: 0.34 });
+  const shell = new THREE.MeshPhysicalMaterial({ color: 0xbfcbd0, metalness: 0.32, roughness: 0.29, clearcoat: 0.22, clearcoatRoughness: 0.22 });
+  const trim = new THREE.MeshPhysicalMaterial({ color: 0x20272e, metalness: 0.65, roughness: 0.34, clearcoat: 0.08 });
+  const ceramic = new THREE.MeshPhysicalMaterial({ color: 0xe2e9ed, metalness: 0.24, roughness: 0.25, clearcoat: 0.34 });
   const irisMaterial = new THREE.MeshPhysicalMaterial({ color: 0x418c8b, metalness: 0.2, roughness: 0.19, clearcoat: 1 });
   const pupilMaterial = new THREE.MeshBasicMaterial({ color: 0x101b20 });
   const glintMaterial = new THREE.MeshBasicMaterial({ color: 0xffffff });
@@ -37,9 +37,23 @@ function makeCompanion() {
     return mesh;
   };
 
-  // Retained from the portfolio's original companion: a compact, friendly biped
-  // with a softened shell, articulated limbs and an expressive face.
-  sphere(root, 0.28, [0, 1.28, 0], shell, [0.92, 1.08, 0.55]);
+  // Original industrial companion: layered armour over a graphite mechanical chassis.
+  const actuator = new THREE.MeshStandardMaterial({color:0x778893,metalness:.85,roughness:.27});
+  const visor = new THREE.MeshPhysicalMaterial({color:0x101f29,metalness:.35,roughness:.19,clearcoat:1,clearcoatRoughness:.16});
+  const joint = (parent:THREE.Object3D,radius:number,at:[number,number,number],axis:"x"|"y"="x")=>{
+    const mesh=new THREE.Mesh(new THREE.CylinderGeometry(radius,radius,.045,24),actuator);
+    mesh.position.set(...at);if(axis==="x")mesh.rotation.z=Math.PI/2;
+    mesh.castShadow=true;parent.add(mesh);return mesh;
+  };
+  box(root,[.48,.46,.29],[0,1.30,0],trim,.11);
+  box(root,[.51,.25,.32],[0,1.43,.015],shell,.095);
+  box(root,[.34,.20,.27],[0,1.19,.018],shell,.065);
+  for(const side of [-1,1]){
+    box(root,[.135,.24,.055],[side*.155,1.39,.163],ceramic,.035);
+    for(let i=0;i<3;i++)box(root,[.085,.014,.025],[side*.11,1.12+i*.027,.145],trim,.005);
+  }
+  joint(root,.075,[0,1.62,0],"y");
+  box(root,[.13,.14,.12],[0,1.63,0],trim,.035);
   box(root, [0.32, 0.13, 0.22], [0, 0.98, 0], trim, 0.055);
   box(root, [0.3, 0.12, 0.22], [0, 0.86, 0], shell, 0.055);
   sphere(root, 0.084, [0, 1.28, 0.147], trim, [1,1,.24]);
@@ -48,24 +62,26 @@ function makeCompanion() {
   const head = new THREE.Group();
   head.position.set(0, 1.82, 0);
   root.add(head);
-  sphere(head, 0.205, [0, 0, 0], shell, [1, 1.12, 0.92]);
-  sphere(head, 0.16, [0, 0.01, 0.081], trim, [1, 0.7, 0.46]);
+  box(head,[.39,.405,.33],[0,0,0],shell,.145);
+  box(head,[.352,.19,.12],[0,.025,.135],visor,.075);
+  box(head,[.19,.045,.055],[0,-.116,.153],trim,.018);
+  box(head,[.095,.009,.012],[0,-.116,.187],lightMaterial,.004);
   const eyes: EyeRig[] = [];
   for (const side of [-1, 1]) {
     const eye = new THREE.Group();
     eye.position.set(side * 0.073, 0.026, 0.192);
     head.add(eye);
-    sphere(eye, 0.043, [0, 0, 0], ceramic, [0.9, 1, 0.55]);
+    sphere(eye, 0.043, [0, 0, 0], trim, [1.12, .85, .55]);
     const iris = new THREE.Group();
     iris.position.set(0, 0, 0.025);
     eye.add(iris);
-    sphere(iris, 0.023, [0, 0, 0], irisMaterial, [0.92, 1, 0.44]);
+    sphere(iris, 0.027, [0, 0, 0], irisMaterial, [1.25, .75, .44]);
     sphere(iris, 0.013, [0, 0, 0.008], pupilMaterial, [0.9, 1, 0.36]);
     sphere(iris, 0.0045, [-0.006, 0.008, 0.014], glintMaterial, [1, 1, 0.5]);
     // Curved shell-coloured eyelid, independent of the ocular assembly.
     const lid=new THREE.Mesh(new THREE.SphereGeometry(.049,24,16,0,Math.PI*2,0,Math.PI/2),shell);
     lid.scale.set(.98,1.05,1);lid.position.z=.006;lid.rotation.x=-Math.PI*.78;
-    lid.visible=false;eye.add(lid);
+    lid.material=visor;lid.visible=false;eye.add(lid);
     eyes.push({ eye, iris, lid, side });
   }
   for (const side of [-1, 1]) {
@@ -81,11 +97,15 @@ function makeCompanion() {
     shoulder.position.set(side * 0.32, 1.48, 0);
     root.add(shoulder);
     sphere(shoulder, 0.09, [0, 0, 0], trim);
+    joint(shoulder,.07,[side*.075,0,0]);
+    box(shoulder,[.15,.12,.17],[0,-.045,0],shell,.05);
     box(shoulder, [0.145, 0.31, 0.15], [0, -0.18, 0], shell, 0.06);
     const elbow = new THREE.Group();
     elbow.position.set(0, -0.35, 0);
     shoulder.add(elbow);
     sphere(elbow, 0.064, [0, 0, 0], trim);
+    joint(elbow,.048,[side*.052,0,0]);
+    box(elbow,[.05,.17,.025],[0,-.145,.073],actuator,.012);
     box(elbow, [0.13, 0.28, 0.135], [0, -0.15, 0], shell, 0.055);
     sphere(elbow, 0.045, [0, -0.303, 0], trim, [1,.75,1]);
     box(elbow,[.095,.105,.065],[0,-.375,.012],ceramic,.028);
@@ -96,6 +116,8 @@ function makeCompanion() {
     sphere(root, 0.11, [side * 0.14, 0.82, 0], trim, [1, 0.9, 0.9]);
     box(root, [0.18, 0.34, 0.2], [side * 0.14, 0.62, 0], shell, 0.07);
     sphere(root, 0.09, [side * 0.14, 0.42, 0], trim, [1, 0.9, 0.9]);
+    joint(root,.064,[side*.14+side*.075,.42,0]);
+    box(root,[.105,.075,.045],[side*.14,.42,.077],actuator,.022);
     box(root, [0.16, 0.28, 0.18], [side * 0.14, 0.23, 0], shell, 0.06);
     box(root, [0.2, 0.09, 0.32], [side * 0.14, 0.065, 0.065], trim, 0.04);
   }
@@ -229,7 +251,7 @@ export function PortfolioRobot() {
     studio.dispose();
     pmrem.dispose();
     const camera = new THREE.PerspectiveCamera(33, 1, 0.1, 30);
-    camera.position.set(0.45, 1.42, 4.65);
+    camera.position.set(0.48, 1.36, 4.65);
     camera.lookAt(0, 1.04, 0);
     scene.add(new THREE.HemisphereLight(0xf6f5ee, 0x777777, 0.65));
     const key = new THREE.DirectionalLight(0xfff5e8, 2.1);
@@ -257,6 +279,8 @@ export function PortfolioRobot() {
       if (!element.clientWidth || !element.clientHeight) return;
       renderer.setSize(element.clientWidth, element.clientHeight, false);
       camera.aspect = element.clientWidth / element.clientHeight;
+      const distance=Math.max(3.95,1.17/(Math.tan(THREE.MathUtils.degToRad(camera.fov/2))*Math.min(1,camera.aspect)));
+      camera.position.set(.35,1.36,distance);camera.lookAt(0,1.04,0);
       camera.updateProjectionMatrix();
     };
     const resizeObserver = new ResizeObserver(resize);
@@ -332,9 +356,10 @@ export function PortfolioRobot() {
       robot.head.rotation.y = damp(robot.head.rotation.y, (attentionX * 0.43 * (1 - 0.65 * talking) + portrait) * motion, 5, dt);
       robot.head.rotation.x = damp(robot.head.rotation.x, (attentionY * 0.22 + talking * (0.025 * Math.sin(time * 3) + 0.035 * beat)) * motion, 5, dt);
       robot.head.rotation.z = damp(robot.head.rotation.z, (-pointer.x * 0.055 + curiosity * 0.035) * motion, 4, dt);
-      robot.root.position.y = (.004+.004*Math.sin(time*1.35))*motion;
+      // Keep feet planted; expressive movement is confined to the articulated upper body.
+      robot.root.position.y = 0;
       robot.root.rotation.y = damp(robot.root.rotation.y, attentionX * curiosity * 0.035 * motion, 2.8, dt);
-      robot.root.rotation.z = damp(robot.root.rotation.z, (Math.sin(time*.8)*.008+attentionX*.009)*motion, 3.2, dt);
+      robot.root.rotation.z = 0;
       robot.shoulders[0].rotation.z = -0.13 - Math.sin(time * 0.72) * 0.018 * motion;
       robot.shoulders[1].rotation.z = damp(robot.shoulders[1].rotation.z,0.13 + Math.sin(time * 0.72) * 0.018 * motion + wave * 1.75,9,dt);
       robot.elbows[0].rotation.x = Math.sin(time * 0.6) * 0.018 * motion - talking * (0.14 + 0.1 * Math.sin(time * 2.2));
@@ -357,8 +382,9 @@ export function PortfolioRobot() {
         const blink = !reducedMotion.matches && blinkPhase > 0 && blinkPhase < 0.17
           ? (blinkPhase<.065?THREE.MathUtils.smootherstep(blinkPhase,0,.065):1-THREE.MathUtils.smootherstep(blinkPhase,.065,.17))
           : 0;
-        eye.lid.visible=blink>.015;
-        eye.lid.rotation.x=-Math.PI*.78+blink*Math.PI*.78;
+        // Visor eyes close smoothly, independent of the mechanical head pose.
+        eye.iris.scale.y=Math.max(.045,1-blink);
+        eye.lid.visible=false;
       }
       const gaze = robot.eyes.map((eye) => `${eye.iris.position.x.toFixed(4)},${eye.iris.position.y.toFixed(4)}`).join(";");
       element.dataset.eyeGaze = gaze;
