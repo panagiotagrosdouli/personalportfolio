@@ -67,7 +67,7 @@ export function RobotIntro() {
     setActive(false);
     setSummary(false);
     setEngineering(false);
-    requestAnimationFrame(() => document.getElementById("world-replay")?.focus());
+    requestAnimationFrame(() => document.getElementById("world-replay")?.focus({preventScroll:true}));
   };
 
   useEffect(() => {
@@ -372,14 +372,14 @@ export function RobotIntro() {
       setVoice(false);
       keys.current.clear();
       if ("speechSynthesis" in window) window.speechSynthesis.cancel();
-      requestAnimationFrame(() => document.getElementById("world-replay")?.focus());
+      requestAnimationFrame(() => document.getElementById("world-replay")?.focus({preventScroll:true}));
     }, 5000);
     return () => window.clearTimeout(timer);
   }, [active, automatic, stage]);
   useEffect(() => () => { if ("speechSynthesis" in window) window.speechSynthesis.cancel(); }, []);
   useEffect(() => {
     if (!summary || !summaryReturnFocus.current) return;
-    summaryClose.current?.focus();
+    summaryClose.current?.focus({preventScroll:true});
     summaryReturnFocus.current = false;
   }, [summary]);
 
