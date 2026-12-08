@@ -1,5 +1,5 @@
 import {describe,it,expect} from "vitest";
-import {simulationDiagnostics,sceneToMap,routeIntersectsFootprint,safeVelocity,occupancyProbability,angleResidual,mapToScene,route,createCourtyardSimulation,advanceCourtyardSimulation,courtyardRouteComplete,SLAM_DT,advancePose,wheelTravel,noisyScan,ray,scan,integrate,match,index,canMove,cameraFrame,scanSupport,scanObservability,NX,NY} from "./portfolioSlam";
+import {aerialGroundPrior,rebuildScanHistory,simulationDiagnostics,sceneToMap,routeIntersectsFootprint,safeVelocity,occupancyProbability,angleResidual,mapToScene,route,createCourtyardSimulation,advanceCourtyardSimulation,courtyardRouteComplete,SLAM_DT,advancePose,wheelTravel,noisyScan,ray,scan,integrate,match,index,canMove,cameraFrame,scanSupport,scanObservability,NX,NY} from "./portfolioSlam";
 describe("portfolio simulator",()=>{
  it("returns nearest wall intersection",()=>{const b=ray({x:100,y:100,a:Math.PI},0);expect(b.hit).toBe(true);expect(b.r).toBeCloseTo(60);});
  it("updates free space and occupied endpoints",()=>{const map=new Float32Array(NX*NY);integrate(map,{x:100,y:100,a:Math.PI},[{a:0,r:60,hit:true}]);expect(map[index(80,100)]).toBeLessThan(0);expect(map[index(40,100)]).toBeGreaterThan(0);});
@@ -92,4 +92,34 @@ it("round-trips local coordinates and detects a mapped obstruction on the route"
 it("reports reproducible finite metrics in the shared simulation frame",()=>{
  const run=()=>{const sim=createCourtyardSimulation(2026);for(let n=0;n<600;n++)advanceCourtyardSimulation(sim);return simulationDiagnostics(sim);};
  const a=run();expect(a).toEqual(run());expect(a.samples).toBeGreaterThan(0);expect(a.positionRmse).toBeGreaterThanOrEqual(0);expect(Object.values(a).every(Number.isFinite)).toBe(true);
+});
+
+
+describe("aerial-to-ground evidence transfer",()=>{
+ it("rejects rooftops, invalid returns and points beyond the local grid",()=>{
+  const a=mapToScene(105,105),b=mapToScene(205,105),c=mapToScene(305,105);
+  const prior=aerialGroundPrior([a.x,0,a.z,a.x,.01,a.z,b.x,5,b.z,c.x,NaN,c.z,70,0,70],5);
+  expect(prior[index(105,105)]).toBeCloseTo(-.18);
+  expect(prior[index(205,105)]).toBe(0);
+  expect(prior[index(305,105)]).toBe(0);
+  expect(Array.from(prior).filter(v=>v!==0)).toHaveLength(1);
+ });
+ it("preserves the weak prior through scan history reconstruction without mutating input",()=>{
+  const p=mapToScene(705,105),prior=aerialGroundPrior([p.x,0,p.z],1);
+  const sim=createCourtyardSimulation(2026,1.2,true,prior);
+  expect(sim.prefixMap).not.toBe(prior);
+  expect(sim.prefixMap[index(705,105)]).toBeCloseTo(-.18);
+  for(let i=0;i<240;i++)advanceCourtyardSimulation(sim);
+  const rebuilt=new Float32Array(NX*NY);
+  rebuildScanHistory(rebuilt,sim.prefixMap,sim.scanHistory);
+  expect(Array.from(rebuilt)).toEqual(Array.from(sim.map));
+  expect(prior[index(705,105)]).toBeCloseTo(-.18);
+ });
+ it("keeps an independent ground mission when the aerial footprint has no overlap",()=>{
+  const prior=aerialGroundPrior([60,0,60,-60,0,-60],2);
+  expect(prior.every(v=>v===0)).toBe(true);
+  const standalone=createCourtyardSimulation(2026);
+  const handoff=createCourtyardSimulation(2026,1.2,true,prior);
+  expect(Array.from(handoff.map)).toEqual(Array.from(standalone.map));
+ });
 });
