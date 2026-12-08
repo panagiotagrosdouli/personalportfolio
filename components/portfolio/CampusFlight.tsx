@@ -1342,6 +1342,9 @@ export function CampusFlight({
     const surveyVelocity = new THREE.Vector3();
     const surveyPreviousVelocity = new THREE.Vector3();
     const surveyAcceleration = new THREE.Vector3();
+    const surveyTiltDemand = new THREE.Vector3();
+    const worldUp = new THREE.Vector3(0,1,0);
+    let surveyYawRate = 0;
     const nextDirection = new THREE.Vector3();
     const cameraHeading = new THREE.Vector3(0,0,1);
     let surveyProgress = 0;
@@ -1466,7 +1469,7 @@ export function CampusFlight({
             const canBlend=!verticalGate;
             if((canBlend&&distance<1.6)||(!canBlend&&distance<.18&&surveyVelocity.length()<.4)){
               surveyIndex++;
-              if(!canBlend)surveyVelocity.set(0,0,0);
+              if(!canBlend){surveyVelocity.set(0,0,0);surveyAcceleration.set(0,0,0);}
             }else{
               surveyDelta.normalize();
               // Reach the waypoint acceptance sphere before changing the target.
@@ -1487,7 +1490,7 @@ export function CampusFlight({
               // The launch pad is the intentional support surface during vertical lift-off.
               surveyBlocked=obstacles.some(obstacle=>!(surveyIndex===1&&obstacle.name==="takeoff-pad-roof")&&intersectsObstacle(pilotBounds,obstacle));
               if(!surveyBlocked){drone.position.copy(pilotCandidate);surveyBlockedTime=0;}
-              else {surveyVelocity.set(0,0,0);surveyBlockedTime+=dt;}
+              else {surveyVelocity.set(0,0,0);surveyAcceleration.set(0,0,0);surveyBlockedTime+=dt;}
               if(surveyBlockedTime>2){pilotRef.current=true;setPilot(true);setFlightHud("Survey blocked · Manual recovery required");surveyBlockedTime=0;}
             }
           }
@@ -1536,18 +1539,26 @@ export function CampusFlight({
         if(photoFinished&&modelReady&&(element.dataset.campusGeometry!=="loading"||now-ambientStart>5000)&&!element.dataset.pilotAvailable){element.dataset.pilotAvailable="true";setFlightReady(true);}
         element.dataset.dronePosition = drone.position.toArray().map((value) => value.toFixed(2)).join(",");
         const velocity=pilotRef.current?pilotVelocity:surveyVelocity;
-        if(!pilotRef.current && Math.hypot(velocity.x,velocity.z)>.1){
-          const desiredYaw=Math.atan2(-velocity.x,-velocity.z);
-          const delta=Math.atan2(Math.sin(desiredYaw-drone.rotation.y),Math.cos(desiredYaw-drone.rotation.y));
-          drone.rotation.y+=THREE.MathUtils.clamp(delta,-1.2*dt,1.2*dt);
+        if(!pilotRef.current){
+          let targetYawRate=0;
+          if(Math.hypot(velocity.x,velocity.z)>.25){
+            const desiredYaw=Math.atan2(-velocity.x,-velocity.z);
+            const delta=Math.atan2(Math.sin(desiredYaw-drone.rotation.y),Math.cos(desiredYaw-drone.rotation.y));
+            targetYawRate=THREE.MathUtils.clamp(delta*2,-1.05,1.05);
+          }
+          surveyYawRate=THREE.MathUtils.lerp(surveyYawRate,targetYawRate,1-Math.exp(-4*dt));
+          drone.rotation.y+=surveyYawRate*dt;
         }
         if(now-lastHud>250){lastHud=now;setFlightHud(`Altitude ${drone.position.y.toFixed(1)} u · Speed ${velocity.length().toFixed(1)} u/s · Yaw ${THREE.MathUtils.radToDeg(drone.rotation.y).toFixed(0)}°`);}
-        // The scripted route uses velocity-following tilt; manual piloting uses
-        // its integrated attitude state and the thrust/drag model.
+        // Approximate thrust attitude from horizontal acceleration plus drag.
+        // Unlike velocity-only tilt, this banks into turns and pitches back to brake.
         if(!pilotRef.current){
-          localVelocity.copy(velocity).applyAxisAngle(new THREE.Vector3(0,1,0), -drone.rotation.y);
-          drone.rotation.x = THREE.MathUtils.lerp(drone.rotation.x, THREE.MathUtils.clamp(localVelocity.z*.035,-.2,.2), 1-Math.exp(-5*dt));
-          drone.rotation.z = THREE.MathUtils.lerp(drone.rotation.z, THREE.MathUtils.clamp(-localVelocity.x*.035,-.2,.2), 1-Math.exp(-5*dt));
+          surveyTiltDemand.copy(surveyAcceleration).addScaledVector(velocity,.32);
+          localVelocity.copy(surveyTiltDemand).applyAxisAngle(worldUp,-drone.rotation.y);
+          const pitch=THREE.MathUtils.clamp(Math.atan2(localVelocity.z,9.81),-.35,.35);
+          const roll=THREE.MathUtils.clamp(-Math.atan2(localVelocity.x,9.81),-.35,.35);
+          drone.rotation.x=THREE.MathUtils.lerp(drone.rotation.x,pitch,1-Math.exp(-4*dt));
+          drone.rotation.z=THREE.MathUtils.lerp(drone.rotation.z,roll,1-Math.exp(-4*dt));
         }
         const rotorRamp = THREE.MathUtils.smootherstep(flightElapsed,0,1350);
         // The route remains kinematic, but rotor speed responds to vertical
