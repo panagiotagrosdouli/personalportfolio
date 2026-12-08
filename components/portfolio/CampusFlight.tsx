@@ -610,13 +610,15 @@ export function CampusFlight({
     void fetch(basePath+"/media/duth-ece-footprint.geojson",{signal:footprintAbort.signal})
       .then(response=>{if(!response.ok)throw Error("footprint unavailable");return response.json();})
       .then(data=>{
-        if(disposed||mappedReady||element.dataset.pilotAvailable||start)return;
+        if(disposed||mappedReady)return;
+        if(start){element.dataset.campusGeometryError="Footprint arrived after flight initialization";return;}
         const ring=data.geometry?.coordinates?.[0] as number[][]|undefined;
         if(data.geometry?.type!=="Polygon"||data.properties?.osm_way!==468190902||!ring||ring.length<4||ring.some(p=>!Number.isFinite(p[0])||!Number.isFinite(p[1])))throw Error("invalid ECE footprint");
         const points=ring.map(([lon,lat])=>new THREE.Vector2((lon-24.91409)*111319.49*Math.cos(41.13966*Math.PI/180),(lat-41.13966)*111319.49));
         const bounds=new THREE.Box2().setFromPoints(points);
         const anchors=matchConnectorAnchors(points.slice(0,-1));
         if(!anchors)throw Error("Mapped connector anchors changed; architectural review required");
+        element.dataset.campusGeometrySource="osm-way-468190902";
         const [innerStart,innerEnd,outerStart,outerEnd]=anchors;
         // Align the local SLAM demonstration within the mapped central opening.
         // Origin corresponds to an inferred courtyard point, not surveyed control.
@@ -1520,8 +1522,8 @@ export function CampusFlight({
         // Commit the mapped launch position before exposing the first flight frame.
         // If the mapping request times out, freeze the fallback geometry for this run.
         const photoFinished=true;
-        if (!start && photoFinished && modelReady && (element.dataset.campusGeometry!=="loading" || now-ambientStart>5000) && (element.dataset.environmentReady !== "loading" || now - ambientStart > 4000) && (element.dataset.terrainGeometry!=="loading"||now-ambientStart>5000)) {
-          if(element.dataset.campusGeometry==="loading")element.dataset.campusGeometry="illustrative-fallback";
+        if (!start && photoFinished && modelReady && (element.dataset.campusGeometry!=="loading" || now-ambientStart>20000) && (element.dataset.environmentReady !== "loading" || now - ambientStart > 4000) && (element.dataset.terrainGeometry!=="loading"||now-ambientStart>20000)) {
+          if(element.dataset.campusGeometry==="loading"){element.dataset.campusGeometry="illustrative-fallback";element.dataset.campusGeometryError="Footprint request timed out before takeoff";}
           if(element.dataset.terrainGeometry==="loading")element.dataset.terrainGeometry="unavailable";
           surveyLength=surveyLapLength(surveyRoute);surveyCruise=timedSurveyCruise(surveyLength);
           element.dataset.surveyLengthM=surveyLength.toFixed(2);element.dataset.surveyTargetSeconds=String(SURVEY_TARGET_SECONDS);
@@ -1669,7 +1671,7 @@ export function CampusFlight({
           pilotVelocity.set(manualFlight.velocity.x,manualFlight.velocity.y,manualFlight.velocity.z);
 
         }
-        if(photoFinished&&modelReady&&(element.dataset.campusGeometry!=="loading"||now-ambientStart>5000)&&!element.dataset.pilotAvailable){element.dataset.pilotAvailable="true";setFlightReady(true);}
+        if(photoFinished&&modelReady&&(element.dataset.campusGeometry!=="loading"||now-ambientStart>20000)&&!element.dataset.pilotAvailable){element.dataset.pilotAvailable="true";setFlightReady(true);}
         element.dataset.dronePosition = drone.position.toArray().map((value) => value.toFixed(2)).join(",");
         const velocity=pilotRef.current?pilotVelocity:surveyVelocity;
         if(!pilotRef.current){
