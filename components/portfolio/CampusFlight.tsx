@@ -667,25 +667,32 @@ export function CampusFlight({
           const cx=(a.x+b.x)/2,cz=-(a.y+b.y)/2;
           const band=(y:number,h:number,offset:number,depth:number,mat:THREE.Material)=>addPanel(length,h,depth,cx+nx*offset,y,cz+nz*offset,angle,mat);
           band(.22,.44,.03,.12,plinthMat);
-          for(const floor of ECE_ELEVATION.floorBands)band(floor,.26,.12,.28,slabMat);
+          for(const floor of ECE_ELEVATION.floorBands)band(floor,.11,.025,.08,slabMat);
           band(8.83,.34,.15,.34,slabMat);
           band(9.12,.24,.05,.20,plinthMat);
           if(length<2.8)continue;
-          const count=Math.max(1,Math.floor(length/2.5));
+          // The official 2022–23 guide shows grouped horizontal openings
+          // separated by broad opaque white piers, not a glass curtain wall.
+          // Bay dimensions and distribution on unphotographed faces are estimates.
+          const count=Math.max(1,Math.floor(length/5.4));
           const pitch=length/count;
+          const bayWidth=Math.min(3.65,pitch*.68);
+          const height=1.16;
           for(const y of ECE_ELEVATION.windowCenters){
             for(let j=0;j<count;j++){
               const along=(j+.5)*pitch-length/2;
               const px=cx+tx*along,pz=cz+tz*along;
-              addPanel(pitch*.88,1.77,.095,px+nx*.045,y,pz+nz*.045,angle,recessMat);
-              addPanel(pitch*.76,1.57,.075,px+nx*.095,y,pz+nz*.095,angle,glazing);
+              const panel=(w:number,h:number,d:number,u:number,v:number,offset:number,mat:THREE.Material)=>
+                addPanel(w,h,d,px+tx*u+nx*offset,y+v,pz+tz*u+nz*offset,angle,mat);
+              panel(bayWidth+.12,height+.12,.08,0,0,.065,recessMat);
+              panel(bayWidth,height,.045,0,0,.115,glazing);
               for(const edge of [-1,1]){
-                addPanel(.055,1.75,.13,px+tx*edge*pitch*.41+nx*.12,y,pz+tz*edge*pitch*.41+nz*.12,angle,frameMat);
+                panel(.045,height+.08,.08,edge*bayWidth/2,0,.15,frameMat);
+                panel(bayWidth+.08,.045,.08,0,edge*height/2,.15,frameMat);
               }
-              addPanel(pitch*.88,.09,.24,px+nx*.15,y-.90,pz+nz*.15,angle,slabMat);
-              addPanel(pitch*.82,.06,.12,px+nx*.12,y+.83,pz+nz*.12,angle,frameMat);
-              addPanel(.065,1.69,.095,px+nx*.085,y,pz+nz*.085,angle,frameMat);
-              addPanel(pitch*.83,.055,.095,px+nx*.085,y-.81,pz+nz*.085,angle,frameMat);
+              const panes=Math.max(2,Math.round(bayWidth/.68));
+              for(let k=1;k<panes;k++)panel(.038,height,.065,-bayWidth/2+k*bayWidth/panes,0,.15,frameMat);
+              panel(bayWidth+.17,.075,.19,0,-height/2-.06,.16,slabMat);
             }
           }
         }
