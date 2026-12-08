@@ -432,6 +432,8 @@ def main() -> int:
                 const caption = host.closest('.pg-campus-flight')?.querySelector('.pg-campus-caption p');
                 if (d.storyScene === 'takeoff' && visible(skip) && visible(caption) &&
                     caption.textContent.includes('Democritus University of Thrace')) save('caption');
+                if (d.campusGeometryError) evidence.campusGeometryError = d.campusGeometryError;
+                if (d.surveyActualSeconds) save("touchdown");
                 if (d.storyScene === 'takeoff' && d.droneReady === 'true' &&
                     d.environmentReady === 'true' && d.takeoffPosition &&
                     Number(d.rotorCount) === 4 && Number(d.rotorAngle) > 0) save('takeoff');
@@ -499,8 +501,11 @@ def main() -> int:
                     ("humanoid", "04-humanoid-greeting.png"),
                 ):
                     cinematic.wait_for_function(
-                        "(key) => Boolean(window.__auditScenes?.[key])", arg=key, timeout=180000
+                        "(key) => Boolean(window.__auditScenes?.[key] || (key==='campus-low-lap' && window.__auditScenes?.takeoff?.campusGeometry==='illustrative-fallback'))", arg=key, timeout=180000
                     )
+                    if key == "campus-low-lap" and not cinematic.evaluate("Boolean(window.__auditScenes?.['campus-low-lap'])"):
+                        details = cinematic.evaluate("({takeoff:window.__auditScenes.takeoff,error:window.__auditScenes.campusGeometryError})")
+                        raise RuntimeError(f"Mapped campus unavailable: {details}")
                     checkpoint = cinematic.evaluate("(key) => window.__auditScenes[key]", key)
                     for field in ("droneCollision", "cameraCollision", "collisionFrames"):
                         expected = "0" if field == "collisionFrames" else "none"
@@ -551,6 +556,13 @@ def main() -> int:
                 rotor_peak = max((float(sample["angularVelocity"]) for sample in rotor_samples), default=0.0)
                 performance["rotor_peak_angular_velocity_rad_s"] = rotor_peak
                 flight_samples = evidence.get("flightSamples", [])
+                touchdown = evidence.get("touchdown", {})
+                if touchdown.get("surveyActualSeconds"):
+                    performance["aerial_flight_simulated_seconds"] = float(touchdown["surveyActualSeconds"])
+                    performance["aerial_route_length_m"] = float(touchdown["surveyLengthM"])
+                    performance["aerial_target_seconds"] = float(touchdown["surveyTargetSeconds"])
+                else:
+                    failures.append("cinematic [landing] missing actual timed touchdown evidence")
                 # Validate one actual horizontal circuit, independent of waypoint counters.
                 if takeoff.get("groundSurface") not in ("single-dem", "single-flat"):
                     failures.append("cinematic [terrain] expected exactly one visible ground surface")
@@ -757,7 +769,9 @@ def main() -> int:
                 fallback.get_by_role("button", name="Continue to portfolio").click()
                 fallback.wait_for_function("() => !document.querySelector('.pg-campus-render')", timeout=5000)
                 fallback.get_by_text("Interactive 3D is unavailable in this browser.").wait_for(state="visible", timeout=8000)
-                fallback.get_by_role("img", name="White humanoid robot companion").wait_for(state="visible", timeout=1000)
+                fallback.locator(".pg-android-fallback-label").wait_for(state="visible", timeout=5000)
+                fallback.get_by_role("button", name="Ask about my work ↗").click(timeout=10000)
+                fallback.get_by_role("textbox", name="Ask about my work").wait_for(state="visible", timeout=10000)
             except Exception as exc:
                 failures.append(f"cinematic [WebGL-fallback] interaction exception: {exc}")
             finally:
