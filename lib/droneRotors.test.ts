@@ -49,12 +49,16 @@ describe("authored quadrotor propeller geometry", () => {
     expect(separated!.rotors).toHaveLength(4);
     expect(separated!.rotors.map(({ axis }) => axis)).toEqual(["z", "z", "z", "z"]);
     expect(separated!.rotors.map(({ direction }) => direction)).toEqual([1, -1, -1, 1]);
-    expect(separated!.rotors.map(({ hub }) => hub)).toEqual([
-      { x: -28, y: -34.8 },
-      { x: -28, y: 13.85 },
-      { x: 21.6, y: -34.8 },
-      { x: 21.6, y: 13.85 },
-    ]);
+    const expectedHubCenters = [
+      { x: -27.8, y: -34.8 },
+      { x: -27.8, y: 13.85 },
+      { x: 21.5, y: -34.8 },
+      { x: 21.5, y: 13.85 },
+    ];
+    separated!.rotors.forEach(({ hub }, index) => {
+      expect(hub.x).toBeCloseTo(expectedHubCenters[index].x, 1);
+      expect(hub.y).toBeCloseTo(expectedHubCenters[index].y, 1);
+    });
     for (const rotor of separated!.rotors) {
       expect(rotor.bladeRadius).toBeGreaterThan(3.5);
       expect(rotor.bladeRadius).toBeLessThan(6.5);

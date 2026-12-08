@@ -15,7 +15,7 @@ export type SeparatedRotorGeometry = {
   rotors: ExtractedRotorGeometry[];
 };
 
-const ROTOR_HUBS: readonly RotorHub[] = [
+const ROTOR_SEARCH_LOCATIONS: readonly RotorHub[] = [
   { x: -28, y: -34.8 },
   { x: -28, y: 13.85 },
   { x: 21.6, y: -34.8 },
@@ -80,16 +80,18 @@ export function separateQuadrotorPropellers(
     }
   }
 
-  const groups = ROTOR_HUBS.map(() => ({ indices: new Set<number>(), roots: new Set<number>(), zTotal: 0, pieces: 0 }));
+  const groups = ROTOR_SEARCH_LOCATIONS.map(() => ({ indices: new Set<number>(), roots: new Set<number>(), xTotal: 0, yTotal: 0, zTotal: 0, pieces: 0 }));
   for (const [component, piece] of pieces) {
     const center = piece.min.map((minimum, axis) => (minimum + piece.max[axis]) / 2);
     const size = piece.max.map((maximum, axis) => maximum - piece.min[axis]);
     if (size[0] < 6.5 || size[0] > 9 || size[1] < 6.5 || size[1] > 9 || size[2] > 0.55 || center[2] > -25.4 || center[2] < -27.2) continue;
-    const hubIndex = ROTOR_HUBS.findIndex((hub) => Math.abs(center[0] - hub.x) < 1.5 && Math.abs(center[1] - hub.y) < 1.5);
+    const hubIndex = ROTOR_SEARCH_LOCATIONS.findIndex((hub) => Math.abs(center[0] - hub.x) < 1.5 && Math.abs(center[1] - hub.y) < 1.5);
     if (hubIndex < 0) continue;
     const group = groups[hubIndex];
     for (const index of piece.indices) group.indices.add(index);
     group.roots.add(component);
+    group.xTotal += center[0];
+    group.yTotal += center[1];
     group.zTotal += center[2];
     group.pieces += 1;
   }
@@ -107,8 +109,8 @@ export function separateQuadrotorPropellers(
   }
 
   const rotors = groups.map((group, index): ExtractedRotorGeometry => {
-    const hub = ROTOR_HUBS[index];
-    const center = { x: hub.x, y: hub.y, z: group.zTotal / group.pieces };
+    const center = { x: group.xTotal / group.pieces, y: group.yTotal / group.pieces, z: group.zTotal / group.pieces };
+    const hub = { x: center.x, y: center.y };
     let bladeRadius = 0;
     for (const vertex of group.indices) {
       bladeRadius = Math.max(bladeRadius, Math.hypot(positions[vertex * 3] - center.x, positions[vertex * 3 + 1] - center.y));
