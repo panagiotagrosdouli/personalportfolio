@@ -785,6 +785,25 @@ export function CampusFlight({
         const accessRoad=new THREE.Mesh(roadGeometry,new THREE.MeshStandardMaterial({color:0x777873,roughness:.97,side:THREE.DoubleSide,map:road.map,bumpMap:road.bumpMap,bumpScale:.025}));
         accessRoad.name="Illustrative road alignment from official site diagram";
         accessRoad.receiveShadow=true;scene.add(accessRoad);surfaces.push(accessRoad);
+        // The official study-guide photo shows a marked parking strip beside
+        // the western approach. Its dimensions are illustrative, not surveyed.
+        const parkingStart=roadNorth+12;
+        const parkingEnd=roadSouth-16;
+        const parkingLength=Math.max(0,parkingEnd-parkingStart);
+        if(parkingLength>8){
+          const parkingX=roadWest-6.1;
+          const parking=box(5.8,.045,parkingLength,parkingX,.027,(parkingStart+parkingEnd)/2,road);
+          parking.receiveShadow=true;parking.castShadow=false;surfaces.push(parking);
+          const stripes:number[]=[];
+          for(let z=parkingStart;z<=parkingEnd;z+=2.6){
+            stripes.push(parkingX-2.85,.055,z,parkingX+2.85,.055,z);
+          }
+          stripes.push(parkingX-2.85,.055,parkingStart,parkingX-2.85,.055,parkingEnd);
+          const markings=new THREE.BufferGeometry();
+          markings.setAttribute("position",new THREE.Float32BufferAttribute(stripes,3));
+          scene.add(new THREE.LineSegments(markings,new THREE.LineBasicMaterial({color:0xe4e4dc})));
+        }
+        element.dataset.parkingGeometry="photo-referenced-unmeasured";
         element.dataset.roadGeometry="study-guide-schematic";
         element.dataset.facadeGeometry="reference-inspired-unmeasured";
         const groundExtent=Math.max(110,bounds.getSize(new THREE.Vector2()).length()*2+40);
@@ -1771,6 +1790,9 @@ export function CampusFlight({
       }else element.dataset.campusFullyFramed="false";
       renderer.render(scene, camera);
       element.dispatchEvent(new CustomEvent('pg-rendered-frame',{bubbles:true}));
+      element.dataset.cameraPosition=camera.position.toArray().map(v=>v.toFixed(4)).join(",");
+      element.dataset.cameraQuaternion=camera.quaternion.toArray().map(v=>v.toFixed(6)).join(",");
+      element.dataset.droneQuaternion=drone.quaternion.toArray().map(v=>v.toFixed(6)).join(",");
       element.dataset.frameMs = frameMs.toFixed(1);
       if(now-lastMetricsUpdate>=1000){
         lastMetricsUpdate=now;
