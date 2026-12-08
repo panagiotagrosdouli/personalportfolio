@@ -2003,6 +2003,9 @@ export function CampusFlight({
       });
       environmentTexture?.dispose();
       renderer.dispose();
+      // This renderer owns its canvas. Release its GPU context immediately
+      // rather than waiting for GC across repeated Skip/Replay cycles.
+      renderer.forceContextLoss();
       renderer.domElement.remove();
     };
   }, [enabled]);
