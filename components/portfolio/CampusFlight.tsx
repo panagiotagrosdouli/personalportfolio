@@ -1464,37 +1464,43 @@ export function CampusFlight({
         if(!pilotRef.current){
           if(previouslyManual){surveyVelocity.copy(pilotVelocity);pilotInitialized=false;previouslyManual=false;}
           if(start && motionAllowed && !referenceDialog.current?.open && flightElapsed > 1500 && surveyIndex < surveyRoute.length){
-            surveyDelta.subVectors(surveyRoute[surveyIndex],drone.position);
-            const distance=surveyDelta.length();
-            const next=surveyRoute[surveyIndex+1];
-            // Round cruise corners, but require a settled stop at lift-off/descent gates.
-            const verticalGate=!next||Math.abs(surveyRoute[surveyIndex].y-surveyRoute[surveyIndex-1].y)>1||Math.abs(next.y-surveyRoute[surveyIndex].y)>1;
-            const canBlend=!verticalGate;
-            if((canBlend&&distance<1.6)||(!canBlend&&distance<.18&&surveyVelocity.length()<.4)){
-              surveyIndex++;
-              if(!canBlend){surveyVelocity.set(0,0,0);surveyAcceleration.set(0,0,0);}
-            }else{
-              surveyDelta.normalize();
-              // Reach the waypoint acceptance sphere before changing the target.
-              // Acceleration limiting provides the continuous turn into the next leg.
-              surveyDelta.multiplyScalar(surveyTargetSpeed(distance,canBlend,Math.abs(surveyDelta.y)));
-              surveyPreviousVelocity.copy(surveyVelocity);
-              limitVelocityStep(surveyVelocity,surveyDelta,dt,verticalGate?2.5:5);
-              surveyAcceleration.copy(surveyVelocity).sub(surveyPreviousVelocity).multiplyScalar(1/Math.max(dt,.001));
-              pilotCandidate.copy(drone.position).addScaledVector(surveyVelocity,dt);
-              if(droneLocalBounds){
-                pilotBounds.copy(droneLocalBounds).translate(drone.position);
-                sweptDroneBounds.copy(droneLocalBounds).translate(pilotCandidate);
+            // Subdivide long render frames so steering and swept collision checks
+            // use bounded integration steps, even on a constrained renderer.
+            const surveySteps=Math.max(1,Math.ceil(dt*60));
+            const surveyStep=dt/surveySteps;
+            for(let step=0;step<surveySteps&&surveyIndex<surveyRoute.length&&!pilotRef.current;step++){
+              surveyDelta.subVectors(surveyRoute[surveyIndex],drone.position);
+              const distance=surveyDelta.length();
+              const next=surveyRoute[surveyIndex+1];
+              // Round cruise corners, but require a settled stop at lift-off/descent gates.
+              const verticalGate=!next||Math.abs(surveyRoute[surveyIndex].y-surveyRoute[surveyIndex-1].y)>1||Math.abs(next.y-surveyRoute[surveyIndex].y)>1;
+              const canBlend=!verticalGate;
+              if((canBlend&&distance<1.6)||(!canBlend&&distance<.18&&surveyVelocity.length()<.4)){
+                surveyIndex++;
+                if(!canBlend){surveyVelocity.set(0,0,0);surveyAcceleration.set(0,0,0);}
               }else{
-                pilotBounds.setFromCenterAndSize(drone.position,new THREE.Vector3(2,1,2));
-                sweptDroneBounds.setFromCenterAndSize(pilotCandidate,new THREE.Vector3(2,1,2));
+                surveyDelta.normalize();
+                // Reach the waypoint acceptance sphere before changing the target.
+                // Acceleration limiting provides the continuous turn into the next leg.
+                surveyDelta.multiplyScalar(surveyTargetSpeed(distance,canBlend,Math.abs(surveyDelta.y)));
+                surveyPreviousVelocity.copy(surveyVelocity);
+                limitVelocityStep(surveyVelocity,surveyDelta,surveyStep,verticalGate?2.5:5);
+                surveyAcceleration.copy(surveyVelocity).sub(surveyPreviousVelocity).multiplyScalar(1/Math.max(surveyStep,.001));
+                pilotCandidate.copy(drone.position).addScaledVector(surveyVelocity,surveyStep);
+                if(droneLocalBounds){
+                  pilotBounds.copy(droneLocalBounds).translate(drone.position);
+                  sweptDroneBounds.copy(droneLocalBounds).translate(pilotCandidate);
+                }else{
+                  pilotBounds.setFromCenterAndSize(drone.position,new THREE.Vector3(2,1,2));
+                  sweptDroneBounds.setFromCenterAndSize(pilotCandidate,new THREE.Vector3(2,1,2));
+                }
+                pilotBounds.union(sweptDroneBounds).expandByScalar(.15);
+                // The launch pad is the intentional support surface during vertical lift-off.
+                surveyBlocked=obstacles.some(obstacle=>!(surveyIndex===1&&obstacle.name==="takeoff-pad-roof")&&intersectsObstacle(pilotBounds,obstacle));
+                if(!surveyBlocked){drone.position.copy(pilotCandidate);surveyBlockedTime=0;}
+                else {surveyVelocity.set(0,0,0);surveyAcceleration.set(0,0,0);surveyBlockedTime+=surveyStep;}
+                if(surveyBlockedTime>2){pilotRef.current=true;setPilot(true);setFlightHud("Survey blocked · Manual recovery required");surveyBlockedTime=0;}
               }
-              pilotBounds.union(sweptDroneBounds).expandByScalar(.15);
-              // The launch pad is the intentional support surface during vertical lift-off.
-              surveyBlocked=obstacles.some(obstacle=>!(surveyIndex===1&&obstacle.name==="takeoff-pad-roof")&&intersectsObstacle(pilotBounds,obstacle));
-              if(!surveyBlocked){drone.position.copy(pilotCandidate);surveyBlockedTime=0;}
-              else {surveyVelocity.set(0,0,0);surveyAcceleration.set(0,0,0);surveyBlockedTime+=dt;}
-              if(surveyBlockedTime>2){pilotRef.current=true;setPilot(true);setFlightHud("Survey blocked · Manual recovery required");surveyBlockedTime=0;}
             }
           }
           element.dataset.surveyWaypoint=String(surveyIndex-1);
