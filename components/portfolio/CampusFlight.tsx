@@ -16,7 +16,7 @@ import {
   type RobotRig,
 } from "@/lib/icubModel";
 import {createAndroid,animateAndroid} from "@/lib/androidModel";
-import {SURVEY_TARGET_SECONDS,SURVEY_ACCELERATION,surveyLapLength,timedSurveyCruise,timedSurveySpeed} from "@/lib/timedSurvey";
+import {SURVEY_TARGET_SECONDS,SURVEY_ACCELERATION,surveyLapLength,timedSurveyCruise,timedSurveySpeed,boundedSurveyStep,SURVEY_MAX_SPEED} from "@/lib/timedSurvey";
 
 import { createRangeNoise, surveyTargetSpeed, limitVelocityStep, AERIAL_SENSOR_RANGE, createRotorMotorState, stepRotorMotor, ROTOR_MAX_ANGULAR_SPEED, createQuadrotorDynamicsState, stepQuadrotorDynamics } from "@/lib/dronePhysics";
 import { walls, lawns, mapToScene, sceneToMap, routeIntersectsFootprint, aerialGroundPrior, createCampusEvidence, recordCampusReturn, type CampusEvidence, type Beam, type Pose } from "@/lib/portfolioSlam";
@@ -1327,6 +1327,8 @@ export function CampusFlight({
 
     const raycaster = new THREE.Raycaster();
     raycaster.far = AERIAL_SENSOR_RANGE;
+    const staticScanBounds=new Map<THREE.Mesh,THREE.Box3>();
+    const scanHits:THREE.Intersection[]=[];
     const droneBounds = new THREE.Box3();
     const cameraProbe = new THREE.Sphere(new THREE.Vector3(), 0.18);
     const previousCamera = new THREE.Vector3();
@@ -1493,7 +1495,7 @@ export function CampusFlight({
       const dt = Math.min(0.20, frameMs / 1000);
       // Automatic survey uses elapsed time with bounded 60 Hz substeps.
       // Keep manual physics and camera damping on their existing short timestep.
-      const surveyDt = Math.min(1.5, frameMs / 1000);
+      const surveyDt = boundedSurveyStep(frameMs/1000,mappedReady?SURVEY_MAX_SPEED:7.5);
       const cameraDt=Math.min(.20,frameMs/1000);
       if (frameMs > 50) slowFrames += 1; else slowFrames = Math.max(0, slowFrames - 1);
       if (!reducedResolution && slowFrames >= 3) {
@@ -1507,6 +1509,11 @@ export function CampusFlight({
         renderer.shadowMap.enabled=false;
         renderer.setPixelRatio(.5);resize();
         element.dataset.renderQuality="adaptive-essential";
+      }
+      // A low-resolution fallback keeps the same architecture and collision
+      // geometry but reduces the pixel workload further on software renderers.
+      if(reducedResolution&&slowFrames>=12&&frameMs>180&&renderer.getPixelRatio()>.4){
+        renderer.setPixelRatio(.4);resize();element.dataset.renderQuality="adaptive-minimum";
       }
       frameHistory[frameHistoryIndex]=frameMs;frameHistoryIndex=(frameHistoryIndex+1)%frameHistory.length;frameHistoryCount=Math.min(frameHistoryCount+1,frameHistory.length);
       if (wasFlight && !introMode.current) { pilotVelocity.set(0,0,0); }
@@ -1531,7 +1538,7 @@ export function CampusFlight({
           start=now;drone.visible=true;element.dataset.droneReady="true";
         }
         if (start && motionAllowed && !pilotRef.current && !referenceDialog.current?.open) {
-          if (lastFlightFrame) flightElapsed += Math.min(1500,Math.max(0, now - lastFlightFrame));
+          if (lastFlightFrame) flightElapsed += surveyDt*1000;
           lastFlightFrame = now;
         }else lastFlightFrame=0;
         // Continuous, monotonic narrative progress, rather than discrete waypoint jumps.
@@ -1624,6 +1631,7 @@ export function CampusFlight({
             surveyVelocity.set(0,0,0);surveyAcceleration.set(0,0,0);
             landed=true;touchdownTime=now;
             element.dataset.surveyActualSeconds=(flightElapsed/1000).toFixed(2);
+            element.dataset.surveyWallSeconds=((now-start)/1000).toFixed(2);
             surveyProgress=1;progress=1;
             element.dataset.flightProgress="1.000";
             element.dataset.touchdownPosition=drone.position.toArray().map(v=>v.toFixed(3)).join(",");
@@ -1847,18 +1855,27 @@ export function CampusFlight({
 
       origin.set(0, 0.24, 0).applyQuaternion(drone.quaternion).add(drone.position);
       if (introMode.current && modelReady && pointCloud.visible && now - lastScan > (reducedResolution?1200:180) && (motionAllowed || pointCount === 0)) {
-        // Raycasting needs current world transforms only when a scan is due.
-        scene.updateMatrixWorld(true);
+        // All aerial scan surfaces are static architecture or landscape. Cache
+        // their world bounds once and reject objects outside the sensor range.
+        // Visibility is checked each scan because the mapped/fallback scene can change.
         lastScan = now;
         scanNumber++;
-        const scanSurfaces=surfaces.filter(surface=>{for(let node:THREE.Object3D|null=surface;node;node=node.parent)if(!node.visible)return false;return true;});
+        const scanSurfaces=surfaces.filter(surface=>{
+          for(let node:THREE.Object3D|null=surface;node;node=node.parent)if(!node.visible)return false;
+          let bounds=staticScanBounds.get(surface);
+          if(!bounds){surface.updateWorldMatrix(true,false);bounds=new THREE.Box3().setFromObject(surface);staticScanBounds.set(surface,bounds);}
+          return bounds.distanceToPoint(origin)<=AERIAL_SENSOR_RANGE;
+        });
+        element.dataset.lidarCandidateMeshes=String(scanSurfaces.length);
+        element.dataset.lidarTotalMeshes=String(surfaces.length);
         for (let index = 0; index < beamsPerScan; index += 1) {
           // Interleaved downward channels with rotating azimuth, not a certified hardware model.
           const angle = (Math.floor(index/scanChannels)*scanChannels+index%scanChannels)*Math.PI*2/beamsPerScan + scanNumber*.381966;
           const spread = [0.18,.42,.75,1.15][index%scanChannels];
           direction.set(Math.cos(angle) * spread, -1, Math.sin(angle) * spread).normalize().applyQuaternion(drone.quaternion);
           raycaster.set(origin, direction);
-          const hits = raycaster.intersectObjects(scanSurfaces, false);
+          scanHits.length=0;
+          const hits = raycaster.intersectObjects(scanSurfaces, false,scanHits);
           if (hits[0]) architectureHits += 1;
           const point = hits[0]?.point ?? raycaster.ray.intersectPlane(groundPlane, hitPoint);
           if (!point || origin.distanceTo(point) > AERIAL_SENSOR_RANGE || origin.distanceTo(point)<.12) {
