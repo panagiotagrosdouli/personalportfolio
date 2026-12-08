@@ -65,7 +65,7 @@ export function CampusFlight({
   const viewCampus=()=>{takeControl();chooseFlightCamera("campus");};
   const freeOrbit=useRef({yaw:0,pitch:0.45});
   const orbitDrag=useRef<{x:number;y:number}|null>(null);
-  const photoSrc=(process.env.GITHUB_ACTIONS==="true"?"/personalportfolio":"")+"/media/duth-campus-2026.jpg";
+  const photoSrc=(process.env.NEXT_PUBLIC_PORTFOLIO_BASE_PATH ?? "")+"/media/duth-campus-2026.jpg";
 
   useEffect(() => { finish.current = onComplete; }, [onComplete]);
   useEffect(() => { introMode.current = intro; }, [intro]);
@@ -98,7 +98,7 @@ export function CampusFlight({
     renderer.shadowMap.needsUpdate = true;
     element.appendChild(renderer.domElement);
 
-    const basePath = process.env.GITHUB_ACTIONS === "true" ? "/personalportfolio" : "";
+    const basePath = process.env.NEXT_PUBLIC_PORTFOLIO_BASE_PATH ?? "";
     const scene = new THREE.Scene();
     // Atmospheric daylight backdrop; decorative, not a reconstruction of Xanthi terrain.
     const sky = new THREE.Mesh(new THREE.SphereGeometry(1,32,16),new THREE.ShaderMaterial({
@@ -1040,7 +1040,7 @@ export function CampusFlight({
         for(let i=obstacles.length-1;i>=0;i--)if(obstacles[i].name==="takeoff-pad-roof")obstacles.splice(i,1);
         element.dataset.groundDetails="mapped-only";
         mappedReady=true;element.dataset.campusGeometry="osm-footprint-assumed-height";refreshStatic();
-      }).catch(()=>{if(!disposed)element.dataset.campusGeometry="illustrative-fallback";});
+      }).catch(error=>{if(!disposed){element.dataset.campusGeometry="illustrative-fallback";element.dataset.campusGeometryError=String(error);}});
 
     let ambientDroneFlying = false;
     element.dataset.droneReady = "loading";
@@ -1441,6 +1441,7 @@ export function CampusFlight({
     let frame = 0;
     let completed = false;
     let androidPortraitStart=-1;
+    let androidGreetingRendered=false;
     let touchdownTime=0;
     let landed=false;
     let lastStoryChapter=-1;
@@ -1494,9 +1495,9 @@ export function CampusFlight({
         renderer.shadowMap.needsUpdate=true;
         element.dataset.renderQuality="adaptive-low";
       }
-      if(reducedResolution&&slowFrames>=12&&frameMs>180&&renderer.shadowMap.enabled){
+      if(reducedResolution&&slowFrames>=6&&frameMs>180&&renderer.shadowMap.enabled){
         renderer.shadowMap.enabled=false;
-        renderer.setPixelRatio(.75);resize();
+        renderer.setPixelRatio(.5);resize();
         element.dataset.renderQuality="adaptive-essential";
       }
       frameHistory[frameHistoryIndex]=frameMs;frameHistoryIndex=(frameHistoryIndex+1)%frameHistory.length;frameHistoryCount=Math.min(frameHistoryCount+1,frameHistory.length);
@@ -1765,14 +1766,14 @@ export function CampusFlight({
       const portraitActive=!introMode.current&&slamActive&&introScene===3&&Boolean(humanoid);
       for(const light of [portraitKey,portraitFill,portraitRim])light.visible=portraitActive;
       if(portraitActive&&androidPortraitStart<0)androidPortraitStart=now;
-      else if(!portraitActive)androidPortraitStart=-1;
+      else if(!portraitActive){androidPortraitStart=-1;androidGreetingRendered=false;}
       if (humanoid) {
         humanoid.root.visible = portraitActive;
         const elapsed = start ? (now - start) / 1000 : (now - ambientStart) / 1000;
         const chapterAttention = (activeChapter - 2) * 0.08;
         const greeting = introScene === 3;
         element.dataset.humanoidGreeting = greeting ? "true" : "false";
-        if (humanoid.root.visible) animateAndroid(humanoid, elapsed, motionAllowed ? pointerX * 0.65 + chapterAttention : 0, greeting, motionAllowed && typeof window.speechSynthesis !== 'undefined' && window.speechSynthesis.speaking && !window.speechSynthesis.paused, motionAllowed);
+        if (humanoid.root.visible) androidGreetingRendered=animateAndroid(humanoid, elapsed, motionAllowed ? pointerX * 0.65 + chapterAttention : 0, greeting, motionAllowed && typeof window.speechSynthesis !== 'undefined' && window.speechSynthesis.speaking && !window.speechSynthesis.paused, motionAllowed);
         if(portraitActive){
           const p=humanoid.root.position;
           portraitKey.position.set(p.x+1.6,p.y+2.35,p.z+2.0);
@@ -2062,6 +2063,7 @@ export function CampusFlight({
       element.dataset.cameraQuaternion=camera.quaternion.toArray().map(v=>v.toFixed(6)).join(",");
       element.dataset.droneQuaternion=drone.quaternion.toArray().map(v=>v.toFixed(6)).join(",");
       element.dataset.frameMs = frameMs.toFixed(1);
+      element.dataset.humanoidGreetingComplete=String(portraitActive&&androidGreetingRendered);
       element.dispatchEvent(new CustomEvent('pg-rendered-frame',{bubbles:true}));
       if(now-lastMetricsUpdate>=1000){
         lastMetricsUpdate=now;
@@ -2152,8 +2154,8 @@ export function CampusFlight({
         <MappedEceView />
         <p>Original OpenStreetMap polygon projected into a local metric frame. Building heights and facade details are not derived from this data.</p>
         <figure style={{margin:"16px 0"}}>
-          <Image src={(process.env.GITHUB_ACTIONS==="true"?"/personalportfolio":"")+"/media/duth-ece-footprint.svg"} alt="North-up plan of the actual mapped Electrical and Computer Engineering building footprint with a ten metre scale bar" width={720} height={410} unoptimized loading="lazy" style={{width:"100%",height:"auto"}} />
-          <figcaption>© <a href="https://www.openstreetmap.org/way/468190902" target="_blank" rel="noreferrer">OpenStreetMap contributors</a> · <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">ODbL 1.0</a> · <a href={(process.env.GITHUB_ACTIONS==="true"?"/personalportfolio":"")+"/media/duth-ece-footprint.geojson"} download>Source GeoJSON</a></figcaption>
+          <Image src={(process.env.NEXT_PUBLIC_PORTFOLIO_BASE_PATH ?? "")+"/media/duth-ece-footprint.svg"} alt="North-up plan of the actual mapped Electrical and Computer Engineering building footprint with a ten metre scale bar" width={720} height={410} unoptimized loading="lazy" style={{width:"100%",height:"auto"}} />
+          <figcaption>© <a href="https://www.openstreetmap.org/way/468190902" target="_blank" rel="noreferrer">OpenStreetMap contributors</a> · <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">ODbL 1.0</a> · <a href={(process.env.NEXT_PUBLIC_PORTFOLIO_BASE_PATH ?? "")+"/media/duth-ece-footprint.geojson"} download>Source GeoJSON</a></figcaption>
         </figure>
         <p><a href="https://www.ee.duth.gr/en/the-department/facilities/" target="_blank" rel="noreferrer">Official ECE facilities and building layouts</a></p>
       </dialog>}
