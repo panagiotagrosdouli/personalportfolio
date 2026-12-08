@@ -70,24 +70,49 @@ export function createAndroid():RobotRig{
  tube(root,metal,0,1.49,0,.045,.11);
  const yaw=pivot(root,"neck_yaw",0,1.53,0,[0,1,0],-.55,.55);
  const head=pivot(yaw,"neck_pitch",0,0,0,[1,0,0],-.3,.3);
- ell(head,dark,0,.12,-.012,.094,.132,.093);
- ell(head,shell,0,.14,-.035,.096,.114,.072);
- ell(head,shell,0,.065,.028,.075,.062,.063);
- ell(head,optic,0,.133,.066,.077,.034,.035);
- for(const side of [-1,1]){
-  ell(head,metal,side*.09,.125,0,.017,.041,.041);
-  const ear=mesh(head,ring,light,side*.105,.125,0,.029,.029,.029);ear.rotation.y=Math.PI/2;
-  const eye=pivot(head,side<0?"left_eye":"right_eye",side*.033,.134,.094,[0,1,0],-.22,.22);
-  ell(eye,metal,0,0,0,.019,.016,.009);ell(eye,optic,0,0,.008,.012,.012,.007);ell(eye,light,0,0,.014,.005,.005,.002);
-  const lid=pivot(head,side<0?"left_lid":"right_lid",side*.033,.149,.093,[1,0,0],0,.85);
-  ell(lid,shell,0,-.003,.009,.021,.005,.008);
+ // Contoured facial shell with separate orbital openings, cheek panels and
+ // mechanical chin. Cross-section loft creates a continuous curved skull.
+ const skullSections=[[.018,.046,.039,-.005],[.055,.074,.067,-.014],[.115,.092,.084,-.016],[.170,.094,.084,-.020],[.218,.078,.073,-.020],[.247,.043,.045,-.022],[.255,.002,.002,-.022]];
+ const vertices:number[]=[],indices:number[]=[],segments=48;
+ for(const [y,rx,rz,cz] of skullSections)for(let i=0;i<segments;i++){
+  const t=i/segments*Math.PI*2;vertices.push(rx*Math.sin(t),y,cz+rz*Math.cos(t));
  }
- ell(head,shell,0,.097,.092,.012,.024,.016);
- // A separate jaw hinge and recessed oral cavity, rather than a painted mouth.
- ell(head,rubber,0,.054,.084,.032,.011,.007);
+ for(let j=0;j<skullSections.length-1;j++)for(let i=0;i<segments;i++){
+  const a=j*segments+i,b=j*segments+(i+1)%segments,c=b+segments,d=a+segments;
+  indices.push(a,b,d,b,c,d);
+ }
+ const skull=new THREE.BufferGeometry();skull.setAttribute("position",new THREE.Float32BufferAttribute(vertices,3));skull.setIndex(indices);skull.computeVertexNormals();
+ mesh(head,skull,shell,0,0,0,1,1,1);
+ const ivory=new THREE.MeshPhysicalMaterial({color:0xe9e9df,roughness:.27,metalness:.08,clearcoat:.4});
+ const iris=new THREE.MeshPhysicalMaterial({color:0x426e78,roughness:.24,metalness:.25,clearcoat:.7});
+ const pupil=new THREE.MeshStandardMaterial({color:0x090f13,roughness:.12});
+ const cornea=new THREE.MeshPhysicalMaterial({color:0xffffff,transparent:true,opacity:.18,roughness:.07,metalness:0,clearcoat:1,depthWrite:false});
+ const facePanel=(shape:THREE.Shape,z:number,mat:THREE.Material)=>{
+  const g=new THREE.ExtrudeGeometry(shape,{depth:.012,bevelEnabled:true,bevelSize:.003,bevelThickness:.003,bevelSegments:3,steps:1,curveSegments:16});
+  return mesh(head,g,mat,0,0,z,1,1,1);
+ };
+ const brow=new THREE.Shape();brow.moveTo(-.077,.158);brow.quadraticCurveTo(-.073,.208,0,.211);brow.quadraticCurveTo(.073,.208,.077,.158);brow.quadraticCurveTo(.040,.178,0,.164);brow.quadraticCurveTo(-.040,.178,-.077,.158);brow.closePath();facePanel(brow,.061,shell);
+ for(const side of [-1,1]){
+  const cheek=new THREE.Shape();cheek.moveTo(side*.071,.136);cheek.quadraticCurveTo(side*.081,.094,side*.057,.062);cheek.quadraticCurveTo(side*.038,.047,side*.025,.070);cheek.lineTo(side*.018,.109);cheek.quadraticCurveTo(side*.048,.103,side*.071,.136);cheek.closePath();facePanel(cheek,.063,shell);
+  ell(head,dark,side*.036,.139,.079,.032,.022,.018);
+  ell(head,metal,side*.091,.125,-.006,.017,.041,.041);
+  const ear=mesh(head,ring,metal,side*.107,.125,-.006,.029,.029,.029);ear.rotation.y=Math.PI/2;
+  const earInset=mesh(head,ring,light,side*.110,.125,-.006,.018,.018,.018);earInset.rotation.y=Math.PI/2;
+  const eye=pivot(head,side<0?"left_eye":"right_eye",side*.036,.139,.090,[0,1,0],-.22,.22);
+  ell(eye,ivory,0,0,0,.022,.017,.016);
+  ell(eye,iris,0,0,.014,.010,.010,.004);
+  ell(eye,pupil,0,0,.017,.0048,.0048,.002);
+  const lens=ell(eye,cornea,0,0,.011,.014,.014,.009);lens.castShadow=false;
+  // Upper eyelid follows a separate hinge and covers the optical globe.
+  const lid=pivot(head,side<0?"left_lid":"right_lid",side*.036,.155,.091,[1,0,0],0,.85);
+  const lidGeometry=new THREE.SphereGeometry(1,24,12,0,Math.PI*2,0,Math.PI/2);
+  const lidShell=mesh(lid,lidGeometry,shell,0,-.015,0,.023,.019,.019);lidShell.rotation.x=-1.05;
+ }
+ const bridge=new THREE.Shape();bridge.moveTo(-.009,.162);bridge.lineTo(.009,.162);bridge.lineTo(.015,.102);bridge.quadraticCurveTo(0,.087,-.015,.102);bridge.closePath();facePanel(bridge,.083,shell);
+ ell(head,dark,0,.056,.084,.032,.010,.008);
  const jaw=pivot(head,"jaw_open",0,.055,.035,[1,0,0],0,.24);
- ell(jaw,shell,0,-.013,.044,.058,.020,.032);
- ell(jaw,dark,0,.002,.049,.029,.004,.006);
+ armor(jaw,0,-.014,.042,.093,.037,.036,.72);
+ ell(jaw,dark,0,.003,.054,.029,.003,.005);
  for(const side of [-1,1]){
   const n=side<0?"l":"r";
   const shoulder=pivot(root,n+"_shoulder_pitch",side*.245,1.39,0,[1,0,0],-1.6,.6);
