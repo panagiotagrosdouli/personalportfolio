@@ -7,7 +7,7 @@ function forecast(t:number,turn:number):Point{
  return {x:start.x+32*t,y:start.y-22*t+turn*t*t*4};
 }
 const path=(turn:number,horizon:number)=>Array.from({length:41},(_,i)=>{const p=forecast(i*horizon/40,turn);return (i?"L":"M")+p.x.toFixed(2)+" "+p.y.toFixed(2)}).join(" ");
-export function SafeCrossDemo(){
+export function TrajectoryForecastDemo(){
  const [horizon,setHorizon]=useState(3);
  const [spread,setSpread]=useState(1);
  const [mode,setMode]=useState<"deterministic"|"multimodal">("multimodal");
@@ -20,9 +20,9 @@ export function SafeCrossDemo(){
  },[playing,horizon]);
  const p=forecast(Math.min(time,horizon),0);
  const end=forecast(horizon,0);
- return <section id="safecross-demo" className="clean-section" aria-labelledby="safecross-title">
+ return <section id="trajectory-forecast-demo" className="clean-section" aria-labelledby="trajectory-forecast-title">
  <p className="clean-label">Interactive methodology · Synthetic example</p>
- <h2 id="safecross-title" className="mt-3 font-serif text-3xl font-semibold">SafeCrossAI · Motion forecasting</h2>
+ <h2 id="trajectory-forecast-title" className="mt-3 font-serif text-3xl font-semibold">Interactive Trajectory Forecasting Demo</h2>
  <p className="mt-3 max-w-3xl text-sm leading-7 text-[var(--clean-muted)]">Explore how a single trajectory differs from multiple plausible future paths at a smart intersection. This schematic uses analytical trajectories, not trained thesis models, recorded data or reported experimental results.</p>
  <div className="mt-6 grid gap-6 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
  <div className="overflow-hidden rounded-xl border border-[var(--line)] bg-[#121f28]">
