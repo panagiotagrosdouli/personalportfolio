@@ -644,6 +644,10 @@ export function CampusFlight({
         // Batch opaque mapped surfaces by material while keeping the original
         // per-triangle collision volumes. Avoid a draw call per clipped prism.
         const shellBatches=new Map<THREE.Material,THREE.BufferGeometry[]>();
+        // Coincident vertical triangles between clipped cells are not exterior
+        // surfaces. Cancel exact opposing pairs, retaining all unmatched faces
+        // (including stepped joins between the bridge and taller wings).
+        const wallFaces=new Map<string,{geometry:THREE.BufferGeometry;normal:THREE.Vector3;mat:THREE.Material}>();
         const addPrism=(poly:THREE.Vector2[],bottom:number,top:number,name:string)=>{
           if(poly.length<3||Math.abs(THREE.ShapeUtils.area(poly))<1e-5)return;
           if(bottom<.5&&routeIntersectsFootprint(poly.map(p=>{const q=sceneToMap(p.x,-p.y);return [q.x,q.y] as const;})))routeFootprintOverlap=true;
@@ -663,8 +667,37 @@ export function CampusFlight({
               for(let i=0;i<values.length;i++)values[i]=source.array[group.start*source.itemSize+i];
               face.setAttribute(attr,new THREE.BufferAttribute(values,source.itemSize));
             }
-            const batch=shellBatches.get(mat)??[];
-            batch.push(face);shellBatches.set(mat,batch);
+            if(group.materialIndex===0){
+              const batch=shellBatches.get(mat)??[];
+              batch.push(face);shellBatches.set(mat,batch);
+            }else{
+              const positions=face.getAttribute("position");
+              const normals=face.getAttribute("normal");
+              // ExtrudeGeometry emits each wall quad as six vertices. Match
+              // whole quads instead of triangles (diagonal choices can differ).
+              for(let i=0;i<positions.count;i+=6){
+                const keys=new Set<string>();
+                for(let j=i;j<Math.min(i+6,positions.count);j++)
+                  keys.add([positions.getX(j),positions.getY(j),positions.getZ(j)].map(v=>Math.round(v*10000)).join(","));
+                const key=[...keys].sort().join(";");
+                const normal=new THREE.Vector3(normals.getX(i),normals.getY(i),normals.getZ(i));
+                const prior=wallFaces.get(key);
+                if(prior&&prior.normal.dot(normal)<-.999){prior.geometry.dispose();wallFaces.delete(key);continue;}
+                const quad=new THREE.BufferGeometry();
+                for(const attr of ["position","normal","uv"]){
+                  const source=face.getAttribute(attr);
+                  const values=new Float32Array(Math.min(6,positions.count-i)*source.itemSize);
+                  for(let j=0;j<values.length;j++)values[j]=source.array[i*source.itemSize+j];
+                  quad.setAttribute(attr,new THREE.BufferAttribute(values,source.itemSize));
+                }
+                if(prior){
+                  // Preserve unexpected coincident same-facing geometry.
+                  const batch=shellBatches.get(mat)??[];
+                  batch.push(quad);shellBatches.set(mat,batch);
+                }else wallFaces.set(key,{geometry:quad,normal,mat});
+              }
+              face.dispose();
+            }
           }
           g.dispose();
           for(const [a,b,c] of THREE.ShapeUtils.triangulateShape(poly.slice(),[])){
@@ -684,6 +717,11 @@ export function CampusFlight({
           addPrism(clip(middle,p=>-across(p)*westSign),0,9,"mapped-wing-return");
           addPrism(clip(middle,p=>across(p)*westSign),3.3,6.35,"mapped-elevated-connector");
         }
+        for(const {geometry,mat} of wallFaces.values()){
+          const batch=shellBatches.get(mat)??[];
+          batch.push(geometry);shellBatches.set(mat,batch);
+        }
+        wallFaces.clear();
         for(const [mat,parts] of shellBatches){
           const shell=mergeGeometries(parts,false);
           if(shell){
