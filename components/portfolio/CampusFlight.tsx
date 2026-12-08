@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import Image from "next/image";
 import MappedEceView from "./MappedEceView";
-import { campusFrameDistance, campusOverviewWeight } from "@/lib/campusFraming";
+import { campusFrameDistance, campusOverviewWeight, findClearCameraAltitude } from "@/lib/campusFraming";
 import * as THREE from "three";
 import { ECE_ELEVATION, facadeOutwardNormal, matchConnectorAnchors } from "@/lib/campusArchitecture";
 import { createSurfaceMaps, applySurfaceMaps } from "@/lib/campusMaterials";
@@ -1230,6 +1230,15 @@ export function CampusFlight({
     const safeCameraEye=new THREE.Vector3();
     const cameraRecoveryEye=new THREE.Vector3();
     const cameraClear = (point: THREE.Vector3) => { cameraProbe.center.copy(point); return !obstacles.some(obstacle => cameraIntersectsObstacle(cameraProbe,obstacle)); };
+    const liftCameraUntilClear=(point:THREE.Vector3,roofMargin=3)=>{
+      if(cameraClear(point))return true;
+      const originalY=point.y;
+      const minimumY=Math.max(originalY,mappedReady?campusFramingBounds.max.y+roofMargin:originalY+2);
+      const clearY=findClearCameraAltitude(minimumY,minimumY+48,(height)=>{point.y=height;return cameraClear(point);});
+      if(clearY===null){point.y=originalY;return false;}
+      point.y=clearY;
+      return true;
+    };
     let collisionFrames = 0;
     const origin = new THREE.Vector3();
     const direction = new THREE.Vector3();
@@ -1694,10 +1703,11 @@ export function CampusFlight({
         cinematicLook.set(drone.position.x,drone.position.y+THREE.MathUtils.lerp(-.45,.18,opening),drone.position.z);
         if((!cameraInitialized||!cameraGeometryReady)&&modelReady&&mappedReady){
           // Geometry arrives asynchronously. Establish a valid eye before the first mapped frame.
-          cameraGeometryReady=true;
           safeCameraEye.copy(cameraGoal);
-          if(!cameraClear(safeCameraEye)){safeCameraEye.y=Math.max(safeCameraEye.y,campusFramingBounds.max.y+3);}
-          if(cameraClear(safeCameraEye)){camera.position.copy(safeCameraEye);previousCamera.copy(safeCameraEye);cinematicTarget.copy(cinematicLook);}
+          if(liftCameraUntilClear(safeCameraEye,3)){
+            cameraGeometryReady=true;
+            camera.position.copy(safeCameraEye);previousCamera.copy(safeCameraEye);cinematicTarget.copy(cinematicLook);
+          }
         }
         if(blend>0){
           // Fit once per viewport/geometry change, rather than orbiting the target each frame.
@@ -1712,8 +1722,7 @@ export function CampusFlight({
           cameraGoal.lerp(overviewEye,blend);
           cinematicLook.lerp(campusOverview,blend);
         }
-        if(!cameraClear(cameraGoal))cameraGoal.y=Math.max(cameraGoal.y,campusFramingBounds.max.y+3);
-        if(cameraClear(cameraGoal))camera.position.lerp(cameraGoal,1-Math.exp(-3.2*cameraDt));
+        if(liftCameraUntilClear(cameraGoal,3))camera.position.lerp(cameraGoal,1-Math.exp(-3.2*cameraDt));
         cinematicTarget.lerp(cinematicLook,1-Math.exp(-3*cameraDt));
         camera.lookAt(cinematicTarget);
         element.dataset.flightCamera=blend>.98?"campus-overview":"cinematic-follow";
@@ -1774,8 +1783,7 @@ export function CampusFlight({
       // be used as the anchor, otherwise every subsequent frame remains trapped.
       if(cameraInitialized&&!cameraClear(previousCamera)){
         cameraRecoveryEye.copy(camera.position);
-        cameraRecoveryEye.y=Math.max(cameraRecoveryEye.y,mappedReady?campusFramingBounds.max.y+4:12);
-        if(cameraClear(cameraRecoveryEye)){camera.position.copy(cameraRecoveryEye);previousCamera.copy(cameraRecoveryEye);}
+        if(liftCameraUntilClear(cameraRecoveryEye,4)){camera.position.copy(cameraRecoveryEye);previousCamera.copy(cameraRecoveryEye);}
       }
       if (cameraInitialized&&cameraClear(previousCamera)) {
         const candidate = cameraCandidate.copy(camera.position);
@@ -1787,12 +1795,12 @@ export function CampusFlight({
       }
       if (!cameraClear(camera.position)) {
         if(cameraClear(previousCamera))camera.position.copy(previousCamera);
-        else{cameraRecoveryEye.copy(camera.position);cameraRecoveryEye.y=Math.max(cameraRecoveryEye.y,mappedReady?campusFramingBounds.max.y+4:12);if(cameraClear(cameraRecoveryEye))camera.position.copy(cameraRecoveryEye);}
+        else{cameraRecoveryEye.copy(camera.position);if(liftCameraUntilClear(cameraRecoveryEye,4))camera.position.copy(cameraRecoveryEye);}
       }
       // Collision correction changes the eye position; update orientation before drawing.
       if(introMode.current&&!pilotRef.current)camera.lookAt(cinematicTarget);
-      previousCamera.copy(camera.position);
-      cameraInitialized = true;
+      cameraInitialized=cameraClear(camera.position);
+      if(cameraInitialized)previousCamera.copy(camera.position);
       cameraProbe.center.copy(camera.position);
       const cameraCollision = obstacles.find((obstacle) => cameraIntersectsObstacle(cameraProbe,obstacle))?.name ?? "none";
       if (droneCollision !== "none" || cameraCollision !== "none") collisionFrames += 1;
