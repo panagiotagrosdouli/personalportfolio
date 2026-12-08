@@ -528,6 +528,38 @@ export function CampusFlight({
     const distantCampusGroups: THREE.Object3D[]=[];
     let flightLimit=42;
     const footprintAbort=new AbortController();
+    // Optional retained EU-DEM data, aligned to the same local east/north
+    // projection as the OSM footprint. Keep the synthetic operating area flat:
+    // survey-grade local heights and collision geometry are not available.
+    element.dataset.terrainGeometry="unavailable";
+    void fetch(basePath+"/media/duth-ece-terrain.json",{signal:footprintAbort.signal})
+      .then(response=>{if(!response.ok)throw Error("DEM unavailable");return response.json();})
+      .then(data=>{
+        if(disposed||start||data.dataset!=="eudem25m"||data.latitude!==41.13966||data.longitude!==24.91409||data.size!==31||data.step!==100||!Array.isArray(data.heights)||data.heights.length!==961||!data.heights.every(Number.isFinite))return;
+        const size=31,step=100,datum=data.heights[480];
+        const positions:number[]=[],indices:number[]=[],colors:number[]=[];
+        const low=new THREE.Color(0x788151),high=new THREE.Color(0x55664b),shade=new THREE.Color();
+        for(let j=0;j<size;j++)for(let i=0;i<size;i++){
+          const x=(i-15)*step+3,z=-(j-15)*step-10;
+          const radius=Math.hypot(x,z);
+          const height=(data.heights[j*size+i]-datum)*THREE.MathUtils.smoothstep(radius,160,360);
+          // Keep the DEM below the operating floor at the inner transition.
+          positions.push(x,height-.045,z);
+          shade.copy(low).lerp(high,THREE.MathUtils.clamp((height+20)/180,0,1));
+          colors.push(shade.r,shade.g,shade.b);
+          if(i<size-1&&j<size-1){const k=j*size+i;indices.push(k,k+1,k+size,k+1,k+size+1,k+size);}
+        }
+        const geometry=new THREE.BufferGeometry();
+        geometry.setAttribute("position",new THREE.Float32BufferAttribute(positions,3));
+        geometry.setAttribute("color",new THREE.Float32BufferAttribute(colors,3));
+        geometry.setIndex(indices);geometry.computeVertexNormals();
+        const terrain=new THREE.Mesh(geometry,new THREE.MeshStandardMaterial({vertexColors:true,roughness:1}));
+        terrain.name="EU-DEM regional surface (local operational area flattened)";
+        scene.add(terrain);
+        // DEM is backdrop only, outside the bounded operational flight area.
+        element.dataset.terrainGeometry="eudem25m-regional-local-flat";
+        refreshStatic();
+      }).catch(()=>{/* Keep the explicitly illustrative flat environment. */});
     element.dataset.campusGeometry="loading";
     void fetch(basePath+"/media/duth-ece-footprint.geojson",{signal:footprintAbort.signal})
       .then(response=>{if(!response.ok)throw Error("footprint unavailable");return response.json();})
