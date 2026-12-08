@@ -152,6 +152,17 @@ export function CampusFlight({
     sun.shadow.camera.far = 100;
     sun.shadow.bias = -0.00055;
     scene.add(sun);
+    // Local portrait lights, active only in the android greeting stage.
+    // No extra shadow maps; short ranges limit illumination of the background.
+    const portraitKey=new THREE.SpotLight(0xffedda,0,9,Math.PI/5,.8,2);
+    const portraitFill=new THREE.PointLight(0xc8dfff,0,5,2);
+    const portraitRim=new THREE.PointLight(0xd9f4ff,0,5,2);
+    const portraitTarget=new THREE.Object3D();
+    portraitKey.target=portraitTarget;
+    for(const light of [portraitKey,portraitFill,portraitRim]){
+      light.visible=false;scene.add(light);
+    }
+    scene.add(portraitTarget);
 
     const material = (color: number, metalness = 0, roughness = 0.7) =>
       new THREE.MeshStandardMaterial({ color, metalness, roughness });
@@ -1429,6 +1440,7 @@ export function CampusFlight({
     let ambientStart = 0;
     let frame = 0;
     let completed = false;
+    let androidPortraitStart=-1;
     let touchdownTime=0;
     let landed=false;
     let lastStoryChapter=-1;
@@ -1750,13 +1762,26 @@ export function CampusFlight({
       const beamMaterial = beams.material as THREE.LineBasicMaterial;
       beamMaterial.opacity = 0.025 + perceptionReveal * 0.18;
 
+      const portraitActive=!introMode.current&&slamActive&&introScene===3&&Boolean(humanoid);
+      for(const light of [portraitKey,portraitFill,portraitRim])light.visible=portraitActive;
+      if(portraitActive&&androidPortraitStart<0)androidPortraitStart=now;
+      else if(!portraitActive)androidPortraitStart=-1;
       if (humanoid) {
-        humanoid.root.visible = !introMode.current && slamActive && introScene === 3;
+        humanoid.root.visible = portraitActive;
         const elapsed = start ? (now - start) / 1000 : (now - ambientStart) / 1000;
         const chapterAttention = (activeChapter - 2) * 0.08;
         const greeting = introScene === 3;
         element.dataset.humanoidGreeting = greeting ? "true" : "false";
         if (humanoid.root.visible) animateAndroid(humanoid, elapsed, motionAllowed ? pointerX * 0.65 + chapterAttention : 0, greeting, motionAllowed && typeof window.speechSynthesis !== 'undefined' && window.speechSynthesis.speaking && !window.speechSynthesis.paused, motionAllowed);
+        if(portraitActive){
+          const p=humanoid.root.position;
+          portraitKey.position.set(p.x+1.6,p.y+2.35,p.z+2.0);
+          portraitTarget.position.set(p.x,p.y+1.30,p.z);
+          portraitFill.position.set(p.x-1.25,p.y+1.55,p.z+1.4);
+          portraitRim.position.set(p.x+.15,p.y+1.95,p.z-1.05);
+          portraitKey.intensity=8.5;portraitFill.intensity=2.2;portraitRim.intensity=3.0;
+        }
+        element.dataset.humanoidLighting=portraitActive?"local-key-fill-rim":"inactive";
         const head = humanoid.joints.get("neck_yaw")?.node;
         element.dataset.humanoidPosition = humanoid.root.position.toArray().map((value) => value.toFixed(2)).join(",");
         element.dataset.humanoidYaw = humanoid.root.rotation.y.toFixed(3);
@@ -1914,9 +1939,16 @@ export function CampusFlight({
       } else if (slamActive && introScene === 3 && humanoid) {
         element.dataset.storyScene = "humanoid";
         element.dataset.cameraSubject = "humanoid";
-        cameraGoal.set(humanoid.root.position.x + 3.2, 2.7, humanoid.root.position.z + 4.7);
-        camera.position.lerp(cameraGoal, 1 - Math.exp(-4 * dt));
-        cinematicLook.set(humanoid.root.position.x,1.05,humanoid.root.position.z);
+        // Keep the entire walking figure in view, then make a gentle portrait
+        // dolly after the approach. Vertical framing remains safe on mobile.
+        const portraitAge=androidPortraitStart<0?0:(now-androidPortraitStart)/1000;
+        const close=motionAllowed?THREE.MathUtils.smootherstep(portraitAge,3.8,7.2):0;
+        const framing=Math.max(1,1.0/Math.max(.5,camera.aspect));
+        const radius=THREE.MathUtils.lerp(4.5,2.7,close)*framing;
+        cameraGoal.set(humanoid.root.position.x+Math.sin(.55+.16*(1-close))*radius,THREE.MathUtils.lerp(2.05,1.65,close),humanoid.root.position.z+Math.cos(.55+.16*(1-close))*radius);
+        camera.position.lerp(cameraGoal, 1 - Math.exp(-3.1 * dt));
+        cinematicLook.set(humanoid.root.position.x,THREE.MathUtils.lerp(.92,1.27,close),humanoid.root.position.z);
+        element.dataset.humanoidFraming=close>.8?"portrait":"full-body";
         cinematicTarget.lerp(cinematicLook,1-Math.exp(-3.2*dt));camera.lookAt(cinematicTarget);
         sun.intensity += (2.9-sun.intensity)*(1-Math.exp(-2*cameraDt));
       } else if (slamActive && mobileRig) {
