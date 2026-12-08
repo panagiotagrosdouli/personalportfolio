@@ -1756,7 +1756,7 @@ export function CampusFlight({
         const chapterAttention = (activeChapter - 2) * 0.08;
         const greeting = introScene === 3;
         element.dataset.humanoidGreeting = greeting ? "true" : "false";
-        if (humanoid.root.visible) animateAndroid(humanoid, elapsed, motionAllowed ? pointerX * 0.65 + chapterAttention : 0, greeting);
+        if (humanoid.root.visible) animateAndroid(humanoid, elapsed, motionAllowed ? pointerX * 0.65 + chapterAttention : 0, greeting, motionAllowed && typeof window.speechSynthesis !== 'undefined' && window.speechSynthesis.speaking && !window.speechSynthesis.paused);
         const head = humanoid.joints.get("neck_yaw")?.node;
         element.dataset.humanoidPosition = humanoid.root.position.toArray().map((value) => value.toFixed(2)).join(",");
         element.dataset.humanoidYaw = humanoid.root.rotation.y.toFixed(3);
