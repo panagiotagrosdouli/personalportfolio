@@ -16,6 +16,7 @@ import {
   type RobotRig,
 } from "@/lib/icubModel";
 import {createAndroid,animateAndroid} from "@/lib/androidModel";
+import {SURVEY_TARGET_SECONDS,SURVEY_ACCELERATION,surveyLapLength,timedSurveyCruise,timedSurveySpeed} from "@/lib/timedSurvey";
 
 import { createRangeNoise, surveyTargetSpeed, limitVelocityStep, AERIAL_SENSOR_RANGE, createRotorMotorState, stepRotorMotor, ROTOR_MAX_ANGULAR_SPEED, createQuadrotorDynamicsState, stepQuadrotorDynamics } from "@/lib/dronePhysics";
 import { walls, lawns, mapToScene, sceneToMap, routeIntersectsFootprint, aerialGroundPrior, createCampusEvidence, recordCampusReturn, type CampusEvidence, type Beam, type Pose } from "@/lib/portfolioSlam";
@@ -1427,6 +1428,8 @@ export function CampusFlight({
     const incomingLeg = new THREE.Vector3();
     const outgoingLeg = new THREE.Vector3();
     let surveyIndex = 1;
+    let surveyCruise=7.5;
+    let surveyLength=0;
     let surveyBlocked = false;
     let surveyBlockedTime = 0;
     let previouslyManual = false;
@@ -1520,6 +1523,9 @@ export function CampusFlight({
         if (!start && photoFinished && modelReady && (element.dataset.campusGeometry!=="loading" || now-ambientStart>5000) && (element.dataset.environmentReady !== "loading" || now - ambientStart > 4000) && (element.dataset.terrainGeometry!=="loading"||now-ambientStart>5000)) {
           if(element.dataset.campusGeometry==="loading")element.dataset.campusGeometry="illustrative-fallback";
           if(element.dataset.terrainGeometry==="loading")element.dataset.terrainGeometry="unavailable";
+          surveyLength=surveyLapLength(surveyRoute);surveyCruise=timedSurveyCruise(surveyLength);
+          element.dataset.surveyLengthM=surveyLength.toFixed(2);element.dataset.surveyTargetSeconds=String(SURVEY_TARGET_SECONDS);
+          element.dataset.surveyCruiseMps=surveyCruise.toFixed(2);
           start=now;drone.visible=true;element.dataset.droneReady="true";
         }
         if (start && motionAllowed && !pilotRef.current && !referenceDialog.current?.open) {
@@ -1552,7 +1558,7 @@ export function CampusFlight({
         }
         if(!pilotRef.current){
           if(previouslyManual){surveyVelocity.copy(pilotVelocity);pilotInitialized=false;previouslyManual=false;}
-          if(start && motionAllowed && !referenceDialog.current?.open && flightElapsed > 1500 && surveyIndex < surveyRoute.length){
+          if(start && motionAllowed && !referenceDialog.current?.open && flightElapsed > 400 && surveyIndex < surveyRoute.length){
             // Subdivide long render frames so steering and swept collision checks
             // use bounded integration steps, even on a constrained renderer.
             const surveySteps=Math.max(1,Math.ceil(surveyDt*60));
@@ -1576,9 +1582,19 @@ export function CampusFlight({
                 surveyDelta.normalize();
                 // Reach the waypoint acceptance sphere before changing the target.
                 // Acceleration limiting provides the continuous turn into the next leg.
-                surveyDelta.multiplyScalar(mappedReady&&surveyIndex===surveyRoute.length-1?Math.min(1.25,surveyTargetSpeed(distance,false,1)):surveyTargetSpeed(distance,canBlend,Math.abs(surveyDelta.y)));
+                if(mappedReady){
+                  let remaining=distance,cornerDistance=Infinity;
+                  for(let j=surveyIndex;j<surveyRoute.length-2;j++){
+                    const leg=surveyRoute[j+1].distanceTo(surveyRoute[j]);
+                    if(leg<5&&cornerDistance===Infinity)cornerDistance=remaining;
+                    remaining+=leg;
+                  }
+                  if(distance<5&&surveyIndex>1&&surveyRoute[surveyIndex].distanceTo(surveyRoute[surveyIndex-1])<5)cornerDistance=0;
+                  if(verticalGate)remaining=distance;
+                  surveyDelta.multiplyScalar(timedSurveySpeed(distance,Math.abs(surveyDelta.y),remaining,surveyCruise,surveyIndex===surveyRoute.length-1,cornerDistance));
+                }else surveyDelta.multiplyScalar(surveyTargetSpeed(distance,canBlend,Math.abs(surveyDelta.y)));
                 surveyPreviousVelocity.copy(surveyVelocity);
-                limitVelocityStep(surveyVelocity,surveyDelta,surveyStep,canBlend?3.2:2.5);
+                limitVelocityStep(surveyVelocity,surveyDelta,surveyStep,mappedReady?SURVEY_ACCELERATION:canBlend?3.2:2.5);
                 desiredAcceleration.copy(surveyVelocity).sub(surveyPreviousVelocity).multiplyScalar(1/Math.max(surveyStep,.001));
                 // Low-pass the thrust attitude demand, while preserving the tested
                 // velocity controller and swept collision checks.
@@ -1605,6 +1621,7 @@ export function CampusFlight({
             drone.position.copy(surveyRoute[surveyRoute.length-1]);
             surveyVelocity.set(0,0,0);surveyAcceleration.set(0,0,0);
             landed=true;touchdownTime=now;
+            element.dataset.surveyActualSeconds=(flightElapsed/1000).toFixed(2);
             surveyProgress=1;progress=1;
             element.dataset.flightProgress="1.000";
             element.dataset.touchdownPosition=drone.position.toArray().map(v=>v.toFixed(3)).join(",");
@@ -1677,7 +1694,7 @@ export function CampusFlight({
           drone.rotation.x=THREE.MathUtils.lerp(drone.rotation.x,pitch,1-Math.exp(-4*dt));
           drone.rotation.z=THREE.MathUtils.lerp(drone.rotation.z,roll,1-Math.exp(-4*dt));
         }
-        const rotorRamp = THREE.MathUtils.smootherstep(flightElapsed,0,1350);
+        const rotorRamp = THREE.MathUtils.smootherstep(flightElapsed,0,400);
         // The route remains kinematic, but rotor speed responds to vertical
         // acceleration demand and climb/descent rate instead of teleporting to RPM.
         const liftDemand=THREE.MathUtils.clamp(.72+velocity.y*.035+(pilotRef.current?0:surveyAcceleration.y*.025),.18,1);
@@ -2091,7 +2108,7 @@ export function CampusFlight({
         element.dataset.drawCalls=String(renderer.info.render.calls);
         element.dataset.triangles=String(renderer.info.render.triangles);
       }
-      if (introMode.current && !pilotRef.current && surveyIndex >= surveyRoute.length && !completed && (!mappedReady||(landed&&now-touchdownTime>=1800))) { completed = true; finish.current(landed?aerialGroundPrior(pointPositions,pointCount):undefined,landed?campusEvidence:undefined); }
+      if (introMode.current && !pilotRef.current && surveyIndex >= surveyRoute.length && !completed && (!mappedReady||(landed&&now-touchdownTime>=400))) { completed = true; finish.current(landed?aerialGroundPrior(pointPositions,pointCount):undefined,landed?campusEvidence:undefined); }
       if (document.visibilityState === "visible" && (motionAllowed || !modelReady)) frame = requestAnimationFrame(draw);
     };
 
