@@ -32,7 +32,15 @@ export default function ResearchPage() {
           <Link className="clean-link mt-5 inline-block" href="/projects/diploma-thesis">Thesis details ↗</Link>
         </section>
 
-        
+        <section className="clean-section" aria-labelledby="research-directions">
+          <div className="clean-section-title"><h2 id="research-directions">Research directions</h2></div>
+          <div className="pg-research-evidence-grid">
+            <article><p className="clean-label">Completed thesis</p><h3>Human motion forecasting</h3><p>Deterministic and probabilistic prediction, multimodal context and evaluation with ADE, FDE and NLL.</p><Link className="clean-link" href="/projects/diploma-thesis">Read methodology ↗</Link></article>
+            <article><p className="clean-label">Research interests</p><h3>Robotic perception &amp; sensor fusion</h3><p>Localization under uncertainty, SLAM, visual–inertial estimation and reliability-aware sensing.</p></article>
+            <article><p className="clean-label">Independent research</p><h3>Recoverability-aware navigation</h3><p>DynNav studies the preservation of retreat and recovery options during online replanning. Simulation evidence is not a hardware safety guarantee.</p><a className="clean-link" href="https://github.com/panagiotagrosdouli/DynNav">Public repository ↗</a></article>
+            <article><p className="clean-label">Research interests</p><h3>Human-aware autonomous systems</h3><p>Connecting perception, motion prediction and uncertainty to decision-making in shared environments.</p></article>
+          </div>
+        </section>
       </article>
       <Footer />
     </main>
