@@ -30,6 +30,7 @@ export function RobotIntro() {
   const [bootstrapped,setBootstrapped]=useState(false);
   const [automatic, setAutomatic] = useState(false);
   const [flight, setFlight] = useState(false);
+  const [flightRun,setFlightRun]=useState(0);
   const [summary, setSummary] = useState(false);
   const [run, setRun] = useState(0);
   const [stage, setStage] = useState(0);
@@ -65,6 +66,9 @@ export function RobotIntro() {
     manualRef.current = false;
     setFlight(false);
     setActive(false);
+    setStage(0);
+    briefPreview.current=false;
+    doneAtRef.current=0;
     setSummary(false);
     setEngineering(false);
     requestAnimationFrame(() => document.getElementById("world-replay")?.focus({preventScroll:true}));
@@ -120,6 +124,7 @@ export function RobotIntro() {
       setSummary(false);
       setActive(false);
       flightPending.current = true;
+      setFlightRun(value=>value+1);
       setFlight(true);
     };
     const launchSlam = () => {
@@ -417,6 +422,7 @@ export function RobotIntro() {
       <button type="button" className="pg-loading-skip" onClick={finish}>Skip intro ↗</button>
     </div>}
     {(flight || active) && <CampusFlight
+      key={flightRun}
       enabled={flight || active}
       intro={flight}
       onComplete={() => {
