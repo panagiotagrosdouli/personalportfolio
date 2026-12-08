@@ -6,6 +6,8 @@ The script serves out/ through a local HTTP server and checks all sitemap URLs a
 """
 from __future__ import annotations
 
+import math
+
 import json
 import os
 import threading
@@ -411,7 +413,11 @@ def main() -> int:
                   const progress = Number(d.flightProgress);
                   const timestamp = performance.now();
                   if (position.length === 3 && position.every(Number.isFinite) && Number.isFinite(progress) && timestamp !== previousFlightTimestamp) {
-                    evidence.flightSamples.push({elapsed:(timestamp-startedAt)/1000, position, progress, waypoint:d.surveyWaypoint, camera:d.flightCamera, quality:d.renderQuality, frameMs:Number(d.frameMs)});
+                    const vector = (value, size) => {
+                      const parts = (value || '').split(',').map(Number);
+                      return parts.length === size && parts.every(Number.isFinite) ? parts : null;
+                    };
+                    evidence.flightSamples.push({elapsed:(timestamp-startedAt)/1000, position, progress, waypoint:d.surveyWaypoint, camera:d.flightCamera, quality:d.renderQuality, frameMs:Number(d.frameMs), cameraPosition:vector(d.cameraPosition,3), cameraQuaternion:vector(d.cameraQuaternion,4), droneQuaternion:vector(d.droneQuaternion,4)});
                     previousFlightTimestamp = timestamp;
                   }
                 }
@@ -520,8 +526,8 @@ def main() -> int:
                 takeoff_position = evidence["takeoff"]["takeoffPosition"]
                 flight_position = evidence["perception"]["perceptionPosition"]
                 takeoff=evidence["takeoff"]
-                if takeoff.get("droneModel")!="authored-glb":
-                    failures.append(f"cinematic [rotors] authored drone GLB did not load: {takeoff.get('droneModel')}")
+                if takeoff.get("droneModel")!="engineered-quadcopter":
+                    failures.append(f"cinematic [rotors] engineered quadcopter did not initialize: {takeoff.get('droneModel')}")
                 if takeoff.get("rotorAxes")!="zzzz" or takeoff.get("rotorDirections") not in ("+--+","-++-"):
                     failures.append(
                         f"cinematic [rotors] expected four local-Z pivots with alternating rotation: "
@@ -540,11 +546,38 @@ def main() -> int:
                 flight_steps = [sum((b-a)**2 for a,b in zip(previous["position"], current["position"]))**0.5 for previous,current in zip(flight_samples, flight_samples[1:])]
                 performance["flight_rendered_samples"] = len(flight_samples)
                 performance["flight_max_rendered_displacement_scene_units"] = max(flight_steps, default=0.0)
+                # Compare orientations using the shortest quaternion arc;
+                # q and -q represent the same orientation.
+                def angular_steps(field):
+                    angles = []
+                    for previous, current in zip(flight_samples, flight_samples[1:]):
+                        a, b = previous.get(field), current.get(field)
+                        if not a or not b:
+                            continue
+                        norm = (sum(v*v for v in a)*sum(v*v for v in b))**0.5
+                        if norm > 0:
+                            dot = min(1.0, abs(sum(u*v for u,v in zip(a,b)))/norm)
+                            angles.append(math.degrees(2*math.acos(dot)))
+                    return angles
+                for field in ("cameraQuaternion", "droneQuaternion"):
+                    angles = angular_steps(field)
+                    performance[f"{field}_max_step_deg"] = max(angles, default=0.0)
+                    performance[f"{field}_samples"] = len(angles)
+                    if len(angles) < 2:
+                        failures.append(f"cinematic [pose] insufficient {field} telemetry")
+                camera_steps = [sum((b-a)**2 for a,b in zip(previous["cameraPosition"], current["cameraPosition"]))**0.5
+                                for previous,current in zip(flight_samples, flight_samples[1:])
+                                if previous.get("cameraPosition") and current.get("cameraPosition")]
+                performance["camera_max_rendered_displacement_scene_units"] = max(camera_steps, default=0.0)
                 if len(flight_samples) < 3:
                     failures.append("cinematic [flight] insufficient rendered position samples")
+                # Guard the observed 26-unit late-map teleport. The current
+                # survey is speed-limited with a maximum integrated frame of 0.2 s.
+                if max(flight_steps, default=0.0) > 2.5:
+                    failures.append(f"cinematic [flight] rendered trajectory discontinuity: {max(flight_steps):.3f} scene units")
                 if len(rotor_samples) < 3 or len(rotor_phases) < 3 or rotor_peak < 40:
                     failures.append(
-                        f"cinematic [rotors] four authored propellers did not show continuous spin-up: "
+                        f"cinematic [rotors] four independently articulated propellers did not show continuous spin-up: "
                         f"{len(rotor_samples)} samples, {len(rotor_phases)} phases, peak {rotor_peak:.1f} rad/s"
                     )
                 if final.get("previewComplete") != "true" or final.get("blockedSteps") != "0":

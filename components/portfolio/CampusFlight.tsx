@@ -7,7 +7,6 @@ import { campusFrameDistance, campusOverviewWeight, findClearCameraAltitude } fr
 import * as THREE from "three";
 import { ECE_ELEVATION, facadeOutwardNormal, matchConnectorAnchors } from "@/lib/campusArchitecture";
 import { createSurfaceMaps, applySurfaceMaps } from "@/lib/campusMaterials";
-import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { RGBELoader } from "three/addons/loaders/RGBELoader.js";
 import {
   animateICub,
@@ -36,105 +35,6 @@ function addRotorBlur(pivot:THREE.Object3D,radius:number,axis:"y"|"z"){
   pivot.add(sweep);
   return sweep;
 }
-
-function extractQuadrotorPropellers(root: THREE.Object3D) {
-  let mesh: THREE.Mesh | undefined;
-  root.traverse((object) => { if (!mesh && object instanceof THREE.Mesh) mesh = object; });
-  const geometry = mesh?.geometry;
-  const sourceIndex = geometry?.index;
-  if (!mesh || !geometry || !sourceIndex) return [] as THREE.Object3D[];
-  const position = geometry.getAttribute("position");
-  const source = sourceIndex.array;
-  const parent = new Int32Array(position.count);
-  for (let index = 0; index < parent.length; index += 1) parent[index] = index;
-  const find = (value: number): number => {
-    while (parent[value] !== value) {
-      parent[value] = parent[parent[value]];
-      value = parent[value];
-    }
-    return value;
-  };
-  const union = (left: number, right: number) => {
-    const a = find(left);
-    const b = find(right);
-    if (a !== b) parent[b] = a;
-  };
-  for (let offset = 0; offset < source.length; offset += 3) {
-    union(source[offset], source[offset + 1]);
-    union(source[offset + 1], source[offset + 2]);
-  }
-  type Piece = { indices: number[]; min: THREE.Vector3; max: THREE.Vector3 };
-  const pieces = new Map<number, Piece>();
-  for (let offset = 0; offset < source.length; offset += 3) {
-    const first = source[offset];
-    const second = source[offset + 1];
-    const third = source[offset + 2];
-    const key = find(first);
-    let piece = pieces.get(key);
-    if (!piece) {
-      piece = { indices: [], min: new THREE.Vector3(Infinity, Infinity, Infinity), max: new THREE.Vector3(-Infinity, -Infinity, -Infinity) };
-      pieces.set(key, piece);
-    }
-    for (const index of [first, second, third]) {
-      piece.indices.push(index);
-      piece.min.min(new THREE.Vector3(position.getX(index), position.getY(index), position.getZ(index)));
-      piece.max.max(new THREE.Vector3(position.getX(index), position.getY(index), position.getZ(index)));
-    }
-  }
-
-  const hubs = [
-    { x: -28, y: -34.8, indices: [] as number[], roots: new Set<number>(), zTotal: 0, pieces: 0 },
-    { x: -28, y: 13.85, indices: [] as number[], roots: new Set<number>(), zTotal: 0, pieces: 0 },
-    { x: 21.6, y: -34.8, indices: [] as number[], roots: new Set<number>(), zTotal: 0, pieces: 0 },
-    { x: 21.6, y: 13.85, indices: [] as number[], roots: new Set<number>(), zTotal: 0, pieces: 0 },
-  ];
-  for (const [component, piece] of pieces) {
-    const center = piece.min.clone().add(piece.max).multiplyScalar(0.5);
-    const size = piece.max.clone().sub(piece.min);
-    if (size.x < 6.5 || size.x > 9 || size.y < 6.5 || size.y > 9 || size.z > 0.55 || center.z > -25.4 || center.z < -27.2) continue;
-    const hub = hubs.find((candidate) => Math.abs(center.x - candidate.x) < 1.5 && Math.abs(center.y - candidate.y) < 1.5);
-    if (!hub) continue;
-    hub.indices.push(...piece.indices);
-    hub.roots.add(component);
-    hub.zTotal += center.z;
-    hub.pieces += 1;
-  }
-  const movingFaces = new Set<number>();
-  for (const hub of hubs) for (const rootIndex of hub.roots) movingFaces.add(rootIndex);
-  if (hubs.some(hub=>!hub.pieces)) return [] as THREE.Object3D[];
-  const baseIndices: number[] = [];
-  for (let offset = 0; offset < source.length; offset += 3) {
-    if (movingFaces.has(find(source[offset]))) continue;
-    baseIndices.push(source[offset], source[offset + 1], source[offset + 2]);
-  }
-  geometry.setIndex(new THREE.BufferAttribute(new Uint32Array(baseIndices), 1));
-
-  const pivots: THREE.Object3D[] = [];
-  for (const hub of hubs) {
-    if (!hub.pieces) continue;
-    const center = new THREE.Vector3(hub.x, hub.y, hub.zTotal / hub.pieces);
-    let bladeRadius=0;
-    for(const index of hub.indices){
-      bladeRadius=Math.max(bladeRadius,Math.hypot(position.getX(index)-center.x,position.getY(index)-center.y));
-    }
-    const partGeometry = geometry.clone();
-    partGeometry.setIndex(new THREE.BufferAttribute(new Uint32Array(hub.indices), 1));
-    partGeometry.translate(-center.x, -center.y, -center.z);
-    const pivot = new THREE.Group();
-    pivot.name = "propeller rotor";
-    pivot.position.copy(center);
-    pivot.userData.bladeRadius=bladeRadius;
-    const propeller = new THREE.Mesh(partGeometry, mesh.material);
-    propeller.castShadow = true;
-    propeller.receiveShadow = true;
-    pivot.add(propeller);
-    addRotorBlur(pivot,bladeRadius,"z");
-    mesh.add(pivot);
-    pivots.push(pivot);
-  }
-  return pivots;
-}
-
 
 export function CampusFlight({
   enabled,
@@ -617,7 +517,6 @@ export function CampusFlight({
     let modelReady = false;
     let disposed = false;
     let droneLocalBounds: THREE.Box3 | undefined;
-    let fallbackDrone: THREE.Group | undefined;
     let humanoid: ICubRig | undefined;
     let mobileRig: RobotRig | undefined;
     let fallbackHumanoid: ICubRig | undefined;
@@ -747,7 +646,7 @@ export function CampusFlight({
         const facadeGroup=new THREE.Group();
         facadeGroup.name="ECE reference-inspired architectural elevations";
         scene.add(facadeGroup);distantCampusGroups.push(facadeGroup);
-        const glazing=new THREE.MeshPhysicalMaterial({color:0x71858c,metalness:.12,roughness:.19,clearcoat:.65,clearcoatRoughness:.16,envMapIntensity:1.15});
+        const glazing=new THREE.MeshPhysicalMaterial({color:0x54666d,metalness:.18,roughness:.32,clearcoat:.35,clearcoatRoughness:.3,envMapIntensity:.85});
         const recessMat=material(0x353c3e,.05,.79);
         const frameMat=material(0x55595a,.45,.48);
         const slabMat=material(0xf0eee5,0,.82);
@@ -768,25 +667,32 @@ export function CampusFlight({
           const cx=(a.x+b.x)/2,cz=-(a.y+b.y)/2;
           const band=(y:number,h:number,offset:number,depth:number,mat:THREE.Material)=>addPanel(length,h,depth,cx+nx*offset,y,cz+nz*offset,angle,mat);
           band(.22,.44,.03,.12,plinthMat);
-          for(const floor of ECE_ELEVATION.floorBands)band(floor,.26,.12,.28,slabMat);
+          for(const floor of ECE_ELEVATION.floorBands)band(floor,.11,.025,.08,slabMat);
           band(8.83,.34,.15,.34,slabMat);
           band(9.12,.24,.05,.20,plinthMat);
           if(length<2.8)continue;
-          const count=Math.max(1,Math.floor(length/2.5));
+          // The official 2022–23 guide shows grouped horizontal openings
+          // separated by broad opaque white piers, not a glass curtain wall.
+          // Bay dimensions and distribution on unphotographed faces are estimates.
+          const count=Math.max(1,Math.floor(length/5.4));
           const pitch=length/count;
+          const bayWidth=Math.min(3.65,pitch*.68);
+          const height=1.16;
           for(const y of ECE_ELEVATION.windowCenters){
             for(let j=0;j<count;j++){
               const along=(j+.5)*pitch-length/2;
               const px=cx+tx*along,pz=cz+tz*along;
-              addPanel(pitch*.88,1.77,.095,px+nx*.045,y,pz+nz*.045,angle,recessMat);
-              addPanel(pitch*.76,1.57,.075,px+nx*.095,y,pz+nz*.095,angle,glazing);
+              const panel=(w:number,h:number,d:number,u:number,v:number,offset:number,mat:THREE.Material)=>
+                addPanel(w,h,d,px+tx*u+nx*offset,y+v,pz+tz*u+nz*offset,angle,mat);
+              panel(bayWidth+.12,height+.12,.08,0,0,.065,recessMat);
+              panel(bayWidth,height,.045,0,0,.115,glazing);
               for(const edge of [-1,1]){
-                addPanel(.055,1.75,.13,px+tx*edge*pitch*.41+nx*.12,y,pz+tz*edge*pitch*.41+nz*.12,angle,frameMat);
+                panel(.045,height+.08,.08,edge*bayWidth/2,0,.15,frameMat);
+                panel(bayWidth+.08,.045,.08,0,edge*height/2,.15,frameMat);
               }
-              addPanel(pitch*.88,.09,.24,px+nx*.15,y-.90,pz+nz*.15,angle,slabMat);
-              addPanel(pitch*.82,.06,.12,px+nx*.12,y+.83,pz+nz*.12,angle,frameMat);
-              addPanel(.065,1.69,.095,px+nx*.085,y,pz+nz*.085,angle,frameMat);
-              addPanel(pitch*.83,.055,.095,px+nx*.085,y-.81,pz+nz*.085,angle,frameMat);
+              const panes=Math.max(2,Math.round(bayWidth/.68));
+              for(let k=1;k<panes;k++)panel(.038,height,.065,-bayWidth/2+k*bayWidth/panes,0,.15,frameMat);
+              panel(bayWidth+.17,.075,.19,0,-height/2-.06,.16,slabMat);
             }
           }
         }
@@ -879,15 +785,34 @@ export function CampusFlight({
         const accessRoad=new THREE.Mesh(roadGeometry,new THREE.MeshStandardMaterial({color:0x777873,roughness:.97,side:THREE.DoubleSide,map:road.map,bumpMap:road.bumpMap,bumpScale:.025}));
         accessRoad.name="Illustrative road alignment from official site diagram";
         accessRoad.receiveShadow=true;scene.add(accessRoad);surfaces.push(accessRoad);
+        // The official study-guide photo shows a marked parking strip beside
+        // the western approach. Its dimensions are illustrative, not surveyed.
+        const parkingStart=roadNorth+12;
+        const parkingEnd=roadSouth-16;
+        const parkingLength=Math.max(0,parkingEnd-parkingStart);
+        if(parkingLength>8){
+          const parkingX=roadWest-6.1;
+          const parking=box(5.8,.045,parkingLength,parkingX,.027,(parkingStart+parkingEnd)/2,road);
+          parking.receiveShadow=true;parking.castShadow=false;surfaces.push(parking);
+          const stripes:number[]=[];
+          for(let z=parkingStart;z<=parkingEnd;z+=2.6){
+            stripes.push(parkingX-2.85,.055,z,parkingX+2.85,.055,z);
+          }
+          stripes.push(parkingX-2.85,.055,parkingStart,parkingX-2.85,.055,parkingEnd);
+          const markings=new THREE.BufferGeometry();
+          markings.setAttribute("position",new THREE.Float32BufferAttribute(stripes,3));
+          scene.add(new THREE.LineSegments(markings,new THREE.LineBasicMaterial({color:0xe4e4dc})));
+        }
+        element.dataset.parkingGeometry="photo-referenced-unmeasured";
         element.dataset.roadGeometry="study-guide-schematic";
         element.dataset.facadeGeometry="reference-inspired-unmeasured";
         const groundExtent=Math.max(110,bounds.getSize(new THREE.Vector2()).length()*2+40);
         // The shared terrain already covers the mapped campus and horizon.
         // Paved central circulation zone, inferred from the aerial image.
-        const plaza=box(19,.035,16,0,.005,0,paving);surfaces.push(plaza);
+        const plaza=box(19,.06,16,0,.065,0,paving);surfaces.push(plaza);
         const joints:number[]=[];
-        for(let x=-9.5;x<=9.5;x+=1.05)joints.push(x,.027,-8,x,.027,8);
-        for(let z=-8;z<=8;z+=1.05)joints.push(-9.5,.027,z,9.5,.027,z);
+        for(let x=-9.5;x<=9.5;x+=1.05)joints.push(x,.098,-8,x,.098,8);
+        for(let z=-8;z<=8;z+=1.05)joints.push(-9.5,.098,z,9.5,.098,z);
         const jointsGeo=new THREE.BufferGeometry();jointsGeo.setAttribute("position",new THREE.Float32BufferAttribute(joints,3));
         scene.add(new THREE.LineSegments(jointsGeo,new THREE.LineBasicMaterial({color:0x8c8a83,transparent:true,opacity:.48})));
         camera.far=Math.max(180,groundExtent*2);camera.updateProjectionMatrix();
@@ -946,7 +871,6 @@ export function CampusFlight({
       element.dataset.rotorAxes=rotorParts.map(({axis})=>axis).join("");
       element.dataset.rotorDirections=rotorParts.map(({direction})=>direction>0?"+":"-").join("");
     };
-    const loader = new GLTFLoader();
     const disposeRig = (rig: RobotRig) => {
       rig.root.removeFromParent();
       rig.root.traverse((object) => {
@@ -1010,119 +934,67 @@ export function CampusFlight({
         attachMobile(fallbackMobile, false);
       }
     }, 1400);
-    const mountFallbackDrone = () => {
-      if (disposed || modelReady) return;
-      const fallback = new THREE.Group();
-      const shell = new THREE.MeshStandardMaterial({ color: 0xe7ece8, metalness: 0.38, roughness: 0.42 });
-      const carbon = new THREE.MeshStandardMaterial({ color: 0x26373e, metalness: 0.55, roughness: 0.38 });
-      const accent = new THREE.MeshStandardMaterial({ color: 0x4fe0d1, metalness: 0.25, roughness: 0.32 });
-      const mesh = (geometry: THREE.BufferGeometry, material: THREE.Material, x: number, y: number, z: number) => {
-        const part = new THREE.Mesh(geometry, material);
-        part.position.set(x, y, z);
-        part.castShadow = true;
-        part.receiveShadow = true;
-        fallback.add(part);
-        return part;
+    // Purpose-built real-time quadcopter: separate rigid airframe, four motor
+    // pivots and a forward-facing camera. No downloaded mesh extraction or
+    // late model replacement during flight.
+    const buildDrone = () => {
+      const rig = new THREE.Group();
+      const shell = new THREE.MeshStandardMaterial({color:0xd9dfdf,metalness:.28,roughness:.36});
+      const carbon = new THREE.MeshStandardMaterial({color:0x202a30,metalness:.35,roughness:.56});
+      const metal = new THREE.MeshStandardMaterial({color:0x7d8a91,metalness:.72,roughness:.32});
+      const teal = new THREE.MeshStandardMaterial({color:0x168f94,metalness:.42,roughness:.34});
+      const led = new THREE.MeshStandardMaterial({color:0x31c8cf,emissive:0x149ca3,emissiveIntensity:.65,roughness:.4});
+      const lens = new THREE.MeshStandardMaterial({color:0x173744,metalness:.6,roughness:.12});
+      const mesh = (g:THREE.BufferGeometry,m:THREE.Material,x:number,y:number,z:number,parent:THREE.Object3D=rig) => {
+        const part=new THREE.Mesh(g,m);part.position.set(x,y,z);part.castShadow=true;part.receiveShadow=true;parent.add(part);return part;
       };
-      mesh(new THREE.BoxGeometry(0.52, 0.16, 0.38), shell, 0, 0.13, 0);
-      mesh(new THREE.BoxGeometry(0.22, 0.07, 0.2), accent, 0, 0.245, -0.02);
-      const propellerGeometry = new THREE.BoxGeometry(0.64, 0.018, 0.075);
-      for (const x of [-0.52, 0.52]) for (const z of [-0.42, 0.42]) {
-        const arm = mesh(new THREE.BoxGeometry(Math.hypot(x,z)+.08, 0.065, 0.09), carbon, x * 0.5, 0.09, z * 0.5);
-        arm.rotation.y = -Math.atan2(z, x);
-        mesh(new THREE.CylinderGeometry(0.055, 0.075, 0.11, 12), carbon, x, 0.12, z);
-        const propeller = mesh(propellerGeometry, accent, x, 0.19, z);
-        const blur=addRotorBlur(propeller,.32,"y");
-        rotorParts.push({ node: propeller, axis: 'y', direction: Math.sign(x * z),motor:createRotorMotorState(),blur });
+      // Chamfered fuselage, nose pointing along -Z.
+      const shape=new THREE.Shape();
+      shape.moveTo(-.15,-.35);shape.lineTo(.15,-.35);shape.lineTo(.24,-.22);shape.lineTo(.23,.22);
+      shape.lineTo(.14,.31);shape.lineTo(-.14,.31);shape.lineTo(-.23,.22);shape.lineTo(-.24,-.22);shape.closePath();
+      const hull=new THREE.ExtrudeGeometry(shape,{depth:.12,bevelEnabled:true,bevelThickness:.035,bevelSize:.025,bevelSegments:2,steps:1});
+      hull.rotateX(-Math.PI/2);
+      mesh(hull,shell,0,.12,0);
+      mesh(new THREE.BoxGeometry(.37,.105,.48),carbon,0,.09,0);
+      mesh(new THREE.BoxGeometry(.21,.045,.24),teal,0,.29,.02);
+      mesh(new THREE.BoxGeometry(.23,.025,.025),led,0,.19,-.36);
+      mesh(new THREE.BoxGeometry(.18,.13,.14),carbon,0,.105,-.34);
+      const cameraLens=mesh(new THREE.CylinderGeometry(.052,.065,.045,20),lens,0,.105,-.43);
+      cameraLens.rotation.x=Math.PI/2;
+      for(const x of [-.145,.145])for(const z of [-.19,.19]){
+        mesh(new THREE.CylinderGeometry(.012,.012,.008,8),metal,x,.279,z);
+        mesh(new THREE.BoxGeometry(.045,.07,.07),carbon,x,.035,z);
       }
-      fallbackDrone = fallback;
-      drone.add(fallback);
-      drone.updateMatrixWorld(true);
-      droneLocalBounds = new THREE.Box3().setFromObject(fallback).applyMatrix4(drone.matrixWorld.clone().invert());
-      droneLocalBounds.expandByVector(new THREE.Vector3(0.12, 0, 0.12));
-      drone.visible = true;
-      modelReady = true;
-      element.dataset.droneReady = "true";
-      element.dataset.droneModel = "procedural-fallback";
-      refreshStatic();
-    };
-    const fallbackTimer = window.setTimeout(mountFallbackDrone, 15000);
-    loader.load(
-      basePath + "/models/drone/drone.glb",
-      (gltf) => {
-        if (disposed) { gltf.scene.traverse(object => { if (object instanceof THREE.Mesh) { object.geometry.dispose(); (Array.isArray(object.material) ? object.material : [object.material]).forEach(material => material.dispose()); } }); return; }
-        try {
-          window.clearTimeout(fallbackTimer);
-          const model = gltf.scene;
-          if(fallbackDrone&&start){
-            // Preserve model identity and collision bounds for the entire active flight.
-            model.traverse(object=>{if(object instanceof THREE.Mesh){object.geometry.dispose();(Array.isArray(object.material)?object.material:[object.material]).forEach(material=>material.dispose());}});
-            return;
-          }
-          const extracted = extractQuadrotorPropellers(model);
-          if (extracted.length !== 4) {
-            element.dataset.droneError = `Authored model has ${extracted.length} of 4 separable rotors`;
-            model.traverse(object => { if (object instanceof THREE.Mesh) { object.geometry.dispose(); (Array.isArray(object.material) ? object.material : [object.material]).forEach(material => material.dispose()); } });
-            mountFallbackDrone();
-            return;
-          }
-          if (fallbackDrone) {
-            drone.remove(fallbackDrone);
-            fallbackDrone.traverse((object) => {
-              if (object instanceof THREE.Mesh) {
-                object.geometry.dispose();
-                const materials = Array.isArray(object.material) ? object.material : [object.material];
-                materials.forEach((entry) => entry.dispose());
-              }
-            });
-            fallbackDrone = undefined;
-            rotorParts.length = 0;
-          }
-          rotorParts.push(...extracted.map((node, index) => ({
-            node,
-            axis: 'z' as const,
-            direction: index === 0 || index === 3 ? 1 : -1,
-            motor:createRotorMotorState(),
-            blur:node.getObjectByName("rotor-sweep") as THREE.Mesh,
-          })));
-          model.updateMatrixWorld(true);
-          const rawBounds = new THREE.Box3().setFromObject(model);
-          const rawSize = rawBounds.getSize(new THREE.Vector3());
-          model.scale.setScalar(1.65 / Math.max(rawSize.x, rawSize.y, rawSize.z));
-          model.updateMatrixWorld(true);
-          const bounds = new THREE.Box3().setFromObject(model);
-          const center = bounds.getCenter(new THREE.Vector3());
-          const size = bounds.getSize(new THREE.Vector3());
-          model.position.sub(center);
-          model.position.y += size.y / 2;
-          model.updateMatrixWorld(true);
-          droneLocalBounds = new THREE.Box3().setFromObject(model).expandByVector(new THREE.Vector3(0.12, 0, 0.12));
-          model.traverse((node) => {
-            if (node instanceof THREE.Mesh) {
-              node.castShadow = true;
-              node.receiveShadow = true;
-            }
-          });
-          drone.add(model);
-          drone.visible = true;
-          element.dataset.droneReady = "true";
-          element.dataset.droneModel = "authored-glb";
-          modelReady = true;
-          refreshStatic();
-        } catch (error) {
-          element.dataset.droneError = error instanceof Error ? error.message : String(error);
-          mountFallbackDrone();
+      const bladeShape=new THREE.Shape();
+      bladeShape.moveTo(.018,-.015);bladeShape.quadraticCurveTo(.12,-.052,.26,-.033);
+      bladeShape.quadraticCurveTo(.32,-.02,.315,.012);bladeShape.quadraticCurveTo(.21,.052,.09,.026);
+      bladeShape.lineTo(.018,.012);bladeShape.closePath();
+      const bladeGeometry=new THREE.ExtrudeGeometry(bladeShape,{depth:.008,bevelEnabled:false});
+      for(const x of [-.51,.51])for(const z of [-.46,.46]){
+        const arm=mesh(new THREE.BoxGeometry(Math.hypot(x,z)*.82,.065,.105),carbon,x*.57,.12,z*.57);
+        arm.rotation.y=-Math.atan2(z,x);
+        mesh(new THREE.CylinderGeometry(.076,.085,.12,16),carbon,x,.16,z);
+        mesh(new THREE.CylinderGeometry(.073,.073,.035,16),metal,x,.23,z);
+        mesh(new THREE.CylinderGeometry(.078,.078,.012,16),teal,x,.19,z);
+        const mount=new THREE.Group();mount.position.set(x,.26,z);mount.rotation.x=-Math.PI/2;rig.add(mount);
+        const rotor=new THREE.Group();mount.add(rotor);
+        mesh(new THREE.CylinderGeometry(.035,.035,.02,12).rotateX(Math.PI/2),metal,0,0,0,rotor);
+        for(const angle of [0,Math.PI]){
+          const blade=mesh(bladeGeometry,carbon,0,0,0,rotor);blade.rotation.z=angle;
+          const tip=mesh(new THREE.BoxGeometry(.035,.035,.009),teal,Math.cos(angle)*.29,Math.sin(angle)*.29,.004,rotor);tip.castShadow=false;
         }
-      },
-      (progress) => {
-        if (progress.total > 0) element.dataset.droneLoadProgress = (progress.loaded / progress.total).toFixed(3);
-      },
-      (error) => {
-        element.dataset.droneError = error instanceof Error ? error.message : String(error);
-        window.clearTimeout(fallbackTimer);
-        mountFallbackDrone();
-      },
-    );
+        const blur=addRotorBlur(rotor,.32,"z");
+        rotorParts.push({node:rotor,axis:"z",direction:Math.sign(x*z),motor:createRotorMotorState(),blur});
+      }
+      drone.add(rig);
+      // Include full rotor swept envelopes, independent of propeller phase.
+      droneLocalBounds=new THREE.Box3(new THREE.Vector3(-.95,0,-.90),new THREE.Vector3(.95,.36,.90));
+      // Construct immediately, but do not expose the aircraft until the site
+      // and its launch coordinate have been selected together.
+      drone.visible=false;modelReady=true;
+      element.dataset.droneReady="false";element.dataset.droneModel="engineered-quadcopter";
+    };
+    buildDrone();
 
     let humanoidRequested=false,mobileRequested=false;
     const requestHumanoid=()=>{
@@ -1257,6 +1129,8 @@ export function CampusFlight({
     const droneBounds = new THREE.Box3();
     const cameraProbe = new THREE.Sphere(new THREE.Vector3(), 0.18);
     const previousCamera = new THREE.Vector3();
+    const previousRenderedOrientation=new THREE.Quaternion();
+    let renderedFlightPose=false;
     const cameraSample = new THREE.Vector3();
     const cameraCandidate = new THREE.Vector3();
     let cameraInitialized = false;
@@ -1426,15 +1300,19 @@ export function CampusFlight({
       wasFlight = introMode.current;
       let progress = 0;
       if (introMode.current) {
-        drone.visible = modelReady && element.dataset.droneReady === "true";
+        drone.visible = modelReady && !!start;
+        element.dataset.droneReady=String(drone.visible);
         robot.visible = false;
         if (humanoid) humanoid.root.visible = false;
         pointCloud.visible = true;
         beams.visible = true;
-        // Hold the opening tableau until the licensed aircraft is actually in the
-        // scene. The GLB load must never consume the takeoff or hide its subject.
+        // Commit the mapped launch position before exposing the first flight frame.
+        // If the mapping request times out, freeze the fallback geometry for this run.
         const photoFinished=true;
-        if (!start && photoFinished && modelReady && (element.dataset.campusGeometry!=="loading" || now-ambientStart>5000) && (element.dataset.environmentReady !== "loading" || now - ambientStart > 4000)) start = now;
+        if (!start && photoFinished && modelReady && (element.dataset.campusGeometry!=="loading" || now-ambientStart>5000) && (element.dataset.environmentReady !== "loading" || now - ambientStart > 4000)) {
+          if(element.dataset.campusGeometry==="loading")element.dataset.campusGeometry="illustrative-fallback";
+          start=now;drone.visible=true;element.dataset.droneReady="true";
+        }
         if (start && motionAllowed && !pilotRef.current && !referenceDialog.current?.open) {
           if (lastFlightFrame) flightElapsed += Math.min(200,Math.max(0, now - lastFlightFrame));
           lastFlightFrame = now;
@@ -1453,7 +1331,7 @@ export function CampusFlight({
         element.dataset.flightProgress = progress.toFixed(3);
         element.dataset.storyScene = progress < 0.48 ? "takeoff" : "perception";
         element.dataset.cameraSubject = "drone";
-        if (modelReady && progress < 0.48 && !element.dataset.takeoffPosition) element.dataset.takeoffPosition = drone.position.toArray().map(value => value.toFixed(2)).join(",");
+        if (drone.visible && progress < 0.48 && !element.dataset.takeoffPosition) element.dataset.takeoffPosition = drone.position.toArray().map(value => value.toFixed(2)).join(",");
         const chapter=flightStory.reduce((current,item,i)=>progress>=item.at?i:current,0);
         if(chapter!==lastStoryChapter){
           lastStoryChapter=chapter;
@@ -1793,7 +1671,7 @@ export function CampusFlight({
         const sideOffset=THREE.MathUtils.lerp(1.6,1.15,opening);
         cameraGoal.set(drone.position.x+cameraHeading.x*chaseDistance+cameraHeading.z*sideOffset,drone.position.y+chaseHeight,drone.position.z+cameraHeading.z*chaseDistance-cameraHeading.x*sideOffset);
         cinematicLook.set(drone.position.x,drone.position.y+THREE.MathUtils.lerp(-.45,.18,opening),drone.position.z);
-        if((!cameraInitialized||!cameraGeometryReady)&&modelReady&&mappedReady){
+        if((!cameraInitialized||!cameraGeometryReady)&&modelReady&&mappedReady&&!!start){
           // Geometry arrives asynchronously. Establish a valid eye before the first mapped frame.
           safeCameraEye.copy(cameraGoal);
           if(liftCameraUntilClear(safeCameraEye,3)){
@@ -1879,6 +1757,13 @@ export function CampusFlight({
         if(liftCameraUntilClear(cameraRecoveryEye,4)){camera.position.copy(cameraRecoveryEye);previousCamera.copy(cameraRecoveryEye);}
       }
       if (cameraInitialized&&cameraClear(previousCamera)) {
+        // Bound camera dolly motion before the collision sweep. The wide campus
+        // reveal must not produce a large single-frame jump on slow renderers.
+        if(introMode.current&&!pilotRef.current&&renderedFlightPose){
+          const distance=previousCamera.distanceTo(camera.position);
+          const maxStep=120*cameraDt;
+          if(distance>maxStep)camera.position.lerpVectors(previousCamera,camera.position,maxStep/distance);
+        }
         const candidate = cameraCandidate.copy(camera.position);
         const steps = Math.max(1, Math.ceil(previousCamera.distanceTo(candidate) / 0.12));
         for (let step = 1; step <= steps; step += 1) {
@@ -1891,7 +1776,16 @@ export function CampusFlight({
         else{cameraRecoveryEye.copy(camera.position);if(liftCameraUntilClear(cameraRecoveryEye,4))camera.position.copy(cameraRecoveryEye);}
       }
       // Collision correction changes the eye position; update orientation before drawing.
-      if(introMode.current&&!pilotRef.current)camera.lookAt(cinematicTarget);
+      if(introMode.current&&!pilotRef.current){
+        camera.lookAt(cinematicTarget);
+        if(renderedFlightPose){
+          const angle=previousRenderedOrientation.angleTo(camera.quaternion);
+          const maxAngle=THREE.MathUtils.degToRad(150)*cameraDt;
+          if(angle>maxAngle)camera.quaternion.slerp(previousRenderedOrientation,1-maxAngle/angle);
+        }
+      }
+      if(introMode.current&&drone.visible){previousRenderedOrientation.copy(camera.quaternion);renderedFlightPose=true;}
+      else renderedFlightPose=false;
       cameraInitialized=cameraClear(camera.position);
       if(cameraInitialized)previousCamera.copy(camera.position);
       // Center the sky on the final collision-corrected camera position.
@@ -1919,8 +1813,11 @@ export function CampusFlight({
         element.dataset.campusFullyFramed=String(allInFront&&maxX<.95&&maxY<.95);
       }else element.dataset.campusFullyFramed="false";
       renderer.render(scene, camera);
-      element.dispatchEvent(new CustomEvent('pg-rendered-frame',{bubbles:true}));
+      element.dataset.cameraPosition=camera.position.toArray().map(v=>v.toFixed(4)).join(",");
+      element.dataset.cameraQuaternion=camera.quaternion.toArray().map(v=>v.toFixed(6)).join(",");
+      element.dataset.droneQuaternion=drone.quaternion.toArray().map(v=>v.toFixed(6)).join(",");
       element.dataset.frameMs = frameMs.toFixed(1);
+      element.dispatchEvent(new CustomEvent('pg-rendered-frame',{bubbles:true}));
       if(now-lastMetricsUpdate>=1000){
         lastMetricsUpdate=now;
         const samples=Array.from(frameHistory.subarray(0,frameHistoryCount)).sort((a,b)=>a-b);
@@ -1940,7 +1837,6 @@ export function CampusFlight({
     return () => {
       disposed = true;
       footprintAbort.abort();
-      window.clearTimeout(fallbackTimer);
       window.clearTimeout(humanoidFallbackTimer);
       window.clearTimeout(mobileFallbackTimer);
       window.clearTimeout(stagedMobileTimer);
