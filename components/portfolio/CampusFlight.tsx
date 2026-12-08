@@ -1226,6 +1226,9 @@ export function CampusFlight({
     const cameraSample = new THREE.Vector3();
     const cameraCandidate = new THREE.Vector3();
     let cameraInitialized = false;
+    let cameraGeometryReady=false;
+    const safeCameraEye=new THREE.Vector3();
+    const cameraRecoveryEye=new THREE.Vector3();
     const cameraClear = (point: THREE.Vector3) => { cameraProbe.center.copy(point); return !obstacles.some(obstacle => cameraIntersectsObstacle(cameraProbe,obstacle)); };
     let collisionFrames = 0;
     const origin = new THREE.Vector3();
@@ -1352,7 +1355,8 @@ export function CampusFlight({
       lastRenderFrame = now;
       // Keep the scripted flight on elapsed time when software rendering is slow.
       // The survey collision check below covers the full swept drone bounds.
-      const dt = Math.min(0.05, frameMs / 1000);
+      const dt = Math.min(0.20, frameMs / 1000);
+      const cameraDt=Math.min(.10,dt);
       if (frameMs > 50) slowFrames += 1; else slowFrames = Math.max(0, slowFrames - 1);
       if (!reducedResolution && slowFrames >= 3) {
         reducedResolution = true; renderer.setPixelRatio(0.65); resize();
@@ -1363,6 +1367,7 @@ export function CampusFlight({
       }
       if(reducedResolution&&slowFrames>=12&&frameMs>180&&renderer.shadowMap.enabled){
         renderer.shadowMap.enabled=false;
+        renderer.setPixelRatio(.45);resize();
         element.dataset.renderQuality="adaptive-essential";
       }
       frameHistory[frameHistoryIndex]=frameMs;frameHistoryIndex=(frameHistoryIndex+1)%frameHistory.length;frameHistoryCount=Math.min(frameHistoryCount+1,frameHistory.length);
@@ -1380,7 +1385,7 @@ export function CampusFlight({
         const photoFinished=true;
         if (!start && photoFinished && modelReady && (element.dataset.campusGeometry!=="loading" || now-ambientStart>5000) && (element.dataset.environmentReady !== "loading" || now - ambientStart > 4000)) start = now;
         if (start && motionAllowed && !pilotRef.current && !referenceDialog.current?.open) {
-          if (lastFlightFrame) flightElapsed += Math.min(50,Math.max(0, now - lastFlightFrame));
+          if (lastFlightFrame) flightElapsed += Math.min(200,Math.max(0, now - lastFlightFrame));
           lastFlightFrame = now;
         }else lastFlightFrame=0;
         // Continuous, monotonic narrative progress, rather than discrete waypoint jumps.
@@ -1609,7 +1614,7 @@ export function CampusFlight({
 
       origin.set(0, 0.24, 0).applyQuaternion(drone.quaternion).add(drone.position);
       scene.updateMatrixWorld(true);
-      if (introMode.current && modelReady && now - lastScan > (reducedResolution?250:100) && (motionAllowed || pointCount === 0)) {
+      if (introMode.current && modelReady && pointCloud.visible && now - lastScan > (reducedResolution?1200:180) && (motionAllowed || pointCount === 0)) {
         lastScan = now;
         scanNumber++;
         const scanSurfaces=surfaces.filter(surface=>{for(let node:THREE.Object3D|null=surface;node;node=node.parent)if(!node.visible)return false;return true;});
@@ -1687,7 +1692,13 @@ export function CampusFlight({
         const sideOffset=THREE.MathUtils.lerp(1.6,1.15,opening);
         cameraGoal.set(drone.position.x+cameraHeading.x*chaseDistance+cameraHeading.z*sideOffset,drone.position.y+chaseHeight,drone.position.z+cameraHeading.z*chaseDistance-cameraHeading.x*sideOffset);
         cinematicLook.set(drone.position.x,drone.position.y+THREE.MathUtils.lerp(-.45,.18,opening),drone.position.z);
-        if(!cameraInitialized&&modelReady&&cameraClear(cameraGoal)){camera.position.copy(cameraGoal);cinematicTarget.copy(cinematicLook);}
+        if((!cameraInitialized||!cameraGeometryReady)&&modelReady&&mappedReady){
+          // Geometry arrives asynchronously. Establish a valid eye before the first mapped frame.
+          cameraGeometryReady=true;
+          safeCameraEye.copy(cameraGoal);
+          if(!cameraClear(safeCameraEye)){safeCameraEye.y=Math.max(safeCameraEye.y,campusFramingBounds.max.y+3);}
+          if(cameraClear(safeCameraEye)){camera.position.copy(safeCameraEye);previousCamera.copy(safeCameraEye);cinematicTarget.copy(cinematicLook);}
+        }
         if(blend>0){
           // Fit once per viewport/geometry change, rather than orbiting the target each frame.
           if(overviewAspect!==camera.aspect||overviewRadius!==campusOverviewRadius){
@@ -1701,8 +1712,9 @@ export function CampusFlight({
           cameraGoal.lerp(overviewEye,blend);
           cinematicLook.lerp(campusOverview,blend);
         }
-        if(cameraClear(cameraGoal))camera.position.lerp(cameraGoal,1-Math.exp(-1.85*dt));
-        cinematicTarget.lerp(cinematicLook,1-Math.exp(-3*dt));
+        if(!cameraClear(cameraGoal))cameraGoal.y=Math.max(cameraGoal.y,campusFramingBounds.max.y+3);
+        if(cameraClear(cameraGoal))camera.position.lerp(cameraGoal,1-Math.exp(-3.2*cameraDt));
+        cinematicTarget.lerp(cinematicLook,1-Math.exp(-3*cameraDt));
         camera.lookAt(cinematicTarget);
         element.dataset.flightCamera=blend>.98?"campus-overview":"cinematic-follow";
         element.dataset.overviewBlend=blend.toFixed(3);
@@ -1758,7 +1770,14 @@ export function CampusFlight({
         droneBounds.copy(droneLocalBounds).applyMatrix4(drone.matrixWorld);
         droneCollision = obstacles.find((obstacle) => intersectsObstacle(droneBounds,obstacle))?.name ?? "none";
       }
-      if (cameraInitialized) {
+      // A sweep must begin outside obstacles. An invalid previous eye cannot
+      // be used as the anchor, otherwise every subsequent frame remains trapped.
+      if(cameraInitialized&&!cameraClear(previousCamera)){
+        cameraRecoveryEye.copy(camera.position);
+        cameraRecoveryEye.y=Math.max(cameraRecoveryEye.y,mappedReady?campusFramingBounds.max.y+4:12);
+        if(cameraClear(cameraRecoveryEye)){camera.position.copy(cameraRecoveryEye);previousCamera.copy(cameraRecoveryEye);}
+      }
+      if (cameraInitialized&&cameraClear(previousCamera)) {
         const candidate = cameraCandidate.copy(camera.position);
         const steps = Math.max(1, Math.ceil(previousCamera.distanceTo(candidate) / 0.12));
         for (let step = 1; step <= steps; step += 1) {
@@ -1766,7 +1785,10 @@ export function CampusFlight({
           if (!cameraClear(cameraSample)) { camera.position.lerpVectors(previousCamera, candidate, (step - 1) / steps); break; }
         }
       }
-      if (!cameraClear(camera.position)&&cameraClear(previousCamera)) camera.position.copy(previousCamera);
+      if (!cameraClear(camera.position)) {
+        if(cameraClear(previousCamera))camera.position.copy(previousCamera);
+        else{cameraRecoveryEye.copy(camera.position);cameraRecoveryEye.y=Math.max(cameraRecoveryEye.y,mappedReady?campusFramingBounds.max.y+4:12);if(cameraClear(cameraRecoveryEye))camera.position.copy(cameraRecoveryEye);}
+      }
       // Collision correction changes the eye position; update orientation before drawing.
       if(introMode.current&&!pilotRef.current)camera.lookAt(cinematicTarget);
       previousCamera.copy(camera.position);
