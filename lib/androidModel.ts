@@ -88,7 +88,7 @@ export function createAndroid():RobotRig{
   tube(hip,metal,0,-.21,0,.045,.33);ell(hip,shell,0,-.18,.023,.082,.17,.078);
   const knee=pivot(hip,n+"_knee",0,-.40,0,[1,0,0],0,1.4);motor(knee,.065);
   tube(knee,metal,0,-.19,0,.035,.31);ell(knee,shell,0,-.17,.026,.064,.155,.066);
-  const ankle=pivot(knee,n+"_ankle",0,-.39,0,[1,0,0],-.4,.4);motor(ankle,.042);
+  const ankle=pivot(knee,n+"_ankle",0,-.39,0,[1,0,0],-.65,.65);motor(ankle,.042);
   ell(ankle,rubber,0,-.078,.055,.071,.036,.13);
   ell(ankle,shell,0,-.049,.06,.068,.052,.125);
  }
@@ -110,7 +110,10 @@ export function androidApproachPose(time:number){
  feet[side]=THREE.MathUtils.lerp(feet[side],endpoints[step],smooth);
  lift[side]=.055*Math.sin(Math.PI*u)**2;
  const forward=(feet[0]+feet[1])/2;
- const hipHeight=.765+.025*THREE.MathUtils.smootherstep(t,2.1,2.4);
+ const desiredHeight=.765+.025*THREE.MathUtils.smootherstep(t,2.1,2.4);
+ // Limit pelvis height by both leg reach envelopes, including stance.
+ const reach=THIGH+SHIN-1e-6;
+ const hipHeight=Math.min(desiredHeight,...feet.map((foot,i)=>lift[i]+Math.sqrt(Math.max(0,reach**2-(foot-forward)**2))));
  const solve=(foot:number,h:number)=>{
   const z=foot-forward,y=hipHeight-h;
   const d=THREE.MathUtils.clamp(Math.hypot(y,z),.01,THIGH+SHIN-1e-6);
@@ -118,7 +121,7 @@ export function androidApproachPose(time:number){
   const hip=Math.atan2(-z,y)-Math.acos(THREE.MathUtils.clamp((THIGH**2+d*d-SHIN**2)/(2*THIGH*d),-1,1));
   return {hip,knee,ankle:-(hip+knee)};
  };
- return {forward,hipHeight,left:solve(feet[0],lift[0]),right:solve(feet[1],lift[1]),swing:Math.sin(t/STEP_TIME*Math.PI)*Math.sin(Math.PI*t/ANDROID_APPROACH_DURATION)};
+ return {forward,hipHeight,feet,lift,left:solve(feet[0],lift[0]),right:solve(feet[1],lift[1]),swing:Math.sin(t/STEP_TIME*Math.PI)*Math.sin(Math.PI*t/ANDROID_APPROACH_DURATION)};
 }
 const clocks=new WeakMap<RobotRig,{last:number;start:number;origin:THREE.Vector3;approach:number}>();
 export function animateAndroid(rig:RobotRig,time:number,attention:number,greeting:boolean,speaking=false,approach=false){
