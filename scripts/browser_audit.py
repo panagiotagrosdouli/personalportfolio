@@ -435,7 +435,7 @@ def main() -> int:
                 if (d.storyScene === 'takeoff' && d.droneReady === 'true' &&
                     d.environmentReady === 'true' && d.takeoffPosition &&
                     Number(d.rotorCount) === 4 && Number(d.rotorAngle) > 0) save('takeoff');
-                if (d.flightCamera === 'campus-overview' && d.campusFullyFramed === 'true' && d.campusGeometry === 'osm-footprint-assumed-height') save('campus-overview');
+                if (d.flightCamera === 'campus-low-lap' && Number(d.flightProgress) > .20 && d.campusGeometry === 'osm-footprint-assumed-height') save('campus-low-lap');
                 if (d.storyScene === 'perception' && d.perceptionPosition &&
                     Number(d.pointCloudSamples) > 0 && Number(d.architectureHits) > 0) save('perception');
                 if (d.storyScene === 'slam' && d.turtlebotReady === 'true' &&
@@ -493,7 +493,7 @@ def main() -> int:
                 # Retained checkpoints cannot be missed while a screenshot is encoding.
                 for key, filename in (
                     ("takeoff", "01-duth-takeoff.png"),
-                    ("campus-overview", "02-campus-overhead.png"),
+                    ("campus-low-lap", "02-campus-low-lap.png"),
                     ("perception", "02-aerial-perception.png"),
                     ("slam", "03-mobile-slam.png"),
                     ("humanoid", "04-humanoid-greeting.png"),
@@ -509,13 +509,13 @@ def main() -> int:
                     # Do not mislabel a later scene as an earlier screenshot.
                     # The complete video is retained even if a still is missed.
                     scene_is_current = cinematic.evaluate(
-                        "(key) => {const d=document.querySelector('.pg-campus-render')?.dataset;return key==='campus-overview'?d?.campusFullyFramed==='true':d?.storyScene===key;}",
+                        "(key) => {const d=document.querySelector('.pg-campus-render')?.dataset;return key==='campus-low-lap'?d?.flightCamera==='campus-low-lap':d?.storyScene===key;}",
                         key,
                     )
                     if scene_is_current:
                         cinematic.screenshot(path=str(TARGET / filename), full_page=False)
                         if not cinematic.evaluate(
-                            "(key) => {const d=document.querySelector('.pg-campus-render')?.dataset;return key==='campus-overview'?d?.campusFullyFramed==='true':d?.storyScene===key;}",
+                            "(key) => {const d=document.querySelector('.pg-campus-render')?.dataset;return key==='campus-low-lap'?d?.flightCamera==='campus-low-lap':d?.storyScene===key;}",
                             key,
                         ):
                             (TARGET / filename).unlink(missing_ok=True)
@@ -526,6 +526,8 @@ def main() -> int:
                 takeoff_position = evidence["takeoff"]["takeoffPosition"]
                 flight_position = evidence["perception"]["perceptionPosition"]
                 takeoff=evidence["takeoff"]
+                if takeoff.get("surveyGeometry") != "mapped-low-perimeter-lap":
+                    failures.append("cinematic [flight] mapped low perimeter route not active")
                 terrain_asset = OUT / "media/duth-ece-terrain.json"
                 terrain_state = takeoff.get("terrainGeometry")
                 if terrain_asset.is_file() and terrain_state != "eudem25m-regional-local-flat":
@@ -583,6 +585,12 @@ def main() -> int:
                     failures.append(f"cinematic [camera] angular discontinuity: {performance['cameraQuaternion_max_step_deg']:.3f} degrees")
                 if max(camera_steps, default=0.0) > 12.5:
                     failures.append(f"cinematic [camera] positional discontinuity: {max(camera_steps):.3f} scene units")
+                max_drone_height=max((sample["position"][1] for sample in flight_samples),default=0)
+                max_camera_height=max((sample["cameraPosition"][1] for sample in flight_samples if sample.get("cameraPosition")),default=0)
+                performance["flight_max_altitude_scene_units"]=max_drone_height
+                performance["flight_max_camera_height_scene_units"]=max_camera_height
+                if max_drone_height>6.5 or max_camera_height>12:
+                    failures.append(f"cinematic [flight] excessive height: drone={max_drone_height}, camera={max_camera_height}")
                 if len(flight_samples) < 3:
                     failures.append("cinematic [flight] insufficient rendered position samples")
                 # Guard the observed 26-unit late-map teleport. The current
