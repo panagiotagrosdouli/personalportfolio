@@ -551,6 +551,28 @@ def main() -> int:
                 rotor_peak = max((float(sample["angularVelocity"]) for sample in rotor_samples), default=0.0)
                 performance["rotor_peak_angular_velocity_rad_s"] = rotor_peak
                 flight_samples = evidence.get("flightSamples", [])
+                # Validate one actual horizontal circuit, independent of waypoint counters.
+                if takeoff.get("groundSurface") not in ("single-dem", "single-flat"):
+                    failures.append("cinematic [terrain] expected exactly one visible ground surface")
+                if takeoff.get("terrainGeometry") == "eudem25m-regional-local-flat" and takeoff.get("groundSurface") != "single-dem":
+                    failures.append("cinematic [terrain] DEM and fallback plane not mutually exclusive")
+                center = [float(v) for v in takeoff.get("lapCenter", "").split(",") if v]
+                if len(center) != 2 or not flight_samples:
+                    failures.append("cinematic [lap] missing center or rendered trajectory")
+                else:
+                    cx, cz = center
+                    positions = [s["position"] for s in flight_samples]
+                    bearings = [math.atan2(p[2]-cz,p[0]-cx) for p in positions]
+                    deltas = [math.atan2(math.sin(b-a),math.cos(b-a)) for a,b in zip(bearings,bearings[1:])]
+                    winding = abs(sum(deltas))/(2*math.pi)
+                    closure = math.hypot(positions[-1][0]-positions[0][0], positions[-1][2]-positions[0][2])
+                    performance["flight_perimeter_turns"] = round(winding,4)
+                    performance["flight_horizontal_closure_scene_units"] = round(closure,4)
+                    if not .95 <= winding <= 1.05 or closure > 3:
+                        failures.append(f"cinematic [lap] expected one closed circuit; turns={winding:.3f}, closure={closure:.2f}")
+                    if any(s.get("camera") == "campus-overview" for s in flight_samples):
+                        failures.append("cinematic [lap] automatic overhead camera returned")
+
                 flight_steps = [sum((b-a)**2 for a,b in zip(previous["position"], current["position"]))**0.5 for previous,current in zip(flight_samples, flight_samples[1:])]
                 performance["flight_rendered_samples"] = len(flight_samples)
                 performance["flight_max_rendered_displacement_scene_units"] = max(flight_steps, default=0.0)
