@@ -93,7 +93,7 @@ export function CampusFlight({
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.setClearColor(0xb9cbd4);
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = .91;
+    renderer.toneMappingExposure = 1.02;
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     renderer.shadowMap.autoUpdate = false;
@@ -120,7 +120,7 @@ export function CampusFlight({
         environmentTexture = texture;
         texture.mapping = THREE.EquirectangularReflectionMapping;
         scene.environment = texture;
-        scene.environmentIntensity = 0.75;
+        scene.environmentIntensity = 0.9;
         element.dataset.environmentReady = "true";
         refreshStatic();
       },
@@ -131,18 +131,18 @@ export function CampusFlight({
     const camera = new THREE.PerspectiveCamera(60, 1, 0.1, 180);
     camera.position.set(0, 3.8, 11);
     camera.lookAt(0, 1.3, 0);
-    scene.add(new THREE.HemisphereLight(0xdce9ff, 0x817761, 0.64));
+    scene.add(new THREE.HemisphereLight(0xe4efff, 0x9b947d, 1.05));
     const sun = new THREE.DirectionalLight(0xffe7c7, 2.65);
     sun.position.set(-28, 38, 19);
     sun.castShadow = true;
     sun.shadow.mapSize.set(window.innerWidth>=900?2048:1024,window.innerWidth>=900?2048:1024);
-    sun.shadow.normalBias=.035;
+    sun.shadow.normalBias=.12;
     sun.shadow.camera.left = -55;
     sun.shadow.camera.right = 55;
     sun.shadow.camera.top = 55;
     sun.shadow.camera.bottom = -55;
     sun.shadow.camera.far = 100;
-    sun.shadow.bias = -0.0002;
+    sun.shadow.bias = -0.00055;
     scene.add(sun);
 
     const material = (color: number, metalness = 0, roughness = 0.7) =>
@@ -714,7 +714,7 @@ export function CampusFlight({
         const facadeGroup=new THREE.Group();
         facadeGroup.name="ECE reference-inspired architectural elevations";
         scene.add(facadeGroup);distantCampusGroups.push(facadeGroup);
-        const glazing=new THREE.MeshPhysicalMaterial({color:0x54666d,metalness:.18,roughness:.32,clearcoat:.35,clearcoatRoughness:.3,envMapIntensity:.85});
+        const glazing=new THREE.MeshPhysicalMaterial({color:0x839da9,metalness:.12,roughness:.25,clearcoat:.55,clearcoatRoughness:.23,envMapIntensity:1.15});
         const recessMat=material(0x353c3e,.05,.79);
         const frameMat=material(0x55595a,.45,.48);
         const slabMat=material(0xf0eee5,0,.82);
@@ -896,6 +896,15 @@ export function CampusFlight({
         // Fly alongside the facades, not above the campus. All cruise legs
         // remain outside the mapped building bounds, with corner clearance.
         const altitude=5.8;
+        // Center the daylight shadow frustum on the actual mapped complex.
+        sun.target.position.copy(campusOverview);sun.target.position.y=0;
+        scene.add(sun.target);
+        sun.position.copy(sun.target.position).add(new THREE.Vector3(-65,105,48));
+        const shadowExtent=Math.max(65,campusOverviewRadius+24);
+        sun.shadow.camera.left=-shadowExtent;sun.shadow.camera.right=shadowExtent;
+        sun.shadow.camera.top=shadowExtent;sun.shadow.camera.bottom=-shadowExtent;
+        sun.shadow.camera.far=290;sun.shadow.camera.updateProjectionMatrix();
+        renderer.shadowMap.needsUpdate=true;
         const launchX=campusOverview.x;
         const lapWest=west-5,lapEast=east+5,lapNorth=north-5,lapSouth=south+5;
         flightLimit=Math.max(42,Math.abs(west)+10,Math.abs(east)+10,Math.abs(north)+10,Math.abs(south)+10);
@@ -908,6 +917,31 @@ export function CampusFlight({
           new THREE.Vector3(lapWest,altitude,lapSouth),
           new THREE.Vector3(launchX,altitude,lapSouth));
         drone.position.copy(surveyRoute[0]);
+        // Illustrative low shrubs in a limited strip outside the east facade.
+        // Keep them inside the perimeter flight path, away from access roads,
+        // and label the planting as illustrative rather than surveyed.
+        const shrubs=new THREE.Group();shrubs.name="Illustrative east-side planting";scene.add(shrubs);distantCampusGroups.push(shrubs);
+        const plantingMaterial=material(0x697b4a,0,.98);
+        const plantingGeometry=new THREE.IcosahedronGeometry(1,2);
+        const plantingPositions:THREE.Vector3[]=[];
+        for(let z=mappedBounds.min.z+5;z<mappedBounds.max.z-5;z+=4.5){
+          const x=mappedBounds.max.x+3.1;
+          const clearance=new THREE.Box3(new THREE.Vector3(x-1,0,z-1),new THREE.Vector3(x+1,1.3,z+1));
+          if(obstacles.some(o=>intersectsObstacle(clearance,o)))continue;
+          if(roadSamples.some(p=>Math.hypot(p.x-x,p.z-z)<5.4))continue;
+          plantingPositions.push(new THREE.Vector3(x,.48,z));
+        }
+        if(plantingPositions.length){
+          const plants=new THREE.InstancedMesh(plantingGeometry,plantingMaterial,plantingPositions.length);
+          const pose=new THREE.Object3D();
+          plantingPositions.forEach((point,i)=>{
+            pose.position.copy(point);pose.rotation.y=i*2.399963;
+            pose.scale.set(.7+.15*Math.sin(i),.48,.65+.12*Math.cos(i));
+            pose.updateMatrix();plants.setMatrixAt(i,pose.matrix);
+          });
+          plants.instanceMatrix.needsUpdate=true;plants.computeBoundingSphere();plants.receiveShadow=true;shrubs.add(plants);
+        }else{plantingGeometry.dispose();plantingMaterial.dispose();}
+        element.dataset.landscapeGeometry="illustrative-east-shrubs";
         element.dataset.surveyGeometry="mapped-low-perimeter-lap";
         mappedReady=true;element.dataset.campusGeometry="osm-footprint-assumed-height";refreshStatic();
       }).catch(()=>{if(!disposed)element.dataset.campusGeometry="illustrative-fallback";});
