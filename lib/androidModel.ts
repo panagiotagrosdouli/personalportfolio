@@ -98,9 +98,11 @@ export function animateAndroid(rig:RobotRig,time:number,attention:number,greetin
  const targets:Record<string,number>={neck_yaw:attention*.35,neck_pitch:.025*Math.sin(time*.8),left_eye:attention*.12,right_eye:attention*.12,
  r_shoulder_pitch:-.12-.72*wave,r_shoulder_roll:.12+.75*wave,r_elbow:-.18-1.12*wave,r_wrist_pitch:.22*Math.sin(t*5)*wave,
  l_shoulder_pitch:-.08,l_shoulder_roll:-.10,l_elbow:-.12};
+ // Positive Z rotation moves a downward-pointing right arm outward.
+ // Keep the head facing the visitor independently of the greeting.
  const q=new THREE.Quaternion();
  for(const [name,j] of rig.joints){
-  const angle=targets[name]??(name.includes("_finger_")||name.includes("_tip_")?.16*(1-wave):0);
+  const angle=targets[name]??(name.includes("_finger_")||name.includes("_tip_") ? .16*(1-wave) : 0);
   q.setFromAxisAngle(j.axis,THREE.MathUtils.clamp(angle,j.lower,j.upper));j.node.quaternion.slerp(q,1-Math.exp(-8*dt));
  }
 }
