@@ -986,7 +986,8 @@ export function CampusFlight({
           new THREE.Vector3(launchX,.18,lapSouth),
           new THREE.Vector3(launchX,altitude,lapSouth),
           ...lap,
-          new THREE.Vector3(launchX,altitude,lapSouth));
+          new THREE.Vector3(launchX,altitude,lapSouth),
+          new THREE.Vector3(launchX,.18,lapSouth));
         drone.position.copy(surveyRoute[0]);
         // Illustrative low shrubs in a limited strip outside the east facade.
         // Keep them inside the perimeter flight path, away from access roads,
@@ -1437,13 +1438,15 @@ export function CampusFlight({
     let ambientStart = 0;
     let frame = 0;
     let completed = false;
+    let touchdownTime=0;
+    let landed=false;
     let lastStoryChapter=-1;
     const flightStory=[
       {at:0,label:"01 / THE BEGINNING",title:"Every journey begins somewhere.",text:"Mine began at Democritus University of Thrace (DUTH), where I studied Electrical and Computer Engineering at the Kimmeria campus in Xanthi, Greece."},
       {at:.20,label:"02 / DISCOVERY",title:"Learning to understand the world.",text:"During my studies, I discovered how mathematics, software and artificial intelligence can help machines perceive and interpret their surroundings."},
       {at:.43,label:"03 / FROM THEORY TO PRACTICE",title:"Taking engineering into industry.",text:"In 2025, my robotics and computer vision internship at OZZIE Robotics brought academic knowledge into an industrial setting."},
       {at:.65,label:"04 / A NEW CHAPTER",title:"From university to engineering.",text:"In 2026, I completed my five-year Integrated MEng and diploma thesis on vulnerable road-user trajectory prediction."},
-      {at:.85,label:"05 / PERCEPTION INTO ACTION",title:"The curiosity continues.",text:"Robotics connects my interests in perception, intelligence and autonomous motion. Now, let us explore how a mobile robot builds a map of its surroundings."}
+      {at:.85,label:"05 / PERCEPTION INTO ACTION",title:"The curiosity continues.",text:"The aerial survey returns to its launch point and lands. A ground robot then begins local mapping with its own LiDAR and odometry."}
     ];
     const motionPreference = window.matchMedia("(prefers-reduced-motion: reduce)");
     let motionAllowed = !motionPreference.matches;
@@ -1566,7 +1569,7 @@ export function CampusFlight({
                 surveyDelta.normalize();
                 // Reach the waypoint acceptance sphere before changing the target.
                 // Acceleration limiting provides the continuous turn into the next leg.
-                surveyDelta.multiplyScalar(surveyTargetSpeed(distance,canBlend,Math.abs(surveyDelta.y)));
+                surveyDelta.multiplyScalar(mappedReady&&surveyIndex===surveyRoute.length-1?Math.min(1.25,surveyTargetSpeed(distance,false,1)):surveyTargetSpeed(distance,canBlend,Math.abs(surveyDelta.y)));
                 surveyPreviousVelocity.copy(surveyVelocity);
                 limitVelocityStep(surveyVelocity,surveyDelta,surveyStep,canBlend?5:2.5);
                 surveyAcceleration.copy(surveyVelocity).sub(surveyPreviousVelocity).multiplyScalar(1/Math.max(surveyStep,.001));
@@ -1587,6 +1590,16 @@ export function CampusFlight({
               }
             }
           }
+          const descending=mappedReady&&surveyIndex===surveyRoute.length-1;
+          if(mappedReady&&surveyIndex>=surveyRoute.length&&!landed){
+            drone.position.copy(surveyRoute[surveyRoute.length-1]);
+            surveyVelocity.set(0,0,0);surveyAcceleration.set(0,0,0);
+            landed=true;touchdownTime=now;
+            surveyProgress=1;progress=1;
+            element.dataset.flightProgress="1.000";
+            element.dataset.touchdownPosition=drone.position.toArray().map(v=>v.toFixed(3)).join(",");
+          }
+          element.dataset.missionPhase=landed?"landed":descending?"landing":"aerial-survey";
           element.dataset.surveyWaypoint=String(surveyIndex-1);
           element.dataset.surveyBlocked=String(surveyBlocked);
         }else if(photoFinished&&modelReady&&!referenceDialog.current?.open){
@@ -1657,10 +1670,16 @@ export function CampusFlight({
         // The route remains kinematic, but rotor speed responds to vertical
         // acceleration demand and climb/descent rate instead of teleporting to RPM.
         const liftDemand=THREE.MathUtils.clamp(.72+velocity.y*.035+(pilotRef.current?0:surveyAcceleration.y*.025),.18,1);
-        const rotorCommand=pilotRef.current?manualFlight.throttle:rotorRamp*liftDemand;
+        const rotorCommand=pilotRef.current?manualFlight.throttle:landed?0:rotorRamp*liftDemand;
         spinRotors(now,motionAllowed?rotorCommand:0);
         if (progress >= 0.48 && modelReady) element.dataset.perceptionPosition = drone.position.toArray().map(value => value.toFixed(2)).join(",");
 
+      } else if(landed){
+        // Retain the parked aircraft at its real touchdown position while
+        // the independent ground robot begins its local SLAM mission.
+        drone.visible=modelReady;ambientDroneFlying=false;
+        drone.rotation.x=0;drone.rotation.z=0;
+        element.dataset.missionPhase="ground-slam";
       } else {
         drone.visible = false;
         const seconds = motionAllowed ? (now - ambientStart) / 1000 : 0;
@@ -2029,7 +2048,7 @@ export function CampusFlight({
         element.dataset.drawCalls=String(renderer.info.render.calls);
         element.dataset.triangles=String(renderer.info.render.triangles);
       }
-      if (introMode.current && !pilotRef.current && surveyIndex >= surveyRoute.length && !completed) { completed = true; finish.current(); }
+      if (introMode.current && !pilotRef.current && surveyIndex >= surveyRoute.length && !completed && (!mappedReady||(landed&&now-touchdownTime>=1800))) { completed = true; finish.current(); }
       if (document.visibilityState === "visible" && (motionAllowed || !modelReady)) frame = requestAnimationFrame(draw);
     };
 
