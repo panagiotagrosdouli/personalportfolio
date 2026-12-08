@@ -536,11 +536,11 @@ export function CampusFlight({
       camera.far=Math.max(camera.far,2600);camera.updateProjectionMatrix();
       scene.fog=new THREE.Fog(0xb9cbd4,500,2300);
     };
-    element.dataset.terrainGeometry="unavailable";
+    element.dataset.terrainGeometry="loading";
     void fetch(basePath+"/media/duth-ece-terrain.json",{signal:footprintAbort.signal})
       .then(response=>{if(!response.ok)throw Error("DEM unavailable");return response.json();})
       .then(data=>{
-        if(disposed||start||data.dataset!=="eudem25m"||data.latitude!==41.13966||data.longitude!==24.91409||data.size!==31||data.step!==100||!Array.isArray(data.heights)||data.heights.length!==961||!data.heights.every(Number.isFinite))return;
+        if(disposed||start||data.dataset!=="eudem25m"||data.latitude!==41.13966||data.longitude!==24.91409||data.size!==31||data.step!==100||!Array.isArray(data.heights)||data.heights.length!==961||!data.heights.every(Number.isFinite)){if(!disposed)element.dataset.terrainGeometry="unavailable";return;}
         const size=31,step=100,datum=data.heights[480];
         const positions:number[]=[],indices:number[]=[],colors:number[]=[];
         const low=new THREE.Color(0x788151),high=new THREE.Color(0x55664b),shade=new THREE.Color();
@@ -568,7 +568,7 @@ export function CampusFlight({
         regionalTerrainReady=true;applyRegionalVisibility();
         element.dataset.terrainGeometry="eudem25m-regional-local-flat";
         refreshStatic();
-      }).catch(()=>{/* Keep the explicitly illustrative flat environment. */});
+      }).catch(()=>{if(!disposed)element.dataset.terrainGeometry="unavailable";});
     element.dataset.campusGeometry="loading";
     void fetch(basePath+"/media/duth-ece-footprint.geojson",{signal:footprintAbort.signal})
       .then(response=>{if(!response.ok)throw Error("footprint unavailable");return response.json();})
@@ -1351,8 +1351,9 @@ export function CampusFlight({
         // Commit the mapped launch position before exposing the first flight frame.
         // If the mapping request times out, freeze the fallback geometry for this run.
         const photoFinished=true;
-        if (!start && photoFinished && modelReady && (element.dataset.campusGeometry!=="loading" || now-ambientStart>5000) && (element.dataset.environmentReady !== "loading" || now - ambientStart > 4000)) {
+        if (!start && photoFinished && modelReady && (element.dataset.campusGeometry!=="loading" || now-ambientStart>5000) && (element.dataset.environmentReady !== "loading" || now - ambientStart > 4000) && (element.dataset.terrainGeometry!=="loading"||now-ambientStart>5000)) {
           if(element.dataset.campusGeometry==="loading")element.dataset.campusGeometry="illustrative-fallback";
+          if(element.dataset.terrainGeometry==="loading")element.dataset.terrainGeometry="unavailable";
           start=now;drone.visible=true;element.dataset.droneReady="true";
         }
         if (start && motionAllowed && !pilotRef.current && !referenceDialog.current?.open) {
