@@ -3,6 +3,8 @@
 import { useEffect, useRef, useState } from "react";
 import { createCourtyardSimulation, advanceCourtyardSimulation, courtyardRouteComplete, SLAM_DT, SCENE_SCALE, simulationDiagnostics, occupancyProbability, route, cameraFrame, campusCell, CAMPUS_GRID_SIZE, mapToScene, type CampusEvidence, W, H, CELL, NX, NY } from "@/lib/portfolioSlam";
 import dynamic from "next/dynamic";
+import Link from "next/link";
+import {retrievePortfolioTopic} from "@/lib/portfolioGuide";
 import {planKnownPath,followKnownPath,type Goal} from "@/lib/slamNavigation";
 
 const CampusFlight = dynamic(() => import("./CampusFlight").then(module => module.CampusFlight), { ssr: false });
@@ -35,6 +37,9 @@ export function RobotIntro() {
   const [run, setRun] = useState(0);
   const [stage, setStage] = useState(0);
   const [voice, setVoice] = useState(false);
+  const [guideQuestion,setGuideQuestion]=useState("");
+  const [guideAnswer,setGuideAnswer]=useState<ReturnType<typeof retrievePortfolioTopic>|undefined>(undefined);
+  const narrationSession=useRef(0);
   const [manual, setManual] = useState(false);
   const [engineering, setEngineering] = useState(false);
   const [cameraMode,setCameraMode]=useState("orbit");
@@ -409,21 +414,28 @@ export function RobotIntro() {
     summaryReturnFocus.current = false;
   }, [summary]);
 
-  const toggleNarration = () => {
+  const speakGuide = (message:string) => {
     if (!("speechSynthesis" in window)) return;
+    const session=++narrationSession.current;
     window.speechSynthesis.cancel();
-    if (voice) {
-      setVoice(false);
-      return;
-    }
     setAutomatic(false);
-    const utterance = new SpeechSynthesisUtterance(WELCOME);
+    const utterance = new SpeechSynthesisUtterance(message);
     utterance.lang = "en-US";
     utterance.rate = 0.92;
-    utterance.onend = () => setVoice(false);
-    utterance.onerror = () => setVoice(false);
+    utterance.onend = utterance.onerror = () => {if(session===narrationSession.current)setVoice(false);};
     setVoice(true);
     window.speechSynthesis.speak(utterance);
+  };
+  const toggleNarration = () => {
+    if (!("speechSynthesis" in window)) return;
+    if(voice){++narrationSession.current;window.speechSynthesis.cancel();setVoice(false);return;}
+    speakGuide(WELCOME);
+  };
+  const askAndroid=(question:string)=>{
+    const query=question.trim().slice(0,240);
+    if(!query)return;
+    briefPreview.current=false;doneAtRef.current=0;setAutomatic(false);
+    setGuideQuestion(query);setGuideAnswer(retrievePortfolioTopic(query));
   };
 
   const setManualMode = (enabled: boolean) => {
@@ -477,6 +489,19 @@ export function RobotIntro() {
           <p className="pg-narration-caption" aria-live="polite">From perception to intelligent motion. Welcome to my world.</p>
           <p>Integrated MEng · Democritus University of Thrace · 2026</p>
           <button type="button" onClick={toggleNarration}>{voice ? "Stop narration" : "Listen to the welcome"}</button>
+          <details onToggle={event=>{if(event.currentTarget.open){briefPreview.current=false;doneAtRef.current=0;setAutomatic(false);}}} style={{maxWidth:420,width:"100%",margin:"8px auto",textAlign:"left"}}>
+            <summary>Ask the android · portfolio guide</summary>
+            <form onSubmit={event=>{event.preventDefault();askAndroid(guideQuestion);}} style={{display:"flex",gap:6,flexWrap:"wrap",marginTop:8}}>
+              <input aria-label="Ask about Panagiota's portfolio" value={guideQuestion} onChange={event=>setGuideQuestion(event.target.value)} maxLength={240} placeholder="Ask about the thesis, CV or robotics" style={{flex:"1 1 190px",minWidth:0,color:"#17232b",background:"#fff",padding:8,borderRadius:6}}/>
+              <button type="submit">Ask</button>
+            </form>
+            <div style={{display:"flex",gap:6,flexWrap:"wrap",marginTop:6}}>{["Diploma thesis","Education","SLAM","Industry experience"].map(topic=><button type="button" key={topic} onClick={()=>askAndroid(topic)}>{topic}</button>)}</div>
+            <div aria-live="polite">
+              {guideAnswer===null&&<p>No documented match. Try asking about the thesis, CV, education, DynNav, SLAM, internship or contact.</p>}
+              {guideAnswer&&<><p><strong>{guideAnswer.title}</strong></p><p>{guideAnswer.body}</p><Link href={guideAnswer.href} onClick={finish} style={{textDecoration:"underline"}}>Read source page</Link> <button type="button" onClick={()=>speakGuide(guideAnswer.body)}>Read answer aloud</button></>}
+            </div>
+            <small>Local portfolio lookup, not a generative AI model. Questions stay in your browser.</small>
+          </details>
         </div>}
       </div>
       <div className="pg-intro-bottom">
