@@ -526,6 +526,12 @@ def main() -> int:
                 takeoff_position = evidence["takeoff"]["takeoffPosition"]
                 flight_position = evidence["perception"]["perceptionPosition"]
                 takeoff=evidence["takeoff"]
+                terrain_asset = OUT / "media/duth-ece-terrain.json"
+                terrain_state = takeoff.get("terrainGeometry")
+                if terrain_asset.is_file() and terrain_state != "eudem25m-regional-local-flat":
+                    failures.append(f"cinematic [terrain] retained DEM did not load before takeoff: {terrain_state}")
+                if terrain_state not in ("eudem25m-regional-local-flat", "unavailable"):
+                    failures.append(f"cinematic [terrain] unresolved terrain state at takeoff: {terrain_state}")
                 if takeoff.get("droneModel")!="engineered-quadcopter":
                     failures.append(f"cinematic [rotors] engineered quadcopter did not initialize: {takeoff.get('droneModel')}")
                 if takeoff.get("rotorAxes")!="zzzz" or takeoff.get("rotorDirections") not in ("+--+","-++-"):
