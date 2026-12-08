@@ -374,8 +374,9 @@ def main() -> int:
             # Record actual rendered states in the page, independently of slow CI
             # screenshots and Playwright round trips. Each checkpoint is retained.
             cinematic_context.add_init_script("""(() => {
-              const evidence = window.__auditScenes = {};
+              const evidence = window.__auditScenes = {rotorSamples:[]};
               let startedAt;
+              let previousRotorPhase = null;
               const visible = el => {
                 if (!el || !el.getClientRects().length) return false;
                 for (let node = el; node; node = node.parentElement) {
@@ -388,6 +389,14 @@ def main() -> int:
                 const host = document.querySelector('.pg-campus-render');
                 if (!host) return;
                 const d = host.dataset;
+                if (Number(d.rotorCount) === 4 && Number.isFinite(Number(d.rotorAngle)) && Number.isFinite(Number(d.rotorAngularVelocity))) {
+                  const phase = Number(d.rotorAngle);
+                  if (previousRotorPhase === null || Math.abs(phase - previousRotorPhase) > 0.02) {
+                    evidence.rotorSamples.push({elapsed:(performance.now() - (startedAt ?? performance.now())) / 1000, phase, angularVelocity:Number(d.rotorAngularVelocity)});
+                    if (evidence.rotorSamples.length > 240) evidence.rotorSamples.shift();
+                  }
+                  previousRotorPhase = phase;
+                }
                 const skip = document.querySelector('.pg-flight-skip');
                 if (startedAt === undefined && host.closest('.pg-campus-flight')) startedAt = performance.now();
                 if (startedAt === undefined) return;
@@ -500,6 +509,15 @@ def main() -> int:
                 elapsed = evidence["humanoid"]["elapsed"]
                 performance["automatic_tour_wall_seconds"] = float(elapsed)
                 final = evidence["humanoid"]
+                rotor_samples = evidence.get("rotorSamples", [])
+                rotor_phases = {f"{float(sample['phase']):.2f}" for sample in rotor_samples}
+                rotor_peak = max((float(sample["angularVelocity"]) for sample in rotor_samples), default=0.0)
+                performance["rotor_peak_angular_velocity_rad_s"] = rotor_peak
+                if len(rotor_samples) < 3 or len(rotor_phases) < 3 or rotor_peak < 40:
+                    failures.append(
+                        f"cinematic [rotors] four authored propellers did not show continuous spin-up: "
+                        f"{len(rotor_samples)} samples, {len(rotor_phases)} phases, peak {rotor_peak:.1f} rad/s"
+                    )
                 if final.get("previewComplete") != "true" or final.get("blockedSteps") != "0":
                     failures.append(f"cinematic [preview] short autonomous mapping demonstration did not finish safely: {final}")
                 sim_time = float(final.get("simTime", "0"))

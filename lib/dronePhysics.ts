@@ -2,6 +2,35 @@ import type { Vector3 } from "three";
 
 // Illustrative scene units, not a calibrated aircraft or certified sensor.
 export const AERIAL_SENSOR_RANGE = 80;
+export const ROTOR_MAX_ANGULAR_SPEED = 2 * Math.PI * 35; // 2,100 RPM as a visual reference, not a measured motor specification.
+export const ROTOR_MOTOR_TIME_CONSTANT = 0.18;
+
+export type RotorMotorState = { phase: number; angularVelocity: number };
+
+export function createRotorMotorState(): RotorMotorState {
+  return { phase: 0, angularVelocity: 0 };
+}
+
+/** Integrate a first-order motor response exactly for a constant throttle command. */
+export function stepRotorMotor(
+  state: RotorMotorState,
+  throttle: number,
+  dt: number,
+  maxAngularSpeed = ROTOR_MAX_ANGULAR_SPEED,
+  timeConstant = ROTOR_MOTOR_TIME_CONSTANT,
+) {
+  const elapsed = Number.isFinite(dt) ? Math.max(0, dt) : 0;
+  const command = Number.isFinite(throttle) ? Math.max(0, Math.min(1, throttle)) : 0;
+  const target = command * Math.max(0, maxAngularSpeed);
+  const tau = Math.max(0.001, timeConstant);
+  const decay = Math.exp(-elapsed / tau);
+  const initialSpeed = Math.max(0, state.angularVelocity);
+  const travelled = target * elapsed + (initialSpeed - target) * tau * (1 - decay);
+  state.phase = (state.phase + travelled) % (2 * Math.PI);
+  state.angularVelocity = target + (initialSpeed - target) * decay;
+  return state;
+}
+
 export function limitVelocityStep(current: Vector3, target: Vector3, dt: number, acceleration: number) {
   const dx = target.x-current.x, dy=target.y-current.y, dz=target.z-current.z;
   const distance=Math.hypot(dx,dy,dz);

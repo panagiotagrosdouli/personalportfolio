@@ -20,8 +20,22 @@ import {
   type RobotRig,
 } from "@/lib/icubModel";
 
-import { createRangeNoise, surveyTargetSpeed, limitVelocityStep, AERIAL_SENSOR_RANGE, } from "@/lib/dronePhysics";
+import { createRangeNoise, surveyTargetSpeed, limitVelocityStep, AERIAL_SENSOR_RANGE, createRotorMotorState, stepRotorMotor, ROTOR_MAX_ANGULAR_SPEED } from "@/lib/dronePhysics";
 import { walls, lawns, mapToScene, sceneToMap, routeIntersectsFootprint, type Beam, type Pose } from "@/lib/portfolioSlam";
+
+type RotorPart={node:THREE.Object3D;axis:"y"|"z";direction:number;motor:ReturnType<typeof createRotorMotorState>;blur:THREE.Mesh};
+
+function addRotorBlur(pivot:THREE.Object3D,radius:number,axis:"y"|"z"){
+  const sweep=new THREE.Mesh(
+    new THREE.RingGeometry(Math.max(.001,radius*.58),Math.max(.002,radius*1.04),64),
+    new THREE.MeshBasicMaterial({color:0x829c9e,transparent:true,opacity:0,depthWrite:false,side:THREE.DoubleSide}),
+  );
+  sweep.name="rotor-sweep";
+  if(axis==="y"){sweep.rotation.x=-Math.PI/2;sweep.position.y=.025;}
+  else sweep.position.z=.025;
+  pivot.add(sweep);
+  return sweep;
+}
 
 function extractQuadrotorPropellers(root: THREE.Object3D) {
   let mesh: THREE.Mesh | undefined;
@@ -99,18 +113,22 @@ function extractQuadrotorPropellers(root: THREE.Object3D) {
   for (const hub of hubs) {
     if (!hub.pieces) continue;
     const center = new THREE.Vector3(hub.x, hub.y, hub.zTotal / hub.pieces);
+    let bladeRadius=0;
+    for(const index of hub.indices){
+      bladeRadius=Math.max(bladeRadius,Math.hypot(position.getX(index)-center.x,position.getY(index)-center.y));
+    }
     const partGeometry = geometry.clone();
     partGeometry.setIndex(new THREE.BufferAttribute(new Uint32Array(hub.indices), 1));
     partGeometry.translate(-center.x, -center.y, -center.z);
     const pivot = new THREE.Group();
     pivot.name = "propeller rotor";
     pivot.position.copy(center);
+    pivot.userData.bladeRadius=bladeRadius;
     const propeller = new THREE.Mesh(partGeometry, mesh.material);
     propeller.castShadow = true;
     propeller.receiveShadow = true;
     pivot.add(propeller);
-    const sweep=new THREE.Mesh(new THREE.RingGeometry(1,5.6,48),new THREE.MeshBasicMaterial({color:0x728c92,transparent:true,opacity:0,depthWrite:false,side:THREE.DoubleSide}));
-    sweep.name="rotor-sweep";pivot.add(sweep);
+    addRotorBlur(pivot,bladeRadius,"z");
     mesh.add(pivot);
     pivots.push(pivot);
   }
@@ -902,20 +920,22 @@ export function CampusFlight({
     element.dataset.droneCollision = "none";
     element.dataset.cameraCollision = "none";
     element.dataset.collisionFrames = "0";
-    const rotorParts: { node: THREE.Object3D; axis: 'y' | 'z'; direction: number }[] = [];
-    let rotorAngle = 0;
+    const rotorParts: RotorPart[] = [];
     let rotorLastFrame = 0;
     const spinRotors = (now: number, throttle: number) => {
       const dt = rotorLastFrame ? Math.min(0.25, Math.max(0, (now - rotorLastFrame) / 1000)) : 0;
       rotorLastFrame = now;
-      rotorAngle = (rotorAngle + dt * 48 * throttle) % (Math.PI * 2);
-      rotorParts.forEach(({ node, axis, direction },index) => {
-        node.rotation[axis] = rotorAngle * direction+index*.47;
-        const sweep=node.getObjectByName("rotor-sweep");
-        if(sweep instanceof THREE.Mesh){const mat=sweep.material as THREE.MeshBasicMaterial;mat.opacity=THREE.MathUtils.smoothstep(throttle,.12,.65)*.22;}
+      let meanPhase=0,meanSpeed=0;
+      rotorParts.forEach(({ node, axis, direction, motor, blur }) => {
+        stepRotorMotor(motor,throttle,dt);
+        node.rotation[axis] = motor.phase * direction;
+        const material=blur.material as THREE.MeshBasicMaterial;
+        material.opacity=THREE.MathUtils.clamp(motor.angularVelocity/ROTOR_MAX_ANGULAR_SPEED,0,1)*.24;
+        meanPhase+=motor.phase;meanSpeed+=motor.angularVelocity;
       });
       element.dataset.rotorCount = String(rotorParts.length);
-      element.dataset.rotorAngle = rotorAngle.toFixed(3);
+      element.dataset.rotorAngle = (meanPhase/Math.max(1,rotorParts.length)).toFixed(3);
+      element.dataset.rotorAngularVelocity=(meanSpeed/Math.max(1,rotorParts.length)).toFixed(2);
     };
     const loader = new GLTFLoader();
     const disposeRig = (rig: RobotRig) => {
@@ -1003,9 +1023,8 @@ export function CampusFlight({
         arm.rotation.y = -Math.atan2(z, x);
         mesh(new THREE.CylinderGeometry(0.055, 0.075, 0.11, 12), carbon, x, 0.12, z);
         const propeller = mesh(propellerGeometry, accent, x, 0.19, z);
-        const sweep=new THREE.Mesh(new THREE.RingGeometry(.045,.32,40),new THREE.MeshBasicMaterial({color:0x649b96,transparent:true,opacity:0,depthWrite:false,side:THREE.DoubleSide}));
-        sweep.rotation.x=-Math.PI/2;sweep.name="rotor-sweep";propeller.add(sweep);
-        rotorParts.push({ node: propeller, axis: 'y', direction: Math.sign(x * z) });
+        const blur=addRotorBlur(propeller,.32,"y");
+        rotorParts.push({ node: propeller, axis: 'y', direction: Math.sign(x * z),motor:createRotorMotorState(),blur });
       }
       fallbackDrone = fallback;
       drone.add(fallback);
@@ -1050,7 +1069,13 @@ export function CampusFlight({
             fallbackDrone = undefined;
             rotorParts.length = 0;
           }
-          rotorParts.push(...extracted.map((node, index) => ({ node, axis: 'z' as const, direction: index === 0 || index === 3 ? 1 : -1 })));
+          rotorParts.push(...extracted.map((node, index) => ({
+            node,
+            axis: 'z' as const,
+            direction: index === 0 || index === 3 ? 1 : -1,
+            motor:createRotorMotorState(),
+            blur:node.getObjectByName("rotor-sweep") as THREE.Mesh,
+          })));
           model.updateMatrixWorld(true);
           const rawBounds = new THREE.Box3().setFromObject(model);
           const rawSize = rawBounds.getSize(new THREE.Vector3());
@@ -1498,8 +1523,11 @@ export function CampusFlight({
         drone.rotation.x = THREE.MathUtils.lerp(drone.rotation.x, THREE.MathUtils.clamp(localVelocity.z*.035,-.2,.2), 1-Math.exp(-5*dt));
         drone.rotation.z = THREE.MathUtils.lerp(drone.rotation.z, THREE.MathUtils.clamp(-localVelocity.x*.035,-.2,.2), 1-Math.exp(-5*dt));
         const rotorRamp = THREE.MathUtils.smootherstep(flightElapsed,0,1350);
-        const thrustCue=THREE.MathUtils.clamp(.78+velocity.y*.045+(pilotRef.current?0:surveyAcceleration.y*.018),.65,1.15);
-        if(motionAllowed)spinRotors(now,(pilotRef.current?1:rotorRamp)*thrustCue);
+        // The route remains kinematic, but rotor speed responds to vertical
+        // acceleration demand and climb/descent rate instead of teleporting to RPM.
+        const liftDemand=THREE.MathUtils.clamp(.72+velocity.y*.035+(pilotRef.current?0:surveyAcceleration.y*.025),.18,1);
+        const rotorCommand=pilotRef.current?THREE.MathUtils.clamp(.68+pilotVelocity.y*.025,.45,.9):rotorRamp*liftDemand;
+        spinRotors(now,motionAllowed?rotorCommand:0);
         if (progress >= 0.48 && modelReady) element.dataset.perceptionPosition = drone.position.toArray().map(value => value.toFixed(2)).join(",");
 
       } else {
@@ -1618,8 +1646,7 @@ export function CampusFlight({
 
       pointCloud.visible = introMode.current && (progress>=.43||pilotRef.current);
       beams.visible = introMode.current && (progress>=.43||pilotRef.current);
-      if (!introMode.current && ambientDroneFlying && motionAllowed) spinRotors(now, 1);
-      else if (!introMode.current) rotorLastFrame = 0;
+      if (!introMode.current) spinRotors(now, ambientDroneFlying && motionAllowed ? 1 : 0);
 
       origin.set(0, 0.24, 0).applyQuaternion(drone.quaternion).add(drone.position);
       scene.updateMatrixWorld(true);
