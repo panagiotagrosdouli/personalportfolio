@@ -42,6 +42,8 @@ export function RobotIntro() {
   const engineeringRef = useRef(false);
   const doneAtRef = useRef(0);
   const flightPending = useRef(false);
+  const aerialPriorRef=useRef<Float32Array|undefined>(undefined);
+  const [aerialPriorCells,setAerialPriorCells]=useState(0);
   const briefPreview=useRef(false);
   const goalRef=useRef<Goal|null>(null);
   const [goalMode,setGoalMode]=useState(false);
@@ -57,6 +59,7 @@ export function RobotIntro() {
   const finish = () => {
     goalRef.current=null;setGoalMode(false);setGoalStatus("");
     flightPending.current = false;
+    aerialPriorRef.current=undefined;setAerialPriorCells(0);
     markIntroductionSeen();
     if ("speechSynthesis" in window) window.speechSynthesis.cancel();
     setVoice(false);
@@ -106,6 +109,7 @@ export function RobotIntro() {
 
   useEffect(() => {
     const launch = () => {
+      aerialPriorRef.current=undefined;setAerialPriorCells(0);
       goalRef.current=null;setGoalMode(false);setGoalStatus("");
       briefPreview.current=true;
       setAutomatic(true);
@@ -128,6 +132,7 @@ export function RobotIntro() {
       setFlight(true);
     };
     const launchSlam = () => {
+      aerialPriorRef.current=undefined;setAerialPriorCells(0);
       goalRef.current=null;setGoalMode(false);setGoalStatus("");
       briefPreview.current=false;
       setAutomatic(false);
@@ -165,7 +170,7 @@ export function RobotIntro() {
     const context = element?.getContext("2d");
     if (!element || !context) return;
 
-    const sim=createCourtyardSimulation();
+    const sim=createCourtyardSimulation(2026,1.2,true,aerialPriorRef.current);
     const map=sim.map;
     const pressed = keys.current;
     const cameraCanvas = document.createElement("canvas");
@@ -425,8 +430,9 @@ export function RobotIntro() {
       key={flightRun}
       enabled={flight || active}
       intro={flight}
-      onComplete={() => {
+      onComplete={(prior) => {
         if (!flightPending.current) return;
+        aerialPriorRef.current=prior;setAerialPriorCells(prior?.reduce((n,v)=>n+Number(v!==0),0)??0);
         flightPending.current = false;
         setFlight(false);
         setStage(0);
@@ -457,7 +463,7 @@ export function RobotIntro() {
         </div>}
       </div>
       <div className="pg-intro-bottom">
-        <span>SYNTHETIC 2D SLAM · {stats.scans} scans · {stats.cells} observed cells · {stats.waypoint}/{route.length-1} waypoints</span>
+        <span>SYNTHETIC 2D SLAM · {aerialPriorCells} aerial prior cells · {stats.scans} scans · {stats.cells} observed cells · {stats.waypoint}/{route.length-1} waypoints</span>
         <div>
           <button type="button" onClick={() => { briefPreview.current=false; setAutomatic(false); engineeringRef.current = !engineeringRef.current; doneAtRef.current = 0; setEngineering(engineeringRef.current); }} aria-expanded={engineering}>{engineering ? "Hide engineering details" : "Engineering details"}</button>
           {!automatic&&<button type="button" aria-pressed={goalMode} onClick={()=>{if(goalMode){goalRef.current=null;setGoalMode(false);setGoalStatus("");}else{setManualMode(true);setGoalMode(true);setGoalStatus("Click a mapped free point");}}}>{goalMode?"Cancel goal":"Set goal"}</button>}

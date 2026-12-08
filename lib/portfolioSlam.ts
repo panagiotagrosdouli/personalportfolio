@@ -202,13 +202,27 @@ export function correctScanHistory(history:Keyframe[],anchorScan:number,endScan:
     frame.pose={x:frame.pose.x+t*dx,y:frame.pose.y+t*dy,a:frame.pose.a+t*da};
   }
 }
-export function createCourtyardSimulation(seed=2026,rangeSigma=1.2,enableLoopClosure=true) {
+// Aerial ground returns only: a weak free-space prior, never a projected roof
+// or a claim that the full vertical column is obstacle-free.
+export function aerialGroundPrior(points: ArrayLike<number>, count: number) {
+  const prior=new Float32Array(NX*NY);
+  for(let i=0;i<Math.min(count,Math.floor(points.length/3));i++){
+    const x=points[i*3],y=points[i*3+1],z=points[i*3+2];
+    if(!Number.isFinite(x)||!Number.isFinite(y)||!Number.isFinite(z)||Math.abs(y)>.06)continue;
+    const p=sceneToMap(x,z),k=index(p.x,p.y);
+    if(k>=0)prior[k]=-.18;
+  }
+  return prior;
+}
+export function createCourtyardSimulation(seed=2026,rangeSigma=1.2,enableLoopClosure=true,aerialPrior?:Float32Array) {
   const truth:Pose={...route[0],a:-1.2};
   const random=()=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296;};
-  const map=new Float32Array(NX*NY),beams=noisyScan(truth,random,rangeSigma);
+  const prefixMap=new Float32Array(NX*NY);
+  if(aerialPrior?.length===prefixMap.length)for(let i=0;i<prefixMap.length;i++)if(Number.isFinite(aerialPrior[i]))prefixMap[i]=Math.max(-.18,Math.min(0,aerialPrior[i]));
+  const map=prefixMap.slice(),beams=noisyScan(truth,random,rangeSigma);
   integrate(map,truth,beams); // known initial pose, not subsequent ground truth
   return {truth,estimate:{...truth},odometry:{...truth},biasedOdometry:{...truth},rawOdometry:{...truth},truthTrail:[{...truth}] as Pose[],rawTrail:[{...truth}] as Pose[],rawSquaredError:0,
-    scanPose:{...truth},map,beams,random,rangeSigma,enableLoopClosure,prefixMap:new Float32Array(NX*NY),scanHistory:[{pose:{...truth},beams,scan:0}] as Keyframe[],keyframes:[{pose:{...truth},beams,scan:0}] as Keyframe[],loopClosures:0,lastLoopScan:-60,rpeSquared:0,rpeAngleSquared:0,rpeSamples:0,trail:[{...truth}] as Pose[],
+    scanPose:{...truth},map,beams,random,rangeSigma,enableLoopClosure,prefixMap,scanHistory:[{pose:{...truth},beams,scan:0}] as Keyframe[],keyframes:[{pose:{...truth},beams,scan:0}] as Keyframe[],loopClosures:0,lastLoopScan:-60,rpeSquared:0,rpeAngleSquared:0,rpeSamples:0,trail:[{...truth}] as Pose[],
     waypoint:1,scans:0,steps:0,time:0,squaredError:0,baselineSquaredError:0,headingSquaredError:0,linearVelocity:0,
     angularVelocity:0,leftWheel:0,rightWheel:0,blockedSteps:0,limited:false,
     scanSupport:0,scanHits:0,observability:0,stalledTicks:0,recoveryTicks:0,recoveryAttempts:0,recoveryTurn:1};
