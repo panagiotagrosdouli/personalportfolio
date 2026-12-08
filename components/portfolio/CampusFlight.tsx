@@ -989,8 +989,10 @@ export function CampusFlight({
       drone.add(rig);
       // Include full rotor swept envelopes, independent of propeller phase.
       droneLocalBounds=new THREE.Box3(new THREE.Vector3(-.95,0,-.90),new THREE.Vector3(.95,.36,.90));
-      drone.visible=true;modelReady=true;
-      element.dataset.droneReady="true";element.dataset.droneModel="engineered-quadcopter";
+      // Construct immediately, but do not expose the aircraft until the site
+      // and its launch coordinate have been selected together.
+      drone.visible=false;modelReady=true;
+      element.dataset.droneReady="false";element.dataset.droneModel="engineered-quadcopter";
     };
     buildDrone();
 
@@ -1296,15 +1298,19 @@ export function CampusFlight({
       wasFlight = introMode.current;
       let progress = 0;
       if (introMode.current) {
-        drone.visible = modelReady && element.dataset.droneReady === "true";
+        drone.visible = modelReady && !!start;
+        element.dataset.droneReady=String(drone.visible);
         robot.visible = false;
         if (humanoid) humanoid.root.visible = false;
         pointCloud.visible = true;
         beams.visible = true;
-        // Hold the opening tableau until the licensed aircraft is actually in the
-        // scene. The GLB load must never consume the takeoff or hide its subject.
+        // Commit the mapped launch position before exposing the first flight frame.
+        // If the mapping request times out, freeze the fallback geometry for this run.
         const photoFinished=true;
-        if (!start && photoFinished && modelReady && (element.dataset.campusGeometry!=="loading" || now-ambientStart>5000) && (element.dataset.environmentReady !== "loading" || now - ambientStart > 4000)) start = now;
+        if (!start && photoFinished && modelReady && (element.dataset.campusGeometry!=="loading" || now-ambientStart>5000) && (element.dataset.environmentReady !== "loading" || now - ambientStart > 4000)) {
+          if(element.dataset.campusGeometry==="loading")element.dataset.campusGeometry="illustrative-fallback";
+          start=now;drone.visible=true;element.dataset.droneReady="true";
+        }
         if (start && motionAllowed && !pilotRef.current && !referenceDialog.current?.open) {
           if (lastFlightFrame) flightElapsed += Math.min(200,Math.max(0, now - lastFlightFrame));
           lastFlightFrame = now;
@@ -1323,7 +1329,7 @@ export function CampusFlight({
         element.dataset.flightProgress = progress.toFixed(3);
         element.dataset.storyScene = progress < 0.48 ? "takeoff" : "perception";
         element.dataset.cameraSubject = "drone";
-        if (modelReady && progress < 0.48 && !element.dataset.takeoffPosition) element.dataset.takeoffPosition = drone.position.toArray().map(value => value.toFixed(2)).join(",");
+        if (drone.visible && progress < 0.48 && !element.dataset.takeoffPosition) element.dataset.takeoffPosition = drone.position.toArray().map(value => value.toFixed(2)).join(",");
         const chapter=flightStory.reduce((current,item,i)=>progress>=item.at?i:current,0);
         if(chapter!==lastStoryChapter){
           lastStoryChapter=chapter;
@@ -1663,7 +1669,7 @@ export function CampusFlight({
         const sideOffset=THREE.MathUtils.lerp(1.6,1.15,opening);
         cameraGoal.set(drone.position.x+cameraHeading.x*chaseDistance+cameraHeading.z*sideOffset,drone.position.y+chaseHeight,drone.position.z+cameraHeading.z*chaseDistance-cameraHeading.x*sideOffset);
         cinematicLook.set(drone.position.x,drone.position.y+THREE.MathUtils.lerp(-.45,.18,opening),drone.position.z);
-        if((!cameraInitialized||!cameraGeometryReady)&&modelReady&&mappedReady){
+        if((!cameraInitialized||!cameraGeometryReady)&&modelReady&&mappedReady&&!!start){
           // Geometry arrives asynchronously. Establish a valid eye before the first mapped frame.
           safeCameraEye.copy(cameraGoal);
           if(liftCameraUntilClear(safeCameraEye,3)){
