@@ -1327,6 +1327,8 @@ export function CampusFlight({
 
     const raycaster = new THREE.Raycaster();
     raycaster.far = AERIAL_SENSOR_RANGE;
+    const staticScanBounds=new Map<THREE.Mesh,THREE.Box3>();
+    const scanHits:THREE.Intersection[]=[];
     const droneBounds = new THREE.Box3();
     const cameraProbe = new THREE.Sphere(new THREE.Vector3(), 0.18);
     const previousCamera = new THREE.Vector3();
@@ -1507,6 +1509,11 @@ export function CampusFlight({
         renderer.shadowMap.enabled=false;
         renderer.setPixelRatio(.5);resize();
         element.dataset.renderQuality="adaptive-essential";
+      }
+      // A low-resolution fallback keeps the same architecture and collision
+      // geometry but reduces the pixel workload further on software renderers.
+      if(reducedResolution&&slowFrames>=12&&frameMs>180&&renderer.getPixelRatio()>.4){
+        renderer.setPixelRatio(.4);resize();element.dataset.renderQuality="adaptive-minimum";
       }
       frameHistory[frameHistoryIndex]=frameMs;frameHistoryIndex=(frameHistoryIndex+1)%frameHistory.length;frameHistoryCount=Math.min(frameHistoryCount+1,frameHistory.length);
       if (wasFlight && !introMode.current) { pilotVelocity.set(0,0,0); }
@@ -1848,18 +1855,27 @@ export function CampusFlight({
 
       origin.set(0, 0.24, 0).applyQuaternion(drone.quaternion).add(drone.position);
       if (introMode.current && modelReady && pointCloud.visible && now - lastScan > (reducedResolution?1200:180) && (motionAllowed || pointCount === 0)) {
-        // Raycasting needs current world transforms only when a scan is due.
-        scene.updateMatrixWorld(true);
+        // All aerial scan surfaces are static architecture or landscape. Cache
+        // their world bounds once and reject objects outside the sensor range.
+        // Visibility is checked each scan because the mapped/fallback scene can change.
         lastScan = now;
         scanNumber++;
-        const scanSurfaces=surfaces.filter(surface=>{for(let node:THREE.Object3D|null=surface;node;node=node.parent)if(!node.visible)return false;return true;});
+        const scanSurfaces=surfaces.filter(surface=>{
+          for(let node:THREE.Object3D|null=surface;node;node=node.parent)if(!node.visible)return false;
+          let bounds=staticScanBounds.get(surface);
+          if(!bounds){surface.updateWorldMatrix(true,false);bounds=new THREE.Box3().setFromObject(surface);staticScanBounds.set(surface,bounds);}
+          return bounds.distanceToPoint(origin)<=AERIAL_SENSOR_RANGE;
+        });
+        element.dataset.lidarCandidateMeshes=String(scanSurfaces.length);
+        element.dataset.lidarTotalMeshes=String(surfaces.length);
         for (let index = 0; index < beamsPerScan; index += 1) {
           // Interleaved downward channels with rotating azimuth, not a certified hardware model.
           const angle = (Math.floor(index/scanChannels)*scanChannels+index%scanChannels)*Math.PI*2/beamsPerScan + scanNumber*.381966;
           const spread = [0.18,.42,.75,1.15][index%scanChannels];
           direction.set(Math.cos(angle) * spread, -1, Math.sin(angle) * spread).normalize().applyQuaternion(drone.quaternion);
           raycaster.set(origin, direction);
-          const hits = raycaster.intersectObjects(scanSurfaces, false);
+          scanHits.length=0;
+          const hits = raycaster.intersectObjects(scanSurfaces, false,scanHits);
           if (hits[0]) architectureHits += 1;
           const point = hits[0]?.point ?? raycaster.ray.intersectPlane(groundPlane, hitPoint);
           if (!point || origin.distanceTo(point) > AERIAL_SENSOR_RANGE || origin.distanceTo(point)<.12) {
