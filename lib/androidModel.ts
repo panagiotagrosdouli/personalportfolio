@@ -1,0 +1,106 @@
+import * as THREE from "three";
+import type {RobotRig,RobotJoint} from "./icubModel";
+
+// Original, life-size kinematic android. Geometry is real 3-D, not a billboard.
+// Front is +Z; all articulated groups use anatomical local pivots.
+export function createAndroid():RobotRig{
+ const root=new THREE.Group();root.name="PG articulated android";
+ const joints=new Map<string,RobotJoint>();
+ const shell=new THREE.MeshPhysicalMaterial({color:0xd9dedf,metalness:.27,roughness:.31,clearcoat:.35});
+ const metal=new THREE.MeshStandardMaterial({color:0x85939b,metalness:.85,roughness:.3});
+ const dark=new THREE.MeshStandardMaterial({color:0x222a30,metalness:.25,roughness:.55});
+ const rubber=new THREE.MeshStandardMaterial({color:0x151b20,roughness:.9});
+ const optic=new THREE.MeshPhysicalMaterial({color:0x172b33,metalness:.5,roughness:.13,clearcoat:1});
+ const light=new THREE.MeshStandardMaterial({color:0x65d4d7,emissive:0x259caa,emissiveIntensity:.8,roughness:.3});
+ const sphere=new THREE.SphereGeometry(1,24,16), cylinder=new THREE.CylinderGeometry(1,1,1,20), ring=new THREE.TorusGeometry(1,.12,8,24);
+ const mesh=(p:THREE.Object3D,g:THREE.BufferGeometry,m:THREE.Material,x:number,y:number,z:number,sx:number,sy:number,sz:number)=>{
+  const o=new THREE.Mesh(g,m);o.position.set(x,y,z);o.scale.set(sx,sy,sz);o.castShadow=true;o.receiveShadow=true;p.add(o);return o;
+ };
+ const ell=(p:THREE.Object3D,m:THREE.Material,x:number,y:number,z:number,sx:number,sy:number,sz:number)=>mesh(p,sphere,m,x,y,z,sx,sy,sz);
+ const tube=(p:THREE.Object3D,m:THREE.Material,x:number,y:number,z:number,r:number,h:number)=>mesh(p,cylinder,m,x,y,z,r,h,r);
+ const pivot=(p:THREE.Object3D,name:string,x:number,y:number,z:number,axis:[number,number,number],lower:number,upper:number)=>{
+  const node=new THREE.Group();node.name=name;node.position.set(x,y,z);p.add(node);joints.set(name,{name,node,axis:new THREE.Vector3(...axis),lower,upper});return node;
+ };
+ const motor=(p:THREE.Object3D,r:number)=>{
+  ell(p,dark,0,0,0,r,r,r);
+  const cap=tube(p,metal,r*.8,0,0,r*.78,r*.3);cap.rotation.z=Math.PI/2;
+  const seal=mesh(p,ring,metal,r*.97,0,0,r*.54,r*.54,r*.54);seal.rotation.y=Math.PI/2;
+ };
+ // Segmented waist, torso armor and sensor module.
+ ell(root,dark,0,.98,0,.18,.12,.12);
+ ell(root,shell,0,.96,.045,.18,.10,.10);
+ for(let i=0;i<4;i++)tube(root,i%2?metal:rubber,0,1.04+i*.035,0,.087,.025);
+ ell(root,dark,0,1.29,0,.225,.22,.13);
+ for(const side of [-1,1]){
+  const panel=ell(root,shell,side*.102,1.34,.073,.12,.15,.082);panel.rotation.z=side*.16;
+  ell(root,shell,side*.095,1.17,.055,.092,.09,.075);
+ }
+ ell(root,optic,0,1.39,.151,.044,.026,.012);
+ for(const x of [-.018,.018])ell(root,light,x,1.39,.162,.006,.006,.004);
+ ell(root,metal,0,1.22,.13,.035,.035,.014);
+ // Independent neck yaw and pitch, with optical eyes and split face panels.
+ tube(root,metal,0,1.49,0,.045,.11);
+ const yaw=pivot(root,"neck_yaw",0,1.53,0,[0,1,0],-.55,.55);
+ const head=pivot(yaw,"neck_pitch",0,0,0,[1,0,0],-.3,.3);
+ ell(head,dark,0,.12,-.012,.094,.132,.093);
+ ell(head,shell,0,.14,-.035,.096,.114,.072);
+ ell(head,shell,0,.065,.028,.075,.062,.063);
+ ell(head,optic,0,.133,.066,.077,.034,.035);
+ for(const side of [-1,1]){
+  ell(head,metal,side*.09,.125,0,.017,.041,.041);
+  const ear=mesh(head,ring,light,side*.105,.125,0,.029,.029,.029);ear.rotation.y=Math.PI/2;
+  const eye=pivot(head,side<0?"left_eye":"right_eye",side*.033,.134,.094,[0,1,0],-.22,.22);
+  ell(eye,metal,0,0,0,.019,.016,.009);ell(eye,optic,0,0,.008,.012,.012,.007);ell(eye,light,0,0,.014,.005,.005,.002);
+ }
+ ell(head,shell,0,.097,.092,.012,.024,.016);
+ ell(head,rubber,0,.058,.081,.031,.004,.006);
+ for(const side of [-1,1]){
+  const n=side<0?"l":"r";
+  const shoulder=pivot(root,n+"_shoulder_pitch",side*.245,1.39,0,[1,0,0],-1.6,.6);
+  const arm=pivot(shoulder,n+"_shoulder_roll",0,0,0,[0,0,1],-1.3,1.3);
+  motor(arm,.078);
+  ell(arm,shell,side*.025,-.035,0,.081,.094,.08);
+  tube(arm,metal,0,-.153,0,.035,.22);
+  ell(arm,shell,side*.014,-.15,.016,.055,.105,.052);
+  const elbow=pivot(arm,n+"_elbow",0,-.265,0,[1,0,0],-2.25,.05);
+  motor(elbow,.047);
+  tube(elbow,metal,0,-.105,0,.026,.18);
+  ell(elbow,shell,0,-.115,.018,.052,.09,.048);
+  const hand=pivot(elbow,n+"_wrist_pitch",0,-.215,0,[1,0,0],-.6,.6);
+  ell(hand,dark,0,-.045,0,.045,.055,.023);
+  ell(hand,shell,0,-.035,-.013,.044,.039,.017);
+  for(let i=0;i<4;i++){
+   const x=(i-1.5)*.021,len=i===0||i===3?.052:.064;
+   const finger=pivot(hand,n+"_finger_"+i,x,-.083,0,[1,0,0],0,1.15);
+   ell(finger,metal,0,-len*.24,0,.009,len*.27,.01);
+   const tip=pivot(finger,n+"_tip_"+i,0,-len*.52,0,[1,0,0],0,1.15);
+   ell(tip,shell,0,-len*.23,0,.008,len*.27,.009);
+  }
+  const thumb=pivot(hand,n+"_thumb",side*-.047,-.034,0,[0,0,1],-.6,.6);
+  ell(thumb,metal,side*-.012,-.025,0,.012,.035,.012);
+  const hip=pivot(root,n+"_hip",side*.105,.91,0,[1,0,0],-.7,.7);motor(hip,.083);
+  tube(hip,metal,0,-.21,0,.045,.33);ell(hip,shell,0,-.18,.023,.082,.17,.078);
+  const knee=pivot(hip,n+"_knee",0,-.40,0,[1,0,0],0,1.4);motor(knee,.065);
+  tube(knee,metal,0,-.19,0,.035,.31);ell(knee,shell,0,-.17,.026,.064,.155,.066);
+  const ankle=pivot(knee,n+"_ankle",0,-.39,0,[1,0,0],-.4,.4);motor(ankle,.042);
+  ell(ankle,rubber,0,-.078,.055,.071,.036,.13);
+  ell(ankle,shell,0,-.049,.06,.068,.052,.125);
+ }
+ return {root,joints};
+}
+const clocks=new WeakMap<RobotRig,{last:number;start:number}>();
+export function animateAndroid(rig:RobotRig,time:number,attention:number,greeting:boolean){
+ const old=clocks.get(rig),dt=THREE.MathUtils.clamp(time-(old?.last??time-1/60),0,.1);
+ const start=greeting?(old&&old.start>=0?old.start:time):-1;
+ clocks.set(rig,{last:time,start});
+ const t=Math.max(0,time-start);
+ const wave=greeting?THREE.MathUtils.smootherstep(t,0,.9)*(1-THREE.MathUtils.smootherstep(t,2.8,3.8)):0;
+ const targets:Record<string,number>={neck_yaw:attention*.35,neck_pitch:.025*Math.sin(time*.8),left_eye:attention*.12,right_eye:attention*.12,
+ r_shoulder_pitch:-.12-.72*wave,r_shoulder_roll:.12+.75*wave,r_elbow:-.18-1.12*wave,r_wrist_pitch:.22*Math.sin(t*5)*wave,
+ l_shoulder_pitch:-.08,l_shoulder_roll:-.10,l_elbow:-.12};
+ const q=new THREE.Quaternion();
+ for(const [name,j] of rig.joints){
+  const angle=targets[name]??(name.includes("_finger_")||name.includes("_tip_")?.16*(1-wave):0);
+  q.setFromAxisAngle(j.axis,THREE.MathUtils.clamp(angle,j.lower,j.upper));j.node.quaternion.slerp(q,1-Math.exp(-8*dt));
+ }
+}
