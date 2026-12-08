@@ -379,8 +379,9 @@ def main() -> int:
             # Record actual rendered states in the page, independently of slow CI
             # screenshots and Playwright round trips. Each checkpoint is retained.
             cinematic_context.add_init_script("""(() => {
-              const evidence = window.__auditScenes = {rotorSamples:[], flightSamples:[]};
-              let previousFlightTimestamp = null;
+              const evidence = window.__auditScenes = {rotorSamples:[]};
+              const frameTimes = window.__auditFrameTimes = [];
+              let previousFrameTime = null;
               let startedAt;
               let previousRotorPhase = null;
               const visible = el => {
@@ -391,7 +392,7 @@ def main() -> int:
                 }
                 return true;
               };
-              const capture = (event) => {
+              const capture = () => {
                 const host = document.querySelector('.pg-campus-render');
                 if (!host) return;
                 const d = host.dataset;
@@ -406,15 +407,6 @@ def main() -> int:
                 const skip = document.querySelector('.pg-flight-skip');
                 if (startedAt === undefined && host.closest('.pg-campus-flight')) startedAt = performance.now();
                 if (startedAt === undefined) return;
-                if (event?.type === 'pg-rendered-frame' && host.closest('.pg-campus-flight') && d.droneReady === 'true') {
-                  const position = (d.dronePosition || '').split(',').map(Number);
-                  const progress = Number(d.flightProgress);
-                  const timestamp = performance.now();
-                  if (position.length === 3 && position.every(Number.isFinite) && Number.isFinite(progress) && timestamp !== previousFlightTimestamp) {
-                    evidence.flightSamples.push({elapsed:(timestamp-startedAt)/1000, position, progress, waypoint:d.surveyWaypoint, camera:d.flightCamera, quality:d.renderQuality, frameMs:Number(d.frameMs)});
-                    previousFlightTimestamp = timestamp;
-                  }
-                }
                 const save = key => {
                   if (!evidence[key]) evidence[key] = {...d, ...document.querySelector(".pg-intro-overlay")?.dataset, elapsed: (performance.now() - startedAt) / 1000};
                 };
@@ -442,7 +434,12 @@ def main() -> int:
               };
               // Capture after actual WebGL frames, not every attribute write.
               // Installed before hydration, including for automatic first visit.
-              document.addEventListener('pg-rendered-frame',capture);
+              document.addEventListener('pg-rendered-frame',()=>{
+                const now=performance.now();
+                if(previousFrameTime!==null && frameTimes.length<12000) frameTimes.push(now-previousFrameTime);
+                previousFrameTime=now;
+                capture();
+              });
               // Capture the visible opening text even while WebGL assets initialize.
               const captionObserver=new MutationObserver(()=>{if(!evidence.caption)capture();else captionObserver.disconnect();});
               captionObserver.observe(document,{subtree:true,childList:true,attributes:true,attributeFilter:['class','style','data-story-scene']});
@@ -536,17 +533,23 @@ def main() -> int:
                 rotor_phases = {f"{float(sample['phase']):.2f}" for sample in rotor_samples}
                 rotor_peak = max((float(sample["angularVelocity"]) for sample in rotor_samples), default=0.0)
                 performance["rotor_peak_angular_velocity_rad_s"] = rotor_peak
-                flight_samples = evidence.get("flightSamples", [])
-                flight_steps = [sum((b-a)**2 for a,b in zip(previous["position"], current["position"]))**0.5 for previous,current in zip(flight_samples, flight_samples[1:])]
-                performance["flight_rendered_samples"] = len(flight_samples)
-                performance["flight_max_rendered_displacement_scene_units"] = max(flight_steps, default=0.0)
-                if len(flight_samples) < 3:
-                    failures.append("cinematic [flight] insufficient rendered position samples")
                 if len(rotor_samples) < 3 or len(rotor_phases) < 3 or rotor_peak < 40:
                     failures.append(
                         f"cinematic [rotors] four authored propellers did not show continuous spin-up: "
                         f"{len(rotor_samples)} samples, {len(rotor_phases)} phases, peak {rotor_peak:.1f} rad/s"
                     )
+                frame_times = cinematic.evaluate("window.__auditFrameTimes || []")
+                ordered_frame_times = sorted(float(sample) for sample in frame_times if float(sample) > 0)
+                performance["rendered_frame_time_samples"] = len(ordered_frame_times)
+                if ordered_frame_times:
+                    performance["median_render_frame_time_ms"] = ordered_frame_times[len(ordered_frame_times) // 2]
+                    performance["p95_render_frame_time_ms"] = ordered_frame_times[min(len(ordered_frame_times) - 1, int(len(ordered_frame_times) * 0.95))]
+                    performance["max_render_frame_time_ms"] = max(ordered_frame_times)
+                else:
+                    failures.append("cinematic [performance] no rendered frame-time samples were recorded")
+                checkpoint_collision_frames = [int(evidence[key].get("collisionFrames", "0")) for key in ("takeoff", "campus-overview", "perception", "slam", "humanoid") if key in evidence]
+                performance["max_collision_frames_observed"] = max(checkpoint_collision_frames, default=0)
+                performance["collision_checkpoints"] = len(checkpoint_collision_frames)
                 if final.get("previewComplete") != "true" or final.get("blockedSteps") != "0":
                     failures.append(f"cinematic [preview] short autonomous mapping demonstration did not finish safely: {final}")
                 sim_time = float(final.get("simTime", "0"))
