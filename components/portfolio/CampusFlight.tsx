@@ -207,7 +207,10 @@ export function CampusFlight({
     for(let i=0;i<groundUV.count;i++)groundUV.setXY(i,groundUV.getX(i)*100,groundUV.getY(i)*100);
     groundUV.needsUpdate=true;
     continuousGround.receiveShadow=true;scene.add(continuousGround);
-    for(const tex of [grass.map,grass.bumpMap])if(tex){tex.repeat.set(90,90);tex.needsUpdate=true;}
+    element.dataset.groundSurface="single-flat";
+    // Ground UVs already encode world scale. Do not multiply by another 90.
+    for(const tex of [grass.map,grass.bumpMap])if(tex){tex.repeat.set(5,5);tex.needsUpdate=true;}
+    grass.bumpScale=.002;
     box(12, 0.04, 90, 0, 0, 0, road);
     box(85, 0.04, 6, 0, 0.01, 6, road);
     box(3.2,0.07,70, -5.8,0.03,0,material(0xb6b0a1));
@@ -546,14 +549,15 @@ export function CampusFlight({
       .then(data=>{
         if(disposed||start||data.dataset!=="eudem25m"||data.latitude!==41.13966||data.longitude!==24.91409||data.size!==31||data.step!==100||!Array.isArray(data.heights)||data.heights.length!==961||!data.heights.every(Number.isFinite)){if(!disposed)element.dataset.terrainGeometry="unavailable";return;}
         const size=31,step=100,datum=data.heights[480];
-        const positions:number[]=[],indices:number[]=[],colors:number[]=[];
-        const low=new THREE.Color(0x788151),high=new THREE.Color(0x55664b),shade=new THREE.Color();
+        const positions:number[]=[],indices:number[]=[],colors:number[]=[],uvs:number[]=[];
+        const low=new THREE.Color(0x758253),high=new THREE.Color(0x59694c),shade=new THREE.Color();
         for(let j=0;j<size;j++)for(let i=0;i<size;i++){
           const x=(i-15)*step+3,z=-(j-15)*step-10;
           const radius=Math.hypot(x,z);
           const height=(data.heights[j*size+i]-datum)*THREE.MathUtils.smoothstep(radius,160,360);
           // Keep the DEM below the operating floor at the inner transition.
-          positions.push(x,height-.055,z);
+          positions.push(x,height-.025,z);
+          uvs.push(x/20,-z/20);
           shade.copy(low).lerp(high,THREE.MathUtils.clamp((height+20)/180,0,1));
           colors.push(shade.r,shade.g,shade.b);
           if(i<size-1&&j<size-1){const k=j*size+i;indices.push(k,k+1,k+size,k+1,k+size+1,k+size);}
@@ -561,17 +565,16 @@ export function CampusFlight({
         const geometry=new THREE.BufferGeometry();
         geometry.setAttribute("position",new THREE.Float32BufferAttribute(positions,3));
         geometry.setAttribute("color",new THREE.Float32BufferAttribute(colors,3));
+        geometry.setAttribute("uv",new THREE.Float32BufferAttribute(uvs,2));
         geometry.setIndex(indices);geometry.computeVertexNormals();
-        const terrain=new THREE.Mesh(geometry,new THREE.MeshStandardMaterial({vertexColors:true,roughness:1}));
+        const terrain=new THREE.Mesh(geometry,new THREE.MeshStandardMaterial({vertexColors:true,roughness:1,map:grass.map}));
         terrain.name="EU-DEM regional surface (local operational area flattened)";
         terrain.receiveShadow=true;
         scene.add(terrain);
-        continuousGround.geometry.dispose();
-        continuousGround.geometry=new THREE.PlaneGeometry(300,300);
-        // Use the same physical texture scale when the local plane shrinks.
-        const groundUV=continuousGround.geometry.getAttribute("uv");
-        for(let i=0;i<groundUV.count;i++)groundUV.setXY(i,groundUV.getX(i)*15,groundUV.getY(i)*15);
-        groundUV.needsUpdate=true;
+        // A single visible ground surface eliminates overlapping depth layers.
+        // The central DEM vertices are already flattened by the height function.
+        continuousGround.visible=false;
+        element.dataset.groundSurface="single-dem";
         // DEM is backdrop only, outside the bounded operational flight area.
         regionalTerrainReady=true;applyRegionalVisibility();
         element.dataset.terrainGeometry="eudem25m-regional-local-flat";
