@@ -188,7 +188,7 @@ export function PortfolioRobot() {
       frame=requestAnimationFrame(()=>{
         frame=0;
         const blocked=document.querySelector(".pg-opening-cover,.pg-campus-flight,.pg-intro-overlay");
-        if(visible&&!blocked&&document.documentElement.dataset.cinematicIntroReady==="true")setRenderEnabled(true);
+        setRenderEnabled(visible&&!blocked&&document.documentElement.dataset.cinematicIntroReady==="true");
       });
     };
     const observer=new IntersectionObserver(entries=>{visible=entries.some(e=>e.isIntersecting);reconcile();},{rootMargin:"120px"});
@@ -403,6 +403,7 @@ export function PortfolioRobot() {
       disposeScene(scene);
       environment.dispose();
       renderer.dispose();
+      renderer.forceContextLoss();
       renderer.domElement.remove();
     };
   }, [renderEnabled]);
