@@ -1669,8 +1669,9 @@ export function CampusFlight({
       if (!introMode.current) spinRotors(now, ambientDroneFlying && motionAllowed ? 1 : 0);
 
       origin.set(0, 0.24, 0).applyQuaternion(drone.quaternion).add(drone.position);
-      scene.updateMatrixWorld(true);
       if (introMode.current && modelReady && pointCloud.visible && now - lastScan > (reducedResolution?1200:180) && (motionAllowed || pointCount === 0)) {
+        // Raycasting needs current world transforms only when a scan is due.
+        scene.updateMatrixWorld(true);
         lastScan = now;
         scanNumber++;
         const scanSurfaces=surfaces.filter(surface=>{for(let node:THREE.Object3D|null=surface;node;node=node.parent)if(!node.visible)return false;return true;});
@@ -1820,9 +1821,11 @@ export function CampusFlight({
         sun.intensity = 2.8 + activeChapter * 0.07;
       }
       sky.position.copy(camera.position);sky.scale.setScalar(Math.max(100,camera.far*.85));
-      scene.updateMatrixWorld(true);
       let droneCollision = "none";
       if (drone.visible && droneLocalBounds) {
+        // Only the drone world matrix is needed for this collision probe.
+        // WebGLRenderer updates the scene before rendering below.
+        drone.updateWorldMatrix(true, false);
         droneBounds.copy(droneLocalBounds).applyMatrix4(drone.matrixWorld);
         droneCollision = obstacles.find((obstacle) => intersectsObstacle(droneBounds,obstacle))?.name ?? "none";
       }
