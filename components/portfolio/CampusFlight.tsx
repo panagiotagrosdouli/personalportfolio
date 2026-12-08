@@ -7,6 +7,7 @@ import { campusFrameDistance, campusOverviewWeight, findClearCameraAltitude } fr
 import * as THREE from "three";
 import { ECE_ELEVATION, facadeOutwardNormal, matchConnectorAnchors } from "@/lib/campusArchitecture";
 import { createSurfaceMaps, applySurfaceMaps } from "@/lib/campusMaterials";
+import { separateQuadrotorPropellers } from "@/lib/droneRotors";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { RGBELoader } from "three/addons/loaders/RGBELoader.js";
 import {
@@ -44,91 +45,25 @@ function extractQuadrotorPropellers(root: THREE.Object3D) {
   const sourceIndex = geometry?.index;
   if (!mesh || !geometry || !sourceIndex) return [] as THREE.Object3D[];
   const position = geometry.getAttribute("position");
-  const source = sourceIndex.array;
-  const parent = new Int32Array(position.count);
-  for (let index = 0; index < parent.length; index += 1) parent[index] = index;
-  const find = (value: number): number => {
-    while (parent[value] !== value) {
-      parent[value] = parent[parent[value]];
-      value = parent[value];
-    }
-    return value;
-  };
-  const union = (left: number, right: number) => {
-    const a = find(left);
-    const b = find(right);
-    if (a !== b) parent[b] = a;
-  };
-  for (let offset = 0; offset < source.length; offset += 3) {
-    union(source[offset], source[offset + 1]);
-    union(source[offset + 1], source[offset + 2]);
-  }
-  type Piece = { indices: number[]; min: THREE.Vector3; max: THREE.Vector3 };
-  const pieces = new Map<number, Piece>();
-  for (let offset = 0; offset < source.length; offset += 3) {
-    const first = source[offset];
-    const second = source[offset + 1];
-    const third = source[offset + 2];
-    const key = find(first);
-    let piece = pieces.get(key);
-    if (!piece) {
-      piece = { indices: [], min: new THREE.Vector3(Infinity, Infinity, Infinity), max: new THREE.Vector3(-Infinity, -Infinity, -Infinity) };
-      pieces.set(key, piece);
-    }
-    for (const index of [first, second, third]) {
-      piece.indices.push(index);
-      piece.min.min(new THREE.Vector3(position.getX(index), position.getY(index), position.getZ(index)));
-      piece.max.max(new THREE.Vector3(position.getX(index), position.getY(index), position.getZ(index)));
-    }
-  }
-
-  const hubs = [
-    { x: -28, y: -34.8, indices: [] as number[], roots: new Set<number>(), zTotal: 0, pieces: 0 },
-    { x: -28, y: 13.85, indices: [] as number[], roots: new Set<number>(), zTotal: 0, pieces: 0 },
-    { x: 21.6, y: -34.8, indices: [] as number[], roots: new Set<number>(), zTotal: 0, pieces: 0 },
-    { x: 21.6, y: 13.85, indices: [] as number[], roots: new Set<number>(), zTotal: 0, pieces: 0 },
-  ];
-  for (const [component, piece] of pieces) {
-    const center = piece.min.clone().add(piece.max).multiplyScalar(0.5);
-    const size = piece.max.clone().sub(piece.min);
-    if (size.x < 6.5 || size.x > 9 || size.y < 6.5 || size.y > 9 || size.z > 0.55 || center.z > -25.4 || center.z < -27.2) continue;
-    const hub = hubs.find((candidate) => Math.abs(center.x - candidate.x) < 1.5 && Math.abs(center.y - candidate.y) < 1.5);
-    if (!hub) continue;
-    hub.indices.push(...piece.indices);
-    hub.roots.add(component);
-    hub.zTotal += center.z;
-    hub.pieces += 1;
-  }
-  const movingFaces = new Set<number>();
-  for (const hub of hubs) for (const rootIndex of hub.roots) movingFaces.add(rootIndex);
-  if (hubs.some(hub=>!hub.pieces)) return [] as THREE.Object3D[];
-  const baseIndices: number[] = [];
-  for (let offset = 0; offset < source.length; offset += 3) {
-    if (movingFaces.has(find(source[offset]))) continue;
-    baseIndices.push(source[offset], source[offset + 1], source[offset + 2]);
-  }
-  geometry.setIndex(new THREE.BufferAttribute(new Uint32Array(baseIndices), 1));
+  const separated = separateQuadrotorPropellers(position.array, sourceIndex.array);
+  if (!separated) return [] as THREE.Object3D[];
+  geometry.setIndex(new THREE.BufferAttribute(new Uint32Array(separated.bodyIndices), 1));
 
   const pivots: THREE.Object3D[] = [];
-  for (const hub of hubs) {
-    if (!hub.pieces) continue;
-    const center = new THREE.Vector3(hub.x, hub.y, hub.zTotal / hub.pieces);
-    let bladeRadius=0;
-    for(const index of hub.indices){
-      bladeRadius=Math.max(bladeRadius,Math.hypot(position.getX(index)-center.x,position.getY(index)-center.y));
-    }
+  for (const rotor of separated.rotors) {
+    const center = new THREE.Vector3(rotor.center.x, rotor.center.y, rotor.center.z);
     const partGeometry = geometry.clone();
-    partGeometry.setIndex(new THREE.BufferAttribute(new Uint32Array(hub.indices), 1));
+    partGeometry.setIndex(new THREE.BufferAttribute(new Uint32Array(rotor.triangleIndices), 1));
     partGeometry.translate(-center.x, -center.y, -center.z);
     const pivot = new THREE.Group();
     pivot.name = "propeller rotor";
     pivot.position.copy(center);
-    pivot.userData.bladeRadius=bladeRadius;
+    pivot.userData.bladeRadius=rotor.bladeRadius;
     const propeller = new THREE.Mesh(partGeometry, mesh.material);
     propeller.castShadow = true;
     propeller.receiveShadow = true;
     pivot.add(propeller);
-    addRotorBlur(pivot,bladeRadius,"z");
+    addRotorBlur(pivot,rotor.bladeRadius,rotor.axis);
     mesh.add(pivot);
     pivots.push(pivot);
   }
