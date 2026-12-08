@@ -908,13 +908,25 @@ export function CampusFlight({
         const launchX=campusOverview.x;
         const lapWest=west-5,lapEast=east+5,lapNorth=north-5,lapSouth=south+5;
         flightLimit=Math.max(42,Math.abs(west)+10,Math.abs(east)+10,Math.abs(north)+10,Math.abs(south)+10);
+        // One rounded rectangle, tangent to each straight side. The 7 m
+        // corner radius fits within the 13 m exterior clearance, so even
+        // blended waypoint turns stay outside the mapped building envelope.
+        const radius=7;
+        const lap:THREE.Vector3[]=[];
+        const corner=(x:number,z:number,from:number)=>{
+          for(let i=0;i<=3;i++){
+            const angle=from-i*Math.PI/6;
+            lap.push(new THREE.Vector3(x+radius*Math.cos(angle),altitude,z+radius*Math.sin(angle)));
+          }
+        };
+        corner(lapEast-radius,lapSouth-radius,Math.PI/2);
+        corner(lapEast-radius,lapNorth+radius,0);
+        corner(lapWest+radius,lapNorth+radius,-Math.PI/2);
+        corner(lapWest+radius,lapSouth-radius,-Math.PI);
         surveyRoute.splice(0,surveyRoute.length,
           new THREE.Vector3(launchX,.18,lapSouth),
           new THREE.Vector3(launchX,altitude,lapSouth),
-          new THREE.Vector3(lapEast,altitude,lapSouth),
-          new THREE.Vector3(lapEast,altitude,lapNorth),
-          new THREE.Vector3(lapWest,altitude,lapNorth),
-          new THREE.Vector3(lapWest,altitude,lapSouth),
+          ...lap,
           new THREE.Vector3(launchX,altitude,lapSouth));
         drone.position.copy(surveyRoute[0]);
         // Illustrative low shrubs in a limited strip outside the east facade.
@@ -1550,7 +1562,7 @@ export function CampusFlight({
           if(Math.hypot(velocity.x,velocity.z)>.25){
             const desiredYaw=Math.atan2(-velocity.x,-velocity.z);
             const delta=Math.atan2(Math.sin(desiredYaw-drone.rotation.y),Math.cos(desiredYaw-drone.rotation.y));
-            targetYawRate=THREE.MathUtils.clamp(delta*2,-1.05,1.05);
+            targetYawRate=THREE.MathUtils.clamp(delta*1.6,-.85,.85);
           }
           surveyYawRate=THREE.MathUtils.lerp(surveyYawRate,targetYawRate,1-Math.exp(-4*dt));
           drone.rotation.y+=surveyYawRate*dt;
@@ -1561,8 +1573,8 @@ export function CampusFlight({
         if(!pilotRef.current){
           surveyTiltDemand.copy(surveyAcceleration).addScaledVector(velocity,.32);
           localVelocity.copy(surveyTiltDemand).applyAxisAngle(worldUp,-drone.rotation.y);
-          const pitch=THREE.MathUtils.clamp(Math.atan2(localVelocity.z,9.81),-.35,.35);
-          const roll=THREE.MathUtils.clamp(-Math.atan2(localVelocity.x,9.81),-.35,.35);
+          const pitch=THREE.MathUtils.clamp(Math.atan2(localVelocity.z,9.81),-.20,.20);
+          const roll=THREE.MathUtils.clamp(-Math.atan2(localVelocity.x,9.81),-.20,.20);
           drone.rotation.x=THREE.MathUtils.lerp(drone.rotation.x,pitch,1-Math.exp(-4*dt));
           drone.rotation.z=THREE.MathUtils.lerp(drone.rotation.z,roll,1-Math.exp(-4*dt));
         }
@@ -1765,7 +1777,7 @@ export function CampusFlight({
       } else if (introMode.current) {
         // Follow takeoff, then track the nearest facade from outside the flight lap.
         // Never pull back to a high aerial overview in automatic mode.
-        const blend=mappedReady?THREE.MathUtils.smootherstep(progress,.02,.15):0;
+        const blend=mappedReady?THREE.MathUtils.smootherstep(drone.position.y,1.2,5.5):0;
         const opening=1-THREE.MathUtils.smootherstep(progress,.025,.13);
         // Chase from the actual direction of travel. During vertical segments retain the last heading.
         if(Math.hypot(surveyVelocity.x,surveyVelocity.z)>.4){
@@ -1789,7 +1801,10 @@ export function CampusFlight({
           const facadeX=THREE.MathUtils.clamp(drone.position.x,campusFramingBounds.min.x,campusFramingBounds.max.x);
           const facadeZ=THREE.MathUtils.clamp(drone.position.z,campusFramingBounds.min.z,campusFramingBounds.max.z);
           outwardCamera.set(drone.position.x-facadeX,0,drone.position.z-facadeZ).normalize();
-          cameraGoal.addScaledVector(outwardCamera,7*blend);
+          // Stable exterior view: no chase-heading reversal or camera orbit
+          // after takeoff. Smoothly approach a fixed offset from the aircraft.
+          cameraGoal.x=THREE.MathUtils.lerp(cameraGoal.x,drone.position.x+outwardCamera.x*9,blend);
+          cameraGoal.z=THREE.MathUtils.lerp(cameraGoal.z,drone.position.z+outwardCamera.z*9,blend);
           cameraGoal.y=THREE.MathUtils.lerp(cameraGoal.y,drone.position.y+1.6,blend);
           // Focus between the drone and the facade, retaining both in the shot.
           cinematicLook.x=THREE.MathUtils.lerp(cinematicLook.x,facadeX,.45*blend);
