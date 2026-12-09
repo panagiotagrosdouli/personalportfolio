@@ -40,7 +40,7 @@ export default function Home() {
               <a href="https://github.com/panagiotagrosdouli" target="_blank" rel="noopener noreferrer">GitHub ↗</a>
               <Link href="/contact">Contact ↗</Link>
             </div>
-            <div className="pg-experience-choice"><div><p className="clean-label">ROBOTICS SIMULATION</p><p>Campus flight, LiDAR, SLAM and humanoid interaction.</p></div><WorldLaunch /></div>
+            <div className="pg-experience-choice"><div><p className="clean-label">OPTIONAL · ROBOTICS SIMULATION</p><p>Campus flight, LiDAR, SLAM and humanoid interaction.</p></div><WorldLaunch /></div>
           </div>
           <div className="pg-hero-media">
           
