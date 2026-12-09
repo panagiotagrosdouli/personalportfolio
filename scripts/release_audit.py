@@ -89,9 +89,14 @@ def main() -> int:
                                 page.get_by_role("dialog", name="A journey through robotics").wait_for(state="hidden",timeout=15000)
                                 if page.locator(".pg-campus-render,.pg-robot-canvas canvas").count():
                                     failures.append(f"{engine} {width}: unsolicited WebGL after repeated reduced-motion launches")
-                            if route == "/projects/diploma-thesis/" and page.locator("#results table").count() < 7:
-                                failures.append(f"{engine} {width}: thesis results tables missing")
                             body = page.locator("body").inner_text().lower()
+                            if route in ("/projects/diploma-thesis/", "/projects/safecrossai/"):
+                                removed = ("what the experiments found", "probabilistic model loss", "matched pedestrian analysis", "context ablation · historical protocol audit", "limitations and future work", "next research directions")
+                                if page.locator('#results, #limitations, a[href="#results"], a[href="#limitations"]').count() or any(heading in body for heading in removed):
+                                    failures.append(f"{engine} {width}: removed thesis sections or links are visible")
+                                for section in ("abstract", "methodology", "evaluation"):
+                                    if not page.locator("#"+section).is_visible():
+                                        failures.append(f"{engine} {width}: retained thesis section {section} missing")
                             if any(name in body for name in EXCLUDED_TEXT):
                                 failures.append(f"{engine} {route}: excluded project visible")
                             data = page.evaluate("""() => ({
