@@ -1067,12 +1067,14 @@ export function CampusFlight({
     element.dataset.collisionFrames = "0";
     const rotorParts: RotorPart[] = [];
     let rotorLastFrame = 0;
-    const spinRotors = (now: number, throttle: number) => {
+    const spinRotors = (now: number, throttle: number, physicalMotors?: readonly ReturnType<typeof createRotorMotorState>[]) => {
       const dt = rotorLastFrame ? Math.min(0.25, Math.max(0, (now - rotorLastFrame) / 1000)) : 0;
       rotorLastFrame = now;
       let meanPhase=0,meanSpeed=0;
-      rotorParts.forEach(({ node, axis, direction, motor, blur }) => {
-        stepRotorMotor(motor,throttle,dt);
+      rotorParts.forEach(({ node, axis, direction, motor, blur },index) => {
+        const physical=physicalMotors?.[index];
+        if(physical){motor.phase=physical.phase;motor.angularVelocity=physical.angularVelocity;}
+        else stepRotorMotor(motor,throttle,dt);
         node.rotation[axis] = motor.phase * direction;
         const material=blur.material as THREE.MeshBasicMaterial;
         material.opacity=THREE.MathUtils.clamp(motor.angularVelocity/ROTOR_MAX_ANGULAR_SPEED,0,1)*.24;
@@ -1083,6 +1085,7 @@ export function CampusFlight({
       element.dataset.rotorAngularVelocity=(meanSpeed/Math.max(1,rotorParts.length)).toFixed(2);
       element.dataset.rotorAxes=rotorParts.map(({axis})=>axis).join("");
       element.dataset.rotorDirections=rotorParts.map(({direction})=>direction>0?"+":"-").join("");
+      element.dataset.rotorSpeeds=rotorParts.map(({motor})=>(motor.angularVelocity*60/(2*Math.PI)).toFixed(0)).join(",");
     };
     const disposeRig = (rig: RobotRig) => {
       rig.root.removeFromParent();
@@ -1648,10 +1651,10 @@ export function CampusFlight({
         element.dataset.dronePosition = drone.position.toArray().map((value) => value.toFixed(2)).join(",");
         const velocity=pilotRef.current?pilotVelocity:surveyVelocity;
         if(now-lastHud>250){lastHud=now;setFlightHud(`Altitude ${drone.position.y.toFixed(1)} u · Speed ${velocity.length().toFixed(1)} u/s · Yaw ${THREE.MathUtils.radToDeg(drone.rotation.y).toFixed(0)}°`);}
-        element.dataset.flightController="shared-fixed-step-dynamics";
+        element.dataset.flightController="four-motor-fixed-step-dynamics";
         const rotorRamp = THREE.MathUtils.smootherstep(flightElapsed,0,400);
         const rotorCommand=landed?0:dynamicsInitialized?flightBody.throttle:rotorRamp*Math.sqrt(1/2.15);
-        spinRotors(now,motionAllowed?rotorCommand:0);
+        spinRotors(now,motionAllowed?rotorCommand:0,motionAllowed&&!landed&&flightBody.motorsInitialized?flightBody.motors:undefined);
         if (progress >= 0.48 && modelReady) element.dataset.perceptionPosition = drone.position.toArray().map(value => value.toFixed(2)).join(",");
 
       } else if(landed){
