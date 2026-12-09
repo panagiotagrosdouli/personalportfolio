@@ -20,7 +20,7 @@ import {SURVEY_TARGET_SECONDS,surveyLapLength,timedSurveyCruise} from "@/lib/tim
 import {createSurveyGuidance,resetSurveyLeg,surveyGuidance} from "@/lib/flightTrajectory";
 import {createAerialVoxelMap,insertVoxelReturn} from "@/lib/aerialVoxelMap";
 
-import { createRangeNoise, AERIAL_SENSOR_RANGE, createRotorMotorState, stepRotorMotor, ROTOR_MAX_ANGULAR_SPEED, createQuadrotorDynamicsState, stepQuadrotorDynamics } from "@/lib/dronePhysics";
+import { createRangeNoise, campusWind, AERIAL_SENSOR_RANGE, createRotorMotorState, stepRotorMotor, ROTOR_MAX_ANGULAR_SPEED, createQuadrotorDynamicsState, stepQuadrotorDynamics } from "@/lib/dronePhysics";
 import { SLAM_BEAM_COUNT, walls, lawns, mapToScene, sceneToMap, routeIntersectsFootprint, aerialGroundPrior, createCampusEvidence, recordCampusReturn, type CampusEvidence, type Beam, type Pose } from "@/lib/portfolioSlam";
 
 type RotorPart={node:THREE.Object3D;axis:"y"|"z";direction:number;motor:ReturnType<typeof createRotorMotorState>;blur:THREE.Mesh};
@@ -551,6 +551,18 @@ export function CampusFlight({
     const robot = new THREE.Group();
     robot.visible = false;
     scene.add(robot);
+    // Small local contact occlusion for the mobile robot; it remains visible
+    // when the GPU falls back to cached or disabled dynamic shadow maps.
+    const contactPixels=new Uint8Array(64*64*4);
+    for(let y=0;y<64;y++)for(let x=0;x<64;x++){
+      const radius=Math.hypot((x+0.5-32)/32,(y+0.5-32)/32);
+      const alpha=Math.max(0,1-radius*radius)**2,i=(y*64+x)*4;
+      contactPixels[i]=contactPixels[i+1]=contactPixels[i+2]=0;contactPixels[i+3]=Math.round(255*alpha);
+    }
+    const contactTexture=new THREE.DataTexture(contactPixels,64,64,THREE.RGBAFormat);
+    contactTexture.needsUpdate=true;contactTexture.minFilter=THREE.LinearFilter;contactTexture.magFilter=THREE.LinearFilter;
+    const mobileContact=new THREE.Mesh(new THREE.PlaneGeometry(.88,.82),new THREE.MeshBasicMaterial({map:contactTexture,transparent:true,opacity:.30,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-1}));
+    mobileContact.rotation.x=-Math.PI/2;mobileContact.visible=false;scene.add(mobileContact);
     let modelReady = false;
     let disposed = false;
     let droneLocalBounds: THREE.Box3 | undefined;
@@ -1067,12 +1079,14 @@ export function CampusFlight({
     element.dataset.collisionFrames = "0";
     const rotorParts: RotorPart[] = [];
     let rotorLastFrame = 0;
-    const spinRotors = (now: number, throttle: number) => {
+    const spinRotors = (now: number, throttle: number, physicalMotors?: readonly ReturnType<typeof createRotorMotorState>[]) => {
       const dt = rotorLastFrame ? Math.min(0.25, Math.max(0, (now - rotorLastFrame) / 1000)) : 0;
       rotorLastFrame = now;
       let meanPhase=0,meanSpeed=0;
-      rotorParts.forEach(({ node, axis, direction, motor, blur }) => {
-        stepRotorMotor(motor,throttle,dt);
+      rotorParts.forEach(({ node, axis, direction, motor, blur },index) => {
+        const physical=physicalMotors?.[index];
+        if(physical){motor.phase=physical.phase;motor.angularVelocity=physical.angularVelocity;}
+        else stepRotorMotor(motor,throttle,dt);
         node.rotation[axis] = motor.phase * direction;
         const material=blur.material as THREE.MeshBasicMaterial;
         material.opacity=THREE.MathUtils.clamp(motor.angularVelocity/ROTOR_MAX_ANGULAR_SPEED,0,1)*.24;
@@ -1083,6 +1097,7 @@ export function CampusFlight({
       element.dataset.rotorAngularVelocity=(meanSpeed/Math.max(1,rotorParts.length)).toFixed(2);
       element.dataset.rotorAxes=rotorParts.map(({axis})=>axis).join("");
       element.dataset.rotorDirections=rotorParts.map(({direction})=>direction>0?"+":"-").join("");
+      element.dataset.rotorSpeeds=rotorParts.map(({motor})=>(motor.angularVelocity*60/(2*Math.PI)).toFixed(0)).join(",");
     };
     const disposeRig = (rig: RobotRig) => {
       rig.root.removeFromParent();
@@ -1282,6 +1297,8 @@ export function CampusFlight({
     }, { threshold: [0.25, 0.5, 0.75] });
     chapterNodes.forEach((node) => chapterObserver.observe(node));
     const cameraGoal = new THREE.Vector3(0, 3.8, 11);
+    const gimbalOffset=new THREE.Vector3(),gimbalLook=new THREE.Vector3();
+    const gimbalHeading=new THREE.Quaternion();let onboardActive=false;
     const campusOverview=new THREE.Vector3();
     const campusFramingBounds=new THREE.Box3();
     const projectedCorner=new THREE.Vector3();
@@ -1398,7 +1415,8 @@ export function CampusFlight({
       dynamicsInitialized=true;
       flightBody.position={x:drone.position.x,y:drone.position.y,z:drone.position.z};
       flightBody.yaw=drone.rotation.y;flightBody.pitch=drone.rotation.x;flightBody.roll=-drone.rotation.z;
-      flightBody.motor.angularVelocity=ROTOR_MAX_ANGULAR_SPEED*Math.sqrt(1/2.15);
+      // Motors spool from rest while the aircraft is constrained by ground contact.
+      flightBody.motor.angularVelocity=0;
     };
     const stopDynamics=()=>{
       flightBody.position={x:drone.position.x,y:drone.position.y,z:drone.position.z};
@@ -1578,7 +1596,7 @@ export function CampusFlight({
               const control=surveyGuidance(guidance,surveyRoute,flightBody.position,flightBody.velocity,flightBody.yaw,surveyCruise,surveyStep);
               surveyIndex=guidance.index;
               if(surveyIndex>=surveyRoute.length)break;
-              stepQuadrotorDynamics(flightBody,{forward:0,right:0,climb:0,yaw:0,...control},surveyStep);
+              stepQuadrotorDynamics(flightBody,{forward:0,right:0,climb:0,yaw:0,...control,environment:{wind:campusWind(flightBody.position,flightBody.simulationTime),groundHeight:.18}},surveyStep);
               if(flightBody.position.y<.18){flightBody.position.y=.18;flightBody.velocity.y=Math.max(0,flightBody.velocity.y);}
               pilotCandidate.set(flightBody.position.x,flightBody.position.y,flightBody.position.z);
               if(droneLocalBounds){
@@ -1617,7 +1635,7 @@ export function CampusFlight({
           const forward=Number(keys.has("w")||keys.has("arrowup"))-Number(keys.has("s")||keys.has("arrowdown"));
           const side=Number(keys.has("d"))-Number(keys.has("a"));
           const vertical=Number(keys.has("e"))-Number(keys.has("q"));
-          stepQuadrotorDynamics(flightBody,{forward,right:side,climb:vertical,yaw:Number(keys.has("arrowleft"))-Number(keys.has("arrowright")),brake:keys.has(" ")},dt);
+          stepQuadrotorDynamics(flightBody,{forward,right:side,climb:vertical,yaw:Number(keys.has("arrowleft"))-Number(keys.has("arrowright")),brake:keys.has(" "),environment:{wind:campusWind(flightBody.position,flightBody.simulationTime),groundHeight:.18}},dt);
           if(droneLocalBounds)pilotBounds.copy(droneLocalBounds).translate(drone.position);
           else pilotBounds.setFromCenterAndSize(drone.position,new THREE.Vector3(2,1,2));
           flightBody.position.x=THREE.MathUtils.clamp(flightBody.position.x,-flightLimit,flightLimit);
@@ -1648,10 +1666,12 @@ export function CampusFlight({
         element.dataset.dronePosition = drone.position.toArray().map((value) => value.toFixed(2)).join(",");
         const velocity=pilotRef.current?pilotVelocity:surveyVelocity;
         if(now-lastHud>250){lastHud=now;setFlightHud(`Altitude ${drone.position.y.toFixed(1)} u · Speed ${velocity.length().toFixed(1)} u/s · Yaw ${THREE.MathUtils.radToDeg(drone.rotation.y).toFixed(0)}°`);}
-        element.dataset.flightController="shared-fixed-step-dynamics";
+        element.dataset.flightController="four-motor-fixed-step-dynamics";
+        const wind=campusWind(flightBody.position,flightBody.simulationTime);
+        element.dataset.simulatedWind= Math.hypot(wind.x,wind.y,wind.z).toFixed(3);
         const rotorRamp = THREE.MathUtils.smootherstep(flightElapsed,0,400);
         const rotorCommand=landed?0:dynamicsInitialized?flightBody.throttle:rotorRamp*Math.sqrt(1/2.15);
-        spinRotors(now,motionAllowed?rotorCommand:0);
+        spinRotors(now,motionAllowed?rotorCommand:0,motionAllowed&&!landed&&flightBody.motorsInitialized?flightBody.motors:undefined);
         if (progress >= 0.48 && modelReady) element.dataset.perceptionPosition = drone.position.toArray().map(value => value.toFixed(2)).join(",");
 
       } else if(landed){
@@ -1764,6 +1784,7 @@ export function CampusFlight({
         element.dataset.humanoidYaw = humanoid.root.rotation.y.toFixed(3);
         element.dataset.humanoidAttention = head?.quaternion.toArray().map((value) => value.toFixed(3)).join(",") ?? "untracked";
       }
+      mobileContact.visible=false;
       if (mobileRig) {
         robot.visible = !introMode.current && slamActive && introScene !== 3;
         const seconds = motionAllowed ? (now - ambientStart) / 1000 : 0;
@@ -1788,7 +1809,10 @@ export function CampusFlight({
         robotEuler.set(0, yaw, 0);
         robotQuaternion.setFromEuler(robotEuler);
         robot.quaternion.slerp(robotQuaternion, 1 - Math.exp(-(slamActive ? 12 : 3.4) * dt));
-        if (robot.visible) animateTurtlebot3(mobileRig, seconds, moving, slamActive ? wheelAngles : undefined);
+        if (robot.visible) {
+          animateTurtlebot3(mobileRig, seconds, moving, slamActive ? wheelAngles : undefined);
+          mobileContact.position.set(robot.position.x,.052,robot.position.z);mobileContact.visible=showSlamLab;
+        }
       }
 
       pointCloud.visible = introMode.current && (progress>=.12||pilotRef.current);
@@ -1854,20 +1878,38 @@ export function CampusFlight({
           if(camera.far<requiredFar){camera.far=requiredFar;camera.updateProjectionMatrix();}
           cameraGoal.set(campusOverview.x,campusOverview.y+distance,campusOverview.z+.01);
         }else if(mode==="top"||mode==="campus")cameraGoal.set(drone.position.x,drone.position.y+Math.max(15,mappedReady?flightLimit*.85:15),drone.position.z+.01);
-        else if(mode==="onboard")cameraGoal.set(drone.position.x,drone.position.y+.35,drone.position.z);
+        else if(mode==="onboard"){
+          // Camera mount follows body translation; a stabilized horizon does
+          // not inherit full roll/pitch from the vehicle.
+          gimbalOffset.set(0,.35,-.18).applyQuaternion(drone.quaternion);
+          cameraGoal.copy(drone.position).add(gimbalOffset);
+        }
         else {
           const pitch=mode==="free"?freeOrbit.current.pitch:0.42;
           const radius=mode==="third"?4.5:8;
           cameraGoal.set(drone.position.x+Math.cos(pilotOrbit)*radius*Math.cos(pitch),drone.position.y+radius*Math.sin(pitch),drone.position.z+Math.sin(pilotOrbit)*radius*Math.cos(pitch));
         }
-        if(cameraClear(cameraGoal))camera.position.lerp(cameraGoal,1-Math.exp(-5*dt));
-        if(mode==="onboard")camera.lookAt(drone.position.x-Math.sin(pilotYaw)*10,drone.position.y-.8,drone.position.z-Math.cos(pilotYaw)*10);
-        else if(mode==="campus"&&mappedReady)camera.lookAt(campusOverview);
-        else camera.lookAt(drone.position.x,drone.position.y,drone.position.z);
+        if(cameraClear(cameraGoal)){
+          if(mode==="onboard"&&onboardActive)camera.position.copy(cameraGoal);
+          else camera.position.lerp(cameraGoal,1-Math.exp(-5*dt));
+        }
+        if(mode==="onboard"){
+          gimbalLook.set(camera.position.x-Math.sin(pilotYaw)*10,camera.position.y-1,camera.position.z-Math.cos(pilotYaw)*10);
+          camera.lookAt(gimbalLook);
+          if(!onboardActive)gimbalHeading.copy(camera.quaternion);
+          else gimbalHeading.slerp(camera.quaternion,1-Math.exp(-8*cameraDt));
+          camera.quaternion.copy(gimbalHeading);onboardActive=true;
+        }
+        else {
+          onboardActive=false;
+          if(mode==="campus"&&mappedReady)camera.lookAt(campusOverview);
+          else camera.lookAt(drone.position.x,drone.position.y,drone.position.z);
+        }
         element.dataset.flightCamera=mode==="campus"&&mappedReady?"campus-overview":mode;
         element.closest(".pg-campus-flight")?.setAttribute("data-camera-composition",mode==="campus"&&mappedReady?"campus-overview":"aircraft-follow");
         element.dataset.flightControl="manual";
       } else if (introMode.current) {
+        onboardActive=false;
         // Follow takeoff, then track the nearest facade from outside the flight lap.
         // Never pull back to a high aerial overview in automatic mode.
         const blend=mappedReady?THREE.MathUtils.smootherstep(drone.position.y,1.2,5.5):0;
@@ -2033,7 +2075,7 @@ export function CampusFlight({
       element.dataset.droneCollision = droneCollision;
       element.dataset.cameraCollision = cameraCollision;
       element.dataset.collisionFrames = String(collisionFrames);
-      renderer.shadowMap.needsUpdate = renderer.shadowMap.enabled&&now-lastShadowUpdate>=(reducedResolution?4000:350);
+      renderer.shadowMap.needsUpdate = renderer.shadowMap.enabled&&now-lastShadowUpdate>=(reducedResolution?4000:120);
       if(renderer.shadowMap.needsUpdate)lastShadowUpdate=now;
       if(introMode.current&&mappedReady&&element.dataset.flightCamera==="campus-overview"){
         camera.updateMatrixWorld(true);
@@ -2128,7 +2170,7 @@ export function CampusFlight({
         <span ref={storyMarker}>01 / THE BEGINNING</span>
         <strong ref={storyTitle}>Every journey begins somewhere.</strong>
         <p ref={storyText} aria-live="polite">Mine began at Democritus University of Thrace (DUTH), where I studied Electrical and Computer Engineering at the Kimmeria campus in Xanthi, Greece.</p>
-        <small>ECE buildings A &amp; B only · mapped footprint where available · approximate heights · kinematic flight · finite-range synthetic LiDAR with illustrative range noise</small>
+        <small>ECE buildings A &amp; B only · mapped footprint where available · approximate heights · four-motor simulated flight · finite-range synthetic LiDAR</small>
       </div>
       {intro && <dialog ref={referenceDialog} aria-labelledby="campus-reference-title" onClose={()=>flightKeys.current.clear()} style={{width:"min(92vw, 900px)",maxHeight:"86dvh",overflow:"auto",background:"#f5f4ef",color:"#222",border:"1px solid #aaa",borderRadius:8,padding:20}}>
         <button type="button" onClick={()=>referenceDialog.current?.close()} style={{float:"right"}}>Return to simulation</button>

@@ -135,6 +135,33 @@ export function noisyScan(p: Pose, random: () => number, sigma = 1.2): Beam[] {
   });
 }
 
+
+/** Dropped samples are absent, never interpreted as free rays. The
+ * range-dependent variance and quantization are illustrative. */
+export function acquireLidar(p:Pose,random:()=>number,sigma=1.2,dropout=.012):Beam[]{
+ const beams:Beam[]=[];
+ for(const b of scan(p)){
+  if(random()<dropout)continue;
+  if(!b.hit){beams.push(b);continue;}
+  const z=Math.sqrt(-2*Math.log(Math.max(1e-12,random())))*Math.cos(2*Math.PI*random());
+  const spread=sigma*Math.sqrt(1+.5*(b.r/RANGE)**2);
+  const r=Math.max(0,Math.min(RANGE,Math.round((b.r+spread*z)*4)/4));
+  beams.push({...b,r,hit:r<RANGE});
+ }
+ return beams;
+}
+export function createWheelEncoder(){return {left:0,right:0,leftTicks:0,rightTicks:0};}
+export function measureWheelEncoder(encoder:ReturnType<typeof createWheelEncoder>,distance:number,turn:number){
+ // Cumulative rounding avoids systematic stepwise loss.
+ const radius=.17,separation=.72,tick=2*Math.PI/4096;
+ const w=wheelTravel(distance*SCENE_SCALE,turn,radius,separation);
+ encoder.left+=w.left;encoder.right+=w.right;
+ const l=Math.round(encoder.left/tick),r=Math.round(encoder.right/tick);
+ const left=(l-encoder.leftTicks)*tick,right=(r-encoder.rightTicks)*tick;
+ encoder.leftTicks=l;encoder.rightTicks=r;
+ return {distance:(left+right)*radius/(2*SCENE_SCALE),turn:(left-right)*radius/separation};
+}
+
 // Shared planar coordinate frame for the sensor world and the 3D laboratory.
 // The local map is expressed in simulation units; the renderer converts to meters.
 export const SCENE_SCALE = 0.012;
@@ -254,14 +281,14 @@ export function aerialGroundPrior(points: ArrayLike<number>, count: number) {
 }
 export function createCourtyardSimulation(seed=2026,rangeSigma=1.2,enableLoopClosure=true,aerialPrior?:Float32Array) {
   const truth:Pose={...route[0],a:-1.2};
-  const filter=createPoseFilter(seed);
+  const filter=createPoseFilter(seed),encoder=createWheelEncoder();
   const random=()=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296;};
   const prefixMap=new Float32Array(NX*NY);
   if(aerialPrior?.length===prefixMap.length)for(let i=0;i<prefixMap.length;i++)if(Number.isFinite(aerialPrior[i]))prefixMap[i]=Math.max(-.18,Math.min(0,aerialPrior[i]));
-  const map=prefixMap.slice(),beams=noisyScan(truth,random,rangeSigma);
+  const map=prefixMap.slice(),beams=acquireLidar(truth,random,rangeSigma);
   integrate(map,truth,beams); // known initial pose, not subsequent ground truth
   return {truth,estimate:{...truth},odometry:{...truth},biasedOdometry:{...truth},rawOdometry:{...truth},truthTrail:[{...truth}] as Pose[],rawTrail:[{...truth}] as Pose[],rawSquaredError:0,
-    scanPose:{...truth},map,beams,random,rangeSigma,enableLoopClosure,prefixMap,filter,graphConstraints:[] as ScanGraphConstraint[],scanHistory:[{pose:{...truth},beams,scan:0}] as Keyframe[],keyframes:[{pose:{...truth},beams,scan:0}] as Keyframe[],loopClosures:0,lastLoopScan:-60,rpeSquared:0,rpeAngleSquared:0,rpeSamples:0,trail:[{...truth}] as Pose[],
+    scanPose:{...truth},map,beams,random,rangeSigma,enableLoopClosure,prefixMap,filter,encoder,graphConstraints:[] as ScanGraphConstraint[],scanHistory:[{pose:{...truth},beams,scan:0}] as Keyframe[],keyframes:[{pose:{...truth},beams,scan:0}] as Keyframe[],loopClosures:0,lastLoopScan:-60,rpeSquared:0,rpeAngleSquared:0,rpeSamples:0,trail:[{...truth}] as Pose[],
     waypoint:1,scans:0,steps:0,time:0,squaredError:0,baselineSquaredError:0,headingSquaredError:0,linearVelocity:0,
     angularVelocity:0,leftWheel:0,rightWheel:0,blockedSteps:0,limited:false,
     scanSupport:0,scanHits:0,observability:0,stalledTicks:0,recoveryTicks:0,recoveryAttempts:0,recoveryTurn:1};
@@ -304,14 +331,15 @@ export function advanceCourtyardSimulation(sim:CourtyardSimulation,command?:Driv
   if(!moved){sim.linearVelocity=0;sim.blockedSteps++;}
   const distance=moved?requestedDistance:0;
   sim.biasedOdometry=advancePose(sim.biasedOdometry,distance*1.045,yawDelta*1.06);
-  sim.rawOdometry=advancePose(sim.rawOdometry,distance*1.012,yawDelta*1.018);
-  sim.odometry=predictPose(sim.filter,sim.odometry,distance*1.012,yawDelta*1.018,simulateGyro(sim.filter,yawDelta,dt),dt);
+  const measuredWheels=measureWheelEncoder(sim.encoder,distance*1.012,yawDelta*1.018);
+  sim.rawOdometry=advancePose(sim.rawOdometry,measuredWheels.distance,measuredWheels.turn);
+  sim.odometry=predictPose(sim.filter,sim.odometry,measuredWheels.distance,measuredWheels.turn,simulateGyro(sim.filter,yawDelta,dt),dt);
   const wheels=wheelTravel(distance*SCENE_SCALE,yawDelta,.17,.72);
   sim.leftWheel+=wheels.left;sim.rightWheel+=wheels.right;
   sim.steps++;sim.time=sim.steps*dt;
   if(sim.steps%SLAM_SCAN_TICKS!==0)return false;
   sim.scanPose={...sim.truth};
-  sim.beams=noisyScan(sim.scanPose,sim.random,sim.rangeSigma);
+  sim.beams=acquireLidar(sim.scanPose,sim.random,sim.rangeSigma);
   const matched=match(sim.map,sim.odometry,sim.beams,sim.scanHistory.at(-1));
   const measured=scanSupport(sim.map,matched,sim.beams);
   sim.estimate=updatePose(sim.filter,sim.odometry,matched,measured.support,scanObservability(sim.map,matched,sim.beams));
