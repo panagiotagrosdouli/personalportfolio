@@ -83,6 +83,7 @@ export function CampusFlight({
   const [flightReady,setFlightReady]=useState(false);
   const [showFlightControls,setShowFlightControls]=useState(false);
   const [flightHud,setFlightHud]=useState("Ready for takeoff");
+  const [recoveryNotice,setRecoveryNotice]=useState("");
   const [sound,setSound]=useState(false);
   const [surfaceMode,setSurfaceMode]=useState(false);
   const [missionControl,setMissionControl]=useState(false);
@@ -96,7 +97,7 @@ export function CampusFlight({
     catch{setSound(false);}
   };
   const chooseFlightCamera=(mode:string)=>{cameraRef.current=mode;setFlightCamera(mode);};
-  const takeControl=()=>{pilotRef.current=true;setPilot(true);flightKeys.current.clear();};
+  const takeControl=()=>{pilotRef.current=true;setPilot(true);setRecoveryNotice("");flightKeys.current.clear();};
   const viewCampus=()=>{takeControl();chooseFlightCamera("campus");};
   const freeOrbit=useRef({yaw:0,pitch:0.45});
   const orbitDrag=useRef<{x:number;y:number}|null>(null);
@@ -1585,6 +1586,9 @@ export function CampusFlight({
     let surveyLength=0;
     let surveyBlocked = false;
     let surveyBlockedTime = 0;
+    let lastMeaningfulProgress=0,lastProgressAt=0;
+    let lastCaptionMeasure=-Infinity,captionTopFraction=1;
+    const captionPanel=element.parentElement?.querySelector<HTMLElement>(".pg-campus-caption");
     let previouslyManual = false;
     let lastFlightFrame = 0;
     let lastRenderFrame = 0;
@@ -1700,6 +1704,12 @@ export function CampusFlight({
           surveyProgress=Math.min(.999,Math.max(surveyProgress,(surveyIndex-1+fraction)/(surveyRoute.length-1)));
         }
         progress=surveyProgress;
+        // Watch only active autonomous simulated time, never hidden-tab or manual time.
+        if(progress>lastMeaningfulProgress+.002||pilotRef.current||!start){lastMeaningfulProgress=progress;lastProgressAt=flightElapsed;}
+        if(start&&!pilotRef.current&&!landed&&progress<.999&&flightElapsed-lastProgressAt>20000){
+          pilotRef.current=true;setPilot(true);setRecoveryNotice("The automatic survey has stopped making progress. Resume it, fly manually, or continue to local mapping.");
+          lastProgressAt=flightElapsed;
+        }
         if(progress>.12)requestMobile();
         if(progress>.35)requestHumanoid();
         element.dataset.flightProgress = progress.toFixed(3);
@@ -1755,7 +1765,7 @@ export function CampusFlight({
               surveyVelocity.set(flightBody.velocity.x,flightBody.velocity.y,flightBody.velocity.z);
               drone.rotation.set(flightBody.pitch,flightBody.yaw,-flightBody.roll);
               pilotYaw=flightBody.yaw;
-              if(surveyBlockedTime>2){pilotRef.current=true;setPilot(true);setFlightHud("Survey blocked · Manual recovery required");surveyBlockedTime=0;}
+              if(surveyBlockedTime>2){pilotRef.current=true;setPilot(true);setRecoveryNotice("The automatic route is obstructed. Resume the survey, fly manually, or continue to local mapping.");surveyBlockedTime=0;}
             }
           }
           const descending=mappedReady&&surveyIndex===surveyRoute.length-1;
@@ -2160,7 +2170,14 @@ export function CampusFlight({
         const chaseHeight=THREE.MathUtils.lerp(2.6,1.35,opening);
         const sideOffset=THREE.MathUtils.lerp(1.6,1.15,opening);
         cameraGoal.set(drone.position.x+cameraHeading.x*chaseDistance+cameraHeading.z*sideOffset,drone.position.y+chaseHeight,drone.position.z+cameraHeading.z*chaseDistance-cameraHeading.x*sideOffset);
-        cinematicLook.set(drone.position.x,drone.position.y-(camera.aspect<.8?1.05:.65),drone.position.z);
+        // Reserve the caption's actual screen area on compact displays.
+        if(now-lastCaptionMeasure>250){
+          lastCaptionMeasure=now;
+          const panel=captionPanel?.getBoundingClientRect(),viewport=element.getBoundingClientRect();
+          captionTopFraction=panel&&viewport.height>0?THREE.MathUtils.clamp((panel.top-viewport.top)/viewport.height,.25,1):1;
+        }
+        const mobileOffset=camera.aspect<.8?THREE.MathUtils.clamp((.62-captionTopFraction)*5+1.05,1.05,2.1):.65;
+        cinematicLook.set(drone.position.x,drone.position.y-mobileOffset,drone.position.z);
         if(blend>0){
           // Use the nearest point of the mapped bounds rather than a radial
           // vector to the campus centre. This stays nearly normal to each facade.
@@ -2327,6 +2344,7 @@ export function CampusFlight({
           if(angle>maxAngle)camera.quaternion.slerp(previousRenderedOrientation,1-maxAngle/angle);
         }
       }
+      element.dataset.flightCameraRecovery="false";
       if(introMode.current&&drone.visible&&droneLocalBounds){
         flightSubject.copy(drone.position);flightSubject.y+=.23;
         const isFramed=()=>{
@@ -2345,6 +2363,7 @@ export function CampusFlight({
         // Keep manual/onboard/overview cameras intentional. Automatic framing
         // may recover when the building blocks the view or bounded yaw lags.
         if(!pilotRef.current&&(!sight||!framed)){
+          element.dataset.flightCameraRecovery="true";
           camera.lookAt(cinematicTarget);
           framed=isFramed();
           if(!sight||!framed){
@@ -2555,6 +2574,7 @@ export function CampusFlight({
       </dialog>}
       {intro&&flightReady&&timeScale>1&&!pilot&&<button type="button" className="pg-preview-flight-controls" aria-expanded={showFlightControls} onClick={()=>setShowFlightControls(v=>!v)}>{showFlightControls?"Hide flight controls":"Flight controls"}</button>}
       {intro && flightReady && (timeScale<=1||pilot||showFlightControls) && <aside className="pg-flight-console" aria-label="Drone flight controls">
+        {recoveryNotice&&<p role="status">{recoveryNotice}</p>}
         <button type="button" onClick={()=>{flightKeys.current.clear();referenceDialog.current?.showModal();}}>Environment references</button>
         <button type="button" aria-pressed={sound} onClick={toggleSound}>{sound?"Mute rotor audio":"Enable rotor audio"}</button>
         <button type="button" aria-pressed={cinematic} onClick={()=>{cinematicRef.current=!cinematicRef.current;setCinematic(cinematicRef.current);}}>{cinematic?"Balanced graphics":"Enable cinematic graphics"}</button>
@@ -2564,7 +2584,7 @@ export function CampusFlight({
         <MissionControl enabled={missionControl}/>
         {!pilot ? <button type="button" onClick={takeControl}>Explore campus · Fly the drone</button> : <>
           <strong>MANUAL FLIGHT</strong><span aria-live="off">{flightHud}</span>
-          <button type="button" onClick={()=>{flightKeys.current.clear();pilotRef.current=false;setPilot(false);}}>Resume autonomous survey</button>
+          <button type="button" onClick={()=>{flightKeys.current.clear();pilotRef.current=false;setPilot(false);setRecoveryNotice("");}}>Resume autonomous survey</button>
           <div className="pg-flight-views">{["follow","third","orbit","top","onboard","front","rear","left","right","free"].map(mode=><button type="button" key={mode} aria-pressed={flightCamera===mode} onClick={()=>chooseFlightCamera(mode)}>{mode[0].toUpperCase()+mode.slice(1)}</button>)}</div>
           {flightCamera==="free" && <button type="button" aria-label="Rotate drone camera with arrow keys or drag" onKeyDown={event=>{const delta:Record<string,[number,number]>={ArrowLeft:[-.15,0],ArrowRight:[.15,0],ArrowUp:[0,.12],ArrowDown:[0,-.12]};if(!delta[event.key])return;event.preventDefault();event.stopPropagation();freeOrbit.current.yaw+=delta[event.key][0];freeOrbit.current.pitch=THREE.MathUtils.clamp(freeOrbit.current.pitch+delta[event.key][1],.1,1.4);}} onPointerDown={event=>{event.currentTarget.setPointerCapture(event.pointerId);orbitDrag.current={x:event.clientX,y:event.clientY};}} onPointerMove={event=>{if(!orbitDrag.current)return;freeOrbit.current.yaw+=(event.clientX-orbitDrag.current.x)*.012;freeOrbit.current.pitch=THREE.MathUtils.clamp(freeOrbit.current.pitch+(event.clientY-orbitDrag.current.y)*.008,.1,1.4);orbitDrag.current={x:event.clientX,y:event.clientY};}} onPointerUp={()=>{orbitDrag.current=null;}} onPointerCancel={()=>{orbitDrag.current=null;}} onLostPointerCapture={()=>{orbitDrag.current=null;}}>Rotate camera ↔</button>}
           <div className="pg-flight-pad">{[["w","Forward"],["a","Left"],["s","Back"],["d","Right"],["e","Ascend"],["q","Descend"],["arrowleft","Yaw left"],["arrowright","Yaw right"],[" ","Brake"]].map(([key,label])=><button type="button" key={key} onPointerDown={event=>{event.currentTarget.setPointerCapture(event.pointerId);flightKeys.current.add(key);}} onPointerUp={()=>flightKeys.current.delete(key)} onPointerCancel={()=>flightKeys.current.delete(key)} onLostPointerCapture={()=>flightKeys.current.delete(key)}>{label}</button>)}</div>
