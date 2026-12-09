@@ -6,6 +6,7 @@ import {retrievePortfolioTopic} from "@/lib/portfolioGuide";
 import * as THREE from "three";
 import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
 import {createAndroid,animateAndroid} from "@/lib/androidModel";
+import {wordJawEnvelope} from "@/lib/speechArticulation";
 
 function disposeScene(scene: THREE.Scene) {
   const geometries = new Set<THREE.BufferGeometry>();
@@ -25,7 +26,7 @@ export function PortfolioRobot() {
   const [unavailable, setUnavailable] = useState(false);
   const waveRequest = useRef(0);
   const speaking = useRef(false);
-  const speechBeat = useRef(0);
+  const speechWord = useRef({word:"",at:-Infinity});
   const speechSession = useRef(0);
   const guideOpen = useRef(false);
   const [guide, setGuide] = useState(false);
@@ -63,7 +64,9 @@ export function PortfolioRobot() {
     if (!("speechSynthesis" in window)) return;
     if (voice) { stopVoice(); return; }
     window.speechSynthesis.cancel();
-    const utterance = new SpeechSynthesisUtterance(answer?.body??messages[message].body);
+    const messageText=answer?.body??messages[message].body;
+    speechWord.current={word:"",at:-Infinity};
+    const utterance = new SpeechSynthesisUtterance(messageText);
     utterance.lang = "en-US";
     utterance.rate = 0.92;
     const voices = window.speechSynthesis.getVoices();
@@ -71,7 +74,7 @@ export function PortfolioRobot() {
     if (preferred) utterance.voice = preferred;
     const session = ++speechSession.current;
     utterance.onstart = () => { if (session === speechSession.current) speaking.current = true; };
-    utterance.onboundary = () => { if (session === speechSession.current) speechBeat.current += 1; };
+    utterance.onboundary = event => { if (session === speechSession.current&&event.name==="word") speechWord.current={word:messageText.slice(event.charIndex).match(/^\S+/)?.[0]??"",at:performance.now()}; };
     utterance.onend = utterance.onerror = () => { if (session === speechSession.current) { speaking.current = false; setVoice(false); } };
     setVoice(true);
     window.speechSynthesis.speak(utterance);
@@ -198,7 +201,7 @@ export function PortfolioRobot() {
     const draw=(milliseconds:number)=>{
       frame=0;
       if(!visible||document.hidden||cinematic)return;
-      const interval=speaking.current||guideOpen.current||proximity>.15?16:33;
+      const interval=reducedMotion.matches?200:speaking.current||guideOpen.current||proximity>.15?16:50;
       if(previous&&milliseconds-previous<interval-1){schedule();return;}
       const dt=Math.min(.1,previous?(milliseconds-previous)/1000:1/60);
       previous=milliseconds;elapsed+=dt;
@@ -207,8 +210,9 @@ export function PortfolioRobot() {
       const greeting=motion&&elapsed-waveStart<3.8;
       attentionX=THREE.MathUtils.damp(attentionX,pointer.x,5,dt);
       attentionY=THREE.MathUtils.damp(attentionY,pointer.y,5,dt);
-      animateAndroid(robot,motion?elapsed:0,motion?attentionX:0,greeting,motion&&speaking.current,false);
-      if(motion)head.rotateX(attentionY*.10);
+      const word=speechWord.current;
+      const jaw=word.word&&milliseconds-word.at<1200?wordJawEnvelope(word.word,(milliseconds-word.at)/1000):undefined;
+      animateAndroid(robot,motion?elapsed:0,motion?attentionX:0,greeting,motion&&speaking.current,false,jaw,motion?attentionY:0);
       const gaze=["left_eye","right_eye"].map(name=>robot.joints.get(name)!.node.quaternion.y.toFixed(5)).join(";");
       element.dataset.eyeGaze=gaze;
       element.dataset.behavior=greeting?"greeting":speaking.current?"introducing":guideOpen.current?"attentive":"resting";

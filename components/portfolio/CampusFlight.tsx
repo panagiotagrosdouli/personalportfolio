@@ -17,6 +17,8 @@ import {
 } from "@/lib/icubModel";
 import {createAndroid,animateAndroid} from "@/lib/androidModel";
 import {wordJawEnvelope} from "@/lib/speechArticulation";
+import {createCinematicRenderer,type CinematicRenderer} from "@/lib/cinematicRender";
+import {MissionControl} from "./MissionControl";
 import {SURVEY_TARGET_SECONDS,surveyLapLength,timedSurveyCruise} from "@/lib/timedSurvey";
 import {createSurveyGuidance,resetSurveyLeg,surveyGuidance} from "@/lib/flightTrajectory";
 import {createAerialVoxelMap,insertVoxelReturn,buildObservedSurface} from "@/lib/aerialVoxelMap";
@@ -70,6 +72,9 @@ export function CampusFlight({
   const [flightHud,setFlightHud]=useState("Ready for takeoff");
   const [sound,setSound]=useState(false);
   const [surfaceMode,setSurfaceMode]=useState(false);
+  const [missionControl,setMissionControl]=useState(false);
+  const [cinematic,setCinematic]=useState(false);
+  const cinematicRef=useRef(false);
   const surfaceModeRef=useRef(false);
   const audioRef=useRef<RotorAudio|null>(null);
   const toggleSound=()=>{
@@ -1296,6 +1301,8 @@ export function CampusFlight({
     let spokenWord="",wordAt=-Infinity;
     const speechWordListener=(event:Event)=>{spokenWord=(event as CustomEvent<{word:string}>).detail?.word??"";wordAt=performance.now();};
     window.addEventListener("pg-speech-word",speechWordListener);
+    const graphicsListener=(event:Event)=>{cinematicRef.current=Boolean((event as CustomEvent<{enabled:boolean}>).detail?.enabled);setCinematic(cinematicRef.current);};
+    window.addEventListener("pg-cinematic-graphics",graphicsListener);
     const sceneListener = (event: Event) => {
       const sceneIndex = (event as CustomEvent<{ stage: number }>).detail?.stage;
       if (Number.isInteger(sceneIndex)) { introScene = sceneIndex; element.dataset.storyStage = String(sceneIndex); }
@@ -1425,11 +1432,13 @@ export function CampusFlight({
     beams.frustumCulled = false;
     scene.add(beams);
 
+    let cinematicRenderer:CinematicRenderer|undefined,cinematicFailed=false;
     const resize = () => {
       const width = element.clientWidth;
       const height = element.clientHeight;
       if (!width || !height) return;
       renderer.setSize(width, height, false);
+      cinematicRenderer?.resize(width,height);
       camera.aspect = width / height;
       camera.updateProjectionMatrix();
     };
@@ -1712,6 +1721,9 @@ export function CampusFlight({
         if(photoFinished&&modelReady&&(element.dataset.campusGeometry!=="loading"||now-ambientStart>20000)&&!element.dataset.pilotAvailable){element.dataset.pilotAvailable="true";setFlightReady(true);}
         element.dataset.dronePosition = drone.position.toArray().map((value) => value.toFixed(2)).join(",");
         const velocity=pilotRef.current?pilotVelocity:surveyVelocity;
+        element.dataset.flightAltitude=drone.position.y.toFixed(2);
+        element.dataset.flightSpeed=velocity.length().toFixed(2);
+        element.dataset.flightYaw=THREE.MathUtils.radToDeg(drone.rotation.y).toFixed(1);
         if(now-lastHud>250){lastHud=now;setFlightHud(`Altitude ${drone.position.y.toFixed(1)} u · Speed ${velocity.length().toFixed(1)} u/s · Yaw ${THREE.MathUtils.radToDeg(drone.rotation.y).toFixed(0)}°`);}
         element.dataset.flightController="four-motor-fixed-step-dynamics";
         if(aerialEstimate){
@@ -1720,6 +1732,8 @@ export function CampusFlight({
           element.dataset.aerialEstimatedPosition=[p.x,p.y,p.z].map(v=>v.toFixed(3)).join(",");
           element.dataset.aerialPoseError=Math.hypot(p.x-drone.position.x,p.y-drone.position.y,p.z-drone.position.z).toFixed(3);
           element.dataset.aerialGnssUpdates=String(aerialEstimate.gnssUpdates);
+          element.dataset.aerialBarometerUpdates=String(aerialEstimate.barometerUpdates);
+          element.dataset.aerialUncertainty=(2*Math.sqrt(Math.max(...aerialEstimate.covariance.map(p=>p[0])))).toFixed(3);
         }
         const wind=campusWind(flightBody.position,flightBody.simulationTime);
         element.dataset.simulatedWind= Math.hypot(wind.x,wind.y,wind.z).toFixed(3);
@@ -2193,7 +2207,27 @@ export function CampusFlight({
         element.dataset.campusFullyFramed=String(allInFront&&maxX<.95&&maxY<.95);
       }else element.dataset.campusFullyFramed="false";
       audioRef.current?.update(rotorParts.map(({motor})=>motor.angularVelocity*60/(2*Math.PI)),camera.position.distanceTo(drone.position),introMode.current&&drone.visible&&motionAllowed&&!referenceDialog.current?.open&&document.visibilityState==="visible");
-      renderer.render(scene, camera);
+      // Expensive postprocessing is opt-in and disabled on constrained GPUs.
+      // Keep direct rendering for depth-sensitive mapping overlays and sensor frames.
+      const mappingOverlay=pointCloud.visible||surfaceMesh.visible||beams.visible;
+      const effectsAllowed=cinematicRef.current&&motionAllowed&&!reducedResolution&&element.clientWidth>=700&&!cinematicFailed;
+      if(effectsAllowed&&!cinematicRenderer){
+        try{cinematicRenderer=createCinematicRenderer(renderer,scene,camera,element.clientWidth,element.clientHeight);}
+        catch{cinematicFailed=true;}
+      }
+      if(cinematicRenderer&&(!effectsAllowed||cinematicFailed)){cinematicRenderer.dispose();cinematicRenderer=undefined;}
+      if(cinematicRenderer){
+        try{
+          cinematicRenderer.render(dt,portraitActive,Math.max(.2,camera.position.distanceTo(cinematicTarget)),mappingOverlay);
+          element.dataset.cinematicEffects=mappingOverlay?"mapping-safe":portraitActive?"ssao + depth of field":"ssao";
+        }catch{
+          cinematicFailed=true;cinematicRenderer.dispose();cinematicRenderer=undefined;
+          renderer.setRenderTarget(null);renderer.render(scene,camera);element.dataset.cinematicEffects="fallback";
+        }
+      }else{
+        renderer.render(scene, camera);
+        element.dataset.cinematicEffects=cinematicRef.current?(cinematicFailed?"fallback":"adaptive-disabled"):"balanced";
+      }
       element.dataset.cameraPosition=camera.position.toArray().map(v=>v.toFixed(4)).join(",");
       element.dataset.cameraQuaternion=camera.quaternion.toArray().map(v=>v.toFixed(6)).join(",");
       element.dataset.droneQuaternion=drone.quaternion.toArray().map(v=>v.toFixed(6)).join(",");
@@ -2238,6 +2272,7 @@ export function CampusFlight({
       window.removeEventListener("pg-slam-camera-rotate",cameraRotateListener);
       window.removeEventListener("pg-intro-stage", sceneListener);
       window.removeEventListener("pg-speech-word",speechWordListener);
+      window.removeEventListener("pg-cinematic-graphics",graphicsListener);
       document.removeEventListener("visibilitychange", resume);
       document.removeEventListener("visibilitychange",muteWhenHidden);
       audioRef.current?.mute();
@@ -2260,6 +2295,7 @@ export function CampusFlight({
       });
       environmentTexture?.dispose();
       flowTarget.dispose();
+      cinematicRenderer?.dispose();
       renderer.dispose();
       // This renderer owns its canvas. Release its GPU context immediately
       // rather than waiting for GC across repeated Skip/Replay cycles.
@@ -2303,8 +2339,11 @@ export function CampusFlight({
       {intro && flightReady && <aside className="pg-flight-console" aria-label="Drone flight controls">
         <button type="button" onClick={()=>{flightKeys.current.clear();referenceDialog.current?.showModal();}}>Environment references</button>
         <button type="button" aria-pressed={sound} onClick={toggleSound}>{sound?"Mute rotor audio":"Enable rotor audio"}</button>
+        <button type="button" aria-pressed={cinematic} onClick={()=>{cinematicRef.current=!cinematicRef.current;setCinematic(cinematicRef.current);}}>{cinematic?"Balanced graphics":"Enable cinematic graphics"}</button>
+        <button type="button" aria-expanded={missionControl} onClick={()=>setMissionControl(value=>!value)}>{missionControl?"Hide mission control":"Mission control"}</button>
         <button type="button" aria-pressed={surfaceMode} onClick={()=>{surfaceModeRef.current=!surfaceModeRef.current;setSurfaceMode(surfaceModeRef.current);}}>{surfaceMode?"Hide reconstructed surface":"Show reconstructed surface"}</button>
         <button type="button" aria-pressed={pilot&&flightCamera==="campus"} onClick={viewCampus}>ECE buildings A &amp; B · overhead view</button>
+        <MissionControl enabled={missionControl}/>
         {!pilot ? <button type="button" onClick={takeControl}>Explore campus · Fly the drone</button> : <>
           <strong>MANUAL FLIGHT</strong><span aria-live="off">{flightHud}</span>
           <button type="button" onClick={()=>{flightKeys.current.clear();pilotRef.current=false;setPilot(false);}}>Resume autonomous survey</button>

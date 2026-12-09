@@ -46,6 +46,7 @@ export function RobotIntro({initialMode="flight"}:{initialMode?:"flight"|"slam"}
   const [exploring,setExploring]=useState(false);
   const [runtime,setRuntime]=useState({fps:0,uncertainty:0,backend:"main thread"});
   const [engineering, setEngineering] = useState(false);
+  const [enhancedGraphics,setEnhancedGraphics]=useState(false);
   const [cameraMode,setCameraMode]=useState("orbit");
   const cameraDrag=useRef<{x:number;y:number}|null>(null);
   const engineeringRef = useRef(false);
@@ -98,6 +99,7 @@ export function RobotIntro({initialMode="flight"}:{initialMode?:"flight"|"slam"}
     doneAtRef.current=0;
     setSummary(false);
     setEngineering(false);
+    setEnhancedGraphics(false);
     requestAnimationFrame(() => document.getElementById("world-replay")?.focus({preventScroll:true}));
   };
 
@@ -579,6 +581,7 @@ export function RobotIntro({initialMode="flight"}:{initialMode?:"flight"|"slam"}
         <span>SYNTHETIC 2D SLAM · {aerialPriorCells} aerial prior cells · {stats.scans} scans · {stats.cells} observed cells · {exploring?"frontier exploration":`${stats.waypoint}/${route.length-1} waypoints`}</span>
         <div>
           <button type="button" onClick={() => {  setAutomatic(false); engineeringRef.current = !engineeringRef.current; doneAtRef.current = 0; setEngineering(engineeringRef.current); }} aria-expanded={engineering}>{engineering ? "Hide engineering details" : "Engineering details"}</button>
+          {(!automatic||engineering)&&<button type="button" aria-pressed={enhancedGraphics} onClick={()=>{const enabled=!enhancedGraphics;setEnhancedGraphics(enabled);window.dispatchEvent(new CustomEvent("pg-cinematic-graphics",{detail:{enabled}}));}}>{enhancedGraphics?"Balanced graphics":"Cinematic graphics"}</button>}
           {!automatic&&<button type="button" aria-pressed={goalMode} onClick={()=>{if(goalMode){goalRef.current=null;setGoalMode(false);setGoalStatus("");}else{setManualMode(true);setGoalMode(true);setGoalStatus("Click a mapped free point");}}}>{goalMode?"Cancel goal":"Set goal"}</button>}
           {(!automatic||engineering)&&<button type="button" aria-pressed={exploring} onClick={startExploration}>{exploring?"Stop exploration":"Explore unknown space"}</button>}
           <button type="button" onClick={() => setManualMode(!manualRef.current)}>{manual ? "Autonomous demo" : "Drive simulation"}</button>
