@@ -19,7 +19,7 @@ import {createAndroid,animateAndroid} from "@/lib/androidModel";
 import {SURVEY_TARGET_SECONDS,SURVEY_ACCELERATION,surveyLapLength,timedSurveyCruise,timedSurveySpeed} from "@/lib/timedSurvey";
 
 import { createRangeNoise, surveyTargetSpeed, limitVelocityStep, AERIAL_SENSOR_RANGE, createRotorMotorState, stepRotorMotor, ROTOR_MAX_ANGULAR_SPEED, createQuadrotorDynamicsState, stepQuadrotorDynamics } from "@/lib/dronePhysics";
-import { walls, lawns, mapToScene, sceneToMap, routeIntersectsFootprint, aerialGroundPrior, createCampusEvidence, recordCampusReturn, type CampusEvidence, type Beam, type Pose } from "@/lib/portfolioSlam";
+import { SLAM_BEAM_COUNT, walls, lawns, mapToScene, sceneToMap, routeIntersectsFootprint, aerialGroundPrior, createCampusEvidence, recordCampusReturn, type CampusEvidence, type Beam, type Pose } from "@/lib/portfolioSlam";
 
 type RotorPart={node:THREE.Object3D;axis:"y"|"z";direction:number;motor:ReturnType<typeof createRotorMotorState>;blur:THREE.Mesh};
 
@@ -366,7 +366,7 @@ export function CampusFlight({
       slamLab.add(mesh);
     });
     const slamRayGeometry = new THREE.BufferGeometry();
-    const slamRayData = new Float32Array(90*6);
+    const slamRayData = new Float32Array(SLAM_BEAM_COUNT*6);
     slamRayGeometry.setAttribute("position",new THREE.BufferAttribute(slamRayData,3));
     const slamRays = new THREE.LineSegments(slamRayGeometry,new THREE.LineBasicMaterial({color:0x43c9cf,transparent:true,opacity:0.32}));
     slamRays.frustumCulled = false;
@@ -1307,7 +1307,7 @@ export function CampusFlight({
 
     const campusEvidence=createCampusEvidence();
     const maxPoints = 12000;
-    const scanChannels=4, beamsPerScan=24;
+    const scanChannels=4, beamsPerScan=48;
     let scanNumber=0, pointCursor=0, missedReturns=0;
     const measuredPoint=new THREE.Vector3();
     const rangeNoise=createRangeNoise(2026,.035);
@@ -1488,12 +1488,12 @@ export function CampusFlight({
       if (!ambientStart) ambientStart = now;
       const frameMs = lastRenderFrame ? Math.max(0, now - lastRenderFrame) : 16.7;
       lastRenderFrame = now;
-      // Keep the scripted flight on elapsed time when software rendering is slow.
+      // Cap catch-up to keep a single render frame from jumping across the campus.
       // The survey collision check below covers the full swept drone bounds.
       const dt = Math.min(0.20, frameMs / 1000);
       // Automatic survey uses elapsed time with bounded 60 Hz substeps.
       // Keep manual physics and camera damping on their existing short timestep.
-      const surveyDt = Math.min(1.5, frameMs / 1000);
+      const surveyDt = dt;
       const cameraDt=Math.min(.20,frameMs/1000);
       if (frameMs > 50) slowFrames += 1; else slowFrames = Math.max(0, slowFrames - 1);
       if (!reducedResolution && slowFrames >= 3) {
@@ -1531,7 +1531,7 @@ export function CampusFlight({
           start=now;drone.visible=true;element.dataset.droneReady="true";
         }
         if (start && motionAllowed && !pilotRef.current && !referenceDialog.current?.open) {
-          if (lastFlightFrame) flightElapsed += Math.min(1500,Math.max(0, now - lastFlightFrame));
+          if (lastFlightFrame) flightElapsed += Math.min(200,Math.max(0, now - lastFlightFrame));
           lastFlightFrame = now;
         }else lastFlightFrame=0;
         // Continuous, monotonic narrative progress, rather than discrete waypoint jumps.
@@ -1592,7 +1592,7 @@ export function CampusFlight({
                     remaining+=leg;
                   }
                   if(distance<5&&surveyIndex>1&&surveyRoute[surveyIndex].distanceTo(surveyRoute[surveyIndex-1])<5)cornerDistance=0;
-                  if(verticalGate)remaining=distance;
+                  if(!canBlend)remaining=distance;
                   surveyDelta.multiplyScalar(timedSurveySpeed(distance,Math.abs(surveyDelta.y),remaining,surveyCruise,surveyIndex===surveyRoute.length-1,cornerDistance));
                 }else surveyDelta.multiplyScalar(surveyTargetSpeed(distance,canBlend,Math.abs(surveyDelta.y)));
                 surveyPreviousVelocity.copy(surveyVelocity);
@@ -1638,6 +1638,8 @@ export function CampusFlight({
             manualFlight.position.x=drone.position.x;manualFlight.position.y=drone.position.y;manualFlight.position.z=drone.position.z;
             manualFlight.velocity.x=pilotVelocity.x;manualFlight.velocity.y=pilotVelocity.y;manualFlight.velocity.z=pilotVelocity.z;
             manualFlight.yaw=pilotYaw;
+            manualFlight.pitch=drone.rotation.x;manualFlight.roll=-drone.rotation.z;
+            manualFlight.yawRate=surveyYawRate;manualFlight.pitchRate=0;manualFlight.rollRate=0;manualFlight.accumulator=0;
             manualFlight.motor.angularVelocity=rotorParts.reduce((sum,part)=>sum+part.motor.angularVelocity,0)/Math.max(1,rotorParts.length);
           }
           const keys=flightKeys.current;
@@ -1761,11 +1763,11 @@ export function CampusFlight({
       if (slamRays.visible && scanPose) {
         const p = scanPose;
         const start = mapToScene(p.x,p.y);
-        sensorBeams.slice(0,90).forEach((beam,index) => {
+        sensorBeams.slice(0,SLAM_BEAM_COUNT).forEach((beam,index) => {
           const end = mapToScene(p.x+beam.r*Math.cos(p.a+beam.a),p.y+beam.r*Math.sin(p.a+beam.a));
           slamRayData.set([start.x,0.43,start.z,end.x,0.43,end.z],index*6);
         });
-        slamRayGeometry.setDrawRange(0,Math.min(90,sensorBeams.length)*2);
+        slamRayGeometry.setDrawRange(0,Math.min(SLAM_BEAM_COUNT,sensorBeams.length)*2);
         slamRayGeometry.attributes.position.needsUpdate = true;
       }
       element.dataset.slamGeometry = showSlamLab ? "shared-wall-segments" : "inactive";
@@ -1841,12 +1843,12 @@ export function CampusFlight({
         if (robot.visible) animateTurtlebot3(mobileRig, seconds, moving, slamActive ? wheelAngles : undefined);
       }
 
-      pointCloud.visible = introMode.current && (progress>=.43||pilotRef.current);
+      pointCloud.visible = introMode.current && (progress>=.12||pilotRef.current);
       beams.visible = introMode.current && (progress>=.43||pilotRef.current);
       if (!introMode.current) spinRotors(now, ambientDroneFlying && motionAllowed ? 1 : 0);
 
       origin.set(0, 0.24, 0).applyQuaternion(drone.quaternion).add(drone.position);
-      if (introMode.current && modelReady && pointCloud.visible && now - lastScan > (reducedResolution?1200:180) && (motionAllowed || pointCount === 0)) {
+      if (introMode.current && modelReady && pointCloud.visible && now - lastScan > (reducedResolution?600:150) && (motionAllowed || pointCount === 0)) {
         // Raycasting needs current world transforms only when a scan is due.
         scene.updateMatrixWorld(true);
         lastScan = now;
