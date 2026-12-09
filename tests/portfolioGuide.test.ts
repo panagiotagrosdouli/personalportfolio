@@ -14,6 +14,6 @@ import {localizedTopic,quickGuideTopics,topics} from "../lib/portfolioGuide";
 it("localizes documented topics and keeps source destinations identical",()=>{
  for(const topic of topics){const en=localizedTopic(topic,"en"),el=localizedTopic(topic,"el");expect(el.href).toBe(en.href);expect(el.body).not.toBe(en.body);expect(el.body.length).toBeGreaterThan(15);}
  expect(retrievePortfolioTopic("research lab")?.href).toBe("/research#experiment-heading");
- expect(retrievePortfolioTopic("υπολογιστική όραση")?.href).toBe("/projects#vision-title");
+ expect(retrievePortfolioTopic("υπολογιστική όραση")?.href).toBe("/about");
  expect(quickGuideTopics.every(title=>topics.some(t=>t.title===title))).toBe(true);
 });

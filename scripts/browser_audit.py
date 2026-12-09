@@ -173,6 +173,8 @@ def main() -> int:
                             projects = page.locator("section.pg-research-study h2").all_text_contents()
                             if projects != expected[:1]:
                                 failures.append(f"{route} [{width}] unexpected completed research case studies: {projects}")
+                        if route == "/projects/" and page.locator("#vision-title").count():
+                            failures.append(f"{route} [{width}] removed Computer Vision Playground is still rendered")
                         scroll_width = page.evaluate("document.documentElement.scrollWidth")
                         viewport_width = page.evaluate("window.innerWidth")
                         broken_images = page.locator("img").evaluate_all(
