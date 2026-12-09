@@ -2,7 +2,7 @@ import * as THREE from "three";
 import {RoundedBoxGeometry} from "three/addons/geometries/RoundedBoxGeometry.js";
 import type {RobotRig,RobotJoint} from "./icubModel";
 import {batchRigidAndroidMeshes} from "./androidMeshBatch";
-import {balanceSample,DYNAMIC_APPROACH_DURATION} from "./humanoidBalance";
+import {balanceSample,DYNAMIC_APPROACH_DURATION,portraitClockStep} from "./humanoidBalance";
 
 // Original, life-size kinematic android. Geometry is real 3-D, not a billboard.
 // Front is +Z; all articulated groups use anatomical local pivots.
@@ -219,9 +219,9 @@ export function androidDynamicApproachPose(time:number){
 const clocks=new WeakMap<RobotRig,{last:number;start:number;origin:THREE.Vector3;approach:number;gaze:number;head:number;vertical:number;blinkAt:number;blinkIndex:number}>();
 const blinkIntervals=[3.7,5.1,2.9,4.6,6.2,3.3];
 export function animateAndroid(rig:RobotRig,time:number,attention:number,greeting:boolean,speaking=false,approach=false,jawTarget?:number,verticalAttention=0){
- const old=clocks.get(rig),dt=THREE.MathUtils.clamp(time-(old?.last??time-1/60),0,.1);
+ const old=clocks.get(rig),elapsed=portraitClockStep(time-(old?.last??time-1/60)),dt=Math.min(.1,elapsed);
  const origin=old?.origin??rig.root.position.clone();
- const approachTime=approach?Math.min(DYNAMIC_APPROACH_DURATION,(old?.approach??0)+dt):DYNAMIC_APPROACH_DURATION;
+ const approachTime=approach?Math.min(DYNAMIC_APPROACH_DURATION,(old?.approach??0)+elapsed):DYNAMIC_APPROACH_DURATION;
  const walking=approach&&approachTime<DYNAMIC_APPROACH_DURATION;
  const start=greeting&&!walking?(old&&old.start>=0?old.start:time):-1;
  // Fast eyes lead a slower head turn, with bounded small fixation movements.

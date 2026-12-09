@@ -16,6 +16,7 @@ import {
   type RobotRig,
 } from "@/lib/icubModel";
 import {createAndroid,animateAndroid} from "@/lib/androidModel";
+import {DYNAMIC_APPROACH_DURATION,portraitClockStep} from "@/lib/humanoidBalance";
 import {wordJawEnvelope} from "@/lib/speechArticulation";
 import {createCinematicRenderer,type CinematicRenderer} from "@/lib/cinematicRender";
 import {MissionControl} from "./MissionControl";
@@ -1574,7 +1575,7 @@ export function CampusFlight({
     let frame = 0;
     let graphicsLost=false;
     let completed = false;
-    let androidPortraitStart=-1;
+    let androidPortraitStart=-1,androidPortraitClock=0;
     let androidGreetingRendered=false;
     let touchdownTime=0;
     let landed=false;
@@ -1891,11 +1892,13 @@ export function CampusFlight({
 
       const portraitActive=!introMode.current&&slamActive&&introScene===3&&Boolean(humanoid);
       for(const light of [portraitKey,portraitFill,portraitRim])light.visible=portraitActive;
-      if(portraitActive&&androidPortraitStart<0)androidPortraitStart=now;
-      else if(!portraitActive){androidPortraitStart=-1;androidGreetingRendered=false;}
+      if(portraitActive){
+        if(androidPortraitStart<0){androidPortraitStart=now;androidPortraitClock=0;}
+        else if(motionAllowed)androidPortraitClock+=portraitClockStep(frameMs/1000);
+      }else{androidPortraitStart=-1;androidPortraitClock=0;androidGreetingRendered=false;}
       if (humanoid) {
         humanoid.root.visible = portraitActive;
-        const elapsed = start ? (now - start) / 1000 : (now - ambientStart) / 1000;
+        const elapsed = androidPortraitClock;
         const chapterAttention = (activeChapter - 2) * 0.08;
         const greeting = introScene === 3;
         element.dataset.humanoidGreeting = greeting ? "true" : "false";
@@ -2157,8 +2160,8 @@ export function CampusFlight({
         element.dataset.cameraSubject = "humanoid";
         // Keep the entire walking figure in view, then make a gentle portrait
         // dolly after the approach. Vertical framing remains safe on mobile.
-        const portraitAge=androidPortraitStart<0?0:(now-androidPortraitStart)/1000;
-        const close=motionAllowed?THREE.MathUtils.smootherstep(portraitAge,3.8,7.2):0;
+        const portraitAge=androidPortraitClock;
+        const close=motionAllowed?THREE.MathUtils.smootherstep(portraitAge,DYNAMIC_APPROACH_DURATION,DYNAMIC_APPROACH_DURATION+3.4):0;
         const framing=Math.max(1,1.0/Math.max(.5,camera.aspect));
         const radius=THREE.MathUtils.lerp(4.5,2.7,close)*framing;
         cameraGoal.set(humanoid.root.position.x+Math.sin(.55+.16*(1-close))*radius,THREE.MathUtils.lerp(2.05,1.65,close),humanoid.root.position.z+Math.cos(.55+.16*(1-close))*radius);
@@ -2324,6 +2327,7 @@ export function CampusFlight({
       element.dataset.droneQuaternion=drone.quaternion.toArray().map(v=>v.toFixed(6)).join(",");
       element.dataset.frameMs = frameMs.toFixed(1);
       element.dataset.humanoidGreetingComplete=String(portraitActive&&androidGreetingRendered);
+      element.dataset.humanoidPortraitClock=androidPortraitClock.toFixed(3);
       element.dispatchEvent(new CustomEvent('pg-rendered-frame',{bubbles:true}));
       if(now-lastMetricsUpdate>=1000){
         lastMetricsUpdate=now;
