@@ -1,0 +1,52 @@
+import type {Pose} from "./portfolioSlam";
+import {solveLinear} from "./slamRegistration";
+
+export type PoseFilter={covariance:number[][];rng:number;gyroBias:number};
+const wrap=(a:number)=>Math.atan2(Math.sin(a),Math.cos(a));
+const diagonal=(x:number,y:number,a:number)=>[[x,0,0],[0,y,0],[0,0,a]];
+const transpose=(a:number[][])=>a[0].map((_,j)=>a.map(row=>row[j]));
+const multiply=(a:number[][],b:number[][])=>a.map(row=>b[0].map((_,j)=>row.reduce((sum,v,k)=>sum+v*b[k][j],0)));
+const add=(a:number[][],b:number[][])=>a.map((row,i)=>row.map((v,j)=>v+b[i][j]));
+const identity=()=>diagonal(1,1,1);
+export function createPoseFilter(seed:number):PoseFilter{
+ return {covariance:diagonal(.25,.25,.000025),rng:(seed^0x9e3779b9)>>>0,gyroBias:.002};
+}
+function random(filter:PoseFilter){filter.rng=(Math.imul(filter.rng,1664525)+1013904223)>>>0;return (filter.rng+.5)/4294967296;}
+/** Independent illustrative gyroscope measurement. True turn is used only
+ * in this sensor simulator, never supplied to prediction or measurement update. */
+export function simulateGyro(filter:PoseFilter,trueTurn:number,dt:number){
+ const z=Math.sqrt(-2*Math.log(random(filter)))*Math.cos(2*Math.PI*random(filter));
+ return trueTurn+(filter.gyroBias+.025*z)*dt;
+}
+/** SE(2) EKF motion prediction with independent encoder and gyro increments.
+ * Encoder/gyro heading increments are fused by inverse-variance weighting. */
+export function predictPose(filter:PoseFilter,pose:Pose,distance:number,wheelTurn:number,gyroTurn:number,dt:number):Pose{
+ const wheelVar=(.0004+.025*Math.abs(wheelTurn))**2,gyroVar=(.025*dt)**2+.0002**2;
+ const turn=(wheelTurn*gyroVar+gyroTurn*wheelVar)/(wheelVar+gyroVar);
+ const half=turn/2,scale=Math.abs(half)<1e-8?1:Math.sin(half)/half;
+ const dx=distance*scale*Math.cos(pose.a+half),dy=distance*scale*Math.sin(pose.a+half);
+ const f=[[1,0,-dy],[0,1,dx],[0,0,1]];
+ // Process floor accounts for unmodeled wheel slip and correlation in the synthetic world.
+ const translationVar=(.35+.02*Math.abs(distance))**2,angleVar=wheelVar*gyroVar/(wheelVar+gyroVar)+.0007**2;
+ filter.covariance=add(multiply(multiply(f,filter.covariance),transpose(f)),diagonal(translationVar,translationVar,angleVar));
+ return {x:pose.x+dx,y:pose.y+dy,a:pose.a+turn};
+}
+/** Scan matching supplies a pose observation, not ground truth. R increases
+ * in poorly observed scenes. This is an illustrative covariance model. */
+export function updatePose(filter:PoseFilter,prior:Pose,measurement:Pose,support:number,observability:number):Pose{
+ if(support<.04)return {...prior};
+ const sigma=.35+1.4*(1-support)+.7*(1-observability);
+ const sigmaAngle=.003+.005*(1-support);
+ const r=diagonal(sigma*sigma,sigma*sigma,sigmaAngle*sigmaAngle),p=filter.covariance,s=add(p,r);
+ const columns=identity().map(col=>solveLinear(s,col));if(columns.some(c=>!c))return {...prior};
+ const inv=transpose(columns as number[][]),k=multiply(p,inv);
+ const innovation=[measurement.x-prior.x,measurement.y-prior.y,wrap(measurement.a-prior.a)];
+ const correction=k.map(row=>row.reduce((sum,v,j)=>sum+v*innovation[j],0));
+ const ik=identity().map((row,i)=>row.map((v,j)=>v-k[i][j]));
+ filter.covariance=add(multiply(multiply(ik,p),transpose(ik)),multiply(multiply(k,r),transpose(k)));
+ return {x:prior.x+correction[0],y:prior.y+correction[1],a:prior.a+correction[2]};
+}
+export function uncertaintyEllipse(filter:PoseFilter){
+ const p=filter.covariance,xx=Math.max(0,p[0][0]),yy=Math.max(0,p[1][1]),xy=(p[0][1]+p[1][0])/2,d=Math.hypot(xx-yy,2*xy);
+ return {major:2*Math.sqrt(Math.max(0,(xx+yy+d)/2)),minor:2*Math.sqrt(Math.max(0,(xx+yy-d)/2)),angle:.5*Math.atan2(2*xy,xx-yy),heading:2*Math.sqrt(Math.max(0,p[2][2]))};
+}
