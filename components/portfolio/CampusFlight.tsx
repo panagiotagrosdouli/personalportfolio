@@ -1606,11 +1606,11 @@ export function CampusFlight({
     let landed=false;
     let lastStoryChapter=-1;
     const originalFlightStory=[
-      {at:0,label:"01 / THE BEGINNING",title:"Every journey begins somewhere.",text:"Mine began at Democritus University of Thrace (DUTH), where I studied Electrical and Computer Engineering at the Kimmeria campus in Xanthi, Greece."},
-      {at:.20,label:"02 / DISCOVERY",title:"Learning to understand the world.",text:"During my studies, I discovered how mathematics, software and artificial intelligence can help machines perceive and interpret their surroundings."},
-      {at:.43,label:"03 / FROM THEORY TO PRACTICE",title:"Taking engineering into industry.",text:"In 2025, my robotics and computer vision internship at OZZIE Robotics brought academic knowledge into an industrial setting."},
-      {at:.65,label:"04 / A NEW CHAPTER",title:"From university to engineering.",text:"In 2026, I completed my five-year Integrated MEng and diploma thesis on vulnerable road-user trajectory prediction."},
-      {at:.85,label:"05 / PERCEPTION INTO ACTION",title:"The curiosity continues.",text:"The aerial survey returns to its launch point and lands. A ground robot then begins local mapping with its own LiDAR and odometry."}
+      {at:0,label:"01 / THE BEGINNING",title:"Where curiosity became engineering.",text:"My journey began at Democritus University of Thrace (DUTH), where I studied Electrical and Computer Engineering in Xanthi."},
+      {at:.20,label:"02 / DISCOVERY",title:"Teaching machines to perceive.",text:"Robotics, computer vision and artificial intelligence connect perception with intelligent motion."},
+      {at:.43,label:"03 / ENGINEERING IN PRACTICE",title:"Turning knowledge into action.",text:"At OZZIE Robotics in 2025, I worked on computer vision for autonomous delivery robots."},
+      {at:.65,label:"04 / RESEARCH",title:"Understanding motion. Anticipating the future.",text:"My Integrated MEng diploma thesis explores trajectory prediction for vulnerable road users."},
+      {at:.85,label:"05 / THE NEXT CHAPTER",title:"From perception to intelligent motion.",text:"The simulated drone returns and lands before the ground robot begins local SLAM."}
     ];
     let lastHudUpdate=-Infinity,lastStoryScale=-1;
     const motionPreference = window.matchMedia("(prefers-reduced-motion: reduce)");
@@ -2539,8 +2539,8 @@ export function CampusFlight({
       <div className="pg-campus-render" ref={host} />
       <div className="pg-campus-caption">
         <span ref={storyMarker}>01 / THE BEGINNING</span>
-        <strong ref={storyTitle}>Every journey begins somewhere.</strong>
-        <p ref={storyText} aria-live="polite">Mine began at Democritus University of Thrace (DUTH), where I studied Electrical and Computer Engineering at the Kimmeria campus in Xanthi, Greece.</p>
+        <strong ref={storyTitle}>Where curiosity became engineering.</strong>
+        <p ref={storyText} aria-live="polite">My journey began at Democritus University of Thrace (DUTH), where I studied Electrical and Computer Engineering in Xanthi.</p>
         <div className="pg-flight-hud" aria-label="Live synthetic flight telemetry"><span>120 Hz dynamics</span><span>Waypoint <b ref={liveWaypoint}>Preparing</b></span><span>LiDAR <b ref={liveLidar}>Awaiting returns</b></span></div><div className="pg-flight-progress" aria-hidden="true"><span ref={liveProgress}/></div><small>Illustrative campus reconstruction · synthetic sensor data</small>
       </div>
       {intro && <dialog ref={referenceDialog} aria-labelledby="campus-reference-title" onClose={()=>flightKeys.current.clear()} style={{width:"min(92vw, 900px)",maxHeight:"86dvh",overflow:"auto",background:"#f5f4ef",color:"#222",border:"1px solid #aaa",borderRadius:8,padding:20}}>
