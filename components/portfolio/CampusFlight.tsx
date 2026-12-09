@@ -1595,7 +1595,7 @@ export function CampusFlight({
     let graphicsLost=false;
     let completed = false;
     let androidPortraitStart=-1,androidPortraitClock=0;
-    let androidGreetingRendered=false,androidInvitationStart=-1;
+    let androidGreetingRendered=false;
     let touchdownTime=0;
     let landed=false;
     let lastStoryChapter=-1;
@@ -1931,7 +1931,7 @@ export function CampusFlight({
       if(portraitActive){
         if(androidPortraitStart<0){androidPortraitStart=now;androidPortraitClock=0;}
         else if(motionAllowed)androidPortraitClock+=portraitClockStep(frameMs/1000);
-      }else{androidPortraitStart=-1;androidPortraitClock=0;androidGreetingRendered=false;androidInvitationStart=-1;}
+      }else{androidPortraitStart=-1;androidPortraitClock=0;androidGreetingRendered=false;}
       if (humanoid) {
         humanoid.root.visible = portraitActive;
         const elapsed = androidPortraitClock;
@@ -1940,9 +1940,10 @@ export function CampusFlight({
         element.dataset.humanoidGreeting = greeting ? "true" : "false";
         if (humanoid.root.visible) {
           const greetingPhase=!androidGreetingRendered;
-          const invitationTime=androidInvitationStart<0?0:Math.max(0,elapsed-androidInvitationStart);
-          const greetingComplete=animateAndroid(humanoid, elapsed, motionAllowed ? pointerX * 0.65 + chapterAttention : 0, greeting&&greetingPhase, motionAllowed && typeof window.speechSynthesis !== 'undefined' && window.speechSynthesis.speaking && !window.speechSynthesis.paused, motionAllowed,spokenWord&&now-wordAt<1200?wordJawEnvelope(spokenWord,(now-wordAt)/1000):undefined,0,motionAllowed&&!greetingPhase?"present-left":"idle",invitationTime);
-          if(greetingComplete&&!androidGreetingRendered){androidGreetingRendered=true;androidInvitationStart=elapsed;}
+          const speaking=motionAllowed&&typeof window.speechSynthesis!=='undefined'&&window.speechSynthesis.speaking&&!window.speechSynthesis.paused;
+          const greetingComplete=animateAndroid(humanoid, elapsed, motionAllowed ? pointerX*.65+chapterAttention : 0, greeting&&greetingPhase, speaking, motionAllowed,spokenWord&&now-wordAt<1200?wordJawEnvelope(spokenWord,(now-wordAt)/1000):undefined);
+          if(greetingComplete)androidGreetingRendered=true;
+          element.dataset.humanoidBehavior=!motionAllowed?"resting":speaking?"speaking":elapsed<DYNAMIC_APPROACH_DURATION?"approaching":androidGreetingRendered?"attentive":"greeting";
         }
         if(portraitActive){
           const p=humanoid.root.position;

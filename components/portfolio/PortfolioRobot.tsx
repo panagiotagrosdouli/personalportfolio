@@ -27,7 +27,7 @@ function disposeScene(scene: THREE.Scene) {
 export function PortfolioRobot({initialGuide=false}:{initialGuide?:boolean}) {
   const host = useRef<HTMLDivElement>(null);
   const [unavailable, setUnavailable] = useState(false);
-  const actionRequest=useRef<{id:number;action:AndroidGesture|"wave"|"walk"|"reset"}>({id:0,action:"wave"});
+  const actionRequest=useRef<{id:number;action:AndroidGesture|"wave"|"walk"|"reset"}>({id:0,action:"idle"});
   const [language,setLanguage]=useState<GuideLanguage>("en");
   const [vision,setVision]=useState(false);
   const visionRef=useRef(false);
@@ -55,7 +55,7 @@ export function PortfolioRobot({initialGuide=false}:{initialGuide?:boolean}) {
   useEffect(()=>{visionRef.current=vision;requestStaticFrame.current();},[vision]);
   function selectTopic(title:string){
     stopVoice();const match=topics.find(topic=>topic.title===title);
-    setAnswer(match);setQuestion("");requestAction(title==="Curriculum vitae"||title==="About Panagiota"?"present-right":title==="Research interests"||title==="Diploma thesis"?"present-left":"explain");
+    setAnswer(match);setQuestion("");requestAction("nod");
   }
   function changeLanguage(next:GuideLanguage){stopVoice();setLanguage(next);setSpeechStatus("");}
   function stopVoice() {
@@ -65,7 +65,7 @@ export function PortfolioRobot({initialGuide=false}:{initialGuide?:boolean}) {
     setVoice(false);
   }
   function openGuide() {
-    requestAction("wave");
+    requestAction("nod");
     guideOpen.current = true;
     setGuide(true);
   }
@@ -357,7 +357,7 @@ export function PortfolioRobot({initialGuide=false}:{initialGuide?:boolean}) {
           <label htmlFor="pg-guide-question">{text("Ask about my work","Ρώτησε για τη δουλειά μου")}</label><input id="pg-guide-question" value={question} onChange={event=>setQuestion(event.target.value)} placeholder={text("Thesis, CV, SLAM, experience…","Διπλωματική, CV, SLAM, εμπειρία…")} maxLength={240} required/><button type="submit">{text("Ask","Ρώτησε")} ↗</button>
         </form>
         <div className="pg-guide-actions">
-          <button type="button" onClick={()=>{stopVoice();setAnswer(undefined);setMessage(n=>(n+1)%messages.length);requestAction("explain");}}>{text("Next","Επόμενο")} ↗</button>
+          <button type="button" onClick={()=>{stopVoice();setAnswer(undefined);setMessage(n=>(n+1)%messages.length);requestAction("nod");}}>{text("Next","Επόμενο")} ↗</button>
           <button type="button" onClick={listen} disabled={answer===null}>{voice?text("Stop voice","Διακοπή"):text("Listen","Άκουσε")}</button>
         </div>
         {speechStatus&&<p role="status">{speechStatus}</p>}
