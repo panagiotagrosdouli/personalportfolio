@@ -54,3 +54,18 @@ describe("android approach contact",()=>{
   expect(portraitClockStep(NaN)).toBe(0);
  });
 });
+
+import {resetAndroidMotion,type AndroidGesture} from "./androidModel";
+it("keeps optional presentation gestures within joint limits and resets the pose",()=>{
+ const rig=createAndroid();
+ for(const gesture of ["nod","present-left","present-right","explain"] as AndroidGesture[]){
+  for(let i=0;i<180;i++){
+   animateAndroid(rig,i/60,0,false,false,false,undefined,0,gesture,i/60);
+   for(const joint of rig.joints.values()){
+    const angle=2*Math.atan2(new THREE.Vector3(joint.node.quaternion.x,joint.node.quaternion.y,joint.node.quaternion.z).dot(joint.axis),joint.node.quaternion.w);
+    expect(angle).toBeGreaterThanOrEqual(joint.lower-1e-6);expect(angle).toBeLessThanOrEqual(joint.upper+1e-6);
+   }
+  }
+  resetAndroidMotion(rig);expect(rig.root.position.length()).toBe(0);
+ }
+});

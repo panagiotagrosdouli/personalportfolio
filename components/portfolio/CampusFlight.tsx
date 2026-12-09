@@ -72,6 +72,7 @@ export function CampusFlight({
   const storyMarker = useRef<HTMLSpanElement>(null);
   const storyTitle = useRef<HTMLElement>(null);
   const storyText = useRef<HTMLParagraphElement>(null);
+  const liveWaypoint=useRef<HTMLSpanElement>(null),liveLidar=useRef<HTMLSpanElement>(null),liveProgress=useRef<HTMLSpanElement>(null);
   const referenceDialog=useRef<HTMLDialogElement>(null);
   const [pilot,setPilot]=useState(false);
   const pilotRef=useRef(false);
@@ -1588,13 +1589,19 @@ export function CampusFlight({
     let touchdownTime=0;
     let landed=false;
     let lastStoryChapter=-1;
-    const flightStory=[
-      {at:0,label:"01 / THE BEGINNING",title:"Every journey begins somewhere.",text:"Mine began at Democritus University of Thrace (DUTH), where I studied Electrical and Computer Engineering at the Kimmeria campus in Xanthi, Greece."},
-      {at:.20,label:"02 / DISCOVERY",title:"Learning to understand the world.",text:"During my studies, I discovered how mathematics, software and artificial intelligence can help machines perceive and interpret their surroundings."},
-      {at:.43,label:"03 / FROM THEORY TO PRACTICE",title:"Taking engineering into industry.",text:"In 2025, my robotics and computer vision internship at OZZIE Robotics brought academic knowledge into an industrial setting."},
-      {at:.65,label:"04 / A NEW CHAPTER",title:"From university to engineering.",text:"In 2026, I completed my five-year Integrated MEng and diploma thesis on vulnerable road-user trajectory prediction."},
-      {at:.85,label:"05 / PERCEPTION INTO ACTION",title:"The curiosity continues.",text:"The aerial survey returns to its launch point and lands. A ground robot then begins local mapping with its own LiDAR and odometry."}
+    const fastStory=[
+      {at:0,label:"01 / THE BEGINNING",title:"Where curiosity became engineering.",text:"Electrical & Computer Engineering · Democritus University of Thrace (DUTH)."},
+      {at:.33,label:"02 / ENGINEERING IN PRACTICE",title:"Teaching machines to perceive.",text:"Computer vision for autonomous delivery robots · OZZIE Robotics, 2025."},
+      {at:.68,label:"03 / RESEARCH",title:"Understanding motion. Anticipating the future.",text:"Vulnerable road-user trajectory prediction · Integrated MEng, 2026."}
     ];
+    const researchStory=[
+      {at:0,label:"01 / THE BEGINNING",title:"Where curiosity became engineering.",text:"My journey began at Democritus University of Thrace (DUTH), where I studied Electrical and Computer Engineering in Xanthi."},
+      {at:.20,label:"02 / DISCOVERY",title:"Teaching machines to perceive.",text:"Robotics, computer vision and artificial intelligence connect perception with intelligent motion."},
+      {at:.43,label:"03 / ENGINEERING IN PRACTICE",title:"Turning knowledge into action.",text:"At OZZIE Robotics in 2025, I worked on computer vision for autonomous delivery robots."},
+      {at:.65,label:"04 / RESEARCH",title:"Understanding motion. Anticipating the future.",text:"My Integrated MEng diploma thesis explores trajectory prediction for vulnerable road users."},
+      {at:.85,label:"05 / THE NEXT CHAPTER",title:"From perception to intelligent motion.",text:"The simulated drone returns and lands before the ground robot begins local SLAM."}
+    ];
+    let lastHudUpdate=-Infinity,lastStoryScale=-1;
     const motionPreference = window.matchMedia("(prefers-reduced-motion: reduce)");
     let motionAllowed = !motionPreference.matches;
     const resume = () => {
@@ -1687,14 +1694,23 @@ export function CampusFlight({
         element.dataset.storyScene = progress < 0.48 ? "takeoff" : "perception";
         element.dataset.cameraSubject = "drone";
         if (drone.visible && progress < 0.48 && !element.dataset.takeoffPosition) element.dataset.takeoffPosition = drone.position.toArray().map(value => value.toFixed(2)).join(",");
+        const scale=pilotRef.current?1:timeScaleRef.current;
+        const flightStory=scale>1?fastStory:researchStory;
         const chapter=flightStory.reduce((current,item,i)=>progress>=item.at?i:current,0);
-        if(chapter!==lastStoryChapter){
+        if(chapter!==lastStoryChapter||lastStoryScale!==scale){
+          lastStoryScale=scale;
           lastStoryChapter=chapter;
           const story=flightStory[chapter];
           if(storyMarker.current)storyMarker.current.textContent=story.label;
           if(storyTitle.current)storyTitle.current.textContent=story.title;
           if(storyText.current)storyText.current.textContent=story.text;
           element.dataset.narrativeChapter=String(chapter+1);
+          if(motionAllowed)for(const node of [storyMarker.current,storyTitle.current,storyText.current]){node?.getAnimations().forEach(animation=>animation.cancel());node?.animate([{opacity:0,transform:"translateY(5px)"},{opacity:1,transform:"translateY(0)"}],{duration:220,easing:"ease-out"});}
+        }
+        if(now-lastHudUpdate>=200){lastHudUpdate=now;
+          if(liveWaypoint.current)liveWaypoint.current.textContent=start?String(Math.min(surveyIndex-1,surveyRoute.length-1))+"/"+String(surveyRoute.length-1):"Preparing";
+          if(liveLidar.current)liveLidar.current.textContent=pointCount>0?pointCount.toLocaleString("en-US")+" returns":"Awaiting returns";
+          if(liveProgress.current)liveProgress.current.style.width=(100*progress).toFixed(1)+"%";
         }
         if(!pilotRef.current){
           if(previouslyManual){surveyVelocity.copy(pilotVelocity);resetSurveyLeg(guidance,surveyIndex);previouslyManual=false;}
@@ -2448,9 +2464,9 @@ export function CampusFlight({
       <div className="pg-campus-render" ref={host} />
       <div className="pg-campus-caption">
         <span ref={storyMarker}>01 / THE BEGINNING</span>
-        <strong ref={storyTitle}>Every journey begins somewhere.</strong>
-        <p ref={storyText} aria-live="polite">Mine began at Democritus University of Thrace (DUTH), where I studied Electrical and Computer Engineering at the Kimmeria campus in Xanthi, Greece.</p>
-        <small>ECE buildings A &amp; B only · mapped footprint where available · approximate heights · four-motor simulated flight · synthetic IMU/GNSS/barometer and LiDAR</small>
+        <strong ref={storyTitle}>Where curiosity became engineering.</strong>
+        <p ref={storyText} aria-live="polite">Electrical &amp; Computer Engineering · Democritus University of Thrace (DUTH).</p>
+        <div className="pg-flight-hud" aria-label="Live synthetic flight telemetry"><span>120 Hz dynamics</span><span>Waypoint <b ref={liveWaypoint}>Preparing</b></span><span>LiDAR <b ref={liveLidar}>Awaiting returns</b></span></div><div className="pg-flight-progress" aria-hidden="true"><span ref={liveProgress}/></div><small>Illustrative campus reconstruction · synthetic sensor data</small>
       </div>
       {intro && <dialog ref={referenceDialog} aria-labelledby="campus-reference-title" onClose={()=>flightKeys.current.clear()} style={{width:"min(92vw, 900px)",maxHeight:"86dvh",overflow:"auto",background:"#f5f4ef",color:"#222",border:"1px solid #aaa",borderRadius:8,padding:20}}>
         <button type="button" onClick={()=>referenceDialog.current?.close()} style={{float:"right"}}>Return to simulation</button>

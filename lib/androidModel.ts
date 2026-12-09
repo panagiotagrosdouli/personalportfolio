@@ -218,7 +218,9 @@ export function androidDynamicApproachPose(time:number){
 }
 const clocks=new WeakMap<RobotRig,{last:number;start:number;origin:THREE.Vector3;approach:number;gaze:number;head:number;vertical:number;blinkAt:number;blinkIndex:number}>();
 const blinkIntervals=[3.7,5.1,2.9,4.6,6.2,3.3];
-export function animateAndroid(rig:RobotRig,time:number,attention:number,greeting:boolean,speaking=false,approach=false,jawTarget?:number,verticalAttention=0){
+export type AndroidGesture="idle"|"nod"|"present-left"|"present-right"|"explain";
+export function resetAndroidMotion(rig:RobotRig){clocks.delete(rig);rig.root.position.set(0,0,0);for(const j of rig.joints.values())j.node.quaternion.identity();}
+export function animateAndroid(rig:RobotRig,time:number,attention:number,greeting:boolean,speaking=false,approach=false,jawTarget?:number,verticalAttention=0,gesture:AndroidGesture="idle",gestureTime=0){
  const old=clocks.get(rig),elapsed=portraitClockStep(time-(old?.last??time-1/60)),dt=Math.min(.1,elapsed);
  const origin=old?.origin??rig.root.position.clone();
  const approachTime=approach?Math.min(DYNAMIC_APPROACH_DURATION,(old?.approach??0)+elapsed):DYNAMIC_APPROACH_DURATION;
@@ -239,6 +241,14 @@ export function animateAndroid(rig:RobotRig,time:number,attention:number,greetin
  const targets:Record<string,number>={neck_yaw:head*.32,neck_pitch:.015*Math.sin(time*.73)+.01*Math.sin(time*1.2)+vertical*.13,left_eye:eyeTurn+.012,right_eye:eyeTurn-.012,
  r_shoulder_pitch:-.12-.72*wave+.012*Math.sin(time*1.1),r_shoulder_roll:.12+.75*wave,r_elbow:-.18-1.12*wave,r_wrist_pitch:.20*Math.sin(t*5.2-.35)*wave,
  l_shoulder_pitch:-.08,l_shoulder_roll:-.10,l_elbow:-.12};
+ // Presentation gestures use bounded, eased joint targets; never override the walking reference.
+ if(!walking&&!greeting&&gesture!=="idle"){
+  const e=THREE.MathUtils.smootherstep(gestureTime,0,.35)*(1-THREE.MathUtils.smootherstep(gestureTime,2.1,2.8));
+  if(gesture==="nod")targets.neck_pitch+=.13*e*Math.sin(gestureTime*5.2);
+  if(gesture==="present-left"){targets.l_shoulder_pitch=-.28*e;targets.l_shoulder_roll=-.70*e;targets.l_elbow=-.65*e;targets.neck_yaw-=.12*e;}
+  if(gesture==="present-right"){targets.r_shoulder_pitch=-.28*e;targets.r_shoulder_roll=.70*e;targets.r_elbow=-.65*e;targets.neck_yaw+=.12*e;}
+  if(gesture==="explain"){targets.r_shoulder_pitch=-.35*e;targets.l_shoulder_pitch=-.28*e;targets.r_elbow=-.62*e;targets.l_elbow=-.50*e;targets.r_wrist_pitch=.10*e*Math.sin(gestureTime*4);}
+ }
  // Browser speech activity drives an approximate jaw envelope, not phoneme alignment.
  const speechEnvelope=speaking?(jawTarget??(.05+.15*Math.pow(Math.sin(time*11.7),2)*(.55+.45*Math.sin(time*3.1)**2))):0;
  const blinkPhase=time-blinkAt;

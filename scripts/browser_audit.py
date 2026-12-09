@@ -167,12 +167,14 @@ def main() -> int:
                             failures.append(f"{route} [{width}] removed Rosie 600 visualization remains in rendered content")
                         if route == "/research/":
                             headings = page.locator("section.clean-section h2").all_text_contents()
-                            expected = ["Trajectory Prediction of Vulnerable Road Users at Smart Intersections for Road Safety and Autonomous Driving Applications", "Research interests & future directions", "Robotics Lab", "SLAM engineering dashboard"]
+                            expected = ["Trajectory Prediction of Vulnerable Road Users at Smart Intersections for Road Safety and Autonomous Driving Applications", "Research interests & future directions", "SLAM engineering dashboard"]
                             if headings != expected:
-                                failures.append(f"{route} [{width}] research sections differ from the approved V11 content: {headings}")
+                                failures.append(f"{route} [{width}] research sections differ from the approved research content after removal of Robotics Lab: {headings}")
                             projects = page.locator("section.pg-research-study h2").all_text_contents()
                             if projects != expected[:1]:
                                 failures.append(f"{route} [{width}] unexpected completed research case studies: {projects}")
+                        if route == "/projects/" and page.locator("#vision-title").count():
+                            failures.append(f"{route} [{width}] removed Computer Vision Playground is still rendered")
                         scroll_width = page.evaluate("document.documentElement.scrollWidth")
                         viewport_width = page.evaluate("window.innerWidth")
                         broken_images = page.locator("img").evaluate_all(
@@ -843,6 +845,24 @@ def main() -> int:
                     gaze_right = page.locator(".pg-robot-companion").get_attribute("data-eye-gaze")
                     if not gaze_left or gaze_left == gaze_right:
                         failures.append(f"portfolio [{name}] robot pupils did not independently follow cursor: {gaze_left} -> {gaze_right}")
+                    if name == "desktop":
+                        page.get_by_role("button",name="Ask about my work",exact=False).click(timeout=15000)
+                        panel=page.locator("#pg-companion-guide-panel")
+                        panel.get_by_role("button",name="Diploma thesis",exact=True).click()
+                        if "IMPTC" not in panel.inner_text():
+                            failures.append("PG-01 English thesis topic missing source content")
+                        panel.get_by_role("button",name="ΕΛ",exact=True).click()
+                        if "Διπλωματική εργασία" not in panel.inner_text():
+                            failures.append("PG-01 Greek localization missing")
+                        panel.get_by_role("button",name="EN",exact=True).click()
+                        panel.get_by_role("button",name="Close guide",exact=True).click()
+                        page.locator(".pg-robot-actions summary").click()
+                        page.get_by_role("button",name="Nod",exact=True).click()
+                        page.wait_for_function("() => document.querySelector('.pg-robot-canvas')?.dataset.behavior==='nod'",timeout=15000)
+                        page.get_by_role("button",name="Sensor ray",exact=True).click()
+                        page.wait_for_function("() => document.querySelector('.pg-robot-canvas')?.dataset.visionMode==='true' && document.querySelector('.pg-robot-sensor-readout span')?.textContent?.includes('m')",timeout=15000)
+                        page.get_by_role("button",name="Sensor ray",exact=True).click()
+                        page.locator(".pg-robot-actions summary").click()
                     page.screenshot(path=str(TARGET / f"portfolio-home-{name}.png"), full_page=False, animations="disabled")
                     page.locator(".pg-robot-canvas canvas").dispatch_event("webglcontextlost",{"cancelable":True})
                     page.get_by_text("Interactive 3D is unavailable in this browser.").wait_for(state="visible",timeout=10000)

@@ -103,6 +103,11 @@ def main() -> int:
                                 page.get_by_role("dialog", name="A journey through robotics").wait_for(state="visible",timeout=15000)
                                 page.keyboard.press("Escape")
                                 page.get_by_role("dialog", name="A journey through robotics").wait_for(state="hidden",timeout=15000)
+                                # The full mission remains available on the homepage.
+                                page.locator("#world-research").click()
+                                page.get_by_role("dialog", name="A journey through robotics").wait_for(state="visible",timeout=15000)
+                                page.keyboard.press("Escape")
+                                page.get_by_role("dialog", name="A journey through robotics").wait_for(state="hidden",timeout=15000)
                                 # Repeat from the independent entry point after teardown.
                                 page.get_by_role("button",name="Open SLAM simulator",exact=False).click()
                                 page.get_by_role("dialog", name="A journey through robotics").wait_for(state="visible",timeout=15000)
@@ -111,13 +116,10 @@ def main() -> int:
                                 if page.locator(".pg-campus-render,.pg-robot-canvas canvas").count():
                                     failures.append(f"{engine} {width}: unsolicited WebGL after repeated reduced-motion launches")
                             if route == "/research/":
-                                page.wait_for_function("() => document.documentElement.dataset.cinematicIntroReady==='true'", timeout=15000)
                                 if page.locator(".pg-campus-render,.pg-intro-overlay,.pg-reduced-summary").count():
                                     failures.append(f"{engine} {width}: unsolicited research simulation")
-                                page.get_by_role("button", name="Research Simulation · 1×", exact=False).click()
-                                page.get_by_role("dialog", name="A journey through robotics").wait_for(state="visible",timeout=15000)
-                                page.keyboard.press("Escape")
-                                page.get_by_role("dialog", name="A journey through robotics").wait_for(state="hidden",timeout=15000)
+                                if page.locator("#robotics-lab,.pg-lab-grid").count():
+                                    failures.append(f"{engine} {width}: removed Robotics Lab is still visible")
                                 if engine == "chromium" and width == 390:
                                     page.get_by_role("button",name="Open experiment dashboard").click()
                                     page.get_by_role("button",name="Run three seeds").click()

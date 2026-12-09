@@ -5,8 +5,6 @@ import { SiteNav } from "@/components/portfolio/SiteNav";
 import { Footer } from "@/components/portfolio/Footer";
 import { projectMap } from "@/data/projects";
 import { publicThesisSummary } from "@/data/publicThesisSummary";
-import { RoboticsLab } from "@/components/portfolio/RoboticsLab";
-import { ExperienceController } from "@/components/portfolio/ExperienceController";
 import { ResearchExperimentEntry } from "@/components/portfolio/ResearchExperimentEntry";
 
 export const metadata: Metadata = { alternates:{canonical:canonical("research")},
@@ -34,11 +32,9 @@ export default function ResearchPage() {
           <Link className="clean-link mt-5 inline-block" href="/projects/diploma-thesis">Thesis details ↗</Link>
         </section>
         <section className="clean-section" aria-labelledby="directions-heading"><p className="clean-label">FUTURE RESEARCH / PROPOSED DIRECTIONS</p><h2 id="directions-heading" className="font-serif text-3xl font-semibold">Research interests &amp; future directions</h2><p className="mt-4 max-w-3xl text-sm leading-7 text-[var(--clean-muted)]">Potential research directions building on trajectory prediction, robotic perception and autonomous systems. These are interests and open questions, not claims of completed research.</p><div className="practice-grid mt-6"><article><h3>Localization &amp; sensor fusion</h3><p>How can visual, inertial and range observations support robust state estimation under partial observability?</p></article><article><h3>Risk-aware planning</h3><p>How can predictive uncertainty inform safe motion decisions around vulnerable road users?</p></article><article><h3>Cooperative autonomy</h3><p>How can aerial and ground platforms exchange useful mapping information without treating uncertain observations as ground truth?</p></article></div></section>
-        <RoboticsLab />
         <ResearchExperimentEntry />
       </article>
       <Footer />
-      <ExperienceController />
     </main>
   );
 }

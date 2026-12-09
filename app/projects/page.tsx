@@ -3,7 +3,6 @@ import { canonical } from "@/lib/siteMetadata";
 import Image from "next/image";
 import Link from "next/link";
 import { SiteNav } from "@/components/portfolio/SiteNav";
-import { VisionPlayground } from "@/components/portfolio/VisionPlayground";
 import { Footer } from "@/components/portfolio/Footer";
 import { projectMap } from "@/data/projects";
 
@@ -36,7 +35,6 @@ export default function ProjectsPage() {
         </section>
         
         
-        <VisionPlayground />
       </div>
       <Footer />
     </main>
