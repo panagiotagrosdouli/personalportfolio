@@ -15,7 +15,7 @@ export default function ProjectsPage() {
   return (
     <main className="folio clean-portfolio pg-inner">
       <SiteNav />
-      <div className="clean-wrap clean-projects-body">
+      <div id="main-content" tabIndex={-1} className="clean-wrap clean-projects-body">
         <header className="clean-projects-head">
           
           <p className="clean-label pg-edition">02 / SELECTED ENGINEERING</p><h1 className="clean-page-title">Projects</h1>

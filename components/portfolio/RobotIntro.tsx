@@ -28,7 +28,7 @@ function markIntroductionSeen() {
   }
 }
 
-export function RobotIntro({initialMode="flight"}:{initialMode?:"flight"|"slam"|"preview-slam"}) {
+export function RobotIntro({initialMode="flight"}:{initialMode?:"flight"|"slam"|"preview-flight"|"preview-slam"}) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const [active, setActive] = useState(false);
   const [automatic, setAutomatic] = useState(false);
@@ -158,7 +158,7 @@ export function RobotIntro({initialMode="flight"}:{initialMode?:"flight"|"slam"|
     window.addEventListener("pg-open-slam", launchSlam);
     window.addEventListener("pg-launch-world", launch);
     window.addEventListener("pg-replay-intro", launch);
-    const initialFrame=requestAnimationFrame(initialMode==="flight"?launch:launchSlam);
+    const initialFrame=requestAnimationFrame(initialMode==="flight"||initialMode==="preview-flight"?launch:launchSlam);
     return () => {
       cancelAnimationFrame(initialFrame);
       window.removeEventListener("pg-open-slam", launchSlam);
@@ -543,6 +543,11 @@ export function RobotIntro({initialMode="flight"}:{initialMode?:"flight"|"slam"|
       intro={flight}
       onComplete={(prior,evidence) => {
         if (!flightPending.current) return;
+        if(initialMode==="preview-flight"){
+          flightPending.current=false;
+          window.dispatchEvent(new Event("pg-preview-flight-finished"));
+          return;
+        }
         setCampusEvidence(evidence);
         aerialPriorRef.current=prior;setAerialPriorCells(prior?.reduce((n,v)=>n+Number(v!==0),0)??0);
         flightPending.current = false;

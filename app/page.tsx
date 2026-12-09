@@ -21,7 +21,7 @@ export default function Home() {
   return (
     <main className="folio clean-portfolio pg-signature-home">
       <SiteNav />
-      <div className="clean-wrap">
+      <div id="main-content" tabIndex={-1} className="clean-wrap">
         <section id="professional-profile" className="clean-intro cinematic-hero pg-narrative-hero">
           <div className="pg-hero-copy">
             <p className="clean-label pg-edition">ROBOTICS / INTELLIGENT SYSTEMS</p>
