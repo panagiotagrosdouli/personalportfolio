@@ -80,6 +80,7 @@ export function RobotIntro({initialMode="flight"}:{initialMode?:"flight"|"slam"|
   useEffect(() => { playbackScaleRef.current=playbackScale; }, [playbackScale]);
 
   const finish = () => {
+    narrationSession.current+=1;
     explorationRef.current=false;setExploring(false);
     goalRef.current=null;setGoalMode(false);setGoalStatus("");
     flightPending.current = false;
@@ -501,6 +502,10 @@ export function RobotIntro({initialMode="flight"}:{initialMode?:"flight"|"slam"|
     const utterance = new SpeechSynthesisUtterance(message);
     utterance.lang = "en-US";
     utterance.rate = 0.92;
+    const local=window.speechSynthesis.getVoices().filter(v=>v.localService&&v.lang.toLowerCase().startsWith("en"));
+    const preferred=local.find(v=>/natural|premium|enhanced/i.test(v.name))??local[0];
+    if(!preferred){setVoice(false);return;}
+    utterance.voice=preferred;
     utterance.onboundary=event=>{
       if(session!==narrationSession.current||event.name!=="word")return;
       const word=message.slice(event.charIndex).match(/^\S+/)?.[0]??"";
