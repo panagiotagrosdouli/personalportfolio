@@ -1944,7 +1944,7 @@ export function CampusFlight({
           portraitTarget.position.set(p.x,p.y+1.30,p.z);
           portraitFill.position.set(p.x-1.25,p.y+1.55,p.z+1.4);
           portraitRim.position.set(p.x+.15,p.y+1.95,p.z-1.05);
-          portraitKey.intensity=8.5;portraitFill.intensity=2.2;portraitRim.intensity=3.0;
+          portraitKey.intensity=7.2;portraitFill.intensity=2.4;portraitRim.intensity=2.6;
         }
         element.dataset.humanoidLighting=portraitActive?"local-key-fill-rim":"inactive";
         if(portraitActive&&humanoid.root.userData.balanceModel){element.dataset.humanoidBalance=String(humanoid.root.userData.balanceModel);element.dataset.humanoidSupport=String(humanoid.root.userData.support);element.dataset.humanoidZmp=[humanoid.root.userData.zmpX,humanoid.root.userData.zmpZ].map(v=>Number(v).toFixed(4)).join(",");}
@@ -2194,16 +2194,16 @@ export function CampusFlight({
       } else if (slamActive && introScene === 3 && humanoid) {
         element.dataset.storyScene = "humanoid";
         element.dataset.cameraSubject = "humanoid";
-        // Keep the entire walking figure in view, then make a gentle portrait
-        // dolly after the approach. Vertical framing remains safe on mobile.
+        // Keep the entire figure in view through the final greeting. A restrained
+        // dolly preserves the projected click target and space for the bottom caption.
         const portraitAge=androidPortraitClock;
         const close=motionAllowed?THREE.MathUtils.smootherstep(portraitAge,DYNAMIC_APPROACH_DURATION,DYNAMIC_APPROACH_DURATION+3.4):0;
         const framing=Math.max(1,1.0/Math.max(.5,camera.aspect));
-        const radius=THREE.MathUtils.lerp(4.5,2.7,close)*framing;
-        cameraGoal.set(humanoid.root.position.x+Math.sin(.55+.16*(1-close))*radius,THREE.MathUtils.lerp(2.05,1.65,close),humanoid.root.position.z+Math.cos(.55+.16*(1-close))*radius);
+        const radius=THREE.MathUtils.lerp(4.5,3.8,close)*framing;
+        cameraGoal.set(humanoid.root.position.x+Math.sin(.55+.16*(1-close))*radius,THREE.MathUtils.lerp(2.05,1.78,close),humanoid.root.position.z+Math.cos(.55+.16*(1-close))*radius);
         camera.position.lerp(cameraGoal, 1 - Math.exp(-3.1 * dt));
-        cinematicLook.set(humanoid.root.position.x,THREE.MathUtils.lerp(.92,1.27,close),humanoid.root.position.z);
-        element.dataset.humanoidFraming=close>.8?"portrait":"full-body";
+        cinematicLook.set(humanoid.root.position.x,THREE.MathUtils.lerp(.92,1.02,close),humanoid.root.position.z);
+        element.dataset.humanoidFraming="full-body";
         cinematicTarget.lerp(cinematicLook,1-Math.exp(-3.2*dt));camera.lookAt(cinematicTarget);
         sun.intensity += (2.9-sun.intensity)*(1-Math.exp(-2*cameraDt));
       } else if (slamActive && mobileRig) {

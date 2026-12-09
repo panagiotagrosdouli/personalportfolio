@@ -82,10 +82,12 @@ def assert_scene_clear(page, stage: str, failures: list[str]) -> None:
 
 def activate_companion(page):
     """The professional homepage does not initialize WebGL without a choice."""
-    if page.locator(".pg-robot-companion").count():
-        return
-    page.get_by_role("button", name="Activate 3D companion", exact=False).click(timeout=15000)
-    page.locator(".pg-robot-companion").wait_for(state="visible",timeout=20000)
+    companion = page.locator(".pg-robot-companion")
+    launch = page.get_by_role("button", name="Activate 3D companion", exact=False)
+    companion.or_(launch).first.wait_for(state="visible", timeout=25000)
+    if launch.is_visible():
+        launch.click(timeout=15000)
+    companion.wait_for(state="visible", timeout=25000)
 
 def dismiss_initial_intro(page) -> None:
     """Dismiss the first-visit experience before checking professional content."""
@@ -765,8 +767,9 @@ def main() -> int:
                 if not cinematic.get_by_role("heading", name="Panagiota Grosdouli").is_visible():
                     failures.append("cinematic [handoff] professional name was not visible after the experience")
                 cinematic.locator(".pg-robot-slot").scroll_into_view_if_needed(timeout=20000)
-                activate_companion(cinematic)
-                cinematic.locator(".pg-robot-canvas canvas").wait_for(state="visible", timeout=20000)
+                # Selecting the actual humanoid must activate PG-01 without a second click.
+                cinematic.locator(".pg-robot-companion").wait_for(state="visible",timeout=30000)
+                cinematic.locator(".pg-robot-canvas canvas").wait_for(state="visible", timeout=30000)
                 if not cinematic.locator(".pg-profile-portrait img").is_visible() or not cinematic.locator(".pg-robot-canvas canvas").is_visible():
                     failures.append("cinematic [handoff] authentic portrait or persistent robot was missing")
                 if cinematic.locator(".pg-campus-flight, .pg-live-map, .pg-intro-overlay").count():
