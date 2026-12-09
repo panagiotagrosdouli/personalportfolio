@@ -8,8 +8,8 @@ const unit=(v:FlightVector)=>scale(v,1/Math.max(1e-9,length(v)));
 const dot=(a:FlightVector,b:FlightVector)=>a.x*b.x+a.y*b.y+a.z*b.z;
 const clamp=(v:number,lo:number,hi:number)=>Math.max(lo,Math.min(hi,v));
 export function minimumJerkProgress(elapsed:number,duration:number){
- const t=clamp(elapsed/Math.max(1e-6,duration),0,1);
- return {position:t*t*t*(10+t*(-15+6*t)),velocity:30*t*t*(1-t)*(1-t)/duration,acceleration:60*t*(1-t)*(1-2*t)/(duration*duration)};
+ const d=Math.max(1e-6,duration),t=clamp(elapsed/d,0,1);
+ return {position:t*t*t*(10+t*(-15+6*t)),velocity:30*t*t*(1-t)*(1-t)/d,acceleration:60*t*(1-t)*(1-2*t)/(d*d)};
 }
 export type SurveyGuidance={index:number;legElapsed:number;legOrigin:FlightVector|null;legDuration:number};
 export function createSurveyGuidance(index=1):SurveyGuidance{return {index,legElapsed:0,legOrigin:null,legDuration:0};}
@@ -47,7 +47,9 @@ export function surveyGuidance(state:SurveyGuidance,route:readonly FlightVector[
   }
   if(distance<6&&length(leg)<5)cornerDistance=0;
   if(!blend)remaining=distance;
-  const speed=Math.min(SURVEY_MAX_SPEED,timedSurveySpeed(distance,Math.abs(unit(delta).y),remaining,Math.min(cruise,8),i===route.length-1,cornerDistance),!blend?distance*1.35:Infinity);
+  const cornerCap=cornerDistance<Infinity?Math.sqrt(3.2**2+2*1.6*Math.max(0,cornerDistance-2)):Infinity;
+  const stopCap=!blend?Math.sqrt(2*1.6*distance):Infinity;
+  const speed=Math.min(cornerCap,stopCap,SURVEY_MAX_SPEED,timedSurveySpeed(distance,Math.abs(unit(delta).y),remaining,Math.min(cruise,7.5),i===route.length-1,cornerDistance),!blend?distance*.9:Infinity);
   let aim=delta;
   if(blend&&next&&distance<Math.max(2.4,length(velocity)*.5)){
    const t=clamp((Math.max(2.4,length(velocity)*.5)-distance)/Math.max(2.4,length(velocity)*.5),0,1);
