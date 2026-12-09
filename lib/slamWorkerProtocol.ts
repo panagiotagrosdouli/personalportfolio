@@ -1,0 +1,17 @@
+import type {CourtyardSimulation,DriveCommand} from "./portfolioSlam";
+
+export function snapshotSimulation(sim:CourtyardSimulation,scanned:boolean){
+ return {
+  truth:sim.truth,estimate:sim.estimate,odometry:sim.odometry,rawOdometry:sim.rawOdometry,scanPose:sim.scanPose,
+  beams:sim.beams,trail:sim.trail,truthTrail:sim.truthTrail,rawTrail:sim.rawTrail,filter:sim.filter,
+  scans:sim.scans,steps:sim.steps,time:sim.time,waypoint:sim.waypoint,linearVelocity:sim.linearVelocity,angularVelocity:sim.angularVelocity,
+  leftWheel:sim.leftWheel,rightWheel:sim.rightWheel,blockedSteps:sim.blockedSteps,limited:sim.limited,loopClosures:sim.loopClosures,
+  scanSupport:sim.scanSupport,scanHits:sim.scanHits,observability:sim.observability,recoveryAttempts:sim.recoveryAttempts,recoveryTicks:sim.recoveryTicks,
+  squaredError:sim.squaredError,rawSquaredError:sim.rawSquaredError,baselineSquaredError:sim.baselineSquaredError,headingSquaredError:sim.headingSquaredError,
+  rpeSquared:sim.rpeSquared,rpeAngleSquared:sim.rpeAngleSquared,rpeSamples:sim.rpeSamples,
+  map:scanned?sim.map.slice():undefined,
+ };
+}
+export type SimulationBatch={steps:number;command?:DriveCommand};
+export type SlamWorkerRequest={type:"init";prior?:Float32Array}|{type:"advance";batch:SimulationBatch};
+export type SlamWorkerResponse={type:"ready"}|{type:"state";scanned:boolean;snapshot:ReturnType<typeof snapshotSimulation>};
