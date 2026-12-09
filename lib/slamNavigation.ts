@@ -8,7 +8,7 @@ export function planKnownPath(map:Float32Array,start:Goal,goal:Goal):Goal[]{
  const inflation=Math.ceil(30/CELL);
  const cache=new Int8Array(NX*NY).fill(-1);
  const computeFree=(k:number)=>{
-  if(map[k]>-.35)return false;
+  if(map[k]>-.34)return false;
   const x=k%NX,y=Math.floor(k/NX);
   if(x<inflation||y<inflation||x>=NX-inflation||y>=NY-inflation)return false;
   for(let dy=-inflation;dy<=inflation;dy++)for(let dx=-inflation;dx<=inflation;dx++){
@@ -68,7 +68,7 @@ export function planFrontier(map:Float32Array,start:Goal,excluded:readonly Goal[
    }
   }
  }
- const free=(k:number)=>{const x=k%NX,y=Math.floor(k/NX);return map[k]<=-.35&&!blocked[k]&&x>=radius&&x<NX-radius&&y>=radius&&y<NY-radius;};
+ const free=(k:number)=>{const x=k%NX,y=Math.floor(k/NX);return map[k]<=-.34&&!blocked[k]&&x>=radius&&x<NX-radius&&y>=radius&&y<NY-radius;};
  if(!free(source))return;
  const unknown=(x:number,y:number,r:number)=>{
   const l=Math.max(0,x-r),t=Math.max(0,y-r),right=Math.min(NX,x+r+1),bottom=Math.min(NY,y+r+1);
