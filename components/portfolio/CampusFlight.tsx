@@ -19,6 +19,8 @@ import {createAndroid,animateAndroid} from "@/lib/androidModel";
 import {SURVEY_TARGET_SECONDS,surveyLapLength,timedSurveyCruise} from "@/lib/timedSurvey";
 import {createSurveyGuidance,resetSurveyLeg,surveyGuidance} from "@/lib/flightTrajectory";
 import {createAerialVoxelMap,insertVoxelReturn} from "@/lib/aerialVoxelMap";
+import {createRobotMicrotexture} from "@/lib/robotMicrotexture";
+import {createRotorAudio,type RotorAudio} from "@/lib/rotorAudio";
 import {createAerialSensors,createAerialEstimator,sampleAerialSensors,advanceAerialEstimator,estimatedReturn,type AerialSensors,type AerialEstimator} from "@/lib/aerialLocalization";
 
 import { createRangeNoise, campusWind, AERIAL_SENSOR_RANGE, createRotorMotorState, stepRotorMotor, ROTOR_MAX_ANGULAR_SPEED, createQuadrotorDynamicsState, stepQuadrotorDynamics } from "@/lib/dronePhysics";
@@ -64,6 +66,13 @@ export function CampusFlight({
   const flightKeys=useRef(new Set<string>());
   const [flightReady,setFlightReady]=useState(false);
   const [flightHud,setFlightHud]=useState("Ready for takeoff");
+  const [sound,setSound]=useState(false);
+  const audioRef=useRef<RotorAudio|null>(null);
+  const toggleSound=()=>{
+    if(audioRef.current){audioRef.current.close();audioRef.current=null;setSound(false);return;}
+    try{const audio=createRotorAudio();audioRef.current=audio;setSound(true);void audio.context.resume().catch(()=>{if(audioRef.current===audio){audio.close();audioRef.current=null;setSound(false);}});}
+    catch{setSound(false);}
+  };
   const chooseFlightCamera=(mode:string)=>{cameraRef.current=mode;setFlightCamera(mode);};
   const takeControl=()=>{pilotRef.current=true;setPilot(true);flightKeys.current.clear();};
   const viewCampus=()=>{takeControl();chooseFlightCamera("campus");};
@@ -74,6 +83,7 @@ export function CampusFlight({
   useEffect(() => { finish.current = onComplete; }, [onComplete]);
   useEffect(() => { introMode.current = intro; }, [intro]);
   useEffect(() => { if (intro) skipButton.current?.focus(); }, [intro]);
+  useEffect(()=>()=>{audioRef.current?.close();audioRef.current=null;},[]);
 
   useEffect(() => {
     if (!enabled) return;
@@ -1169,12 +1179,13 @@ export function CampusFlight({
     // late model replacement during flight.
     const buildDrone = () => {
       const rig = new THREE.Group();
-      const shell = new THREE.MeshStandardMaterial({color:0xd9dfdf,metalness:.28,roughness:.36});
-      const carbon = new THREE.MeshStandardMaterial({color:0x202a30,metalness:.35,roughness:.56});
+      const paintMaps=createRobotMicrotexture("paint"),carbonMaps=createRobotMicrotexture("carbon",103);
+      const shell = new THREE.MeshPhysicalMaterial({color:0xd9dfdf,metalness:.28,roughness:.78,clearcoat:.45,clearcoatRoughness:.23,...paintMaps,bumpScale:.0015});
+      const carbon = new THREE.MeshPhysicalMaterial({color:0x202a30,metalness:.35,roughness:.92,clearcoat:.22,clearcoatRoughness:.33,...carbonMaps,bumpScale:.0025});
       const metal = new THREE.MeshStandardMaterial({color:0x7d8a91,metalness:.72,roughness:.32});
       const teal = new THREE.MeshStandardMaterial({color:0x168f94,metalness:.42,roughness:.34});
       const led = new THREE.MeshStandardMaterial({color:0x31c8cf,emissive:0x149ca3,emissiveIntensity:.65,roughness:.4});
-      const lens = new THREE.MeshStandardMaterial({color:0x173744,metalness:.6,roughness:.12});
+      const lens = new THREE.MeshPhysicalMaterial({color:0x173744,metalness:.45,roughness:.12,clearcoat:1,clearcoatRoughness:.06});
       const mesh = (g:THREE.BufferGeometry,m:THREE.Material,x:number,y:number,z:number,parent:THREE.Object3D=rig) => {
         const part=new THREE.Mesh(g,m);part.position.set(x,y,z);part.castShadow=true;part.receiveShadow=true;parent.add(part);return part;
       };
@@ -2115,6 +2126,7 @@ export function CampusFlight({
         element.dataset.campusFrameY=maxY.toFixed(3);
         element.dataset.campusFullyFramed=String(allInFront&&maxX<.95&&maxY<.95);
       }else element.dataset.campusFullyFramed="false";
+      audioRef.current?.update(rotorParts.map(({motor})=>motor.angularVelocity*60/(2*Math.PI)),camera.position.distanceTo(drone.position),introMode.current&&drone.visible&&motionAllowed&&!referenceDialog.current?.open&&document.visibilityState==="visible");
       renderer.render(scene, camera);
       element.dataset.cameraPosition=camera.position.toArray().map(v=>v.toFixed(4)).join(",");
       element.dataset.cameraQuaternion=camera.quaternion.toArray().map(v=>v.toFixed(6)).join(",");
@@ -2137,6 +2149,8 @@ export function CampusFlight({
 
     refreshStatic = () => { if (!motionAllowed && document.visibilityState === "visible" && !frame) frame = requestAnimationFrame(draw); };
     frame = requestAnimationFrame(draw);
+    const muteWhenHidden=()=>{if(document.hidden)audioRef.current?.mute();};
+    document.addEventListener("visibilitychange",muteWhenHidden);
     document.addEventListener("visibilitychange", resume);
     return () => {
       disposed = true;
@@ -2158,6 +2172,8 @@ export function CampusFlight({
       window.removeEventListener("pg-slam-camera-rotate",cameraRotateListener);
       window.removeEventListener("pg-intro-stage", sceneListener);
       document.removeEventListener("visibilitychange", resume);
+      document.removeEventListener("visibilitychange",muteWhenHidden);
+      audioRef.current?.mute();
       motionPreference.removeEventListener("change", motionChange);
       cancelAnimationFrame(frame);
       resizeObserver.disconnect();
@@ -2218,6 +2234,7 @@ export function CampusFlight({
       </dialog>}
       {intro && flightReady && <aside className="pg-flight-console" aria-label="Drone flight controls">
         <button type="button" onClick={()=>{flightKeys.current.clear();referenceDialog.current?.showModal();}}>Environment references</button>
+        <button type="button" aria-pressed={sound} onClick={toggleSound}>{sound?"Mute rotor audio":"Enable rotor audio"}</button>
         <button type="button" aria-pressed={pilot&&flightCamera==="campus"} onClick={viewCampus}>ECE buildings A &amp; B · overhead view</button>
         {!pilot ? <button type="button" onClick={takeControl}>Explore campus · Fly the drone</button> : <>
           <strong>MANUAL FLIGHT</strong><span aria-live="off">{flightHud}</span>
