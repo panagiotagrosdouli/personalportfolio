@@ -279,16 +279,36 @@ export function aerialGroundPrior(points: ArrayLike<number>, count: number) {
   }
   return prior;
 }
+// Illustrative differential-drive motor and tyre model. Wheel surface speeds
+// are in map units/s. Independent motor lag, torque-limited acceleration and
+// slip separate encoder rotation from the motion of the body.
+export function createGroundDrive(){return {left:0,right:0,leftSlip:0,rightSlip:0};}
+export function stepGroundDrive(drive:ReturnType<typeof createGroundDrive>,speed:number,turn:number,dt:number){
+ const halfTrack=.72/(2*SCENE_SCALE),limit=300;
+ const clamp=(v:number,lo:number,hi:number)=>Math.max(lo,Math.min(hi,v));
+ const desiredLeft=clamp(speed+halfTrack*turn,-limit,limit),desiredRight=clamp(speed-halfTrack*turn,-limit,limit);
+ const oldLeft=drive.left,oldRight=drive.right;
+ const response=1-Math.exp(-dt/.045),maxStep=620*dt;
+ drive.left+=clamp((desiredLeft-drive.left)*response,-maxStep,maxStep);
+ drive.right+=clamp((desiredRight-drive.right)*response,-maxStep,maxStep);
+ const slip=(v:number,old:number)=>Math.min(.035,.002+.000075*Math.abs(v-old)/Math.max(dt,1e-6)+.000025*Math.abs(v));
+ const targetLeft=slip(drive.left,oldLeft),targetRight=slip(drive.right,oldRight);
+ const blend=1-Math.exp(-dt/.08);
+ drive.leftSlip+=(targetLeft-drive.leftSlip)*blend;drive.rightSlip+=(targetRight-drive.rightSlip)*blend;
+ const left=drive.left*(1-drive.leftSlip),right=drive.right*(1-drive.rightSlip);
+ return {linear:(left+right)/2,angular:(left-right)/(2*halfTrack),encoderDistance:(drive.left+drive.right)*dt/2,encoderTurn:(drive.left-drive.right)*dt/(2*halfTrack)};
+}
+
 export function createCourtyardSimulation(seed=2026,rangeSigma=1.2,enableLoopClosure=true,aerialPrior?:Float32Array) {
   const truth:Pose={...route[0],a:-1.2};
-  const filter=createPoseFilter(seed),encoder=createWheelEncoder();
+  const filter=createPoseFilter(seed),encoder=createWheelEncoder(),drive=createGroundDrive();
   const random=()=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296;};
   const prefixMap=new Float32Array(NX*NY);
   if(aerialPrior?.length===prefixMap.length)for(let i=0;i<prefixMap.length;i++)if(Number.isFinite(aerialPrior[i]))prefixMap[i]=Math.max(-.18,Math.min(0,aerialPrior[i]));
   const map=prefixMap.slice(),beams=acquireLidar(truth,random,rangeSigma);
   integrate(map,truth,beams); // known initial pose, not subsequent ground truth
   return {truth,estimate:{...truth},odometry:{...truth},biasedOdometry:{...truth},rawOdometry:{...truth},truthTrail:[{...truth}] as Pose[],rawTrail:[{...truth}] as Pose[],rawSquaredError:0,
-    scanPose:{...truth},map,beams,random,rangeSigma,enableLoopClosure,prefixMap,filter,encoder,graphConstraints:[] as ScanGraphConstraint[],scanHistory:[{pose:{...truth},beams,scan:0}] as Keyframe[],keyframes:[{pose:{...truth},beams,scan:0}] as Keyframe[],loopClosures:0,lastLoopScan:-60,rpeSquared:0,rpeAngleSquared:0,rpeSamples:0,trail:[{...truth}] as Pose[],
+    scanPose:{...truth},map,beams,random,rangeSigma,enableLoopClosure,prefixMap,filter,encoder,drive,graphConstraints:[] as ScanGraphConstraint[],scanHistory:[{pose:{...truth},beams,scan:0}] as Keyframe[],keyframes:[{pose:{...truth},beams,scan:0}] as Keyframe[],loopClosures:0,lastLoopScan:-60,rpeSquared:0,rpeAngleSquared:0,rpeSamples:0,trail:[{...truth}] as Pose[],
     waypoint:1,scans:0,steps:0,time:0,squaredError:0,baselineSquaredError:0,headingSquaredError:0,linearVelocity:0,
     angularVelocity:0,leftWheel:0,rightWheel:0,blockedSteps:0,limited:false,
     scanSupport:0,scanHits:0,observability:0,stalledTicks:0,recoveryTicks:0,recoveryAttempts:0,recoveryTurn:1};
@@ -322,19 +342,19 @@ export function advanceCourtyardSimulation(sim:CourtyardSimulation,command?:Driv
     if(sim.recoveryTicks>0){speed=0;turn=sim.recoveryTurn*1.5;sim.recoveryTicks--;}
   }else{sim.stalledTicks=0;sim.recoveryTicks=0;}
   sim.limited=Math.abs(speed-requested)>1;
-  sim.linearVelocity+=Math.max(-440*dt,Math.min(440*dt,speed-sim.linearVelocity));
-  sim.angularVelocity+=Math.max(-12*dt,Math.min(12*dt,turn-sim.angularVelocity));
+  const motion=stepGroundDrive(sim.drive,speed,turn,dt);
+  sim.linearVelocity=motion.linear;sim.angularVelocity=motion.angular;
   const yawDelta=sim.angularVelocity*dt,requestedDistance=sim.linearVelocity*dt;
   const next=advancePose(sim.truth,requestedDistance,yawDelta);
   const moved=canMove(next)&&canMove(advancePose(sim.truth,requestedDistance/2,yawDelta/2));
   sim.truth=moved?next:advancePose(sim.truth,0,yawDelta);
-  if(!moved){sim.linearVelocity=0;sim.blockedSteps++;}
+  if(!moved){sim.linearVelocity=0;sim.drive.left=0;sim.drive.right=0;sim.blockedSteps++;}
   const distance=moved?requestedDistance:0;
   sim.biasedOdometry=advancePose(sim.biasedOdometry,distance*1.045,yawDelta*1.06);
-  const measuredWheels=measureWheelEncoder(sim.encoder,distance*1.012,yawDelta*1.018);
+  const measuredWheels=measureWheelEncoder(sim.encoder,(moved?motion.encoderDistance:0)*1.012,motion.encoderTurn*1.018);
   sim.rawOdometry=advancePose(sim.rawOdometry,measuredWheels.distance,measuredWheels.turn);
   sim.odometry=predictPose(sim.filter,sim.odometry,measuredWheels.distance,measuredWheels.turn,simulateGyro(sim.filter,yawDelta,dt),dt);
-  const wheels=wheelTravel(distance*SCENE_SCALE,yawDelta,.17,.72);
+  const wheels=wheelTravel((moved?motion.encoderDistance:0)*SCENE_SCALE,motion.encoderTurn,.17,.72);
   sim.leftWheel+=wheels.left;sim.rightWheel+=wheels.right;
   sim.steps++;sim.time=sim.steps*dt;
   if(sim.steps%SLAM_SCAN_TICKS!==0)return false;

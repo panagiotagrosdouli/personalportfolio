@@ -19,6 +19,9 @@ import {createAndroid,animateAndroid} from "@/lib/androidModel";
 import {SURVEY_TARGET_SECONDS,surveyLapLength,timedSurveyCruise} from "@/lib/timedSurvey";
 import {createSurveyGuidance,resetSurveyLeg,surveyGuidance} from "@/lib/flightTrajectory";
 import {createAerialVoxelMap,insertVoxelReturn} from "@/lib/aerialVoxelMap";
+import {createRobotMicrotexture} from "@/lib/robotMicrotexture";
+import {createRotorAudio,type RotorAudio} from "@/lib/rotorAudio";
+import {createAerialSensors,createAerialEstimator,sampleAerialSensors,advanceAerialEstimator,estimatedReturn,type AerialSensors,type AerialEstimator} from "@/lib/aerialLocalization";
 
 import { createRangeNoise, campusWind, AERIAL_SENSOR_RANGE, createRotorMotorState, stepRotorMotor, ROTOR_MAX_ANGULAR_SPEED, createQuadrotorDynamicsState, stepQuadrotorDynamics } from "@/lib/dronePhysics";
 import { SLAM_BEAM_COUNT, walls, lawns, mapToScene, sceneToMap, routeIntersectsFootprint, aerialGroundPrior, createCampusEvidence, recordCampusReturn, type CampusEvidence, type Beam, type Pose } from "@/lib/portfolioSlam";
@@ -63,6 +66,13 @@ export function CampusFlight({
   const flightKeys=useRef(new Set<string>());
   const [flightReady,setFlightReady]=useState(false);
   const [flightHud,setFlightHud]=useState("Ready for takeoff");
+  const [sound,setSound]=useState(false);
+  const audioRef=useRef<RotorAudio|null>(null);
+  const toggleSound=()=>{
+    if(audioRef.current){audioRef.current.close();audioRef.current=null;setSound(false);return;}
+    try{const audio=createRotorAudio();audioRef.current=audio;setSound(true);void audio.context.resume().catch(()=>{if(audioRef.current===audio){audio.close();audioRef.current=null;setSound(false);}});}
+    catch{setSound(false);}
+  };
   const chooseFlightCamera=(mode:string)=>{cameraRef.current=mode;setFlightCamera(mode);};
   const takeControl=()=>{pilotRef.current=true;setPilot(true);flightKeys.current.clear();};
   const viewCampus=()=>{takeControl();chooseFlightCamera("campus");};
@@ -73,6 +83,7 @@ export function CampusFlight({
   useEffect(() => { finish.current = onComplete; }, [onComplete]);
   useEffect(() => { introMode.current = intro; }, [intro]);
   useEffect(() => { if (intro) skipButton.current?.focus(); }, [intro]);
+  useEffect(()=>()=>{audioRef.current?.close();audioRef.current=null;},[]);
 
   useEffect(() => {
     if (!enabled) return;
@@ -1168,12 +1179,13 @@ export function CampusFlight({
     // late model replacement during flight.
     const buildDrone = () => {
       const rig = new THREE.Group();
-      const shell = new THREE.MeshStandardMaterial({color:0xd9dfdf,metalness:.28,roughness:.36});
-      const carbon = new THREE.MeshStandardMaterial({color:0x202a30,metalness:.35,roughness:.56});
+      const paintMaps=createRobotMicrotexture("paint"),carbonMaps=createRobotMicrotexture("carbon",103);
+      const shell = new THREE.MeshPhysicalMaterial({color:0xd9dfdf,metalness:.28,roughness:.78,clearcoat:.45,clearcoatRoughness:.23,...paintMaps,bumpScale:.0015});
+      const carbon = new THREE.MeshPhysicalMaterial({color:0x202a30,metalness:.35,roughness:.92,clearcoat:.22,clearcoatRoughness:.33,...carbonMaps,bumpScale:.0025});
       const metal = new THREE.MeshStandardMaterial({color:0x7d8a91,metalness:.72,roughness:.32});
       const teal = new THREE.MeshStandardMaterial({color:0x168f94,metalness:.42,roughness:.34});
       const led = new THREE.MeshStandardMaterial({color:0x31c8cf,emissive:0x149ca3,emissiveIntensity:.65,roughness:.4});
-      const lens = new THREE.MeshStandardMaterial({color:0x173744,metalness:.6,roughness:.12});
+      const lens = new THREE.MeshPhysicalMaterial({color:0x173744,metalness:.45,roughness:.12,clearcoat:1,clearcoatRoughness:.06});
       const mesh = (g:THREE.BufferGeometry,m:THREE.Material,x:number,y:number,z:number,parent:THREE.Object3D=rig) => {
         const part=new THREE.Mesh(g,m);part.position.set(x,y,z);part.castShadow=true;part.receiveShadow=true;parent.add(part);return part;
       };
@@ -1331,7 +1343,7 @@ export function CampusFlight({
     const maxPoints=voxelMap.capacity;
     const scanChannels=4, beamsPerScan=96;
     let scanNumber=0, missedReturns=0;
-    const measuredPoint=new THREE.Vector3();
+    const measuredPoint=new THREE.Vector3(),localDirection=new THREE.Vector3();
     const rangeNoise=createRangeNoise(2026,.035);
     const pointPositions = voxelMap.positions;
     const pointColors = new Float32Array(maxPoints * 3);
@@ -1410,6 +1422,14 @@ export function CampusFlight({
     let lastHud=0;
     const pilotVelocity=new THREE.Vector3();
     const flightBody=createQuadrotorDynamicsState();
+    let aerialSensors:AerialSensors|undefined,aerialEstimate:AerialEstimator|undefined,lastSensorTime=0;
+    const updateAerialLocalization=()=>{
+      if(!aerialSensors||!aerialEstimate)return;
+      const elapsed=flightBody.simulationTime-lastSensorTime;
+      if(elapsed<1e-6)return;
+      lastSensorTime=flightBody.simulationTime;
+      advanceAerialEstimator(aerialEstimate,sampleAerialSensors(aerialSensors,flightBody,elapsed),elapsed);
+    };
     const initializeDynamics=()=>{
       if(dynamicsInitialized)return;
       dynamicsInitialized=true;
@@ -1417,6 +1437,8 @@ export function CampusFlight({
       flightBody.yaw=drone.rotation.y;flightBody.pitch=drone.rotation.x;flightBody.roll=-drone.rotation.z;
       // Motors spool from rest while the aircraft is constrained by ground contact.
       flightBody.motor.angularVelocity=0;
+      aerialSensors=createAerialSensors(flightBody);aerialEstimate=createAerialEstimator(flightBody);
+      lastSensorTime=flightBody.simulationTime;
     };
     const stopDynamics=()=>{
       flightBody.position={x:drone.position.x,y:drone.position.y,z:drone.position.z};
@@ -1610,6 +1632,7 @@ export function CampusFlight({
               surveyBlocked=obstacles.some(obstacle=>!(oldIndex===1&&obstacle.name==="takeoff-pad-roof")&&intersectsObstacle(pilotBounds,obstacle));
               if(!surveyBlocked){drone.position.copy(pilotCandidate);surveyBlockedTime=0;}
               else {stopDynamics();resetSurveyLeg(guidance,oldIndex);surveyIndex=oldIndex;surveyBlockedTime+=surveyStep;}
+              updateAerialLocalization();
               surveyVelocity.set(flightBody.velocity.x,flightBody.velocity.y,flightBody.velocity.z);
               drone.rotation.set(flightBody.pitch,flightBody.yaw,-flightBody.roll);
               pilotYaw=flightBody.yaw;
@@ -1659,6 +1682,7 @@ export function CampusFlight({
           }
           pilotYaw=flightBody.yaw;
           drone.rotation.set(flightBody.pitch,flightBody.yaw,-flightBody.roll);
+          updateAerialLocalization();
           pilotVelocity.set(flightBody.velocity.x,flightBody.velocity.y,flightBody.velocity.z);
 
         }
@@ -1667,6 +1691,13 @@ export function CampusFlight({
         const velocity=pilotRef.current?pilotVelocity:surveyVelocity;
         if(now-lastHud>250){lastHud=now;setFlightHud(`Altitude ${drone.position.y.toFixed(1)} u · Speed ${velocity.length().toFixed(1)} u/s · Yaw ${THREE.MathUtils.radToDeg(drone.rotation.y).toFixed(0)}°`);}
         element.dataset.flightController="four-motor-fixed-step-dynamics";
+        if(aerialEstimate){
+          const p=aerialEstimate.position;
+          element.dataset.aerialLocalization="synthetic-imu-gnss-barometer";
+          element.dataset.aerialEstimatedPosition=[p.x,p.y,p.z].map(v=>v.toFixed(3)).join(",");
+          element.dataset.aerialPoseError=Math.hypot(p.x-drone.position.x,p.y-drone.position.y,p.z-drone.position.z).toFixed(3);
+          element.dataset.aerialGnssUpdates=String(aerialEstimate.gnssUpdates);
+        }
         const wind=campusWind(flightBody.position,flightBody.simulationTime);
         element.dataset.simulatedWind= Math.hypot(wind.x,wind.y,wind.z).toFixed(3);
         const rotorRamp = THREE.MathUtils.smootherstep(flightElapsed,0,400);
@@ -1820,7 +1851,7 @@ export function CampusFlight({
       if (!introMode.current) spinRotors(now, ambientDroneFlying && motionAllowed ? 1 : 0);
 
       origin.set(0, 0.24, 0).applyQuaternion(drone.quaternion).add(drone.position);
-      if (introMode.current && modelReady && pointCloud.visible && now - lastScan > (reducedResolution?500:120) && (motionAllowed || pointCount === 0)) {
+      if (introMode.current && modelReady && aerialEstimate && pointCloud.visible && now - lastScan > (reducedResolution?500:120) && (motionAllowed || pointCount === 0)) {
         // Raycasting needs current world transforms only when a scan is due.
         scene.updateMatrixWorld(true);
         lastScan = now;
@@ -1831,7 +1862,8 @@ export function CampusFlight({
           // Interleaved downward channels with rotating azimuth, not a certified hardware model.
           const angle = (Math.floor(index/scanChannels)*scanChannels+index%scanChannels)*Math.PI*2/activeBeams + scanNumber*.381966;
           const spread = [0.18,.42,.75,1.15][index%scanChannels];
-          direction.set(Math.cos(angle) * spread, -1, Math.sin(angle) * spread).normalize().applyQuaternion(drone.quaternion);
+          localDirection.set(Math.cos(angle) * spread, -1, Math.sin(angle) * spread).normalize();
+          direction.copy(localDirection).applyQuaternion(drone.quaternion);
           raycaster.set(origin, direction);
           const hits = raycaster.intersectObjects(scanSurfaces, false);
           if (hits[0]) architectureHits += 1;
@@ -1844,8 +1876,11 @@ export function CampusFlight({
           const measuredRange=THREE.MathUtils.clamp(origin.distanceTo(point)+rangeNoise(),.12,AERIAL_SENSOR_RANGE);
           measuredPoint.copy(origin).addScaledVector(direction,measuredRange);
           rayData.set([origin.x,origin.y,origin.z,measuredPoint.x,measuredPoint.y,measuredPoint.z],index*6);
-          recordCampusReturn(campusEvidence,measuredPoint.x,measuredPoint.y,measuredPoint.z);
-          const slot=insertVoxelReturn(voxelMap,measuredPoint.x,measuredPoint.y,measuredPoint.z);
+          // The raycast belongs to the sensor simulator; reconstruction uses
+          // only measured range and the independent navigation estimate.
+          const reconstructed=estimatedReturn(aerialEstimate,{x:0,y:.24,z:0},localDirection,measuredRange);
+          recordCampusReturn(campusEvidence,reconstructed.x,reconstructed.y,reconstructed.z);
+          const slot=insertVoxelReturn(voxelMap,reconstructed.x,reconstructed.y,reconstructed.z);
           if(slot>=0){
             pointColor.setHSL(.55-.43*THREE.MathUtils.clamp(pointPositions[slot*3+1]/18,0,1),.65,.59);
             pointColors.set([pointColor.r,pointColor.g,pointColor.b],slot*3);
@@ -2091,6 +2126,7 @@ export function CampusFlight({
         element.dataset.campusFrameY=maxY.toFixed(3);
         element.dataset.campusFullyFramed=String(allInFront&&maxX<.95&&maxY<.95);
       }else element.dataset.campusFullyFramed="false";
+      audioRef.current?.update(rotorParts.map(({motor})=>motor.angularVelocity*60/(2*Math.PI)),camera.position.distanceTo(drone.position),introMode.current&&drone.visible&&motionAllowed&&!referenceDialog.current?.open&&document.visibilityState==="visible");
       renderer.render(scene, camera);
       element.dataset.cameraPosition=camera.position.toArray().map(v=>v.toFixed(4)).join(",");
       element.dataset.cameraQuaternion=camera.quaternion.toArray().map(v=>v.toFixed(6)).join(",");
@@ -2113,6 +2149,8 @@ export function CampusFlight({
 
     refreshStatic = () => { if (!motionAllowed && document.visibilityState === "visible" && !frame) frame = requestAnimationFrame(draw); };
     frame = requestAnimationFrame(draw);
+    const muteWhenHidden=()=>{if(document.hidden)audioRef.current?.mute();};
+    document.addEventListener("visibilitychange",muteWhenHidden);
     document.addEventListener("visibilitychange", resume);
     return () => {
       disposed = true;
@@ -2134,6 +2172,8 @@ export function CampusFlight({
       window.removeEventListener("pg-slam-camera-rotate",cameraRotateListener);
       window.removeEventListener("pg-intro-stage", sceneListener);
       document.removeEventListener("visibilitychange", resume);
+      document.removeEventListener("visibilitychange",muteWhenHidden);
+      audioRef.current?.mute();
       motionPreference.removeEventListener("change", motionChange);
       cancelAnimationFrame(frame);
       resizeObserver.disconnect();
@@ -2170,7 +2210,7 @@ export function CampusFlight({
         <span ref={storyMarker}>01 / THE BEGINNING</span>
         <strong ref={storyTitle}>Every journey begins somewhere.</strong>
         <p ref={storyText} aria-live="polite">Mine began at Democritus University of Thrace (DUTH), where I studied Electrical and Computer Engineering at the Kimmeria campus in Xanthi, Greece.</p>
-        <small>ECE buildings A &amp; B only · mapped footprint where available · approximate heights · four-motor simulated flight · finite-range synthetic LiDAR</small>
+        <small>ECE buildings A &amp; B only · mapped footprint where available · approximate heights · four-motor simulated flight · synthetic IMU/GNSS/barometer and LiDAR</small>
       </div>
       {intro && <dialog ref={referenceDialog} aria-labelledby="campus-reference-title" onClose={()=>flightKeys.current.clear()} style={{width:"min(92vw, 900px)",maxHeight:"86dvh",overflow:"auto",background:"#f5f4ef",color:"#222",border:"1px solid #aaa",borderRadius:8,padding:20}}>
         <button type="button" onClick={()=>referenceDialog.current?.close()} style={{float:"right"}}>Return to simulation</button>
@@ -2194,6 +2234,7 @@ export function CampusFlight({
       </dialog>}
       {intro && flightReady && <aside className="pg-flight-console" aria-label="Drone flight controls">
         <button type="button" onClick={()=>{flightKeys.current.clear();referenceDialog.current?.showModal();}}>Environment references</button>
+        <button type="button" aria-pressed={sound} onClick={toggleSound}>{sound?"Mute rotor audio":"Enable rotor audio"}</button>
         <button type="button" aria-pressed={pilot&&flightCamera==="campus"} onClick={viewCampus}>ECE buildings A &amp; B · overhead view</button>
         {!pilot ? <button type="button" onClick={takeControl}>Explore campus · Fly the drone</button> : <>
           <strong>MANUAL FLIGHT</strong><span aria-live="off">{flightHud}</span>

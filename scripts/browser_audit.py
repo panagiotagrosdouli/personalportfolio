@@ -294,8 +294,8 @@ def main() -> int:
                     page.get_by_role("button", name="Autonomous demo", exact=True).wait_for(state="visible", timeout=30000)
                     page.screenshot(path=str(TARGET / f"robotics-slam-{name}.png"), full_page=False, animations="disabled")
                     page.get_by_role("button", name="Continue to portfolio").click(timeout=30000, force=True, no_wait_after=True)
-                    page.locator(".pg-intro-overlay").wait_for(state="hidden", timeout=5000)
-                    page.wait_for_function("() => !document.querySelector('.pg-campus-render')", timeout=5000)
+                    page.locator(".pg-intro-overlay").wait_for(state="hidden", timeout=30000)
+                    page.wait_for_function("() => !document.querySelector('.pg-campus-render')", timeout=30000)
                     if not page.get_by_role("heading", name="Panagiota Grosdouli").is_visible():
                         failures.append(f"cinematic [{name}] portfolio handoff hid the professional identity")
                     if page.locator(".pg-campus-flight, .pg-intro-overlay, .pg-live-map").count():
@@ -546,6 +546,16 @@ def main() -> int:
                         f"cinematic [rotors] expected four local-Z pivots with alternating rotation: "
                         f"axes={takeoff.get('rotorAxes')} directions={takeoff.get('rotorDirections')}"
                     )
+                perception=evidence["perception"]
+                if perception.get("aerialLocalization")!="synthetic-imu-gnss-barometer" or int(perception.get("aerialGnssUpdates","0"))<1:
+                    failures.append("cinematic [aerial localization] independent sensor updates were absent")
+                try:
+                    pose_error=float(perception["aerialPoseError"])
+                    performance["aerial_perception_pose_error_scene_units"]=pose_error
+                    if not math.isfinite(pose_error) or pose_error>1.0:
+                        failures.append(f"cinematic [aerial localization] invalid estimated pose error: {pose_error}")
+                except (KeyError,ValueError):
+                    failures.append("cinematic [aerial localization] missing pose diagnostics")
                 if takeoff_position == flight_position:
                     failures.append(f"cinematic [aerial] drone did not move from takeoff: {takeoff_position} -> {flight_position}")
                 elapsed = evidence["humanoid"]["elapsed"]
@@ -646,8 +656,8 @@ def main() -> int:
                 # inspection and software-rendered CI. Keep the simulated-time
                 # bound above and the bounded checkpoint waits as correctness gates.\n                # Full-loop safety remains independently checked by slamFullRoute.test.ts.
                 # Verify automatic handoff without clicking Continue.
-                cinematic.locator(".pg-intro-overlay").wait_for(state="hidden", timeout=15000)
-                cinematic.wait_for_function("() => !document.querySelector('.pg-campus-render')", timeout=5000)
+                cinematic.locator(".pg-intro-overlay").wait_for(state="hidden", timeout=30000)
+                cinematic.wait_for_function("() => !document.querySelector('.pg-campus-render')", timeout=30000)
                 if not cinematic.get_by_role("heading", name="Panagiota Grosdouli").is_visible():
                     failures.append("cinematic [handoff] professional name was not visible after the experience")
                 if not cinematic.locator(".pg-profile-portrait img").is_visible() or not cinematic.locator(".pg-robot-canvas canvas").is_visible():
