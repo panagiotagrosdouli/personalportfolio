@@ -4,7 +4,6 @@ import Link from "next/link";
 import { SiteNav } from "@/components/portfolio/SiteNav";
 import { Footer } from "@/components/portfolio/Footer";
 import { ExperienceController } from "@/components/portfolio/ExperienceController";
-import { DeferredPortfolioRobot } from "@/components/portfolio/DeferredPortfolioRobot";
 import { canonical } from "@/lib/siteMetadata";
 import { WorldLaunch } from "@/components/portfolio/WorldLaunch";
 import { projectMap } from "@/data/projects";
@@ -40,7 +39,7 @@ export default function Home() {
               <a href="https://github.com/panagiotagrosdouli" target="_blank" rel="noopener noreferrer">GitHub ↗</a>
               <Link prefetch={false} href="/contact">Contact ↗</Link>
             </div>
-            <div className="pg-experience-choice"><div><p className="clean-label">REPLAY · ROBOTICS SIMULATION</p><p>Replay the introduction: campus flight, mapping and the humanoid welcome.</p></div><WorldLaunch /></div>
+            <div className="pg-experience-choice"><div><p className="clean-label">CAMPUS SIMULATION</p><p>A short introduction inspired by my engineering studies.</p></div><WorldLaunch /></div>
           </div>
           <div className="pg-hero-media">
           
@@ -48,7 +47,6 @@ export default function Home() {
             <picture><source type="image/webp" srcSet={`${base}/profile-320.webp 320w, ${base}/profile-480.webp 480w, ${base}/profile-640.webp 640w, ${base}/profile-960.webp 960w, ${base}/profile-1448.webp 1448w`} sizes="(max-width: 480px) calc(100vw - 36px), (max-width: 760px) 440px, (max-width: 1200px) 40vw, 500px"/><Image src={base + "/profile-640.webp"} alt="Portrait of Panagiota Grosdouli" width={640} height={480} loading="eager" fetchPriority="high" /></picture>
             <figcaption className="pg-portrait-caption"><strong>Panagiota Grosdouli</strong><span>Integrated MEng · DUTH, Greece · 2026</span></figcaption>
           </figure>
-          <DeferredPortfolioRobot />
           </div>
         </section>
         <dl className="pg-evidence-strip" aria-label="Academic and engineering record">
@@ -56,12 +54,6 @@ export default function Home() {
           <div><dt>Diploma thesis</dt><dd>10/10 <small>VRU trajectory forecasting</small></dd></div>
           <div><dt>Industry</dt><dd>OZZIE Robotics <small>Computer vision · 2025</small></dd></div>
         </dl>
-        <nav className="pg-world-index" aria-label="Explore the portfolio">
-          <Link prefetch={false} href="/research"><span>01 / RESEARCH</span><strong>Research</strong><small>Diploma thesis overview ↗</small></Link>
-          <Link prefetch={false} href="/projects/diploma-thesis"><span>02 / DIPLOMA THESIS</span><strong>VRU trajectory prediction</strong><small>Diploma thesis · IMPTC dataset ↗</small></Link>
-          <Link prefetch={false} href="/about"><span>03 / BACKGROUND</span><strong>Education &amp; experience</strong><small>Professional background ↗</small></Link>
-        </nav>
-
         <section className="clean-section personal-practice" aria-labelledby="practice-heading"><div className="clean-section-title"><h2 id="practice-heading">Technical skills</h2></div><div className="practice-grid"><article><span aria-hidden="true">01</span><h3>Software engineering</h3><p>Python, C/C++, data processing and reproducible development workflows.</p></article><article><span aria-hidden="true">02</span><h3>Machine learning &amp; vision</h3><p>Model development, trajectory forecasting, image segmentation and evaluation.</p></article><article><span aria-hidden="true">03</span><h3>Robotic perception</h3><p>Applying computer vision to scene understanding for autonomous systems.</p></article></div></section>
         <section className="clean-section" aria-labelledby="thesis-heading">
           <div className="clean-section-title"><h2 id="thesis-heading">Diploma thesis</h2></div>
