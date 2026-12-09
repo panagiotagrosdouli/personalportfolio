@@ -1786,6 +1786,10 @@ export function CampusFlight({
           element.dataset.aerialUncertainty=(2*Math.sqrt(Math.max(...aerialEstimate.covariance.map(p=>p[0])))).toFixed(3);
         }
         const wind=campusWind(flightBody.position,flightBody.simulationTime);
+        element.dataset.physicsModel="coupled-newton-euler";
+        element.dataset.thrustForce=flightBody.thrustForce.toFixed(2);
+        element.dataset.bodyTorque=Math.hypot(flightBody.bodyTorque.x,flightBody.bodyTorque.y,flightBody.bodyTorque.z).toFixed(3);
+        element.dataset.groundNormalForce=flightBody.groundNormalForce.toFixed(2);
         element.dataset.simulatedWind= Math.hypot(wind.x,wind.y,wind.z).toFixed(3);
         const rotorRamp = THREE.MathUtils.smootherstep(flightElapsed,0,400);
         const rotorCommand=landed?0:dynamicsInitialized?flightBody.throttle:rotorRamp*Math.sqrt(1/2.15);
