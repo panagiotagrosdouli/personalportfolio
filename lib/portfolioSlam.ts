@@ -314,7 +314,7 @@ export function advanceCourtyardSimulation(sim:CourtyardSimulation,command?:Driv
   const prev=sim.trail.at(-1),prevTruth=sim.truthTrail.at(-1);
   if(prev&&prevTruth){const e=relativeError(prev,sim.estimate,prevTruth,sim.truth);sim.rpeSquared+=e.translation**2;sim.rpeAngleSquared+=e.rotation**2;sim.rpeSamples++;}
   // Match loop candidates only against poses still inside the correctable window.
-  if(sim.scans%12===0){
+  if(sim.scans%2===0){
     const candidates=sim.keyframes.filter(k=>k.scan>=sim.scanHistory[0].scan);
     const closure=sim.enableLoopClosure&&sim.scans-sim.lastLoopScan>=60?detectRevisit(candidates,sim.estimate,sim.beams,sim.scans+1):undefined;
     if(closure){
@@ -328,6 +328,8 @@ export function advanceCourtyardSimulation(sim:CourtyardSimulation,command?:Driv
       for(let i=0;i<recent.length;i++)sim.trail[sim.trail.length-recent.length+i]={...recent[i].pose};
       sim.loopClosures++;sim.lastLoopScan=sim.scans;
     }
+  }
+  if(sim.scans%12===0){
     sim.keyframes.push({pose:{...sim.estimate},beams:sim.beams,scan:sim.scans+1});
     if(sim.keyframes.length>64)sim.keyframes.splice(1,1);
   }
