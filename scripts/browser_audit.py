@@ -269,6 +269,7 @@ def main() -> int:
                         camera_button = page.get_by_role("button", name=mode, exact=True)
                         camera_button.click(timeout=30000, no_wait_after=True)
                         page.wait_for_function("(mode) => document.querySelector('.pg-campus-render')?.dataset.slamCamera === mode", arg=mode.lower(), timeout=30000)
+                        page.wait_for_function("() => {const d=document.querySelector('.pg-campus-render')?.dataset;return d?.slamLineOfSight==='true'&&d?.slamRobotInFrame==='true'}", timeout=15000)
                         if camera_button.get_attribute("aria-pressed") != "true":
                             failures.append(f"robotics [{name}] camera mode did not activate: {mode}")
                     if not page.get_by_text("SYNTHETIC 2D SLAM", exact=False).is_visible():

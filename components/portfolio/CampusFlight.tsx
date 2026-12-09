@@ -19,6 +19,7 @@ import {createAndroid,animateAndroid} from "@/lib/androidModel";
 import {wordJawEnvelope} from "@/lib/speechArticulation";
 import {createCinematicRenderer,type CinematicRenderer} from "@/lib/cinematicRender";
 import {MissionControl} from "./MissionControl";
+import {clearView,findSlamEye} from "@/lib/slamCamera";
 import {SURVEY_TARGET_SECONDS,surveyLapLength,timedSurveyCruise} from "@/lib/timedSurvey";
 import {createSurveyGuidance,resetSurveyLeg,surveyGuidance} from "@/lib/flightTrajectory";
 import {createAerialVoxelMap,insertVoxelReturn,buildObservedSurface} from "@/lib/aerialVoxelMap";
@@ -1401,6 +1402,8 @@ export function CampusFlight({
     let cameraInitialized = false;
     let cameraGeometryReady=false;
     const safeCameraEye=new THREE.Vector3();
+    const slamViewEye=new THREE.Vector3(),slamViewTarget=new THREE.Vector3(),slamViewSample=new THREE.Vector3();
+    let wasSlamView=false;
     const cameraRecoveryEye=new THREE.Vector3();
     const cameraClear = (point: THREE.Vector3) => { cameraProbe.center.copy(point); return !obstacles.some(obstacle => cameraIntersectsObstacle(cameraProbe,obstacle)); };
     const liftCameraUntilClear=(point:THREE.Vector3,roofMargin=3)=>{
@@ -2115,16 +2118,23 @@ export function CampusFlight({
           const radius=slamCameraMode==="follow"||slamCameraMode==="rear"?3.5:4.2;
           cameraGoal.set(robot.position.x+Math.cos(orbitAngle)*Math.cos(pitch)*radius,0.7+Math.sin(pitch)*radius,robot.position.z+Math.sin(orbitAngle)*Math.cos(pitch)*radius);
         }
-        // Keep the eye above the courtyard facade when traversing the north side.
+        // A collision-free eye can still be on the wrong side of a facade.
+        slamViewTarget.set(robot.position.x,.60,robot.position.z);
         if(cameraGoal.z < -2.35) cameraGoal.y=Math.max(cameraGoal.y,3.8);
-        if(cameraClear(cameraGoal))camera.position.lerp(cameraGoal, 1 - Math.exp(-3.4 * dt));
-        else {
-          // Keep the robot visible from above if an architectural wall blocks the requested orbit.
-          cameraGoal.set(robot.position.x,12,robot.position.z+.01);
-          if(cameraClear(cameraGoal))camera.position.lerp(cameraGoal,1-Math.exp(-3.4*dt));
+        const view=findSlamEye(slamViewEye,slamViewTarget,cameraGoal,cameraClear,slamViewSample);
+        element.dataset.slamViewFallback=view;
+        if(view!=="blocked"){
+          cameraCandidate.copy(camera.position).lerp(slamViewEye,1-Math.exp(-4.5*dt));
+          // Virtual camera cut on scene entry or blocked interpolation.
+          if(!wasSlamView||!clearView(cameraCandidate,slamViewTarget,cameraClear,slamViewSample)||
+             !clearView(camera.position,cameraCandidate,cameraClear,slamViewSample)){
+            camera.position.copy(slamViewEye);
+          }else camera.position.copy(cameraCandidate);
+          previousCamera.copy(camera.position);
+          cameraInitialized=true;
         }
-        cinematicLook.set(robot.position.x,.5,robot.position.z);
-        cinematicTarget.lerp(cinematicLook,1-Math.exp(-5*dt));camera.lookAt(cinematicTarget);
+        cinematicTarget.copy(slamViewTarget);
+        camera.lookAt(cinematicTarget);
         element.dataset.slamCamera=slamCameraMode;
         sun.intensity += (2.75-sun.intensity)*(1-Math.exp(-2*cameraDt));
       } else {
@@ -2144,6 +2154,7 @@ export function CampusFlight({
         droneBounds.copy(droneLocalBounds).applyMatrix4(drone.matrixWorld);
         droneCollision = obstacles.find((obstacle) => intersectsObstacle(droneBounds,obstacle))?.name ?? "none";
       }
+      const inSlamView=!introMode.current&&slamActive&&introScene!==3&&Boolean(mobileRig);
       // A sweep must begin outside obstacles. An invalid previous eye cannot
       // be used as the anchor, otherwise every subsequent frame remains trapped.
       if(cameraInitialized&&!cameraClear(previousCamera)){
@@ -2170,6 +2181,14 @@ export function CampusFlight({
         else{cameraRecoveryEye.copy(camera.position);if(liftCameraUntilClear(cameraRecoveryEye,4))camera.position.copy(cameraRecoveryEye);}
       }
       // Collision correction changes the eye position; update orientation before drawing.
+      if(inSlamView){
+        camera.lookAt(slamViewTarget);
+        camera.updateMatrixWorld(true);
+        projectedCorner.copy(slamViewTarget).project(camera);
+        element.dataset.slamRobotInFrame=String(Math.abs(projectedCorner.x)<.85&&Math.abs(projectedCorner.y)<.85&&projectedCorner.z>=-1&&projectedCorner.z<=1);
+        element.dataset.slamLineOfSight=String(clearView(camera.position,slamViewTarget,cameraClear,slamViewSample));
+      }else{delete element.dataset.slamRobotInFrame;delete element.dataset.slamLineOfSight;}
+      wasSlamView=inSlamView;
       if(introMode.current&&!pilotRef.current){
         camera.lookAt(cinematicTarget);
         if(renderedFlightPose){
@@ -2209,7 +2228,7 @@ export function CampusFlight({
       audioRef.current?.update(rotorParts.map(({motor})=>motor.angularVelocity*60/(2*Math.PI)),camera.position.distanceTo(drone.position),introMode.current&&drone.visible&&motionAllowed&&!referenceDialog.current?.open&&document.visibilityState==="visible");
       // Expensive postprocessing is opt-in and disabled on constrained GPUs.
       // Keep direct rendering for depth-sensitive mapping overlays and sensor frames.
-      const mappingOverlay=pointCloud.visible||surfaceMesh.visible||beams.visible;
+      const mappingOverlay=pointCloud.visible||surfaceMesh.visible||beams.visible||slamRays.visible;
       const effectsAllowed=cinematicRef.current&&motionAllowed&&!reducedResolution&&element.clientWidth>=700&&!cinematicFailed;
       if(effectsAllowed&&!cinematicRenderer){
         try{cinematicRenderer=createCinematicRenderer(renderer,scene,camera,element.clientWidth,element.clientHeight);}

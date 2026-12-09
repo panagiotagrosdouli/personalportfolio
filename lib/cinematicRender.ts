@@ -21,7 +21,7 @@ export function createCinematicRenderer(renderer:THREE.WebGLRenderer,scene:THREE
   render:(dt:number,portrait:boolean,focus:number,mapping:boolean)=>{
    ao.enabled=!mapping;
    bokeh.enabled=portrait&&!mapping;
-   bokeh.uniforms["focus"].value=Math.max(.2,focus);
+   (bokeh.uniforms as Record<string,THREE.IUniform<number>>)["focus"].value=Math.max(.2,focus);
    // Three's SSAO material stores near/far at construction; camera.far
    // may grow when the mapped campus loads.
    ao.ssaoMaterial.uniforms["cameraNear"].value=camera.near;
