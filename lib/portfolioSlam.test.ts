@@ -38,11 +38,11 @@ describe("complete autonomous courtyard simulation",()=>{
 
 describe("scan support and recovery",()=>{
  it("distinguishes known occupied endpoints from an empty prior map",()=>{
-  const pose={x:105,y:105,a:0};
+  const pose={x:102.5,y:102.5,a:0};
   const beams=[{a:0,r:50,hit:true},{a:1,r:230,hit:false}];
   const map=new Float32Array(NX*NY);
   expect(scanSupport(map,pose,beams)).toEqual({hits:1,support:0});
-  map[index(155,105)]=4;
+  map[index(152.5,102.5)]=4;
   expect(scanSupport(map,pose,beams)).toEqual({hits:1,support:1});
   expect(scanSupport(map,pose,[])).toEqual({hits:0,support:0});
  });
