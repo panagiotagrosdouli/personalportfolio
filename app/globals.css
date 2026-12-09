@@ -756,3 +756,24 @@ body:has(.pg-opening-cover),body:has(.pg-campus-flight){overflow:hidden}
 .clean-portfolio .pg-intro-top .pg-experience-exit{min-height:44px;max-width:60%;flex-shrink:0;white-space:normal;line-height:1.35;background:#e5f4f2;color:#132b31;border:1px solid #94c8c6;font-weight:650;letter-spacing:0;text-align:center}
 .clean-portfolio .pg-intro-overlay:not([data-stage="3"]):has(.pg-telemetry){justify-content:safe start}
 @media(max-width:600px){.clean-portfolio .pg-intro-overlay:not([data-stage="3"]) .pg-intro-top{gap:8px}.clean-portfolio .pg-intro-top .pg-experience-exit{font-size:11px;padding:8px;max-width:52%}}
+
+/* V10: compact recruiter-first hierarchy; the optional simulations keep their own visual system. */
+.clean-portfolio.pg-signature-home .pg-narrative-hero{padding-block:clamp(34px,5vw,70px) clamp(28px,4vw,48px);align-items:start;gap:clamp(22px,4vw,56px)}
+.clean-portfolio.pg-signature-home .pg-narrative-hero h1{font-size:clamp(43px,5.6vw,78px);line-height:1.04;margin-block:12px 14px;letter-spacing:-.055em}
+.clean-portfolio.pg-signature-home .clean-lead{font-weight:600;line-height:1.35;color:var(--ink)}
+.pg-hero-degree{font-size:13px;line-height:1.6;color:var(--clean-muted);margin-top:8px;max-width:55ch}
+.clean-portfolio.pg-signature-home .research-intro{margin-block:16px 12px;font-size:15px;line-height:1.6;max-width:50ch}
+.clean-portfolio.pg-signature-home .pg-professional-actions{margin-top:18px;gap:8px 18px;align-items:center}
+.pg-professional-actions a,.pg-hero-social a{min-height:44px;display:inline-flex;align-items:center;justify-content:center;line-height:1.4}
+.pg-hero-social{display:flex;flex-wrap:wrap;gap:0 20px;margin-top:4px;font-size:13px;font-weight:600;color:var(--teal)}
+.pg-hero-social a:hover{text-decoration:underline;text-underline-offset:4px}
+.clean-portfolio.pg-signature-home .pg-experience-choice{grid-template-columns:minmax(0,1fr) auto;align-items:center;margin-top:12px;padding-top:14px;gap:12px}
+.clean-portfolio.pg-signature-home .pg-hero-copy .pg-signature-launch{background:transparent;color:var(--ink);border-color:var(--world-border);font-size:12px;min-height:44px;padding:10px 12px;gap:8px}
+.clean-portfolio.pg-signature-home .pg-hero-copy .pg-signature-launch:hover{background:var(--mode-button);color:var(--mode-button-ink);border-color:var(--mode-button)}
+.clean-portfolio.pg-signature-home .pg-hero-media .pg-profile-portrait img{aspect-ratio:4/4.2;object-position:50% 40%}
+.clean-portfolio.pg-signature-home .pg-companion-entry{min-height:0;padding:12px;gap:8px}
+.clean-portfolio .creative-grid .creative-media{height:clamp(140px,18vw,200px);background:#f8f8f4;border-bottom:1px solid var(--world-border)}
+.clean-portfolio .creative-grid .creative-media img{max-height:200px;padding:18px;object-fit:contain}
+.clean-portfolio .creative-grid .research-card-body{display:flex;flex-direction:column;align-items:flex-start;gap:8px}
+.clean-portfolio .creative-grid .research-card-body .clean-link{min-height:44px;display:inline-flex;align-items:center}
+@media(max-width:760px){.clean-portfolio.pg-signature-home .pg-narrative-hero{padding-block:26px 28px;gap:24px}.clean-portfolio.pg-signature-home .pg-narrative-hero h1{font-size:clamp(40px,10.5vw,58px);max-width:12ch}.clean-portfolio.pg-signature-home .pg-hero-media{width:min(100%,440px);gap:14px}.clean-portfolio.pg-signature-home .pg-hero-media .pg-profile-portrait img{aspect-ratio:4/3;object-position:center}.clean-portfolio.pg-signature-home .pg-experience-choice{grid-template-columns:1fr;gap:8px}.pg-professional-actions a{font-size:13px}.pg-hero-social{gap:0 18px}.clean-portfolio.pg-signature-home .pg-profile-portrait img{outline-offset:2px}}

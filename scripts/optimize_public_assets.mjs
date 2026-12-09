@@ -12,11 +12,13 @@ globalThis.FileReader=class {
  onloadend=null;
  readAsArrayBuffer(blob){blob.arrayBuffer().then(result=>{this.result=result;this.onloadend?.();});}
 };
-for(const width of [480,960,1448]){
+for(const width of [320,480,640,960,1448]){
  const file=`public/profile-${width}.webp`;
- const result=await sharp("public/profile.png").resize({width,withoutEnlargement:true}).webp({quality:86}).toFile(file);
+ const result=await sharp("public/profile.png").resize({width,withoutEnlargement:true}).webp({quality:width<=640?80:86}).toFile(file);
  console.log(file,result.size);
 }
+const eylo=await sharp("public/brands/eylo.png").resize({width:800,height:800,fit:"inside",withoutEnlargement:true}).webp({quality:84}).toFile("public/brands/eylo-800.webp");
+console.log("public/brands/eylo-800.webp",eylo.size);
 await sharp("public/media/portfolio-social.svg").png().toFile("public/media/portfolio-social.png");
 const root="public/models/turtlebot3/meshes/meshes";
 const exporter=new GLTFExporter();

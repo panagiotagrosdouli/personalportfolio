@@ -11,7 +11,7 @@ const base = process.env.GITHUB_ACTIONS === "true" ? "/personalportfolio" : "";
 export default function AboutPage() {
   return <main className="folio clean-portfolio pg-inner pg-about"><SiteNav />
     <div className="clean-wrap clean-projects-body">
-      <header className="clean-projects-head"><p className="clean-label pg-edition">03 / ENGINEER &amp; RESEARCHER</p><h1 className="clean-page-title">The person behind the work.</h1><p>Electrical &amp; Computer Engineering · Integrated MEng · 2026</p></header>
+      <header className="clean-projects-head"><p className="clean-label pg-edition">03 / ENGINEER &amp; RESEARCHER</p><h1 className="clean-page-title">Education & experience</h1><p>Electrical &amp; Computer Engineering · Integrated MEng · 2026</p></header>
       <section className="clean-section pg-about-profile grid gap-8 md:grid-cols-[1fr_2fr]">
         <Image src={base + "/profile-960.webp"} alt="Panagiota Grosdouli" width={1448} height={1086} sizes="(max-width:760px) 90vw, 340px" className="h-auto w-full rounded-sm" />
         <div>

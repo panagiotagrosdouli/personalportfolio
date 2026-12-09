@@ -8,7 +8,7 @@ export function DeferredPortfolioRobot(){
  const [mode,setMode]=useState<"robot"|"guide"|null>(null);
  return <div className="pg-robot-slot">
   {mode?<SimulationBoundary fallback={<div className="pg-robot-placeholder"><strong>Interactive guide unavailable.</strong><p>The professional profile and CV remain accessible.</p><button className="pg-guide-button" onClick={()=>setMode(null)}>Return to profile guide</button></div>}><Suspense fallback={<div className="pg-robot-placeholder" role="status"><strong>Preparing the robot companion…</strong><button className="pg-guide-button" onClick={()=>setMode(null)}>Cancel</button></div>}><PortfolioRobot initialGuide={mode==="guide"} /></Suspense></SimulationBoundary>:<div className="pg-robot-placeholder pg-companion-entry">
-    <span>INTERACTIVE GUIDE</span><strong>Explore my engineering work.</strong><p>Thesis, robotics, experience and CV. Enable the interactive companion when you want to explore.</p>
+    <span>OPTIONAL · INTERACTIVE GUIDE</span><strong>Humanoid companion</strong><p>Local portfolio guide and 3D SLAM demonstration.</p>
     <div><button type="button" className="pg-guide-button" onClick={()=>setMode("robot")}>Activate 3D companion ↗</button><button type="button" className="pg-guide-button" onClick={()=>setMode("guide")}>Ask about my work ↗</button><button type="button" className="pg-world-replay" onClick={()=>window.dispatchEvent(new Event("pg-open-slam"))}>Open SLAM simulator ↗</button></div>
   </div>}
  </div>;

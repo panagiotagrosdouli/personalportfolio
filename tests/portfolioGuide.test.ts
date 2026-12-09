@@ -5,3 +5,7 @@ describe("grounded portfolio guide",()=>{it("matches documented topics",()=>{exp
 describe("CV and project guide aliases",()=>{it("finds CV in English and Greek",()=>{expect(retrievePortfolioTopic("CV")?.href).toBe("/cv");expect(retrievePortfolioTopic("βιογραφικό")?.href).toBe("/cv");});it("finds the flagship thesis by alias",()=>{expect(retrievePortfolioTopic("SafeCrossAI")?.href).toBe("/projects/diploma-thesis");});it("does not mistake unrelated substrings for CV",()=>{expect(retrievePortfolioTopic("abcvalue")).toBeNull();});});
 
  it("does not promote excluded research case studies",()=>{expect(retrievePortfolioTopic("DynNav")).toBeNull();expect(retrievePortfolioTopic("AEGIS-VIO")).toBeNull();});
+
+it("keeps the public thesis guide aligned with the brief overview",()=>{
+ const t=retrievePortfolioTopic("thesis");expect(t?.href).toBe("/projects/diploma-thesis");expect(t?.body).toContain("IMPTC");expect(t?.body).not.toContain("selected recorded numerical results");
+});
