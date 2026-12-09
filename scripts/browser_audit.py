@@ -688,6 +688,18 @@ def main() -> int:
                     failures.append(f"cinematic [camera] positional discontinuity: {max(camera_steps):.3f} scene units")
                 max_drone_height=max((sample["position"][1] for sample in flight_samples),default=0)
                 max_camera_height=max((sample["cameraPosition"][1] for sample in flight_samples if sample.get("cameraPosition")),default=0)
+                # Measure the actual rendered body-up direction, not the commanded attitude.
+                tilt_samples=[]
+                for sample in flight_samples:
+                    q=sample.get("droneQuaternion")
+                    if q and len(q)==4:
+                        norm2=sum(v*v for v in q)
+                        if norm2>0:
+                            cos_tilt=1-2*(q[0]**2+q[2]**2)/norm2
+                            tilt_samples.append(math.degrees(math.acos(max(-1,min(1,cos_tilt)))))
+                performance["flight_max_rendered_tilt_deg"]=max(tilt_samples,default=0)
+                if len(tilt_samples)<3 or max(tilt_samples,default=0)>19.5:
+                    failures.append(f"cinematic [flight] missing or excessive rendered tilt: {max(tilt_samples,default=0):.3f} degrees")
                 performance["flight_max_altitude_scene_units"]=max_drone_height
                 performance["flight_max_camera_height_scene_units"]=max_camera_height
                 if max_drone_height>6.5 or max_camera_height>12:

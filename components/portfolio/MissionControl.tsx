@@ -21,6 +21,7 @@ export function MissionControl({enabled}:{enabled:boolean}){
     {label:"Altitude",value:withUnit(d.flightAltitude," u")},
     {label:"Speed",value:withUnit(d.flightSpeed," u/s")},
     {label:"Heading",value:withUnit(d.flightYaw,"°")},
+    {label:"Total body tilt",value:withUnit(d.flightTilt,"°")},
     {label:"Wind",value:withUnit(d.simulatedWind," u/s")},
     {label:"Model thrust",value:withUnit(d.thrustForce," N*")},
     {label:"Body torque norm",value:withUnit(d.bodyTorque," N·m*")},
