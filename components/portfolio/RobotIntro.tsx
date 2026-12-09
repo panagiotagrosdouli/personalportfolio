@@ -35,6 +35,7 @@ export function RobotIntro({initialMode="flight"}:{initialMode?:"flight"|"slam"}
   const [flight, setFlight] = useState(false);
   const [flightRun,setFlightRun]=useState(0);
   const [summary, setSummary] = useState(false);
+  const [graphicsUnavailable,setGraphicsUnavailable]=useState(false);
   const [run, setRun] = useState(0);
   const [stage, setStage] = useState(0);
   const [voice, setVoice] = useState(false);
@@ -451,7 +452,7 @@ export function RobotIntro({initialMode="flight"}:{initialMode?:"flight"|"slam"}
     let timer:number|undefined;
     const complete=()=>{
       if(timer!==undefined)return;
-      if(document.querySelector<HTMLElement>(".pg-campus-render")?.dataset.humanoidGreetingComplete!=="true")return;
+      if(!graphicsUnavailable&&document.querySelector<HTMLElement>(".pg-campus-render")?.dataset.humanoidGreetingComplete!=="true")return;
       timer=window.setTimeout(()=>{
         markIntroductionSeen();setAutomatic(false);setActive(false);setEngineering(false);setVoice(false);
         window.dispatchEvent(new Event("pg-experience-closed"));
@@ -463,7 +464,7 @@ export function RobotIntro({initialMode="flight"}:{initialMode?:"flight"|"slam"}
     document.addEventListener("pg-rendered-frame",complete);
     complete();
     return()=>{document.removeEventListener("pg-rendered-frame",complete);if(timer!==undefined)window.clearTimeout(timer);};
-  }, [active, automatic, stage]);
+  }, [active, automatic, stage, graphicsUnavailable]);
   useEffect(() => () => { if ("speechSynthesis" in window) window.speechSynthesis.cancel(); }, []);
   useEffect(() => {
     if (!summary || !summaryReturnFocus.current) return;
@@ -550,6 +551,7 @@ export function RobotIntro({initialMode="flight"}:{initialMode?:"flight"|"slam"}
         setActive(true);
       }}
       onSkip={finish}
+      onUnavailable={()=>setGraphicsUnavailable(true)}
     />}
     {active && <div className="pg-intro-overlay" data-stage={stage} data-waypoint={stats.waypoint} data-sim-time={stats.simTime.toFixed(2)} data-blocked-steps={stats.blocked} data-route-complete={stats.routeComplete} data-exploration={exploring} data-slam-backend={runtime.backend} data-preview-complete={automatic&&stage===3&&stats.routeComplete} role="dialog" aria-labelledby="beyond-map-title" aria-modal="false">
       <div className="pg-intro-top">
@@ -557,7 +559,7 @@ export function RobotIntro({initialMode="flight"}:{initialMode?:"flight"|"slam"}
         <button type="button" onClick={finish}>Continue to portfolio ↗</button>
       </div>
       <div className="pg-intro-scene">
-        {stage!==3&&<div className="pg-slam-view-window" aria-label="Live 3D TurtleBot view"><span>LIVE 3D · TURTLEBOT / LiDAR</span></div>}
+        {stage!==3&&<div className="pg-slam-view-window" aria-label={graphicsUnavailable?"3D view unavailable":"Live 3D TurtleBot view"}>{graphicsUnavailable?<p role="status" style={{padding:16,color:"#e2e8f0",lineHeight:1.6}}>3D rendering is unavailable. The 2D SLAM map and navigation remain active.</p>:<span>LIVE 3D · TURTLEBOT / LiDAR</span>}</div>}
         <div className="pg-live-map"><canvas ref={canvas} width={900} height={500} aria-label="SLAM occupancy map" style={{cursor:goalMode?"crosshair":undefined}} onClick={event=>{
           if(!goalMode)return;
           const rect=event.currentTarget.getBoundingClientRect();
@@ -568,7 +570,7 @@ export function RobotIntro({initialMode="flight"}:{initialMode?:"flight"|"slam"}
           setGoalStatus("Planning from observed map…");
         }}/></div>
         <div className="pg-intro-scan-label"><i />{phases[stage]}</div>
-        {stage!==3&&<p className="pg-slam-view-legend">Cyan: latest scan rays · amber: measured hits · map: estimated pose and occupancy.</p>}
+        {stage!==3&&<p className="pg-slam-view-legend">{graphicsUnavailable?"2D mapping remains available; 3D camera controls do not affect the map.":"Cyan: latest scan rays · amber: measured hits · map: estimated pose and occupancy."}</p>}
         {stage === 3 && <div className="pg-intro-reveal">
           <strong>Panagiota Grosdouli</strong>
           <span>Electrical &amp; Computer Engineer</span>

@@ -51,14 +51,17 @@ export function CampusFlight({
   intro,
   onComplete,
   onSkip,
+  onUnavailable,
 }: {
   enabled: boolean;
   intro: boolean;
   onComplete: (prior?:Float32Array,evidence?:CampusEvidence) => void;
   onSkip: () => void;
+  onUnavailable?: () => void;
 }) {
   const host = useRef<HTMLDivElement>(null);
   const finish = useRef(onComplete);
+  const unavailableCallback=useRef(onUnavailable);
   const introMode = useRef(intro);
   const skipButton = useRef<HTMLButtonElement>(null);
   const storyMarker = useRef<HTMLSpanElement>(null);
@@ -92,6 +95,7 @@ export function CampusFlight({
   const photoSrc=(process.env.NEXT_PUBLIC_PORTFOLIO_BASE_PATH ?? "")+"/media/duth-campus-2026.jpg";
 
   useEffect(() => { finish.current = onComplete; }, [onComplete]);
+  useEffect(()=>{unavailableCallback.current=onUnavailable;},[onUnavailable]);
   useEffect(() => { introMode.current = intro; }, [intro]);
   useEffect(() => { if (intro) skipButton.current?.focus(); }, [intro]);
   useEffect(()=>()=>{audioRef.current?.close();audioRef.current=null;},[]);
@@ -108,7 +112,7 @@ export function CampusFlight({
       renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false, powerPreference: "high-performance" });
     } catch {
       let frame=0;
-      const tick=()=>finish.current();
+      const tick=()=>{element.dataset.graphicsStatus="unavailable";unavailableCallback.current?.();if(introMode.current)finish.current();};
       frame=requestAnimationFrame(tick);
       return ()=>cancelAnimationFrame(frame);
     }
@@ -122,6 +126,7 @@ export function CampusFlight({
     renderer.shadowMap.autoUpdate = false;
     renderer.shadowMap.needsUpdate = true;
     element.appendChild(renderer.domElement);
+    element.dataset.graphicsStatus="available";
 
     const basePath = process.env.NEXT_PUBLIC_PORTFOLIO_BASE_PATH ?? "";
     const scene = new THREE.Scene();
@@ -1567,6 +1572,7 @@ export function CampusFlight({
     let wasFlight = introMode.current;
     let ambientStart = 0;
     let frame = 0;
+    let graphicsLost=false;
     let completed = false;
     let androidPortraitStart=-1;
     let androidGreetingRendered=false;
@@ -1583,9 +1589,11 @@ export function CampusFlight({
     const motionPreference = window.matchMedia("(prefers-reduced-motion: reduce)");
     let motionAllowed = !motionPreference.matches;
     const resume = () => {
+      if(graphicsLost)return;
       if (document.visibilityState === "visible") { lastFlightFrame = 0; lastRenderFrame = 0; if (!frame) frame = requestAnimationFrame(draw); } else { cancelAnimationFrame(frame); frame = 0; lastFlightFrame = 0; lastRenderFrame = 0; }
     };
     const motionChange = () => {
+      if(graphicsLost)return;
       motionAllowed = !motionPreference.matches;
       if (!motionAllowed) {
         cancelAnimationFrame(frame);
@@ -1605,6 +1613,7 @@ export function CampusFlight({
     motionPreference.addEventListener("change", motionChange);
     const draw = (now: number) => {
       frame = 0;
+      if(graphicsLost||disposed)return;
       if (!ambientStart) ambientStart = now;
       const frameMs = lastRenderFrame ? Math.max(0, now - lastRenderFrame) : 16.7;
       lastRenderFrame = now;
@@ -2326,13 +2335,24 @@ export function CampusFlight({
       if (document.visibilityState === "visible" && (motionAllowed || !modelReady)) frame = requestAnimationFrame(draw);
     };
 
-    refreshStatic = () => { if (!motionAllowed && document.visibilityState === "visible" && !frame) frame = requestAnimationFrame(draw); };
+    refreshStatic = () => { if (!graphicsLost && !motionAllowed && document.visibilityState === "visible" && !frame) frame = requestAnimationFrame(draw); };
     frame = requestAnimationFrame(draw);
+    const contextLost=(event:Event)=>{
+      event.preventDefault();
+      if(disposed||graphicsLost)return;
+      graphicsLost=true;element.dataset.graphicsStatus="unavailable";
+      cancelAnimationFrame(frame);frame=0;clearFlightKeys();audioRef.current?.mute();
+      renderer.domElement.style.visibility="hidden";
+      unavailableCallback.current?.();
+      if(introMode.current&&!completed){completed=true;finish.current();}
+    };
+    renderer.domElement.addEventListener("webglcontextlost",contextLost);
     const muteWhenHidden=()=>{if(document.hidden){clearFlightKeys();audioRef.current?.mute();}};
     document.addEventListener("visibilitychange",muteWhenHidden);
     document.addEventListener("visibilitychange", resume);
     return () => {
       disposed = true;
+      renderer.domElement.removeEventListener("webglcontextlost",contextLost);
       footprintAbort.abort();
       window.clearTimeout(humanoidFallbackTimer);
       window.clearTimeout(mobileFallbackTimer);
