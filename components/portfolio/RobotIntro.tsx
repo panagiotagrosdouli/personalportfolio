@@ -289,14 +289,14 @@ export function RobotIntro() {
       }
 
       if (mapDirty && occupancyContext) {
-        occupancyContext.fillStyle = "#091a2b";
+        occupancyContext.fillStyle = "#101c29";
         occupancyContext.fillRect(0, 0, W, H);
         for (let y = 0; y < NY; y += 1) for (let x = 0; x < NX; x += 1) {
           const value = map[y * NX + x];
           if (Math.abs(value) < 0.2) continue;
           const probability = occupancyProbability(value);
-          occupancyContext.fillStyle = value > 0 ? `rgba(111,225,230,${(probability-0.5)*1.9})` : `rgba(42,112,137,${(0.5-probability)*0.8})`;
-          occupancyContext.fillRect(x * CELL + 1, y * CELL + 1, CELL - 2, CELL - 2);
+          occupancyContext.fillStyle = value > 0 ? `rgba(155,238,238,${(probability-0.5)*2})` : `rgba(67,133,154,${(0.5-probability)*1.4})`;
+          occupancyContext.fillRect(x * CELL, y * CELL, CELL, CELL);
         }
         mapDirty = false;
       }
