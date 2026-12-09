@@ -182,10 +182,25 @@ def main() -> int:
                 if preset=="desktop":
                     args.append("--preset=desktop")
                 try:
-                    subprocess.run(args,env=env,check=True,timeout=240)
-                    report=json.loads(target.read_text())
-                    if report.get("runtimeError"):
-                        raise RuntimeError(report["runtimeError"])
+                    # Retry a transient Chrome/DevTools failure once with a fresh report.
+                    # Keep the same URL, preset, throttling and mandatory audits.
+                    for attempt in range(2):
+                        target.unlink(missing_ok=True)
+                        try:
+                            result=subprocess.run(args,env=env,check=True,timeout=240,capture_output=True,text=True)
+                            report=json.loads(target.read_text())
+                            if report.get("runtimeError"):
+                                raise RuntimeError(report["runtimeError"])
+                            break
+                        except (subprocess.CalledProcessError,subprocess.TimeoutExpired,RuntimeError,FileNotFoundError,json.JSONDecodeError) as exc:
+                            stderr=getattr(exc,"stderr",None) or ""
+                            if isinstance(stderr,bytes):
+                                stderr=stderr.decode(errors="replace")
+                            print(f"Lighthouse {preset} attempt {attempt+1}/2 failed: {exc}; {stderr[-2000:]}",flush=True)
+                            if attempt==1:
+                                raise
+                            # Do not retry a genuine failed audit score: those are checked below.
+                    
                     metrics={key:report["audits"].get(key,{}).get("numericValue") for key in ("largest-contentful-paint","cumulative-layout-shift","total-blocking-time","first-contentful-paint")}
                     scores={k:v.get("score") for k,v in report["categories"].items()}
                     if any(value is None for value in metrics.values()):

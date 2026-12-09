@@ -166,9 +166,13 @@ def main() -> int:
                         if "rosie 600" in page.locator("body").inner_text().lower():
                             failures.append(f"{route} [{width}] removed Rosie 600 visualization remains in rendered content")
                         if route == "/research/":
-                            projects = page.locator("section.clean-section h2").all_text_contents()
-                            if projects != ["Trajectory Prediction of Vulnerable Road Users at Smart Intersections for Road Safety and Autonomous Driving Applications"]:
-                                failures.append(f"{route} [{width}] expected only the diploma thesis, found {projects}")
+                            headings = page.locator("section.clean-section h2").all_text_contents()
+                            expected = ["Trajectory Prediction of Vulnerable Road Users at Smart Intersections for Road Safety and Autonomous Driving Applications", "Research interests & future directions", "Robotics Lab", "SLAM engineering dashboard"]
+                            if headings != expected:
+                                failures.append(f"{route} [{width}] research sections differ from the approved V11 content: {headings}")
+                            projects = page.locator("section.pg-research-study h2").all_text_contents()
+                            if projects != expected[:1]:
+                                failures.append(f"{route} [{width}] unexpected completed research case studies: {projects}")
                         scroll_width = page.evaluate("document.documentElement.scrollWidth")
                         viewport_width = page.evaluate("window.innerWidth")
                         broken_images = page.locator("img").evaluate_all(
