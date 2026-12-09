@@ -16,6 +16,7 @@ import {
   type RobotRig,
 } from "@/lib/icubModel";
 import {createAndroid,animateAndroid} from "@/lib/androidModel";
+import {wordJawEnvelope} from "@/lib/speechArticulation";
 import {SURVEY_TARGET_SECONDS,surveyLapLength,timedSurveyCruise} from "@/lib/timedSurvey";
 import {createSurveyGuidance,resetSurveyLeg,surveyGuidance} from "@/lib/flightTrajectory";
 import {createAerialVoxelMap,insertVoxelReturn,buildObservedSurface} from "@/lib/aerialVoxelMap";
@@ -1292,6 +1293,9 @@ export function CampusFlight({
       slamActive = Boolean((event as CustomEvent<{ active: boolean }>).detail?.active);
       if (!slamActive) { physicalPose = undefined; scanPose=undefined; sensorBeams = []; slamPose = undefined; mobilePoseInitialized=false; }
     };
+    let spokenWord="",wordAt=-Infinity;
+    const speechWordListener=(event:Event)=>{spokenWord=(event as CustomEvent<{word:string}>).detail?.word??"";wordAt=performance.now();};
+    window.addEventListener("pg-speech-word",speechWordListener);
     const sceneListener = (event: Event) => {
       const sceneIndex = (event as CustomEvent<{ stage: number }>).detail?.stage;
       if (Number.isInteger(sceneIndex)) { introScene = sceneIndex; element.dataset.storyStage = String(sceneIndex); }
@@ -1362,6 +1366,8 @@ export function CampusFlight({
     pointCloud.frustumCulled = false;
     scene.add(pointCloud);
     const surfaceGeometry=new THREE.BufferGeometry();
+    const surfaceIndices=new THREE.BufferAttribute(new Uint32Array(24000*3),1).setUsage(THREE.DynamicDrawUsage);
+    surfaceGeometry.setIndex(surfaceIndices);surfaceGeometry.setDrawRange(0,0);
     surfaceGeometry.setAttribute("position",pointGeometry.getAttribute("position"));
     surfaceGeometry.setAttribute("color",pointGeometry.getAttribute("color"));
     const surfaceMesh=new THREE.Mesh(surfaceGeometry,new THREE.MeshBasicMaterial({vertexColors:true,transparent:true,opacity:.50,side:THREE.DoubleSide,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-1}));
@@ -1817,7 +1823,7 @@ export function CampusFlight({
         const chapterAttention = (activeChapter - 2) * 0.08;
         const greeting = introScene === 3;
         element.dataset.humanoidGreeting = greeting ? "true" : "false";
-        if (humanoid.root.visible) androidGreetingRendered=animateAndroid(humanoid, elapsed, motionAllowed ? pointerX * 0.65 + chapterAttention : 0, greeting, motionAllowed && typeof window.speechSynthesis !== 'undefined' && window.speechSynthesis.speaking && !window.speechSynthesis.paused, motionAllowed);
+        if (humanoid.root.visible) androidGreetingRendered=animateAndroid(humanoid, elapsed, motionAllowed ? pointerX * 0.65 + chapterAttention : 0, greeting, motionAllowed && typeof window.speechSynthesis !== 'undefined' && window.speechSynthesis.speaking && !window.speechSynthesis.paused, motionAllowed,spokenWord&&now-wordAt<1200?wordJawEnvelope(spokenWord,(now-wordAt)/1000):undefined);
         if(portraitActive){
           const p=humanoid.root.position;
           portraitKey.position.set(p.x+1.6,p.y+2.35,p.z+2.0);
@@ -1947,7 +1953,7 @@ export function CampusFlight({
         if(surfaceMesh.visible&&scanNumber-lastSurfaceScan>=(reducedResolution?8:4)){
           lastSurfaceScan=scanNumber;
           const indices=buildObservedSurface(voxelMap,reducedResolution?8000:24000);
-          surfaceGeometry.setIndex(new THREE.BufferAttribute(indices,1));
+          (surfaceIndices.array as Uint32Array).set(indices);surfaceIndices.needsUpdate=true;surfaceGeometry.setDrawRange(0,indices.length);
           element.dataset.aerialSurfaceTriangles=String(indices.length/3);
         }
         element.dataset.pointCloudSamples = String(pointCount);
@@ -2231,6 +2237,7 @@ export function CampusFlight({
       window.removeEventListener("pg-slam-camera",cameraModeListener);
       window.removeEventListener("pg-slam-camera-rotate",cameraRotateListener);
       window.removeEventListener("pg-intro-stage", sceneListener);
+      window.removeEventListener("pg-speech-word",speechWordListener);
       document.removeEventListener("visibilitychange", resume);
       document.removeEventListener("visibilitychange",muteWhenHidden);
       audioRef.current?.mute();
