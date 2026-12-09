@@ -64,6 +64,7 @@ export function PortfolioRobot({initialGuide=false}:{initialGuide?:boolean}) {
     stopVoice();
     const reply=resolveGuideQuestion(question,previousTopic.current);
     setReplyKind(reply.kind);setAnswer(reply.topic);
+    if(/[\u0370-\u03ff]/u.test(question))setLanguage("el");
     if(reply.topic)previousTopic.current=reply.topic;
     setQuestion("");
     requestAction(reply.kind==="greeting"?"wave":reply.kind==="detail"||reply.kind==="topic"?"explain":"nod");
@@ -77,6 +78,8 @@ export function PortfolioRobot({initialGuide=false}:{initialGuide?:boolean}) {
   function stopVoice() {
     speechSession.current += 1;
     speaking.current = false;
+    speechWord.current={word:"",at:-Infinity};
+    setSpeechStatus("");
     if ("speechSynthesis" in window) window.speechSynthesis.cancel();
     setVoice(false);
   }
@@ -113,7 +116,16 @@ export function PortfolioRobot({initialGuide=false}:{initialGuide?:boolean}) {
     setVoice(true);
     window.speechSynthesis.speak(utterance);
   }
-  useEffect(() => () => { if ("speechSynthesis" in window) window.speechSynthesis.cancel(); }, []);
+  useEffect(() => {
+    const stopWhenHidden=()=>{
+      if(!document.hidden)return;
+      speechSession.current+=1;speaking.current=false;speechWord.current={word:"",at:-Infinity};
+      if("speechSynthesis" in window)window.speechSynthesis.cancel();
+      setVoice(false);setSpeechStatus("");
+    };
+    document.addEventListener("visibilitychange",stopWhenHidden);
+    return()=>{document.removeEventListener("visibilitychange",stopWhenHidden);speechSession.current+=1;if("speechSynthesis" in window)window.speechSynthesis.cancel();};
+  }, []);
   useEffect(() => {
     const hide = () => { speechSession.current += 1; speaking.current = false; guideOpen.current = false; if ("speechSynthesis" in window) window.speechSynthesis.cancel(); setVoice(false); setGuide(false); };
     window.addEventListener("pg-launch-world", hide);
@@ -276,7 +288,7 @@ export function PortfolioRobot({initialGuide=false}:{initialGuide?:boolean}) {
       const word=speechWord.current;
       const jaw=word.word&&milliseconds-word.at<1200?wordJawEnvelope(word.word,(milliseconds-word.at)/1000):undefined;
       const walkingDemo=walkPose;
-      animateAndroid(robot,motion?elapsed:0,motion?attentionX:0,greeting,motion&&speaking.current,walkingDemo,jaw,motion?attentionY:0,motion?gesture:"idle",gestureTime);
+      animateAndroid(robot,motion?elapsed:0,motion?attentionX:0,greeting,motion&&speaking.current,walkingDemo,jaw,motion?attentionY:0,motion&&gestureTime<2.8?gesture:"idle",gestureTime);
       // Hold the final contact-consistent gait pose until Reset; no teleporting during motion.
       if(!walkingDemo)robot.root.rotation.y=THREE.MathUtils.damp(robot.root.rotation.y,homeYaw+(motion?attentionX*.13:0),3,dt);
       camera.position.z=Math.max(3.65,2.1/Math.max(.4,camera.aspect))+robot.root.position.z;
@@ -317,7 +329,7 @@ export function PortfolioRobot({initialGuide=false}:{initialGuide?:boolean}) {
     const onMotionChange=()=>{previous=0;if(reducedMotion.matches){resetAndroidMotion(robot);robot.root.rotation.y=homeYaw;walkPose=false;walkStarted=-Infinity;gesture="idle";waveStart=-10;}schedule();};
     reducedMotion.addEventListener("change",onMotionChange);
     const onVisibilityChange = () => {
-      if (document.hidden) {pause();if("speechSynthesis" in window)window.speechSynthesis.cancel();speaking.current=false;}
+      if (document.hidden) pause();
       else schedule();
     };
     observer.observe(element);
@@ -352,7 +364,7 @@ export function PortfolioRobot({initialGuide=false}:{initialGuide?:boolean}) {
 
   return (
     <>
-    <div className="pg-robot-companion" role="button" tabIndex={0} style={{ cursor: "pointer", pointerEvents: "auto" }} aria-label={text("Interactive robot companion. Activate to meet Panagiota.","Διαδραστικός οδηγός ρομπότ. Ενεργοποίηση για να γνωρίσεις την Παναγιώτα.")} aria-expanded={guide} onClick={openGuide} onKeyDown={(event) => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); openGuide(); } }}>
+    <div className="pg-robot-companion" role="button" tabIndex={0} style={{ cursor: "pointer", pointerEvents: "auto" }} aria-label={text("Interactive robot companion. Activate to meet Panagiota.","Διαδραστικός οδηγός ρομπότ. Ενεργοποίηση για να γνωρίσεις την Παναγιώτα.")} aria-expanded={guide} aria-controls={guide?"pg-companion-guide-panel":undefined} onClick={openGuide} onKeyDown={(event) => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); openGuide(); } }}>
       <div ref={host} className="pg-robot-canvas" aria-hidden="true" />
       {unavailable && <div className="pg-robot-fallback">
         <span className="pg-android-fallback-label">PORTFOLIO GUIDE</span>
@@ -373,7 +385,7 @@ export function PortfolioRobot({initialGuide=false}:{initialGuide?:boolean}) {
           <label htmlFor="pg-guide-question">{text("Ask about my work","Ρώτησε για τη δουλειά μου")}</label><input id="pg-guide-question" value={question} onChange={event=>setQuestion(event.target.value)} placeholder={text("Thesis, CV, SLAM, experience…","Διπλωματική, CV, SLAM, εμπειρία…")} maxLength={240} required/><button type="submit">{text("Ask","Ρώτησε")} ↗</button>
         </form>
         <div className="pg-guide-actions">
-          <button type="button" onClick={()=>{stopVoice();setAnswer(undefined);setReplyKind("topic");setMessage(n=>(n+1)%messages.length);requestAction("nod");}}>{text("Next","Επόμενο")} ↗</button>
+          <button type="button" onClick={()=>{stopVoice();setAnswer(undefined);setReplyKind("topic");const next=(message+1)%messages.length;previousTopic.current=topics.find(topic=>topic.title===messageTopics[next])??null;setMessage(next);requestAction("nod");}}>{text("Next","Επόμενο")} ↗</button>
           <button type="button" onClick={listen} disabled={replyKind==="unknown"}>{voice?text("Stop voice","Διακοπή"):text("Listen","Άκουσε")}</button>
         </div>
         {speechStatus&&<p role="status">{speechStatus}</p>}
