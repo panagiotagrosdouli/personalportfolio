@@ -46,7 +46,7 @@ export function RobotIntro({initialMode="flight"}:{initialMode?:"flight"|"slam"|
   const [manual, setManual] = useState(false);
   const explorationRef=useRef(false);
   const [exploring,setExploring]=useState(false);
-  const [runtime,setRuntime]=useState({fps:0,uncertainty:0,backend:"main thread",traction:0,torque:0,slip:0,wallTime:0,realTimeFactor:0});
+  const [runtime,setRuntime]=useState({fps:0,uncertainty:0,backend:"main thread",traction:0,torque:0,slip:0,wallTime:0,realTimeFactor:0,debt:0});
   const [engineering, setEngineering] = useState(false);
   const [enhancedGraphics,setEnhancedGraphics]=useState(false);
   const [cameraMode,setCameraMode]=useState("orbit");
@@ -279,8 +279,12 @@ export function RobotIntro({initialMode="flight"}:{initialMode?:"flight"|"slam"|
       const frameTime=Math.max(0,(now-(lastFrame||now))/1000),elapsed=frameTime;
       if(frameTime>0)fps=fps?fps*.92+.08/frameTime:1/frameTime;
       lastFrame=now;
-      accumulator+=simulationElapsed(elapsed,playbackScaleRef.current);
-      if(worker&&accumulator>1)fallbackWorker();
+      const requested=simulationElapsed(elapsed,playbackScaleRef.current);
+      // Backpressure: slow the presentation clock when the engine is behind.
+      // Already accepted steps are never discarded.
+      const available=Math.max(0,1-accumulator-(pending?.steps??0)*SLAM_DT);
+      accumulator+=Math.min(requested,available);
+      // Slow rendering is not a worker failure. Only actual errors or timeout trigger fallback.
       if(worker&&(!workerReady||pending)&&now-lastWorkerMessage>5000)fallbackWorker();
       const goal=goalRef.current;
       if(goal&&(goal!==plannedGoal||sim.time-lastPlan>=.5)){
@@ -346,7 +350,7 @@ export function RobotIntro({initialMode="flight"}:{initialMode?:"flight"|"slam"|
       if(sim.time-lastTelemetry>=.25||(nextStage===3&&lastTelemetry<sim.time)){
         lastTelemetry=sim.time;
         const wallTime=Math.max(0,(performance.now()-wallStart)/1000);
-        setRuntime({fps,uncertainty:uncertaintyEllipse(sim.filter).major*SCENE_SCALE,backend:workerReady?"web worker":"main thread",traction:Math.abs(sim.drive.leftTraction)+Math.abs(sim.drive.rightTraction),torque:Math.max(Math.abs(sim.drive.leftTorque),Math.abs(sim.drive.rightTorque)),slip:Math.max(Math.abs(sim.drive.left-sim.drive.contactLeft),Math.abs(sim.drive.right-sim.drive.contactRight))*SCENE_SCALE,wallTime,realTimeFactor:wallTime>0?sim.time/wallTime:0});
+        setRuntime({fps,uncertainty:uncertaintyEllipse(sim.filter).major*SCENE_SCALE,backend:workerReady?"web worker":"main thread",traction:Math.abs(sim.drive.leftTraction)+Math.abs(sim.drive.rightTraction),torque:Math.max(Math.abs(sim.drive.leftTorque),Math.abs(sim.drive.rightTorque)),slip:Math.max(Math.abs(sim.drive.left-sim.drive.contactLeft),Math.abs(sim.drive.right-sim.drive.contactRight))*SCENE_SCALE,wallTime,realTimeFactor:wallTime>0?sim.time/wallTime:0,debt:Math.max(0,accumulator)+(pending?.steps??0)*SLAM_DT});
         if(engineeringRef.current)setGroundPose(mapToScene(sim.estimate.x,sim.estimate.y));
         setStats({scans:sim.scans,cells:observedCells,error:Math.hypot(estimate.x-sim.scanPose.x,estimate.y-sim.scanPose.y),drift:Math.hypot(biasedOdometry.x-truth.x,biasedOdometry.y-truth.y),edges:edgeCount,velocity:sim.linearVelocity,limited:sim.limited,rmse:simulationDiagnostics(sim).positionRmse,baselineRmse:simulationDiagnostics(sim).rawOdometryRmse,headingRmse:simulationDiagnostics(sim).headingRmseDeg,loops:sim.loopClosures,rpe:simulationDiagnostics(sim).rpeMeters,waypoint:Math.min(sim.waypoint-1,route.length-1),simTime:sim.time,blocked:sim.blockedSteps,support:sim.scanSupport,observability:sim.observability,recovery:sim.recoveryAttempts,recovering:sim.recoveryTicks>0,routeComplete:routeDone});
       }
@@ -623,6 +627,7 @@ export function RobotIntro({initialMode="flight"}:{initialMode?:"flight"|"slam"|
           <div><span>SLAM BACKEND</span><strong>{runtime.backend}</strong></div>
           <div><span>SIM / WALL TIME</span><strong>{stats.simTime.toFixed(1)} / {runtime.wallTime.toFixed(1)} s</strong></div>
           <div><span>REAL-TIME FACTOR</span><strong>{runtime.realTimeFactor.toFixed(2)}×</strong></div>
+          <div title="Accepted simulated seconds not yet acknowledged by the engine"><span>SIMULATION DEBT</span><strong>{runtime.debt.toFixed(2)} s</strong></div>
           <div><span>RENDER FPS</span><strong>{runtime.fps.toFixed(1)}</strong></div>
           <div title="Illustrative covariance, not a calibrated confidence interval"><span>2σ POSITION MAJOR AXIS</span><strong>{runtime.uncertainty.toFixed(3)} m*</strong></div>
           <div><span>MAP OBSERVED</span><strong>{(stats.cells / (NX * NY) * 100).toFixed(1)}%</strong></div>
