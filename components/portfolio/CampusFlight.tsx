@@ -20,6 +20,7 @@ import {wordJawEnvelope} from "@/lib/speechArticulation";
 import {createCinematicRenderer,type CinematicRenderer} from "@/lib/cinematicRender";
 import {MissionControl} from "./MissionControl";
 import {clearView,findSlamEye} from "@/lib/slamCamera";
+import {rotorExposure} from "@/lib/rotorExposure";
 import {SURVEY_TARGET_SECONDS,surveyLapLength,timedSurveyCruise} from "@/lib/timedSurvey";
 import {createSurveyGuidance,resetSurveyLeg,surveyGuidance} from "@/lib/flightTrajectory";
 import {createAerialVoxelMap,insertVoxelReturn,buildObservedSurface} from "@/lib/aerialVoxelMap";
@@ -28,10 +29,10 @@ import {createRobotMicrotexture} from "@/lib/robotMicrotexture";
 import {createRotorAudio,type RotorAudio} from "@/lib/rotorAudio";
 import {createAerialSensors,createAerialEstimator,sampleAerialSensors,advanceAerialEstimator,estimatedReturn,updateAerialVisualVelocity,type AerialSensors,type AerialEstimator} from "@/lib/aerialLocalization";
 
-import { createRangeNoise, campusWind, AERIAL_SENSOR_RANGE, createRotorMotorState, stepRotorMotor, ROTOR_MAX_ANGULAR_SPEED, createQuadrotorDynamicsState, stepQuadrotorDynamics } from "@/lib/dronePhysics";
+import { createRangeNoise, campusWind, AERIAL_SENSOR_RANGE, createRotorMotorState, stepRotorMotor, createQuadrotorDynamicsState, stepQuadrotorDynamics } from "@/lib/dronePhysics";
 import { SLAM_BEAM_COUNT, walls, lawns, mapToScene, sceneToMap, routeIntersectsFootprint, aerialGroundPrior, createCampusEvidence, recordCampusReturn, type CampusEvidence, type Beam, type Pose } from "@/lib/portfolioSlam";
 
-type RotorPart={node:THREE.Object3D;axis:"y"|"z";direction:number;motor:ReturnType<typeof createRotorMotorState>;blur:THREE.Mesh};
+type RotorPart={node:THREE.Object3D;axis:"y"|"z";direction:number;motor:ReturnType<typeof createRotorMotorState>;blur:THREE.Mesh; blades:THREE.Mesh[]; bladeMaterials:THREE.Material[]};
 
 function addRotorBlur(pivot:THREE.Object3D,radius:number,axis:"y"|"z"){
   const sweep=new THREE.Mesh(
@@ -391,10 +392,16 @@ export function CampusFlight({
     const slamRayGeometry = new THREE.BufferGeometry();
     const slamRayData = new Float32Array(SLAM_BEAM_COUNT*6);
     slamRayGeometry.setAttribute("position",new THREE.BufferAttribute(slamRayData,3));
-    const slamRays = new THREE.LineSegments(slamRayGeometry,new THREE.LineBasicMaterial({color:0x43c9cf,transparent:true,opacity:0.32}));
+    const slamRays = new THREE.LineSegments(slamRayGeometry,new THREE.LineBasicMaterial({color:0x41e5df,transparent:true,opacity:0.52,depthWrite:false}));
     slamRays.frustumCulled = false;
     slamRays.visible = false;
     slamLab.add(slamRays);
+    const slamHitData=new Float32Array(SLAM_BEAM_COUNT*3),slamHitGeometry=new THREE.BufferGeometry();
+    slamHitGeometry.setAttribute("position",new THREE.BufferAttribute(slamHitData,3).setUsage(THREE.DynamicDrawUsage));
+    slamHitGeometry.setDrawRange(0,0);
+    const slamHits=new THREE.Points(slamHitGeometry,new THREE.PointsMaterial({color:0xffc66b,size:.065,transparent:true,opacity:.95,depthWrite:false}));
+    slamHits.frustumCulled=false;slamHits.visible=false;slamLab.add(slamHits);
+    let renderedBeams:Beam[]|undefined;
 
     const surfaces: THREE.Mesh[] = [];
     slamLab.traverse(object => {
@@ -589,6 +596,7 @@ export function CampusFlight({
     let droneLocalBounds: THREE.Box3 | undefined;
     let humanoid: ICubRig | undefined;
     let mobileRig: RobotRig | undefined;
+    const mobileLocalBounds=new THREE.Box3(),mobileWorldBounds=new THREE.Box3();
     let fallbackHumanoid: ICubRig | undefined;
     let fallbackMobile: RobotRig | undefined;
     let refreshStatic = () => {};
@@ -1090,7 +1098,6 @@ export function CampusFlight({
     let slamPose: Pose | undefined;
     let physicalPose: Pose | undefined;
     let scanPose: Pose | undefined;
-    let mobilePoseInitialized=false;
     let sensorBeams: Beam[] = [];
     // Dynamic import may mount after the parent has dispatched its initial state event.
     let slamActive = Boolean(document.querySelector('.pg-intro-overlay'));
@@ -1104,13 +1111,16 @@ export function CampusFlight({
       const dt = rotorLastFrame ? Math.min(0.25, Math.max(0, (now - rotorLastFrame) / 1000)) : 0;
       rotorLastFrame = now;
       let meanPhase=0,meanSpeed=0;
-      rotorParts.forEach(({ node, axis, direction, motor, blur },index) => {
+      rotorParts.forEach(({ node, axis, direction, motor, blur, blades, bladeMaterials },index) => {
         const physical=physicalMotors?.[index];
         if(physical){motor.phase=physical.phase;motor.angularVelocity=physical.angularVelocity;}
         else stepRotorMotor(motor,throttle,dt);
         node.rotation[axis] = motor.phase * direction;
         const material=blur.material as THREE.MeshBasicMaterial;
-        material.opacity=THREE.MathUtils.clamp(motor.angularVelocity/ROTOR_MAX_ANGULAR_SPEED,0,1)*.24;
+        const exposure=rotorExposure(motor.angularVelocity);
+        material.opacity=exposure.sweepOpacity;blur.visible=exposure.sweepOpacity>.001;
+        for(const m of bladeMaterials)m.opacity=exposure.sharpOpacity;
+        for(const blade of blades){blade.visible=exposure.sharpOpacity>.015;blade.castShadow=blade.name==="rotor-blade"&&exposure.sharpOpacity>.65;}
         meanPhase+=motor.phase;meanSpeed+=motor.angularVelocity;
       });
       element.dataset.rotorCount = String(rotorParts.length);
@@ -1160,6 +1170,8 @@ export function CampusFlight({
       mobileRig = rig;
       rig.root.scale.setScalar(authored ? 2.4 : 1);
       rig.root.position.set(0, 0, 0);
+      // Cache the real rig envelope before attaching it to the moving robot.
+      rig.root.updateMatrixWorld(true);mobileLocalBounds.setFromObject(rig.root);
       rig.root.traverse((object) => {
         if (object instanceof THREE.Mesh) {
           object.castShadow = true;
@@ -1230,12 +1242,16 @@ export function CampusFlight({
         const mount=new THREE.Group();mount.position.set(x,.26,z);mount.rotation.x=-Math.PI/2;rig.add(mount);
         const rotor=new THREE.Group();mount.add(rotor);
         mesh(new THREE.CylinderGeometry(.035,.035,.02,12).rotateX(Math.PI/2),metal,0,0,0,rotor);
+        const bladeMaterial=carbon.clone(),tipMaterial=teal.clone();
+        for(const m of [bladeMaterial,tipMaterial]){m.transparent=true;m.depthWrite=false;}
+        const blades:THREE.Mesh[]=[];
         for(const angle of [0,Math.PI]){
-          const blade=mesh(bladeGeometry,carbon,0,0,0,rotor);blade.rotation.z=angle;
-          const tip=mesh(new THREE.BoxGeometry(.035,.035,.009),teal,Math.cos(angle)*.29,Math.sin(angle)*.29,.004,rotor);tip.castShadow=false;
+          const blade=mesh(bladeGeometry,bladeMaterial,0,0,0,rotor);blade.rotation.z=angle;blade.name="rotor-blade";
+          const tip=mesh(new THREE.BoxGeometry(.035,.035,.009),tipMaterial,Math.cos(angle)*.29,Math.sin(angle)*.29,.004,rotor);tip.castShadow=false;
+          blades.push(blade,tip);
         }
         const blur=addRotorBlur(rotor,.32,"z");
-        rotorParts.push({node:rotor,axis:"z",direction:Math.sign(x*z),motor:createRotorMotorState(),blur});
+        rotorParts.push({node:rotor,axis:"z",direction:Math.sign(x*z),motor:createRotorMotorState(),blur,blades,bladeMaterials:[bladeMaterial,tipMaterial]});
       }
       drone.add(rig);
       // Include full rotor swept envelopes, independent of propeller phase.
@@ -1297,7 +1313,7 @@ export function CampusFlight({
     window.addEventListener("pg-slam-wheels", wheelsListener);
     const stateListener = (event: Event) => {
       slamActive = Boolean((event as CustomEvent<{ active: boolean }>).detail?.active);
-      if (!slamActive) { physicalPose = undefined; scanPose=undefined; sensorBeams = []; slamPose = undefined; mobilePoseInitialized=false; }
+      if (!slamActive) { physicalPose = undefined; scanPose=undefined; sensorBeams = []; slamPose = undefined; }
     };
     let spokenWord="",wordAt=-Infinity;
     const speechWordListener=(event:Event)=>{spokenWord=(event as CustomEvent<{word:string}>).detail?.word??"";wordAt=performance.now();};
@@ -1380,7 +1396,7 @@ export function CampusFlight({
     surfaceGeometry.setAttribute("color",pointGeometry.getAttribute("color"));
     const surfaceMesh=new THREE.Mesh(surfaceGeometry,new THREE.MeshBasicMaterial({vertexColors:true,transparent:true,opacity:.50,side:THREE.DoubleSide,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-1}));
     surfaceMesh.visible=false;surfaceMesh.frustumCulled=false;scene.add(surfaceMesh);
-    let lastSurfaceScan=-Infinity;
+    let lastSurfaceScan=-Infinity,lastSurfaceEvictions=-1;
     // Downward gimbal camera: simulated optics, north-aligned and stabilized.
     // An actual rendered image is the only input to feature correspondence.
     const flowWidth=128,flowHeight=96,flowFocal=flowHeight/(2*Math.tan(40*Math.PI/180));
@@ -1436,6 +1452,7 @@ export function CampusFlight({
     scene.add(beams);
 
     let cinematicRenderer:CinematicRenderer|undefined,cinematicFailed=false;
+    let storyViewportKey="",lastViewportSync=-Infinity;
     const resize = () => {
       const width = element.clientWidth;
       const height = element.clientHeight;
@@ -1444,6 +1461,26 @@ export function CampusFlight({
       cinematicRenderer?.resize(width,height);
       camera.aspect = width / height;
       camera.updateProjectionMatrix();
+    };
+    const syncStoryViewport=(active:boolean,now:number)=>{
+      if(active&&now-lastViewportSync<150&&storyViewportKey)return;
+      lastViewportSync=now;
+      const slot=active?document.querySelector<HTMLElement>(".pg-slam-view-window"):null;
+      const rect=slot?.getBoundingClientRect();
+      if(rect&&rect.width>40&&rect.height>40){
+        const left=Math.round(rect.left),top=Math.round(rect.top),width=Math.round(rect.width),height=Math.round(rect.height);
+        const key=[left,top,width,height].join(",");
+        if(key!==storyViewportKey){
+          storyViewportKey=key;
+          Object.assign(element.style,{left:left+"px",top:top+"px",width:width+"px",height:height+"px",right:"auto",bottom:"auto"});
+          resize();
+        }
+        element.dataset.slamViewport="separate";
+      }else if(!active&&storyViewportKey){
+        storyViewportKey="";
+        for(const property of ["left","top","width","height","right","bottom"])element.style.removeProperty(property);
+        delete element.dataset.slamViewport;resize();
+      }
     };
     const resizeObserver = new ResizeObserver(resize);
     resizeObserver.observe(element);
@@ -1786,6 +1823,7 @@ export function CampusFlight({
       }
 
       const showSlamLab = !introMode.current && slamActive && introScene !== 3;
+      syncStoryViewport(showSlamLab,now);
       // Preserve the full aerial campus and normal-GPU rendering. On persistently
       // constrained renderers, the independent local courtyard geometry is enough
       // for SLAM and greeting; avoid drawing the distant decorative campus.
@@ -1799,15 +1837,21 @@ export function CampusFlight({
       lab.visible = false;
       slamLab.visible = !introMode.current;
       slamRays.visible = showSlamLab && Boolean(scanPose) && sensorBeams.length > 0;
-      if (slamRays.visible && scanPose) {
+      slamHits.visible=slamRays.visible;
+      if (slamRays.visible && scanPose && renderedBeams!==sensorBeams) {
+        renderedBeams=sensorBeams;
+        let hits=0;
         const p = scanPose;
         const start = mapToScene(p.x,p.y);
         sensorBeams.slice(0,SLAM_BEAM_COUNT).forEach((beam,index) => {
           const end = mapToScene(p.x+beam.r*Math.cos(p.a+beam.a),p.y+beam.r*Math.sin(p.a+beam.a));
           slamRayData.set([start.x,0.43,start.z,end.x,0.43,end.z],index*6);
+          if(beam.hit){slamHitData.set([end.x,.43,end.z],hits*3);hits++;}
         });
         slamRayGeometry.setDrawRange(0,Math.min(SLAM_BEAM_COUNT,sensorBeams.length)*2);
         slamRayGeometry.attributes.position.needsUpdate = true;
+        slamHitGeometry.setDrawRange(0,hits);slamHitGeometry.attributes.position.needsUpdate=true;
+        element.dataset.slamHitCount=String(hits);element.dataset.slamRayCount=String(Math.min(SLAM_BEAM_COUNT,sensorBeams.length));
       }
       element.dataset.slamGeometry = showSlamLab ? "shared-wall-segments" : "inactive";
       element.dataset.slamLocation = showSlamLab ? "duth-courtyard-approximation" : "inactive";
@@ -1861,8 +1905,8 @@ export function CampusFlight({
         const seconds = motionAllowed ? (now - ambientStart) / 1000 : 0;
         let yaw = 0;
         let moving = false;
-        if (slamActive && slamPose) {
-          const pose = physicalPose ?? slamPose;
+        if (slamActive && (physicalPose||slamPose)) {
+          const pose = (physicalPose??slamPose)!;
           const world = mapToScene(pose.x,pose.y);
           robotTarget.set(world.x,0.04,world.z);
           yaw = -pose.a;
@@ -1874,7 +1918,7 @@ export function CampusFlight({
           moving = robot.position.distanceTo(robotTarget) > 0.08;
           yaw = moving ? -Math.atan2(robotTarget.x - robot.position.x, robotTarget.z - robot.position.z) : robot.rotation.y;
         }
-        if(showSlamLab&&physicalPose&&!mobilePoseInitialized){robot.position.copy(robotTarget);mobilePoseInitialized=true;}
+        if(showSlamLab&&physicalPose){robot.position.copy(robotTarget);}
         else robot.position.lerp(robotTarget, 1 - Math.exp(-(slamActive ? 12 : 3.4) * dt));
         element.dataset.turtlebotPosition = [robot.position.x, robot.position.y, robot.position.z].map((v) => v.toFixed(2)).join(",");
         robotEuler.set(0, yaw, 0);
@@ -1889,6 +1933,7 @@ export function CampusFlight({
       pointCloud.visible = introMode.current && (progress>=.12||pilotRef.current);
       beams.visible = introMode.current && (progress>=.43||pilotRef.current);
       surfaceMesh.visible=pointCloud.visible&&surfaceModeRef.current;
+      if(surfaceMesh.visible&&voxelMap.evictions!==lastSurfaceEvictions){surfaceGeometry.setDrawRange(0,0);element.dataset.aerialSurfaceTriangles="0";}
       if (!introMode.current) spinRotors(now, ambientDroneFlying && motionAllowed ? 1 : 0);
 
       origin.set(0, 0.24, 0).applyQuaternion(drone.quaternion).add(drone.position);
@@ -1967,8 +2012,8 @@ export function CampusFlight({
         pointGeometry.attributes.position.needsUpdate = true;
         pointGeometry.attributes.color.needsUpdate = true;
         pointGeometry.setDrawRange(0, pointCount);
-        if(surfaceMesh.visible&&scanNumber-lastSurfaceScan>=(reducedResolution?8:4)){
-          lastSurfaceScan=scanNumber;
+        if(surfaceMesh.visible&&(voxelMap.evictions!==lastSurfaceEvictions||scanNumber-lastSurfaceScan>=(reducedResolution?8:4))){
+          lastSurfaceScan=scanNumber;lastSurfaceEvictions=voxelMap.evictions;
           const indices=buildObservedSurface(voxelMap,reducedResolution?8000:24000);
           (surfaceIndices.array as Uint32Array).set(indices);surfaceIndices.needsUpdate=true;surfaceGeometry.setDrawRange(0,indices.length);
           element.dataset.aerialSurfaceTriangles=String(indices.length/3);
@@ -2106,20 +2151,20 @@ export function CampusFlight({
       } else if (slamActive && mobileRig) {
         element.dataset.storyScene = "slam";
         element.dataset.cameraSubject = "turtlebot3";
-        const heading=physicalPose?.a ?? 0;
+        const heading=physicalPose?.a ?? slamPose?.a ?? 0;
         if(slamCameraMode==="orbit")orbitAngle+=dt*0.48;
         else if(slamCameraMode==="follow"||slamCameraMode==="rear")orbitAngle=heading+Math.PI;
         else if(slamCameraMode==="front")orbitAngle=heading;
         else if(slamCameraMode==="left")orbitAngle=heading-Math.PI/2;
         else if(slamCameraMode==="right")orbitAngle=heading+Math.PI/2;
-        if(slamCameraMode==="top")cameraGoal.set(robot.position.x,10.5,robot.position.z+0.01);
+        if(slamCameraMode==="top")cameraGoal.set(robot.position.x,6.8,robot.position.z+0.01);
         else {
-          const pitch=slamCameraMode==="free"?orbitPitch:0.52;
-          const radius=slamCameraMode==="follow"||slamCameraMode==="rear"?3.5:4.2;
+          const pitch=slamCameraMode==="free"?orbitPitch:0.65;
+          const radius=slamCameraMode==="follow"||slamCameraMode==="rear"?2.7:3.2;
           cameraGoal.set(robot.position.x+Math.cos(orbitAngle)*Math.cos(pitch)*radius,0.7+Math.sin(pitch)*radius,robot.position.z+Math.sin(orbitAngle)*Math.cos(pitch)*radius);
         }
         // A collision-free eye can still be on the wrong side of a facade.
-        slamViewTarget.set(robot.position.x,.60,robot.position.z);
+        slamViewTarget.set(robot.position.x,.40,robot.position.z);
         if(cameraGoal.z < -2.35) cameraGoal.y=Math.max(cameraGoal.y,3.8);
         const view=findSlamEye(slamViewEye,slamViewTarget,cameraGoal,cameraClear,slamViewSample);
         element.dataset.slamViewFallback=view;
@@ -2184,8 +2229,16 @@ export function CampusFlight({
       if(inSlamView){
         camera.lookAt(slamViewTarget);
         camera.updateMatrixWorld(true);
-        projectedCorner.copy(slamViewTarget).project(camera);
-        element.dataset.slamRobotInFrame=String(Math.abs(projectedCorner.x)<.85&&Math.abs(projectedCorner.y)<.85&&projectedCorner.z>=-1&&projectedCorner.z<=1);
+        robot.updateWorldMatrix(true,false);
+        mobileWorldBounds.copy(mobileLocalBounds).applyMatrix4(robot.matrixWorld);
+        let fullyFramed=!mobileWorldBounds.isEmpty();
+        for(const x of [mobileWorldBounds.min.x,mobileWorldBounds.max.x])
+          for(const y of [mobileWorldBounds.min.y,mobileWorldBounds.max.y])
+            for(const z of [mobileWorldBounds.min.z,mobileWorldBounds.max.z]){
+              projectedCorner.set(x,y,z).project(camera);
+              fullyFramed=fullyFramed&&Math.abs(projectedCorner.x)<.98&&Math.abs(projectedCorner.y)<.98&&projectedCorner.z>=-1&&projectedCorner.z<=1;
+            }
+        element.dataset.slamRobotInFrame=String(robot.visible&&fullyFramed);
         element.dataset.slamLineOfSight=String(clearView(camera.position,slamViewTarget,cameraClear,slamViewSample));
       }else{delete element.dataset.slamRobotInFrame;delete element.dataset.slamLineOfSight;}
       wasSlamView=inSlamView;
@@ -2229,7 +2282,7 @@ export function CampusFlight({
       // Expensive postprocessing is opt-in and disabled on constrained GPUs.
       // Keep direct rendering for depth-sensitive mapping overlays and sensor frames.
       const mappingOverlay=pointCloud.visible||surfaceMesh.visible||beams.visible||slamRays.visible;
-      const effectsAllowed=cinematicRef.current&&motionAllowed&&!reducedResolution&&element.clientWidth>=700&&!cinematicFailed;
+      const effectsAllowed=cinematicRef.current&&motionAllowed&&!reducedResolution&&element.clientWidth>=700&&!cinematicFailed&&!mappingOverlay;
       if(effectsAllowed&&!cinematicRenderer){
         try{cinematicRenderer=createCinematicRenderer(renderer,scene,camera,element.clientWidth,element.clientHeight);}
         catch{cinematicFailed=true;}
@@ -2245,7 +2298,7 @@ export function CampusFlight({
         }
       }else{
         renderer.render(scene, camera);
-        element.dataset.cinematicEffects=cinematicRef.current?(cinematicFailed?"fallback":"adaptive-disabled"):"balanced";
+        element.dataset.cinematicEffects=cinematicRef.current?(cinematicFailed?"fallback":mappingOverlay?"mapping-safe":"adaptive-disabled"):"balanced";
       }
       element.dataset.cameraPosition=camera.position.toArray().map(v=>v.toFixed(4)).join(",");
       element.dataset.cameraQuaternion=camera.quaternion.toArray().map(v=>v.toFixed(6)).join(",");
@@ -2261,6 +2314,8 @@ export function CampusFlight({
         element.dataset.slowFrameFraction=(samples.filter(t=>t>50).length/samples.length).toFixed(3);
         element.dataset.drawCalls=String(renderer.info.render.calls);
         element.dataset.triangles=String(renderer.info.render.triangles);
+        element.dataset.gpuGeometries=String(renderer.info.memory.geometries);
+        element.dataset.gpuTextures=String(renderer.info.memory.textures);
       }
       if (introMode.current && !pilotRef.current && surveyIndex >= surveyRoute.length && !completed && (!mappedReady||(landed&&now-touchdownTime>=400))) { completed = true; finish.current(landed?aerialGroundPrior(pointPositions,pointCount):undefined,landed?campusEvidence:undefined); }
       if (document.visibilityState === "visible" && (motionAllowed || !modelReady)) frame = requestAnimationFrame(draw);

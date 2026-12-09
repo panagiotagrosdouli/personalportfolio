@@ -33,6 +33,10 @@ export function MissionControl({enabled}:{enabled:boolean}){
     {label:"Model 2σ position axis",value:withUnit(d.aerialUncertainty," u")},
     {label:"Truth comparison error",value:withUnit(d.aerialPoseError," u")},
     {label:"Frame time",value:withUnit(d.frameMs," ms")},
+    {label:"P95 frame time",value:withUnit(d.frameP95Ms," ms")},
+    {label:"Draw calls",value:withUnit(d.drawCalls)},
+    {label:"GPU geometries",value:withUnit(d.gpuGeometries)},
+    {label:"GPU textures",value:withUnit(d.gpuTextures)},
     {label:"Graphics",value:d.cinematicEffects??d.renderQuality??"balanced"},
    ]);
   };
@@ -40,5 +44,5 @@ export function MissionControl({enabled}:{enabled:boolean}){
   return()=>document.removeEventListener("pg-rendered-frame",collect);
  },[enabled]);
  if(!enabled)return null;
- return <section className="pg-flight-mission" aria-label="Drone mission control"><p className="pg-flight-mission-title">MISSION CONTROL · SYNTHETIC</p><dl>{readings.length?readings.map(r=><div key={r.label}><dt>{r.label}</dt><dd>{r.value}</dd></div>):<div><dt>Telemetry</dt><dd>Awaiting first frame</dd></div>}</dl><small>Scene units; uncertainty is model-based and not hardware-calibrated. Truth comparison is a simulator-only diagnostic.</small></section>;
+ return <section className="pg-flight-mission" aria-label="Drone mission control"><p className="pg-flight-mission-title">MISSION CONTROL · SYNTHETIC</p><dl>{readings.length?readings.map(r=><div key={r.label}><dt>{r.label}</dt><dd>{r.value}</dd></div>):<div><dt>Telemetry</dt><dd>Awaiting first frame</dd></div>}</dl><small>Scene units; uncertainty is model-based and not hardware-calibrated. Truth comparison is a simulator-only diagnostic. GPU counts are resource counts, not measured VRAM bytes.</small></section>;
 }

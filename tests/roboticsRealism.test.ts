@@ -29,6 +29,37 @@ describe("independent motor dynamics",()=>{
  },30000);
 });
 
+describe("flight integration invariants",()=>{
+ it("preserves collective thrust under saturated differential torque requests",()=>{
+  for(const collective of [0,.05,.25,.5,.75,.95,1])for(const roll of [-300,-15,0,15,300])for(const pitch of [-200,0,200])for(const yaw of [-100,0,100]){
+   const q=mixRotorThrust(collective,roll,pitch,yaw);
+   expect(q.every(v=>Number.isFinite(v)&&v>=0&&v<=1)).toBe(true);
+   expect(q.reduce((a,b)=>a+b,0)/4).toBeCloseTo(collective,10);
+   const loads=rotorLoads(q.map(v=>({phase:0,angularVelocity:Math.sqrt(v)*ROTOR_MAX_ANGULAR_SPEED})));
+   for(const [requested,actual] of [[roll,loads.roll],[pitch,loads.pitch],[yaw,loads.yaw]]){
+    expect(requested*actual).toBeGreaterThanOrEqual(-1e-8);
+    expect(Math.abs(actual)).toBeLessThanOrEqual(Math.abs(requested)+1e-8);
+   }
+  }
+ });
+ it("is invariant to rendering frame partition for a held control input",()=>{
+  const simulate=(dt:number)=>{
+   const s=createQuadrotorDynamicsState({x:0,y:.18,z:0});
+   for(let k=0;k<Math.round(4/dt);k++)stepQuadrotorDynamics(s,{forward:.3,right:-.2,climb:.2,yaw:.15,environment:{wind:{x:.4,y:0,z:.2},groundHeight:.18}},dt);
+   return s;
+  };
+  const a=simulate(1/120),b=simulate(1/60),c=simulate(1/30);
+  for(const other of [b,c]){
+   expect(other.simulationTime).toBeCloseTo(a.simulationTime,10);
+   for(const axis of ["x","y","z"] as const){
+    expect(other.position[axis]).toBeCloseTo(a.position[axis],9);
+    expect(other.velocity[axis]).toBeCloseTo(a.velocity[axis],9);
+   }
+   expect(other.yaw).toBeCloseTo(a.yaw,9);
+  }
+ });
+});
+
 describe("nonideal synthetic sensors",()=>{
  it("does not convert missing returns to free-space observations",()=>{
   const pose={x:100,y:100,a:0},lost=acquireLidar(pose,()=>.5,1.2,1);

@@ -100,6 +100,7 @@ export function RobotIntro({initialMode="flight"}:{initialMode?:"flight"|"slam"}
     setSummary(false);
     setEngineering(false);
     setEnhancedGraphics(false);
+    window.dispatchEvent(new Event("pg-experience-closed"));
     requestAnimationFrame(() => document.getElementById("world-replay")?.focus({preventScroll:true}));
   };
 
@@ -447,6 +448,7 @@ export function RobotIntro({initialMode="flight"}:{initialMode?:"flight"|"slam"}
       if(document.querySelector<HTMLElement>(".pg-campus-render")?.dataset.humanoidGreetingComplete!=="true")return;
       timer=window.setTimeout(()=>{
         markIntroductionSeen();setAutomatic(false);setActive(false);setEngineering(false);setVoice(false);
+        window.dispatchEvent(new Event("pg-experience-closed"));
         keys.current.clear();
         if("speechSynthesis" in window)window.speechSynthesis.cancel();
         requestAnimationFrame(()=>document.getElementById("world-replay")?.focus({preventScroll:true}));
@@ -549,13 +551,18 @@ export function RobotIntro({initialMode="flight"}:{initialMode?:"flight"|"slam"}
         <button type="button" onClick={finish}>Continue to portfolio ↗</button>
       </div>
       <div className="pg-intro-scene">
+        {stage!==3&&<div className="pg-slam-view-window" aria-label="Live 3D TurtleBot view"><span>LIVE 3D · TURTLEBOT / LiDAR</span></div>}
         <div className="pg-live-map"><canvas ref={canvas} width={900} height={500} aria-label="SLAM occupancy map" style={{cursor:goalMode?"crosshair":undefined}} onClick={event=>{
           if(!goalMode)return;
           const rect=event.currentTarget.getBoundingClientRect();
-          goalRef.current={x:(event.clientX-rect.left)*W/rect.width,y:(event.clientY-rect.top)*H/rect.height};
+          const scale=Math.min(rect.width/W,rect.height/H),left=rect.left+(rect.width-W*scale)/2,top=rect.top+(rect.height-H*scale)/2;
+          const x=(event.clientX-left)/scale,y=(event.clientY-top)/scale;
+          if(x<0||x>=W||y<0||y>=H)return;
+          goalRef.current={x,y};
           setGoalStatus("Planning from observed map…");
         }}/></div>
         <div className="pg-intro-scan-label"><i />{phases[stage]}</div>
+        {stage!==3&&<p className="pg-slam-view-legend">Cyan: latest scan rays · amber: measured hits · map: estimated pose and occupancy.</p>}
         {stage === 3 && <div className="pg-intro-reveal">
           <strong>Panagiota Grosdouli</strong>
           <span>Electrical &amp; Computer Engineer</span>

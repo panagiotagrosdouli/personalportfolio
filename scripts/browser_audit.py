@@ -80,6 +80,13 @@ def assert_scene_clear(page, stage: str, failures: list[str]) -> None:
         failures.append(f"cinematic [{stage}] observed {frames} collision frames")
 
 
+def activate_companion(page):
+    """The V8 professional homepage never initializes WebGL unsolicited."""
+    if page.locator(".pg-robot-companion").count():
+        return
+    page.get_by_role("button", name="Activate 3D companion", exact=False).click(timeout=15000)
+    page.locator(".pg-robot-companion").wait_for(state="visible",timeout=20000)
+
 def dismiss_initial_intro(page) -> None:
     """Verify the professional-first page; dismiss any explicitly opened experience."""
     page.wait_for_function("() => document.documentElement.dataset.cinematicIntroReady === 'true'", timeout=10000)
@@ -257,6 +264,7 @@ def main() -> int:
                     # Wait for the companion's live gaze telemetry before clicking its
                     # replay control so the browser audit cannot race React hydration.
                     page.locator(".pg-robot-slot").scroll_into_view_if_needed(timeout=20000)
+                    activate_companion(page)
                     page.locator(".pg-robot-companion").scroll_into_view_if_needed(timeout=20000)
                     page.wait_for_function("() => Boolean(document.querySelector('.pg-robot-companion')?.dataset.eyeGaze)", timeout=15000)
                     if not response or response.status != 200:
@@ -270,8 +278,16 @@ def main() -> int:
                         camera_button.click(timeout=30000, no_wait_after=True)
                         page.wait_for_function("(mode) => document.querySelector('.pg-campus-render')?.dataset.slamCamera === mode", arg=mode.lower(), timeout=30000)
                         page.wait_for_function("() => {const d=document.querySelector('.pg-campus-render')?.dataset;return d?.slamLineOfSight==='true'&&d?.slamRobotInFrame==='true'}", timeout=15000)
+                        page.wait_for_function("""() => {
+                            const r=document.querySelector('.pg-campus-render'),m=document.querySelector('.pg-live-map'),s=document.querySelector('.pg-slam-view-window');
+                            if(!r||!m||!s||r.dataset.slamViewport!=='separate')return false;
+                            const a=r.getBoundingClientRect(),b=m.getBoundingClientRect(),c=s.getBoundingClientRect();
+                            return Math.abs(a.left-c.left)<3&&Math.abs(a.top-c.top)<3&&Math.abs(a.width-c.width)<3&&Math.abs(a.height-c.height)<3&&
+                                (a.right<=b.left+1||b.right<=a.left+1||a.bottom<=b.top+1||b.bottom<=a.top+1);
+                        }""", timeout=15000)
                         if camera_button.get_attribute("aria-pressed") != "true":
                             failures.append(f"robotics [{name}] camera mode did not activate: {mode}")
+                    page.wait_for_function("() => Number(document.querySelector('.pg-campus-render')?.dataset.slamHitCount)>0",timeout=15000)
                     if not page.get_by_text("SYNTHETIC 2D SLAM", exact=False).is_visible():
                         failures.append(f"robotics [{name}] SLAM diagnostics are not visible")
                     engineering = page.get_by_role("button", name="Engineering details", exact=True)
@@ -303,9 +319,11 @@ def main() -> int:
                     if page.locator(".pg-campus-flight, .pg-intro-overlay, .pg-live-map").count():
                         failures.append(f"cinematic [{name}] left the campus world or map behind on the professional homepage")
                     page.locator(".pg-robot-slot").scroll_into_view_if_needed(timeout=20000)
+                    activate_companion(page)
                     page.locator(".pg-robot-companion").scroll_into_view_if_needed(timeout=20000)
                     page.locator(".pg-robot-canvas canvas").wait_for(state="visible", timeout=15000)
                     page.locator(".pg-robot-slot").scroll_into_view_if_needed(timeout=20000)
+                    activate_companion(page)
                     page.locator(".pg-robot-companion").scroll_into_view_if_needed(timeout=20000)
                     page.wait_for_function("() => Boolean(document.querySelector('.pg-robot-companion')?.dataset.eyeGaze)", timeout=5000)
                     page.mouse.move(20, 430)
@@ -317,6 +335,13 @@ def main() -> int:
                     if not eyes_left or eyes_left == eyes_right:
                         failures.append(f"robot [{name}] pupils did not follow the cursor: {eyes_left} -> {eyes_right}")
                     page.screenshot(path=str(TARGET / f"robotics-homepage-{name}.png"), full_page=False, animations="disabled")
+                    # Reopen the real WebGL SLAM session after a complete handoff.
+                    page.locator(".pg-companion-guide .pg-world-replay").click(timeout=15000)
+                    page.wait_for_function("() => {const d=document.querySelector('.pg-campus-render')?.dataset;return d?.slamLineOfSight==='true'&&d?.slamRobotInFrame==='true'}",timeout=30000)
+                    page.get_by_role("button",name="Continue to portfolio",exact=False).click(timeout=15000)
+                    page.wait_for_function("() => !document.querySelector('.pg-campus-render,.pg-intro-overlay')",timeout=30000)
+                    if page.locator(".pg-campus-render canvas").count():
+                        failures.append(f"robotics [{name}] WebGL session persisted after relaunch")
                     if errors:
                         failures.append(f"robotics [{name}] JavaScript errors: {errors[:2]}")
                 except Exception as exc:
@@ -390,7 +415,7 @@ def main() -> int:
             # Record actual rendered states in the page, independently of slow CI
             # screenshots and Playwright round trips. Each checkpoint is retained.
             cinematic_context.add_init_script("""(() => {
-              const evidence = window.__auditScenes = {rotorSamples:[], flightSamples:[]};
+              const evidence = window.__auditScenes = {rotorSamples:[], flightSamples:[], slamVisibility:{frames:0,occluded:0,clipped:0,overlap:0,examples:[]}};
               let previousFlightTimestamp = null;
               let startedAt;
               let previousRotorPhase = null;
@@ -430,6 +455,15 @@ def main() -> int:
                     previousFlightTimestamp = timestamp;
                   }
                 }
+                if(event?.type==='pg-rendered-frame'&&d.storyScene==='slam'&&d.turtlebotReady==='true'&&d.slamPose&&d.slamViewport==='separate'){
+                  const v=evidence.slamVisibility;
+                  const map=document.querySelector('.pg-live-map');
+                  const a=host.getBoundingClientRect(),b=map?.getBoundingClientRect();
+                  const overlap=Boolean(b&&a.left<b.right-1&&a.right>b.left+1&&a.top<b.bottom-1&&a.bottom>b.top+1);
+                  const occluded=d.slamLineOfSight!=='true',clipped=d.slamRobotInFrame!=='true';
+                  v.frames++;v.occluded+=Number(occluded);v.clipped+=Number(clipped);v.overlap+=Number(overlap);
+                  if((occluded||clipped||overlap)&&v.examples.length<12)v.examples.push({pose:d.slamPose,camera:d.slamCamera,view:d.slamViewFallback,occluded,clipped,overlap});
+                }
                 const save = key => {
                   if (!evidence[key]) evidence[key] = {...d, ...document.querySelector(".pg-intro-overlay")?.dataset, elapsed: (performance.now() - startedAt) / 1000};
                 };
@@ -451,7 +485,7 @@ def main() -> int:
                     Number(d.pointCloudSamples) > 0 && Number(d.architectureHits) > 0) save('perception');
                 if (d.storyScene === 'slam' && d.turtlebotReady === 'true' &&
                     d.cameraSubject === 'turtlebot3' && ['0','1','2'].includes(d.storyStage) &&
-                    d.slamPose && visible(document.querySelector('.pg-intro-overlay'))) save('slam');
+                    d.slamPose && d.slamLineOfSight==='true' && d.slamRobotInFrame==='true' && d.slamViewport==='separate' && visible(document.querySelector('.pg-intro-overlay'))) save('slam');
                 const title = document.querySelector('.pg-intro-scan-label');
                 if (d.storyStage === '3' && d.icubReady === 'true' &&
                     d.cameraSubject === 'humanoid' && d.humanoidGreeting === 'true' &&
@@ -575,6 +609,12 @@ def main() -> int:
                 elapsed = evidence["humanoid"]["elapsed"]
                 performance["automatic_tour_wall_seconds"] = float(elapsed)
                 final = evidence["humanoid"]
+                visibility=evidence.get("slamVisibility",{})
+                performance["slam_rendered_visibility"]=visibility
+                if visibility.get("frames",0)<10:
+                    failures.append("cinematic [SLAM] insufficient full-route rendered visibility evidence")
+                if any(visibility.get(k,0) for k in ("occluded","clipped","overlap")):
+                    failures.append(f"cinematic [SLAM] robot view obstructed or clipped: {visibility}")
                 rotor_samples = evidence.get("rotorSamples", [])
                 rotor_phases = {f"{float(sample['phase']):.2f}" for sample in rotor_samples}
                 rotor_peak = max((float(sample["angularVelocity"]) for sample in rotor_samples), default=0.0)
@@ -675,6 +715,7 @@ def main() -> int:
                 if not cinematic.get_by_role("heading", name="Panagiota Grosdouli").is_visible():
                     failures.append("cinematic [handoff] professional name was not visible after the experience")
                 cinematic.locator(".pg-robot-slot").scroll_into_view_if_needed(timeout=20000)
+                activate_companion(cinematic)
                 cinematic.locator(".pg-robot-canvas canvas").wait_for(state="visible", timeout=20000)
                 if not cinematic.locator(".pg-profile-portrait img").is_visible() or not cinematic.locator(".pg-robot-canvas canvas").is_visible():
                     failures.append("cinematic [handoff] authentic portrait or persistent robot was missing")
@@ -732,6 +773,7 @@ def main() -> int:
                     page.get_by_role("heading", name="Panagiota Grosdouli").wait_for(state="visible")
                     page.wait_for_function("() => !document.querySelector('.pg-campus-render')", timeout=5000)
                     page.locator(".pg-robot-slot").scroll_into_view_if_needed(timeout=20000)
+                    activate_companion(page)
                     page.locator(".pg-robot-companion").scroll_into_view_if_needed(timeout=20000)
                     page.locator(".pg-robot-canvas canvas").wait_for(state="visible", timeout=15000)
                     page.locator(".pg-profile-portrait img").wait_for(state="visible")
@@ -742,6 +784,7 @@ def main() -> int:
                     if page.locator(".pg-robot-slot").evaluate("el => el.getBoundingClientRect().width") < 90:
                         failures.append(f"portfolio [{name}] interactive robot area is too small")
                     page.locator(".pg-robot-slot").scroll_into_view_if_needed(timeout=20000)
+                    activate_companion(page)
                     page.locator(".pg-robot-companion").scroll_into_view_if_needed(timeout=20000)
                     page.wait_for_function("() => Boolean(document.querySelector('.pg-robot-companion')?.dataset.eyeGaze)", timeout=5000)
                     page.mouse.move(5, 430)
@@ -802,6 +845,7 @@ def main() -> int:
                 fallback.get_by_role("button", name="Continue to portfolio").click()
                 fallback.wait_for_function("() => !document.querySelector('.pg-campus-render')", timeout=5000)
                 fallback.locator(".pg-robot-slot").scroll_into_view_if_needed(timeout=20000)
+                activate_companion(fallback)
                 fallback.get_by_text("Interactive 3D is unavailable in this browser.").wait_for(state="visible", timeout=8000)
                 fallback.locator(".pg-android-fallback-label").wait_for(state="visible", timeout=5000)
                 fallback.get_by_role("button", name="Ask about my work ↗").click(timeout=10000)

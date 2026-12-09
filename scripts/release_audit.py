@@ -74,7 +74,7 @@ def main() -> int:
                             page.locator("h1").first.wait_for(state="visible")
                             if route == "/":
                                 page.wait_for_function("() => document.documentElement.dataset.cinematicIntroReady==='true'", timeout=15000)
-                                if page.locator(".pg-opening-cover,.pg-campus-render,.pg-intro-overlay,.pg-reduced-summary").count():
+                                if page.locator(".pg-opening-cover,.pg-campus-render,.pg-intro-overlay,.pg-reduced-summary,.pg-robot-canvas canvas").count():
                                     failures.append(f"{engine} {width}: unsolicited simulation")
                                 # Explicit reduced-motion choice is accessible by keyboard.
                                 page.locator("#world-replay").focus()
@@ -82,6 +82,13 @@ def main() -> int:
                                 page.get_by_role("dialog", name="A journey through robotics").wait_for(state="visible",timeout=15000)
                                 page.keyboard.press("Escape")
                                 page.get_by_role("dialog", name="A journey through robotics").wait_for(state="hidden",timeout=15000)
+                                # Repeat from the independent entry point after teardown.
+                                page.get_by_role("button",name="Open SLAM simulator",exact=False).click()
+                                page.get_by_role("dialog", name="A journey through robotics").wait_for(state="visible",timeout=15000)
+                                page.keyboard.press("Escape")
+                                page.get_by_role("dialog", name="A journey through robotics").wait_for(state="hidden",timeout=15000)
+                                if page.locator(".pg-campus-render,.pg-robot-canvas canvas").count():
+                                    failures.append(f"{engine} {width}: unsolicited WebGL after repeated reduced-motion launches")
                             if route == "/projects/diploma-thesis/" and page.locator("#results table").count() < 7:
                                 failures.append(f"{engine} {width}: thesis results tables missing")
                             body = page.locator("body").inner_text().lower()
@@ -162,6 +169,8 @@ def main() -> int:
     record={"tested_commit":os.environ.get("TESTED_COMMIT","local-unverified"),"cross_browser":records,"lighthouse":lighthouse,"contact_http":links,"pdf_bytes":CV.stat().st_size if CV.exists() else 0,"failures":failures,"scope":"Local static export; automated engine checks and Lighthouse lab metrics only."}
     (TARGET/"release-audit.json").write_text(json.dumps(record,indent=2))
     print(json.dumps({"tested_commit":record["tested_commit"],"cross_browser_pages":len(records),"lighthouse":lighthouse,"contact_http":links,"pdf_bytes":record["pdf_bytes"],"failures":failures},indent=2))
+    if not failures:
+        (OUT/"release-revision.json").write_text(json.dumps({"commit":record["tested_commit"],"release_audit":"passed"}))
     return 1 if failures else 0
 
 if __name__=="__main__":
