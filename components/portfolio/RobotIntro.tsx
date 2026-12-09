@@ -1,11 +1,13 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { createCourtyardSimulation, advanceCourtyardSimulation, courtyardRouteComplete, SLAM_DT, SCENE_SCALE, simulationDiagnostics, occupancyProbability, route, cameraFrame, campusCell, CAMPUS_GRID_SIZE, mapToScene, type CampusEvidence, W, H, CELL, NX, NY } from "@/lib/portfolioSlam";
+import { createCourtyardSimulation, advanceCourtyardSimulation, courtyardRouteComplete, SLAM_DT, SCENE_SCALE, simulationDiagnostics, occupancyProbability, route, cameraFrame, campusCell, CAMPUS_GRID_SIZE, mapToScene, type CampusEvidence, W, H, NX, NY } from "@/lib/portfolioSlam";
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import {retrievePortfolioTopic} from "@/lib/portfolioGuide";
-import {planKnownPath,followKnownPath,type Goal} from "@/lib/slamNavigation";
+import {planKnownPath,followKnownPath,planFrontier,type Goal,type FrontierPlan} from "@/lib/slamNavigation";
+import {uncertaintyEllipse} from "@/lib/slamFusion";
+import type {SimulationBatch,SlamWorkerRequest,SlamWorkerResponse} from "@/lib/slamWorkerProtocol";
 
 const CampusFlight = dynamic(() => import("./CampusFlight").then(module => module.CampusFlight), { ssr: false });
 
@@ -41,6 +43,9 @@ export function RobotIntro() {
   const [guideAnswer,setGuideAnswer]=useState<ReturnType<typeof retrievePortfolioTopic>|undefined>(undefined);
   const narrationSession=useRef(0);
   const [manual, setManual] = useState(false);
+  const explorationRef=useRef(false);
+  const [exploring,setExploring]=useState(false);
+  const [runtime,setRuntime]=useState({fps:0,uncertainty:0,backend:"main thread"});
   const [engineering, setEngineering] = useState(false);
   const [cameraMode,setCameraMode]=useState("orbit");
   const cameraDrag=useRef<{x:number;y:number}|null>(null);
@@ -76,6 +81,7 @@ export function RobotIntro() {
   useEffect(() => { engineeringRef.current = engineering; }, [engineering]);
 
   const finish = () => {
+    explorationRef.current=false;setExploring(false);
     goalRef.current=null;setGoalMode(false);setGoalStatus("");
     flightPending.current = false;
     aerialPriorRef.current=undefined;setAerialPriorCells(0);setCampusEvidence(undefined);
@@ -128,6 +134,7 @@ export function RobotIntro() {
 
   useEffect(() => {
     const launch = () => {
+      explorationRef.current=false;setExploring(false);
       aerialPriorRef.current=undefined;setAerialPriorCells(0);setCampusEvidence(undefined);
       goalRef.current=null;setGoalMode(false);setGoalStatus("");
       
@@ -151,6 +158,7 @@ export function RobotIntro() {
       setFlight(true);
     };
     const launchSlam = () => {
+      explorationRef.current=false;setExploring(false);
       aerialPriorRef.current=undefined;setAerialPriorCells(0);setCampusEvidence(undefined);
       goalRef.current=null;setGoalMode(false);setGoalStatus("");
       
@@ -189,7 +197,7 @@ export function RobotIntro() {
     const context = element?.getContext("2d");
     if (!element || !context) return;
 
-    const sim=createCourtyardSimulation(2026,1.2,true,aerialPriorRef.current);
+    let sim=createCourtyardSimulation(2026,1.2,true,aerialPriorRef.current);
     const map=sim.map;
     const pressed = keys.current;
     const cameraCanvas = document.createElement("canvas");
@@ -206,15 +214,55 @@ export function RobotIntro() {
     let accumulator=0;
     let lastTelemetry=-1;
     let lastStage=0;
+    let fps=0,frontier:FrontierPlan|undefined,lastFrontierPlan=-Infinity,lastFrontierPosition={...sim.odometry},frontierContact=0;
+    const excludedFrontiers:Goal[]=[];
     let planned:Goal[]=[];let lastPlan=-Infinity;let plannedGoal:Goal|null=null;
     const occupancyCanvas = document.createElement("canvas");
-    occupancyCanvas.width = W;
-    occupancyCanvas.height = H;
+    occupancyCanvas.width = NX;
+    occupancyCanvas.height = NY;
     const occupancyContext = occupancyCanvas.getContext("2d");
+    const occupancyPixels=occupancyContext?.createImageData(NX,NY);
     let mapDirty = true;
     let observedCells = 0;
     const cameraPixels = cameraContext?.createImageData(160, 80);
     const edgePixels = edgeContext?.createImageData(160, 80);
+
+    // Keep scan matching/graph optimization off the rendering thread. One
+    // batch in flight bounds memory and avoids out-of-order state updates.
+    let worker:Worker|undefined,workerReady=false,workerScanned=false,pending:SimulationBatch|undefined;
+    let lastWorkerMessage=performance.now(),replayable=true;
+    const batches:SimulationBatch[]=[];
+    const fallbackWorker=()=>{
+      if(!worker)return;
+      worker.terminate();worker=undefined;workerReady=false;
+      if(pending){accumulator=Math.min(.25,accumulator+pending.steps*SLAM_DT);pending=undefined;}
+      // Restore the exact deterministic state for short/normal sessions.
+      const restored=createCourtyardSimulation(2026,1.2,true,aerialPriorRef.current);
+      if(replayable)for(const batch of batches)for(let i=0;i<batch.steps;i++)advanceCourtyardSimulation(restored,batch.command);
+      map.set(restored.map);restored.map=map;sim=restored;
+      if(!replayable){setGoalStatus("Worker unavailable · mapping restarted on main thread");frontier=undefined;lastFrontierPlan=-Infinity;excludedFrontiers.length=0;lastPlan=-Infinity;lastTelemetry=-1;}
+      workerScanned=true;
+    };
+    if(typeof Worker!=="undefined"){
+      try{
+        worker=new Worker(new URL("../../lib/slam.worker.ts",import.meta.url),{type:"module"});
+        worker.onmessage=(event:MessageEvent<SlamWorkerResponse>)=>{
+          lastWorkerMessage=performance.now();
+          const message=event.data;
+          if(message.type==="ready"){workerReady=true;return;}
+          if(pending&&replayable){batches.push(pending);if(message.snapshot.steps>12000){replayable=false;batches.length=0;}}
+          pending=undefined;
+          const {map:updatedMap,...snapshot}=message.snapshot;
+          if(updatedMap)map.set(updatedMap);
+          Object.assign(sim,snapshot);
+          workerScanned=workerScanned||message.scanned;
+        };
+        worker.onerror=event=>{event.preventDefault();fallbackWorker();};
+        worker.onmessageerror=fallbackWorker;
+        const request:SlamWorkerRequest={type:"init",prior:aerialPriorRef.current};
+        worker.postMessage(request);
+      }catch{fallbackWorker();}
+    }
 
 
     const keyDown = (event: KeyboardEvent) => {
@@ -222,7 +270,7 @@ export function RobotIntro() {
       if (["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "w", "a", "s", "d"].includes(event.key)) {
         event.preventDefault();
         goalRef.current=null;setGoalMode(false);setGoalStatus("");
-        
+        explorationRef.current=false;setExploring(false);
         manualRef.current = true;
         setAutomatic(false);
         doneAtRef.current=0;
@@ -239,23 +287,46 @@ export function RobotIntro() {
     const draw = (now: number) => {
       if (document.hidden) { lastFrame = 0; animationFrame = requestAnimationFrame(draw); return; }
 
-      const elapsed=Math.max(0,Math.min(.25,(now-(lastFrame||now))/1000));
+      const frameTime=Math.max(0,(now-(lastFrame||now))/1000),elapsed=Math.min(.25,frameTime);
+      if(frameTime>0)fps=fps?fps*.92+.08/frameTime:1/frameTime;
       lastFrame=now;
-      accumulator+=elapsed;
+      accumulator=Math.min(.25,accumulator+elapsed);
+      if(worker&&(!workerReady||pending)&&now-lastWorkerMessage>5000)fallbackWorker();
       const goal=goalRef.current;
       if(goal&&(goal!==plannedGoal||sim.time-lastPlan>=.5)){
         plannedGoal=goal;lastPlan=sim.time;
         planned=planKnownPath(map,sim.odometry,goal);
         setGoalStatus(Math.hypot(goal.x-sim.odometry.x,goal.y-sim.odometry.y)<12?"Goal reached (estimated pose)":planned.length?"Navigating observed free space":"No known safe path · choose a mapped free point");
       }
-      const command=goal?(Math.hypot(goal.x-sim.odometry.x,goal.y-sim.odometry.y)<12?{speed:0,turn:0}:followKnownPath(sim.odometry,planned)):manualRef.current?{
+      if(explorationRef.current){
+        const reached=frontier&&Math.hypot(sim.odometry.x-frontier.goal.x,sim.odometry.y-frontier.goal.y)<10;
+        if(reached||sim.time-lastFrontierPlan>=4||sim.blockedSteps>frontierContact){
+          const stalled=frontier&&sim.time-lastFrontierPlan>=4&&Math.hypot(sim.odometry.x-lastFrontierPosition.x,sim.odometry.y-lastFrontierPosition.y)<10;
+          if(frontier&&(reached||stalled||sim.blockedSteps>frontierContact)){excludedFrontiers.push(frontier.goal);frontier=undefined;}
+          if(frontier){const path=planKnownPath(map,sim.odometry,frontier.goal);if(path.length)frontier.path=path;else{excludedFrontiers.push(frontier.goal);frontier=undefined;}}
+          if(!frontier)frontier=planFrontier(map,sim.odometry,excludedFrontiers);
+          lastFrontierPlan=sim.time;lastFrontierPosition={...sim.odometry};frontierContact=sim.blockedSteps;
+          setGoalStatus(frontier?`Exploring · ${frontier.informationGain} nearby unknown cells`:"No reachable unvisited frontier · stopped safely");
+        }
+      }
+      const command=explorationRef.current?(frontier?followKnownPath(sim.odometry,frontier.path):{speed:0,turn:0}):goal?(Math.hypot(goal.x-sim.odometry.x,goal.y-sim.odometry.y)<12?{speed:0,turn:0}:followKnownPath(sim.odometry,planned)):manualRef.current?{
         speed:(pressed.has("ArrowUp")||pressed.has("w")?105:0)-(pressed.has("ArrowDown")||pressed.has("s")?75:0),
         turn:(pressed.has("ArrowRight")||pressed.has("d")?2.3:0)-(pressed.has("ArrowLeft")||pressed.has("a")?2.3:0)
       }:doneAtRef.current?{speed:0,turn:0}:undefined;
-      let scanned=false;
-      while(accumulator+1e-9>=SLAM_DT){
-        scanned=advanceCourtyardSimulation(sim,command)||scanned;
-        accumulator-=SLAM_DT;
+      let scanned=workerScanned;workerScanned=false;
+      if(worker){
+        if(workerReady&&!pending&&accumulator+1e-9>=2*SLAM_DT){
+          pending={steps:Math.min(15,Math.floor((accumulator+1e-9)/SLAM_DT)),command};
+          accumulator-=pending.steps*SLAM_DT;
+          const request:SlamWorkerRequest={type:"advance",batch:pending};
+          lastWorkerMessage=now;
+          try{worker.postMessage(request);}catch{fallbackWorker();}
+        }
+      }else{
+        while(accumulator+1e-9>=SLAM_DT){
+          scanned=advanceCourtyardSimulation(sim,command)||scanned;
+          accumulator-=SLAM_DT;
+        }
       }
       const {truth,estimate,rawOdometry:biasedOdometry,beams,trail}=sim;
       window.dispatchEvent(new CustomEvent("pg-slam-motion",{detail:{...truth}}));
@@ -274,7 +345,7 @@ export function RobotIntro() {
         }
       }
       const routeDone=courtyardRouteComplete(sim);
-      const nextStage=(!manualRef.current&&!engineeringRef.current&&routeDone)||doneAtRef.current?3:sim.scans<8?1:2;
+      const nextStage=(!explorationRef.current&&!manualRef.current&&!engineeringRef.current&&routeDone)||doneAtRef.current?3:sim.scans<8?1:2;
       if(nextStage!==lastStage){
         lastStage=nextStage;
         if(nextStage===3)doneAtRef.current=now;
@@ -282,28 +353,31 @@ export function RobotIntro() {
       }
       if(sim.time-lastTelemetry>=.25||(nextStage===3&&lastTelemetry<sim.time)){
         lastTelemetry=sim.time;
+        setRuntime({fps,uncertainty:uncertaintyEllipse(sim.filter).major*SCENE_SCALE,backend:workerReady?"web worker":"main thread"});
         if(engineeringRef.current)setGroundPose(mapToScene(sim.estimate.x,sim.estimate.y));
         setStats({scans:sim.scans,cells:observedCells,error:Math.hypot(estimate.x-sim.scanPose.x,estimate.y-sim.scanPose.y),drift:Math.hypot(biasedOdometry.x-truth.x,biasedOdometry.y-truth.y),edges:edgeCount,velocity:sim.linearVelocity,limited:sim.limited,rmse:simulationDiagnostics(sim).positionRmse,baselineRmse:simulationDiagnostics(sim).rawOdometryRmse,headingRmse:simulationDiagnostics(sim).headingRmseDeg,loops:sim.loopClosures,rpe:simulationDiagnostics(sim).rpeMeters,waypoint:Math.min(sim.waypoint-1,route.length-1),simTime:sim.time,blocked:sim.blockedSteps,support:sim.scanSupport,observability:sim.observability,recovery:sim.recoveryAttempts,recovering:sim.recoveryTicks>0,routeComplete:routeDone});
       }
 
-      if (mapDirty && occupancyContext) {
-        occupancyContext.fillStyle = "#101c29";
-        occupancyContext.fillRect(0, 0, W, H);
-        for (let y = 0; y < NY; y += 1) for (let x = 0; x < NX; x += 1) {
-          const value = map[y * NX + x];
-          if (Math.abs(value) < 0.2) continue;
-          const probability = occupancyProbability(value);
-          occupancyContext.fillStyle = value > 0 ? `rgba(155,238,238,${(probability-0.5)*2})` : `rgba(67,133,154,${(0.5-probability)*1.4})`;
-          occupancyContext.fillRect(x * CELL, y * CELL, CELL, CELL);
+      if (mapDirty && occupancyContext && occupancyPixels) {
+        const pixels=occupancyPixels.data;
+        for(let k=0;k<map.length;k++){
+          const value=map[k],probability=occupancyProbability(value),strength=Math.abs(value)<.2?0:Math.abs(probability-.5)*2;
+          const rgb=value>0?[155,238,238]:[67,133,154],i=k*4;
+          pixels[i]=16+(rgb[0]-16)*strength;pixels[i+1]=28+(rgb[1]-28)*strength;pixels[i+2]=41+(rgb[2]-41)*strength;pixels[i+3]=255;
         }
-        mapDirty = false;
+        occupancyContext.putImageData(occupancyPixels,0,0);mapDirty=false;
       }
-      context.drawImage(occupancyCanvas, 0, 0);
-      if(goal){
-        context.save();context.strokeStyle="#f3b77b";context.lineWidth=2;context.setLineDash([5,4]);context.beginPath();context.moveTo(sim.odometry.x,sim.odometry.y);planned.forEach(p=>context.lineTo(p.x,p.y));context.stroke();context.setLineDash([]);context.beginPath();context.arc(goal.x,goal.y,9,0,Math.PI*2);context.stroke();context.restore();
+      context.imageSmoothingEnabled=false;
+      context.drawImage(occupancyCanvas,0,0,W,H);
+      context.imageSmoothingEnabled=true;
+      const activeGoal=explorationRef.current?frontier?.goal:goal,activePath=explorationRef.current?frontier?.path:planned;
+      if(activeGoal){
+        context.save();context.strokeStyle="#f3b77b";context.lineWidth=2;context.setLineDash([5,4]);context.beginPath();context.moveTo(sim.odometry.x,sim.odometry.y);activePath?.forEach(p=>context.lineTo(p.x,p.y));context.stroke();context.setLineDash([]);context.beginPath();context.arc(activeGoal.x,activeGoal.y,9,0,Math.PI*2);context.stroke();context.restore();
       }
       // Keep diagnostic trajectories distinct from occupancy probabilities.
       if(engineeringRef.current){
+        const ellipse=uncertaintyEllipse(sim.filter);
+        context.save();context.strokeStyle="#d0b4ff";context.lineWidth=1.5;context.beginPath();context.ellipse(sim.odometry.x,sim.odometry.y,Math.max(.5,ellipse.major),Math.max(.5,ellipse.minor),ellipse.angle,0,Math.PI*2);context.stroke();context.restore();
         for(const [poses,color,dash] of [[sim.truthTrail,"#e8ebee",[6,5]],[sim.rawTrail,"#e6ad68",[3,5]]] as const){
           context.save();context.strokeStyle=color;context.lineWidth=1.6;context.setLineDash([...dash]);context.beginPath();
           poses.forEach((p,i)=>i?context.lineTo(p.x,p.y):context.moveTo(p.x,p.y));context.stroke();context.restore();
@@ -379,6 +453,7 @@ export function RobotIntro() {
     animationFrame = requestAnimationFrame(draw);
     return () => {
       cancelAnimationFrame(animationFrame);
+      worker?.terminate();worker=undefined;
       window.removeEventListener("keydown", keyDown);
       window.removeEventListener("keyup", keyUp);
       window.removeEventListener("blur", clearKeys);
@@ -440,6 +515,7 @@ export function RobotIntro() {
   };
 
   const setManualMode = (enabled: boolean) => {
+    explorationRef.current=false;setExploring(false);
     goalRef.current=null;setGoalMode(false);setGoalStatus("");
     
     setAutomatic(false);
@@ -448,6 +524,13 @@ export function RobotIntro() {
     if(!enabled){setStage(0);setRun(value=>value+1);setStats({scans:0,cells:0,error:0,drift:0,edges:0,velocity:0,limited:false,rmse:0,baselineRmse:0,headingRmse:0,loops:0,rpe:0,waypoint:0,simTime:0,blocked:0,support:0,observability:0,recovery:0,recovering:false,routeComplete:false});}
     setManual(enabled);
     keys.current.clear();
+  };
+
+  const startExploration=()=>{
+    if(explorationRef.current){setManualMode(true);return;}
+    setAutomatic(false);manualRef.current=false;setManual(false);doneAtRef.current=0;
+    explorationRef.current=true;setExploring(true);goalRef.current=null;setGoalMode(false);setGoalStatus("Finding reachable frontiers…");
+    keys.current.clear();setStage(0);setRun(value=>value+1);
   };
 
   return <>
@@ -471,7 +554,7 @@ export function RobotIntro() {
       }}
       onSkip={finish}
     />}
-    {active && <div className="pg-intro-overlay" data-stage={stage} data-waypoint={stats.waypoint} data-sim-time={stats.simTime.toFixed(2)} data-blocked-steps={stats.blocked} data-route-complete={stats.routeComplete} data-preview-complete={automatic&&stage===3&&stats.routeComplete} role="dialog" aria-labelledby="beyond-map-title" aria-modal="false">
+    {active && <div className="pg-intro-overlay" data-stage={stage} data-waypoint={stats.waypoint} data-sim-time={stats.simTime.toFixed(2)} data-blocked-steps={stats.blocked} data-route-complete={stats.routeComplete} data-exploration={exploring} data-slam-backend={runtime.backend} data-preview-complete={automatic&&stage===3&&stats.routeComplete} role="dialog" aria-labelledby="beyond-map-title" aria-modal="false">
       <div className="pg-intro-top">
         <h2 id="beyond-map-title">Understanding the world</h2>
         <button type="button" onClick={finish}>Continue to portfolio ↗</button>
@@ -506,17 +589,21 @@ export function RobotIntro() {
         </div>}
       </div>
       <div className="pg-intro-bottom">
-        <span>SYNTHETIC 2D SLAM · {aerialPriorCells} aerial prior cells · {stats.scans} scans · {stats.cells} observed cells · {stats.waypoint}/{route.length-1} waypoints</span>
+        <span>SYNTHETIC 2D SLAM · {aerialPriorCells} aerial prior cells · {stats.scans} scans · {stats.cells} observed cells · {exploring?"frontier exploration":`${stats.waypoint}/${route.length-1} waypoints`}</span>
         <div>
           <button type="button" onClick={() => {  setAutomatic(false); engineeringRef.current = !engineeringRef.current; doneAtRef.current = 0; setEngineering(engineeringRef.current); }} aria-expanded={engineering}>{engineering ? "Hide engineering details" : "Engineering details"}</button>
           {!automatic&&<button type="button" aria-pressed={goalMode} onClick={()=>{if(goalMode){goalRef.current=null;setGoalMode(false);setGoalStatus("");}else{setManualMode(true);setGoalMode(true);setGoalStatus("Click a mapped free point");}}}>{goalMode?"Cancel goal":"Set goal"}</button>}
+          {(!automatic||engineering)&&<button type="button" aria-pressed={exploring} onClick={startExploration}>{exploring?"Stop exploration":"Explore unknown space"}</button>}
           <button type="button" onClick={() => setManualMode(!manualRef.current)}>{manual ? "Autonomous demo" : "Drive simulation"}</button>
         </div>
       </div>
-      {goalMode&&<p role="status" className="pg-sim-legend">{goalStatus}</p>}
+      {(goalMode||exploring)&&<p role="status" className="pg-sim-legend">{goalStatus}</p>}
       {engineering && <>
         {campusEvidence&&<details style={{maxWidth:320,margin:"8px auto",color:"inherit"}}><summary>Campus survey · observed returns</summary><canvas ref={campusCanvas} width={CAMPUS_GRID_SIZE} height={CAMPUS_GRID_SIZE} aria-label="Campus aerial returns and local ground robot position" style={{width:"100%",imageRendering:"pixelated"}}/><p>Blue: ground returns · amber: elevated returns · white: estimated UGV position and local mapping area. Dark: unobserved. Simulated coordinates; not a traversability map.</p></details>}
         <div className="pg-telemetry" aria-label="Live simulation diagnostics">
+          <div><span>SLAM BACKEND</span><strong>{runtime.backend}</strong></div>
+          <div><span>RENDER FPS</span><strong>{runtime.fps.toFixed(1)}</strong></div>
+          <div title="Illustrative covariance, not a calibrated confidence interval"><span>2σ POSITION MAJOR AXIS</span><strong>{runtime.uncertainty.toFixed(3)} m*</strong></div>
           <div><span>MAP OBSERVED</span><strong>{(stats.cells / (NX * NY) * 100).toFixed(1)}%</strong></div>
           <div><span>SLAM POSITION ERROR</span><strong>{(stats.error*SCENE_SCALE).toFixed(3)} m*</strong></div>
           <div><span>ODOMETRY BASELINE ERROR</span><strong>{(stats.drift*SCENE_SCALE).toFixed(3)} m*</strong></div>
@@ -536,7 +623,7 @@ export function RobotIntro() {
           <div><span>RECOVERY ATTEMPTS</span><strong>{stats.recovery}{stats.recovering ? " · TURNING" : ""}</strong></div>
           <div><span>SIMULATION TIME</span><strong>{stats.simTime.toFixed(1)} s</strong></div>
         </div>
-        <p className="pg-sim-legend">Map and pose marker: SLAM estimate · white outline: simulated ground truth · amber: uncorrected odometry baseline. * Metres use the illustrative rendering scale (1 u = 0.012 m), not surveyed distances. RMSE is sampled at scan updates in the known initial frame. The uncorrected odometry baseline integrates the same biased encoder increments as the scan-corrected estimator, without scan updates. Dashed white and amber paths indicate simulated truth and uncorrected odometry. Loop constraints use conservative scan-to-scan registration and anchored linearized keyframe correction, not a full nonlinear pose graph. Online RMSE is not retrospectively aligned. RPE uses adjacent scan poses. Camera imagery is synthetic. The 3D TurtleBot shows simulated ground truth; the map marker shows the estimated pose. Cyan 3D rays show noisy LiDAR measurements in the shared courtyard geometry, inspired by a campus photograph; dimensions are illustrative.</p>
+        <p className="pg-sim-legend">Map and pose marker: SLAM estimate · white outline: simulated ground truth · amber: uncorrected odometry baseline. * Metres use the illustrative rendering scale (1 u = 0.012 m), not surveyed distances. RMSE is sampled at scan updates in the known initial frame. The uncorrected odometry baseline integrates the same biased encoder increments as the scan-corrected estimator, without scan updates. Dashed white and amber paths indicate simulated truth and uncorrected odometry. Wheel odometry and a separately simulated gyroscope feed an EKF; coarse-to-fine matching is refined with robust point-to-line ICP when map support improves. Loop constraints use bounded nonlinear SE(2) graph optimization with retained scan replay. Violet ellipse: modeled 2σ position uncertainty (not calibrated against hardware). Online RMSE is not retrospectively aligned. RPE uses adjacent scan poses. Camera imagery is synthetic. The 3D TurtleBot shows simulated ground truth; the map marker shows the estimated pose. Cyan 3D rays show noisy LiDAR measurements in the shared courtyard geometry, inspired by a campus photograph; dimensions are illustrative.</p>
       </>}
       {stage!==3 && (!automatic||engineering) && <div className="pg-camera-panel" aria-label="SLAM camera controls">
         <span>CAMERA VIEW</span>
@@ -544,7 +631,7 @@ export function RobotIntro() {
         <button type="button" className="pg-camera-drag" aria-label="Rotate camera; use arrow keys or drag" aria-pressed={cameraMode==="free"} onKeyDown={event=>{const delta:Record<string,[number,number]>={ArrowLeft:[-15,0],ArrowRight:[15,0],ArrowUp:[0,15],ArrowDown:[0,-15]};if(!delta[event.key])return;event.preventDefault();event.stopPropagation();const [dx,dy]=delta[event.key];setCameraMode("free");window.dispatchEvent(new CustomEvent("pg-slam-camera-rotate",{detail:{dx,dy}}));}} onPointerDown={event=>{event.currentTarget.setPointerCapture(event.pointerId);cameraDrag.current={x:event.clientX,y:event.clientY};}} onPointerMove={event=>{if(!cameraDrag.current)return;const dx=event.clientX-cameraDrag.current.x,dy=event.clientY-cameraDrag.current.y;cameraDrag.current={x:event.clientX,y:event.clientY};setCameraMode("free");window.dispatchEvent(new CustomEvent("pg-slam-camera-rotate",{detail:{dx,dy}}));}} onPointerUp={()=>{cameraDrag.current=null;}} onPointerCancel={()=>{cameraDrag.current=null;}}>Drag to rotate ↔</button>
       </div>}
       {(!automatic||manual||engineering) && <div className="pg-drive-controls">
-        <span>{manual ? "Manual mode" : "Autonomous demo"} · WASD / arrows</span>
+        <span>{manual ? "Manual mode" : exploring?"Frontier exploration":"Autonomous demo"} · WASD / arrows</span>
         {[["ArrowLeft", "←"], ["ArrowUp", "↑"], ["ArrowDown", "↓"], ["ArrowRight", "→"]].map(([key, label]) =>
           <button key={key} type="button" aria-label={`Drive simulation ${key}`} onPointerDown={(event) => {
             event.currentTarget.setPointerCapture(event.pointerId);

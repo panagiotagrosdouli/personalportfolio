@@ -18,6 +18,7 @@ import {
 import {createAndroid,animateAndroid} from "@/lib/androidModel";
 import {SURVEY_TARGET_SECONDS,surveyLapLength,timedSurveyCruise} from "@/lib/timedSurvey";
 import {createSurveyGuidance,resetSurveyLeg,surveyGuidance} from "@/lib/flightTrajectory";
+import {createAerialVoxelMap,insertVoxelReturn} from "@/lib/aerialVoxelMap";
 
 import { createRangeNoise, AERIAL_SENSOR_RANGE, createRotorMotorState, stepRotorMotor, ROTOR_MAX_ANGULAR_SPEED, createQuadrotorDynamicsState, stepQuadrotorDynamics } from "@/lib/dronePhysics";
 import { SLAM_BEAM_COUNT, walls, lawns, mapToScene, sceneToMap, routeIntersectsFootprint, aerialGroundPrior, createCampusEvidence, recordCampusReturn, type CampusEvidence, type Beam, type Pose } from "@/lib/portfolioSlam";
@@ -1309,12 +1310,13 @@ export function CampusFlight({
     const robotQuaternion = new THREE.Quaternion();
 
     const campusEvidence=createCampusEvidence();
-    const maxPoints = 12000;
-    const scanChannels=4, beamsPerScan=48;
-    let scanNumber=0, pointCursor=0, missedReturns=0;
+    const voxelMap=createAerialVoxelMap(32000,.3);
+    const maxPoints=voxelMap.capacity;
+    const scanChannels=4, beamsPerScan=96;
+    let scanNumber=0, missedReturns=0;
     const measuredPoint=new THREE.Vector3();
     const rangeNoise=createRangeNoise(2026,.035);
-    const pointPositions = new Float32Array(maxPoints * 3);
+    const pointPositions = voxelMap.positions;
     const pointColors = new Float32Array(maxPoints * 3);
     const pointColor = new THREE.Color();
     const pointGeometry = new THREE.BufferGeometry();
@@ -1323,7 +1325,7 @@ export function CampusFlight({
     pointGeometry.setDrawRange(0, 0);
     const pointCloud = new THREE.Points(
       pointGeometry,
-      new THREE.PointsMaterial({ color: 0xffffff, vertexColors:true, size: 0.075, transparent: true, opacity: 0.68, sizeAttenuation: true }),
+      new THREE.PointsMaterial({ color: 0xffffff, vertexColors:true, size: 0.11, transparent: true, opacity: 0.76, sizeAttenuation: true }),
     );
     pointCloud.frustumCulled = false;
     scene.add(pointCloud);
@@ -1530,8 +1532,8 @@ export function CampusFlight({
         if (!start && photoFinished && modelReady && (element.dataset.campusGeometry!=="loading" || now-ambientStart>20000) && (element.dataset.environmentReady !== "loading" || now - ambientStart > 4000) && (element.dataset.terrainGeometry!=="loading"||now-ambientStart>20000)) {
           if(element.dataset.campusGeometry==="loading"){element.dataset.campusGeometry="illustrative-fallback";element.dataset.campusGeometryError="Footprint request timed out before takeoff";}
           if(element.dataset.terrainGeometry==="loading")element.dataset.terrainGeometry="unavailable";
-          surveyLength=surveyLapLength(surveyRoute);surveyCruise=timedSurveyCruise(surveyLength);
-          element.dataset.surveyLengthM=surveyLength.toFixed(2);element.dataset.surveyTargetSeconds=String(SURVEY_TARGET_SECONDS);
+          surveyLength=surveyLapLength(surveyRoute);surveyCruise=Math.min(7.5,timedSurveyCruise(surveyLength));
+          element.dataset.surveyLengthM=surveyLength.toFixed(2);element.dataset.surveyTargetSeconds=String(Math.max(SURVEY_TARGET_SECONDS,Math.ceil(surveyLength/6+14)));
           element.dataset.surveyCruiseMps=surveyCruise.toFixed(2);
           start=now;drone.visible=true;element.dataset.droneReady="true";
         }
@@ -1794,15 +1796,16 @@ export function CampusFlight({
       if (!introMode.current) spinRotors(now, ambientDroneFlying && motionAllowed ? 1 : 0);
 
       origin.set(0, 0.24, 0).applyQuaternion(drone.quaternion).add(drone.position);
-      if (introMode.current && modelReady && pointCloud.visible && now - lastScan > (reducedResolution?600:150) && (motionAllowed || pointCount === 0)) {
+      if (introMode.current && modelReady && pointCloud.visible && now - lastScan > (reducedResolution?500:120) && (motionAllowed || pointCount === 0)) {
         // Raycasting needs current world transforms only when a scan is due.
         scene.updateMatrixWorld(true);
         lastScan = now;
         scanNumber++;
         const scanSurfaces=surfaces.filter(surface=>{for(let node:THREE.Object3D|null=surface;node;node=node.parent)if(!node.visible)return false;return true;});
-        for (let index = 0; index < beamsPerScan; index += 1) {
+        const activeBeams=reducedResolution?48:beamsPerScan;
+        for (let index = 0; index < activeBeams; index += 1) {
           // Interleaved downward channels with rotating azimuth, not a certified hardware model.
-          const angle = (Math.floor(index/scanChannels)*scanChannels+index%scanChannels)*Math.PI*2/beamsPerScan + scanNumber*.381966;
+          const angle = (Math.floor(index/scanChannels)*scanChannels+index%scanChannels)*Math.PI*2/activeBeams + scanNumber*.381966;
           const spread = [0.18,.42,.75,1.15][index%scanChannels];
           direction.set(Math.cos(angle) * spread, -1, Math.sin(angle) * spread).normalize().applyQuaternion(drone.quaternion);
           raycaster.set(origin, direction);
@@ -1818,19 +1821,23 @@ export function CampusFlight({
           measuredPoint.copy(origin).addScaledVector(direction,measuredRange);
           rayData.set([origin.x,origin.y,origin.z,measuredPoint.x,measuredPoint.y,measuredPoint.z],index*6);
           recordCampusReturn(campusEvidence,measuredPoint.x,measuredPoint.y,measuredPoint.z);
-          pointPositions.set([measuredPoint.x,measuredPoint.y,measuredPoint.z],pointCursor*3);
-          pointColor.setHSL(.55-.43*THREE.MathUtils.clamp(measuredPoint.y/18,0,1),.65,.59);
-          pointColors.set([pointColor.r,pointColor.g,pointColor.b],pointCursor*3);
-          pointCursor=(pointCursor+1)%maxPoints;
-          pointCount=Math.min(maxPoints,pointCount+1);
+          const slot=insertVoxelReturn(voxelMap,measuredPoint.x,measuredPoint.y,measuredPoint.z);
+          if(slot>=0){
+            pointColor.setHSL(.55-.43*THREE.MathUtils.clamp(pointPositions[slot*3+1]/18,0,1),.65,.59);
+            pointColors.set([pointColor.r,pointColor.g,pointColor.b],slot*3);
+          }
+          pointCount=voxelMap.count;
         }
         pointGeometry.attributes.position.needsUpdate = true;
         pointGeometry.attributes.color.needsUpdate = true;
         pointGeometry.setDrawRange(0, pointCount);
         element.dataset.pointCloudSamples = String(pointCount);
+        element.dataset.aerialRawReturns=String(voxelMap.returns);
+        element.dataset.aerialVoxelResolution=String(voxelMap.resolution);
         element.dataset.architectureHits = String(architectureHits);
         element.dataset.lidarMissedReturns=String(missedReturns);
         element.dataset.lidarScanCount=String(scanNumber);
+        rayGeometry.setDrawRange(0,activeBeams*2);
         rayGeometry.attributes.position.needsUpdate = true;
       }
       if (introMode.current && pilotRef.current) {
