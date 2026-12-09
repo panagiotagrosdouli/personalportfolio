@@ -1594,7 +1594,7 @@ export function CampusFlight({
     let graphicsLost=false;
     let completed = false;
     let androidPortraitStart=-1,androidPortraitClock=0;
-    let androidGreetingRendered=false;
+    let androidGreetingRendered=false,androidInvitationStart=-1;
     let touchdownTime=0;
     let landed=false;
     let lastStoryChapter=-1;
@@ -1930,14 +1930,19 @@ export function CampusFlight({
       if(portraitActive){
         if(androidPortraitStart<0){androidPortraitStart=now;androidPortraitClock=0;}
         else if(motionAllowed)androidPortraitClock+=portraitClockStep(frameMs/1000);
-      }else{androidPortraitStart=-1;androidPortraitClock=0;androidGreetingRendered=false;}
+      }else{androidPortraitStart=-1;androidPortraitClock=0;androidGreetingRendered=false;androidInvitationStart=-1;}
       if (humanoid) {
         humanoid.root.visible = portraitActive;
         const elapsed = androidPortraitClock;
         const chapterAttention = (activeChapter - 2) * 0.08;
         const greeting = introScene === 3;
         element.dataset.humanoidGreeting = greeting ? "true" : "false";
-        if (humanoid.root.visible) androidGreetingRendered=animateAndroid(humanoid, elapsed, motionAllowed ? pointerX * 0.65 + chapterAttention : 0, greeting, motionAllowed && typeof window.speechSynthesis !== 'undefined' && window.speechSynthesis.speaking && !window.speechSynthesis.paused, motionAllowed,spokenWord&&now-wordAt<1200?wordJawEnvelope(spokenWord,(now-wordAt)/1000):undefined);
+        if (humanoid.root.visible) {
+          const greetingPhase=!androidGreetingRendered;
+          const invitationTime=androidInvitationStart<0?0:Math.max(0,elapsed-androidInvitationStart);
+          const greetingComplete=animateAndroid(humanoid, elapsed, motionAllowed ? pointerX * 0.65 + chapterAttention : 0, greeting&&greetingPhase, motionAllowed && typeof window.speechSynthesis !== 'undefined' && window.speechSynthesis.speaking && !window.speechSynthesis.paused, motionAllowed,spokenWord&&now-wordAt<1200?wordJawEnvelope(spokenWord,(now-wordAt)/1000):undefined,0,motionAllowed&&!greetingPhase?"present-left":"idle",invitationTime);
+          if(greetingComplete&&!androidGreetingRendered){androidGreetingRendered=true;androidInvitationStart=elapsed;}
+        }
         if(portraitActive){
           const p=humanoid.root.position;
           portraitKey.position.set(p.x+1.6,p.y+2.35,p.z+2.0);

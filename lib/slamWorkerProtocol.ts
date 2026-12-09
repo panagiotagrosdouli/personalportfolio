@@ -2,7 +2,7 @@ import type {CourtyardSimulation,DriveCommand} from "./portfolioSlam";
 
 export function snapshotSimulation(sim:CourtyardSimulation,scanned:boolean){
  return {
-  truth:sim.truth,estimate:sim.estimate,odometry:sim.odometry,rawOdometry:sim.rawOdometry,scanPose:sim.scanPose,
+  truth:sim.truth,estimate:sim.estimate,odometry:sim.odometry,rawOdometry:sim.rawOdometry,biasedOdometry:sim.biasedOdometry,scanPose:sim.scanPose,
   beams:sim.beams,trail:sim.trail,truthTrail:sim.truthTrail,rawTrail:sim.rawTrail,filter:sim.filter,
   scans:sim.scans,steps:sim.steps,time:sim.time,waypoint:sim.waypoint,linearVelocity:sim.linearVelocity,angularVelocity:sim.angularVelocity,
   leftWheel:sim.leftWheel,rightWheel:sim.rightWheel,drive:sim.drive,blockedSteps:sim.blockedSteps,limited:sim.limited,loopClosures:sim.loopClosures,
