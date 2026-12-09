@@ -629,7 +629,7 @@ def main() -> int:
                 if takeoff_position == flight_position:
                     failures.append(f"cinematic [aerial] drone did not move from takeoff: {takeoff_position} -> {flight_position}")
                 elapsed = evidence["humanoid"]["elapsed"]
-                performance["automatic_tour_wall_seconds"] = float(elapsed)
+                performance["research_tour_wall_seconds_including_interactions"] = float(elapsed)
                 final = evidence["humanoid"]
                 visibility=evidence.get("slamVisibility",{})
                 performance["slam_rendered_visibility"]=visibility

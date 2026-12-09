@@ -1,0 +1,6 @@
+# V12 final quality pass
+Owner requested refinement only. No added public sections; removed Robotics Lab cards and Computer Vision Playground remain absent. Preserve automatic 3.5× first-visit flight, SLAM, explicit humanoid entry and 1× research mode.
+
+Last verified deployed V11 (d456a08) passed full CI. Lighthouse mobile 37/LCP 4.716 s, desktop 59/LCP .934 s; software-rendered main-thread blocking remained substantial. These scores are not new V12 measurements. The earlier tour timing was the interactive 1× research audit, not the accelerated first-visit duration; the evidence key is renamed accordingly.
+
+Raster budget now caps preview pixel area (380k compact, 1.05M desktop), research 2.4M; compact preview disables antialias/shadows. Existing adaptive sensor policy remains unchanged. Reuse ray intersection storage, avoid redundant map rasterization and compute diagnostic object once per telemetry interval. The pixel budget does not change integration step size or speed. The HUD labels retained voxels accurately. Reduced motion resets companion gait, underlying scroll is locked during modal and restored on teardown. Existing source and layout refined for narrow/landscape screens. No external service/domain configured. New browser, performance and real-device validation still required; no score or runtime guarantee.
