@@ -1,6 +1,6 @@
 import {describe,it,expect} from "vitest";
-import {createQuadrotorDynamicsState,stepQuadrotorDynamics} from "./dronePhysics";
-import {CINEMATIC_PREVIEW_TIME_SCALE,simulationElapsed,acceptSimulationDemand,boundedSurveyElapsed} from "./experienceTiming";
+import {createQuadrotorDynamicsState,stepQuadrotorDynamics,createRotorMotorState,stepRotorMotor} from "./dronePhysics";
+import {CINEMATIC_PREVIEW_TIME_SCALE,simulationElapsed,acceptSimulationDemand,boundedSurveyElapsed,landingHoldElapsed,landingHandoffReady,LANDING_HOLD_SECONDS} from "./experienceTiming";
 
 describe("cinematic simulation timing",()=>{
  it("uses an explicit preview playback factor without changing physics steps",()=>{
@@ -18,6 +18,20 @@ describe("cinematic simulation timing",()=>{
   expect(boundedSurveyElapsed(.8,2)).toBe(.2);
   expect(boundedSurveyElapsed(.05,1)).toBeCloseTo(.05);
   expect(boundedSurveyElapsed(Number.NaN,2)).toBe(0);
+ });
+ it("waits for visible touchdown settling and actual motor rundown before handoff",()=>{
+  const motors=Array.from({length:4},()=>({...createRotorMotorState(),angularVelocity:180}));
+  expect(landingHoldElapsed(0,30)).toBe(.2);
+  expect(landingHoldElapsed(.2,NaN)).toBe(.2);
+  expect(landingHandoffReady(LANDING_HOLD_SECONDS,[0,0,0,40])).toBe(false);
+  expect(landingHandoffReady(LANDING_HOLD_SECONDS,[0,0,0])).toBe(false);
+  let hold=0;
+  for(let i=0;i<80;i++){
+   for(const motor of motors)stepRotorMotor(motor,0,1/60);
+   hold=landingHoldElapsed(hold,1/60);
+   if(i<45)expect(landingHandoffReady(hold,motors.map(m=>m.angularVelocity))).toBe(false);
+  }
+  expect(landingHandoffReady(hold,motors.map(m=>m.angularVelocity))).toBe(true);
  });
  it("bounds newly accepted work without deleting queued and in-flight work",()=>{
   expect(acceptSimulationDemand(10,.5,.25)).toBeCloseTo(.25);

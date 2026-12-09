@@ -14,6 +14,17 @@ export function boundedSurveyElapsed(wallElapsedSeconds:number,timeScale:number)
  return Math.min(.2,simulationElapsed(wallElapsedSeconds,timeScale));
 }
 
+/** Handoff after a visible landing hold and four visibly stopped motors.
+ * A slow or hidden renderer must not consume the entire presentation in one frame. */
+export const LANDING_HOLD_SECONDS=.85;
+export const LANDING_ROTOR_THRESHOLD_RAD_S=5;
+export function landingHoldElapsed(previous:number,visibleFrameSeconds:number){
+ return Math.min(LANDING_HOLD_SECONDS,Math.max(0,Number.isFinite(previous)?previous:0)+boundedSurveyElapsed(visibleFrameSeconds,1));
+}
+export function landingHandoffReady(hold:number,rotorSpeeds:readonly number[]){
+ return hold>=LANDING_HOLD_SECONDS&&rotorSpeeds.length===4&&rotorSpeeds.every(speed=>Number.isFinite(speed)&&Math.abs(speed)<=LANDING_ROTOR_THRESHOLD_RAD_S);
+}
+
 /** Slow the presentation clock under load; never discard previously accepted work. */
 export const MAX_OUTSTANDING_SIM_SECONDS=1;
 export function acceptSimulationDemand(requested:number,queued:number,inFlight:number){

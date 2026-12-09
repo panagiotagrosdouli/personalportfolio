@@ -31,7 +31,7 @@ import {createRotorAudio,type RotorAudio} from "@/lib/rotorAudio";
 import {createAerialSensors,createAerialEstimator,sampleAerialSensors,advanceAerialEstimator,estimatedReturn,updateAerialVisualVelocity,type AerialSensors,type AerialEstimator} from "@/lib/aerialLocalization";
 
 import { createRangeNoise, campusWind, AERIAL_SENSOR_RANGE, createRotorMotorState, stepRotorMotor, createQuadrotorDynamicsState, stepQuadrotorDynamics, SURVEY_GENTLE_CRUISE, totalTilt } from "@/lib/dronePhysics";
-import {boundedSurveyElapsed} from "@/lib/experienceTiming";
+import {boundedSurveyElapsed,landingHoldElapsed,landingHandoffReady} from "@/lib/experienceTiming";
 import { SLAM_BEAM_COUNT, walls, lawns, mapToScene, sceneToMap, routeIntersectsFootprint, aerialGroundPrior, createCampusEvidence, recordCampusReturn, type CampusEvidence, type Beam, type Pose } from "@/lib/portfolioSlam";
 
 type RotorPart={node:THREE.Object3D;axis:"y"|"z";direction:number;motor:ReturnType<typeof createRotorMotorState>;blur:THREE.Mesh; blades:THREE.Mesh[]; bladeMaterials:THREE.Material[]};
@@ -1602,7 +1602,7 @@ export function CampusFlight({
     let completed = false;
     let androidPortraitStart=-1,androidPortraitClock=0;
     let androidGreetingRendered=false;
-    let touchdownTime=0;
+    let touchdownHold=0,settledLanding=false;
     let landed=false;
     let lastStoryChapter=-1;
     const originalFlightStory=[
@@ -1642,6 +1642,7 @@ export function CampusFlight({
       frame = 0;
       if(graphicsLost||disposed)return;
       if (!ambientStart) ambientStart = now;
+      const landedBeforeFrame=landed;
       const frameMs = lastRenderFrame ? Math.max(0, now - lastRenderFrame) : 16.7;
       lastRenderFrame = now;
       // Cap catch-up to keep a single render frame from jumping across the campus.
@@ -1686,7 +1687,7 @@ export function CampusFlight({
           element.dataset.surveyCruiseMps=surveyCruise.toFixed(2);
           start=now;drone.visible=true;element.dataset.droneReady="true";
         }
-        if (start && motionAllowed && !pilotRef.current && !referenceDialog.current?.open) {
+        if (start && motionAllowed && !pilotRef.current && !landed && !referenceDialog.current?.open) {
           if (lastFlightFrame) flightElapsed += boundedSurveyElapsed(Math.max(0, now - lastFlightFrame)/1000,pilotRef.current?1:timeScaleRef.current)*1000;
           lastFlightFrame = now;
         }else lastFlightFrame=0;
@@ -1766,7 +1767,8 @@ export function CampusFlight({
           const descending=mappedReady&&surveyIndex===surveyRoute.length-1;
           if(mappedReady&&surveyIndex>=surveyRoute.length&&!landed){
             stopDynamics();surveyVelocity.set(0,0,0);
-            landed=true;touchdownTime=now;
+            landed=true;touchdownHold=0;
+            flightKeys.current.clear();setFlightReady(false);
             element.dataset.surveyActualSeconds=(flightElapsed/1000).toFixed(2);
             surveyProgress=1;progress=1;
             element.dataset.flightProgress="1.000";
@@ -1838,6 +1840,12 @@ export function CampusFlight({
         const rotorRamp = THREE.MathUtils.smootherstep(flightElapsed,0,400);
         const rotorCommand=landed?0:dynamicsInitialized?flightBody.throttle:rotorRamp*Math.sqrt(1/2.15);
         spinRotors(now,motionAllowed?rotorCommand:0,motionAllowed&&!landed&&flightBody.motorsInitialized?flightBody.motors:undefined);
+        if(landed){
+          if(landedBeforeFrame&&motionAllowed&&!referenceDialog.current?.open&&document.visibilityState==="visible")touchdownHold=landingHoldElapsed(touchdownHold,dt);
+          settledLanding=landingHandoffReady(touchdownHold,rotorParts.map(({motor})=>motor.angularVelocity));
+          element.dataset.touchdownHoldSeconds=touchdownHold.toFixed(3);
+          element.dataset.landingHandoffReady=String(settledLanding);
+        }
         if (progress >= 0.48 && modelReady) element.dataset.perceptionPosition = drone.position.toArray().map(value => value.toFixed(2)).join(",");
 
       } else if(landed){
@@ -2464,7 +2472,7 @@ export function CampusFlight({
         element.dataset.gpuGeometries=String(renderer.info.memory.geometries);
         element.dataset.gpuTextures=String(renderer.info.memory.textures);
       }
-      if (introMode.current && !pilotRef.current && surveyIndex >= surveyRoute.length && !completed && (!mappedReady||(landed&&now-touchdownTime>=850))) { completed = true; finish.current(landed?aerialGroundPrior(pointPositions,pointCount):undefined,landed?campusEvidence:undefined); }
+      if (introMode.current && !pilotRef.current && surveyIndex >= surveyRoute.length && !completed && (!mappedReady||(landed&&settledLanding))) { completed = true; finish.current(landed?aerialGroundPrior(pointPositions,pointCount):undefined,landed?campusEvidence:undefined); }
       if (document.visibilityState === "visible" && (motionAllowed || !modelReady)) frame = requestAnimationFrame(draw);
     };
 
