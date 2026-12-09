@@ -11,6 +11,7 @@ import {wordJawEnvelope} from "@/lib/speechArticulation";
 function disposeScene(scene: THREE.Scene) {
   const geometries = new Set<THREE.BufferGeometry>();
   const materials = new Set<THREE.Material>();
+  const textures = new Set<THREE.Texture>();
   scene.traverse((object) => {
     if (object instanceof THREE.Mesh) {
       geometries.add(object.geometry);
@@ -18,7 +19,8 @@ function disposeScene(scene: THREE.Scene) {
     }
   });
   geometries.forEach((geometry) => geometry.dispose());
-  materials.forEach((material) => material.dispose());
+  materials.forEach(material=>{for(const value of Object.values(material))if(value instanceof THREE.Texture)textures.add(value);material.dispose();});
+  textures.forEach(texture=>texture.dispose());
 }
 
 export function PortfolioRobot({initialGuide=false}:{initialGuide?:boolean}) {

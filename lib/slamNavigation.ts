@@ -4,11 +4,11 @@ export type Goal={x:number;y:number};
 // Inflate occupied cells by the illustrative robot radius plus grid margin.
 export function planKnownPath(map:Float32Array,start:Goal,goal:Goal):Goal[]{
  const from=index(start.x,start.y),to=index(goal.x,goal.y);
- if(from<0||to<0)return [];
+ if(map.length!==NX*NY||from<0||to<0)return [];
  const inflation=Math.ceil(30/CELL);
  const cache=new Int8Array(NX*NY).fill(-1);
  const computeFree=(k:number)=>{
-  if(map[k]>-.34)return false;
+  if(!Number.isFinite(map[k])||map[k]>-.34)return false;
   const x=k%NX,y=Math.floor(k/NX);
   if(x<inflation||y<inflation||x>=NX-inflation||y>=NY-inflation)return false;
   for(let dy=-inflation;dy<=inflation;dy++)for(let dx=-inflation;dx<=inflation;dx++){
@@ -55,7 +55,7 @@ export type FrontierPlan={goal:Goal;path:Goal[];informationGain:number};
  * A breadth-first search excludes unknown cells, inflates occupied cells by
  * the robot footprint, and selects observed free viewpoints near unknown cells. */
 export function planFrontier(map:Float32Array,start:Goal,excluded:readonly Goal[]=[]):FrontierPlan|undefined{
- const source=index(start.x,start.y);if(source<0)return;
+ const source=index(start.x,start.y);if(map.length!==NX*NY||source<0)return;
  const count=NX*NY,blocked=new Uint8Array(count),radius=Math.ceil(30/CELL);
  const integral=new Int32Array((NX+1)*(NY+1)),stride=NX+1;
  for(let y=0;y<NY;y++){

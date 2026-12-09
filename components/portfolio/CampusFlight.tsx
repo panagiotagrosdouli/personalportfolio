@@ -1523,6 +1523,7 @@ export function CampusFlight({
       if(referenceDialog.current?.open||!introMode.current||!pilotRef.current||event.altKey||event.ctrlKey||event.metaKey)return;
       if(event.target instanceof HTMLElement&&event.target.closest("input,textarea,select,[contenteditable=true]"))return;
       const key=event.key.toLowerCase();
+      if(event.defaultPrevented||(key===" "&&event.target instanceof HTMLElement&&event.target.closest("button,a[href],[role=button]")))return;
       if(["w","a","s","d","q","e","arrowup","arrowdown","arrowleft","arrowright"," "].includes(key)){event.preventDefault();flightKeys.current.add(key);}
     };
     const keyUp=(event:KeyboardEvent)=>flightKeys.current.delete(event.key.toLowerCase());
@@ -1838,6 +1839,7 @@ export function CampusFlight({
       slamLab.visible = !introMode.current;
       slamRays.visible = showSlamLab && Boolean(scanPose) && sensorBeams.length > 0;
       slamHits.visible=slamRays.visible;
+      if(!slamRays.visible){element.dataset.slamHitCount="0";element.dataset.slamRayCount="0";renderedBeams=undefined;}
       if (slamRays.visible && scanPose && renderedBeams!==sensorBeams) {
         renderedBeams=sensorBeams;
         let hits=0;
@@ -1924,6 +1926,7 @@ export function CampusFlight({
         robotEuler.set(0, yaw, 0);
         robotQuaternion.setFromEuler(robotEuler);
         robot.quaternion.slerp(robotQuaternion, 1 - Math.exp(-(slamActive ? 12 : 3.4) * dt));
+        if(showSlamLab&&physicalPose)robot.quaternion.copy(robotQuaternion);
         if (robot.visible) {
           animateTurtlebot3(mobileRig, seconds, moving, slamActive ? wheelAngles : undefined);
           mobileContact.position.set(robot.position.x,.052,robot.position.z);mobileContact.visible=showSlamLab;
@@ -1939,15 +1942,16 @@ export function CampusFlight({
       origin.set(0, 0.24, 0).applyQuaternion(drone.quaternion).add(drone.position);
       // Skip extra GPU passes on software/constrained renderers. IMU/GNSS
       // fusion stays active and the visual estimator never invents tracks.
-      if(introMode.current&&aerialEstimate&&motionAllowed&&!landed&&!reducedResolution&&!flowFailed&&!referenceDialog.current?.open&&aerialEstimate.position.y>2.2&&flightBody.simulationTime-lastFlowTime>=.25){
+      if(introMode.current&&modelReady&&aerialEstimate&&motionAllowed&&!landed&&!reducedResolution&&!flowFailed&&!referenceDialog.current?.open&&aerialEstimate.position.y>2.2&&flightBody.simulationTime-lastFlowTime>=.25){
         lastFlowTime=flightBody.simulationTime;
-        const oldTarget=renderer.getRenderTarget(),oldShadow=renderer.shadowMap.needsUpdate;
+        const oldTarget=renderer.getRenderTarget(),oldShadow=renderer.shadowMap.needsUpdate,oldAutoClear=renderer.autoClear;
+        const oldViewport=renderer.getViewport(new THREE.Vector4()),oldScissor=renderer.getScissor(new THREE.Vector4()),oldScissorTest=renderer.getScissorTest();
         const droneVisible=drone.visible,cloudVisible=pointCloud.visible,beamVisible=beams.visible,surfaceVisible=surfaceMesh.visible;
         try{
           drone.visible=false;pointCloud.visible=false;beams.visible=false;surfaceMesh.visible=false;
           flowCamera.position.copy(drone.position);flowCamera.lookAt(drone.position.x,drone.position.y-1,drone.position.z);
           renderer.shadowMap.needsUpdate=false;
-          renderer.setRenderTarget(flowTarget);renderer.render(scene,flowCamera);
+          renderer.setRenderTarget(flowTarget);renderer.setScissorTest(false);renderer.autoClear=true;renderer.render(scene,flowCamera);
           renderer.readRenderTargetPixels(flowTarget,0,0,flowWidth,flowHeight,flowPixels);
           const current={frame:grayscaleRGBA(flowPixels,flowWidth,flowHeight),time:lastFlowTime,height:aerialEstimate.position.y};
           flowTracks=0;
@@ -1966,10 +1970,11 @@ export function CampusFlight({
           previousFlow=current;
         }catch{flowFailed=true;previousFlow=undefined;}
         finally{
-          renderer.setRenderTarget(oldTarget);renderer.shadowMap.needsUpdate=oldShadow;
+          renderer.setRenderTarget(oldTarget);renderer.setViewport(oldViewport);renderer.setScissor(oldScissor);renderer.setScissorTest(oldScissorTest);renderer.autoClear=oldAutoClear;renderer.shadowMap.needsUpdate=oldShadow;
           drone.visible=droneVisible;pointCloud.visible=cloudVisible;beams.visible=beamVisible;surfaceMesh.visible=surfaceVisible;
         }
       }else if(reducedResolution||!introMode.current||aerialEstimate&&aerialEstimate.position.y<=2.2){previousFlow=undefined;flowTracks=0;}
+      if(landed||!motionAllowed||referenceDialog.current?.open){previousFlow=undefined;flowTracks=0;}
       element.dataset.visualTracking=flowFailed?"unavailable":reducedResolution?"adaptive-disabled":flowTracks>0?"tracked":"waiting-for-texture";
       element.dataset.visualTracks=String(flowTracks);
       element.dataset.visualUpdates=String(aerialEstimate?.visualUpdates??0);
@@ -2323,7 +2328,7 @@ export function CampusFlight({
 
     refreshStatic = () => { if (!motionAllowed && document.visibilityState === "visible" && !frame) frame = requestAnimationFrame(draw); };
     frame = requestAnimationFrame(draw);
-    const muteWhenHidden=()=>{if(document.hidden)audioRef.current?.mute();};
+    const muteWhenHidden=()=>{if(document.hidden){clearFlightKeys();audioRef.current?.mute();}};
     document.addEventListener("visibilitychange",muteWhenHidden);
     document.addEventListener("visibilitychange", resume);
     return () => {

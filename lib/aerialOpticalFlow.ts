@@ -11,7 +11,10 @@ const median=(values:number[])=>{const a=[...values].sort((a,b)=>a-b),i=Math.flo
  * Reject ambiguous matches and inconsistent tracks, not just low texture. */
 export function trackImageTranslation(previous:GrayFrame,current:GrayFrame,predictedX=0,predictedY=0):FlowResult|undefined{
  const {width:w,height:h,pixels:p}=previous,q=current.pixels;
- if(w!==current.width||h!==current.height||p.length!==w*h||q.length!==w*h||w<32||h<32)return;
+ if(!Number.isSafeInteger(w)||!Number.isSafeInteger(h)||w!==current.width||h!==current.height||p.length!==w*h||q.length!==w*h||w<32||h<32)return;
+ // A non-finite or out-of-image prediction can otherwise make the search
+ // loops nonterminating (Infinity + 1 === Infinity).
+ if(!Number.isFinite(predictedX)||!Number.isFinite(predictedY)||Math.abs(predictedX)>w+9||Math.abs(predictedY)>h+9)return;
  const candidates:{x:number;y:number;score:number}[]=[];
  for(let y=7;y<h-7;y+=3)for(let x=7;x<w-7;x+=3){
   let xx=0,yy=0,xy=0;
@@ -55,6 +58,6 @@ export function trackImageTranslation(previous:GrayFrame,current:GrayFrame,predi
 /** Metric horizontal velocity for a level, north-aligned downward camera
  * over a locally planar surface. Height must come from the navigation estimate. */
 export function flowVelocity(flow:FlowResult,height:number,focalPixels:number,dt:number){
- if(height<=.5||focalPixels<=0||dt<=0||!Number.isFinite(height+focalPixels+dt))return;
+ if(height<=.5||focalPixels<=0||dt<=0||![height,focalPixels,dt,flow.dx,flow.dy].every(Number.isFinite))return;
  return {x:-flow.dx*height/(focalPixels*dt),z:flow.dy*height/(focalPixels*dt)};
 }
