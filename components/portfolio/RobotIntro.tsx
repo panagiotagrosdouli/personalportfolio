@@ -586,7 +586,7 @@ export function RobotIntro() {
             </form>
             <div style={{display:"flex",gap:6,flexWrap:"wrap",marginTop:6}}>{["Diploma thesis","Education","SLAM","Industry experience"].map(topic=><button type="button" key={topic} onClick={()=>askAndroid(topic)}>{topic}</button>)}</div>
             <div aria-live="polite">
-              {guideAnswer===null&&<p>No documented match. Try asking about the thesis, CV, education, DynNav, SLAM, internship or contact.</p>}
+              {guideAnswer===null&&<p>No documented match. Try asking about the thesis, CV, education, SLAM, internship or contact.</p>}
               {guideAnswer&&<><p><strong>{guideAnswer.title}</strong></p><p>{guideAnswer.body}</p><Link href={guideAnswer.href} onClick={finish} style={{textDecoration:"underline"}}>Read source page</Link> <button type="button" onClick={()=>speakGuide(guideAnswer.body)}>Read answer aloud</button></>}
             </div>
             <small>Local portfolio lookup, not a generative AI model. Questions stay in your browser.</small>

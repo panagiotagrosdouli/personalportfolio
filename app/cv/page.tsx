@@ -75,7 +75,6 @@ export default function CVPage() {
 
           <Section label="Selected research">
             <div className="pg-cv-record"><h3 className="font-semibold">Trajectory Prediction of Vulnerable Road Users at Smart Intersections for Road Safety and Autonomous Driving Applications</h3><p className="mt-2 text-sm">Deterministic and probabilistic vulnerable road-user trajectory forecasting; experimental methodology and limitations are documented in the portfolio.</p></div>
-            <div className="pg-cv-record mt-5"><h3 className="font-semibold">DynNav · Independent robotics research</h3><p className="mt-2 text-sm">Recoverability-aware navigation and controlled software-simulation evaluation.</p></div>
           </Section>
           <Section label="Technical skills">
             <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
