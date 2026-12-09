@@ -43,7 +43,7 @@ export function sampleAerialSensors(s:AerialSensors,truth:AerialTruth,dt:number)
  return m;
 }
 export function createAerialEstimator(initial:AerialTruth){
- return {position:copy(initial.position),velocity:copy(initial.velocity),attitude:{roll:initial.roll,pitch:initial.pitch,yaw:initial.yaw},covariance:axes.map(()=>[.04,0,.09]),samples:0,gnssUpdates:0,barometerUpdates:0};
+ return {position:copy(initial.position),velocity:copy(initial.velocity),attitude:{roll:initial.roll,pitch:initial.pitch,yaw:initial.yaw},covariance:axes.map(()=>[.04,0,.09]),samples:0,gnssUpdates:0,barometerUpdates:0,visualUpdates:0};
 }
 export type AerialEstimator=ReturnType<typeof createAerialEstimator>;
 /** Three independent constant-acceleration Kalman blocks, coupled through
@@ -73,4 +73,18 @@ export function advanceAerialEstimator(s:AerialEstimator,m:AerialMeasurement,dt:
 export function estimatedReturn(s:AerialEstimator,localOrigin:FlightVector,localDirection:FlightVector,range:number){
  const offset=bodyToWorld(vector(localOrigin.x+range*localDirection.x,localOrigin.y+range*localDirection.y,localOrigin.z+range*localDirection.z),s.attitude);
  return vector(s.position.x+offset.x,s.position.y+offset.y,s.position.z+offset.z);
+}
+
+/** Conservative horizontal velocity observation. The innovation gate
+ * rejects large scale/parallax errors and covariance remains positive. */
+export function updateAerialVisualVelocity(s:AerialEstimator,velocity:{x:number;z:number},variance:number){
+ if(!Number.isFinite(velocity.x+velocity.z+variance)||variance<=0)return false;
+ const innovation=Math.hypot(velocity.x-s.velocity.x,velocity.z-s.velocity.z);
+ if(innovation>Math.max(1.2,3*Math.sqrt(variance)))return false;
+ for(const i of [0,2]){
+  const k=i===0?"x":"z",[p,c,v]=s.covariance[i],den=v+variance,kp=c/den,kv=v/den,error=velocity[k]-s.velocity[k];
+  s.position[k]+=kp*error;s.velocity[k]+=kv*error;
+  s.covariance[i]=[Math.max(1e-8,p-kp*c),c*(1-kv),Math.max(1e-8,v*(1-kv))];
+ }
+ s.visualUpdates++;return true;
 }

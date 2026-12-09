@@ -143,7 +143,8 @@ export function createAndroid():RobotRig{
   }
   const thumb=pivot(hand,n+"_thumb",side*-.047,-.034,0,[0,0,1],-.6,.6);
   ell(thumb,metal,side*-.012,-.025,0,.012,.035,.012);
-  const hip=pivot(root,n+"_hip",side*.105,.91,0,[1,0,0],-.7,.7);motor(hip,.083);
+  const hipRoll=pivot(root,n+"_hip_roll",side*.105,.91,0,[0,0,1],-.24,.24);
+  const hip=pivot(hipRoll,n+"_hip",0,0,0,[1,0,0],-.7,.7);motor(hip,.083);
   tube(hip,metal,0,-.21,0,.045,.33);
   armor(hip,0,-.18,.054,.143,.272,.072,.72);
   armor(hip,0,-.19,-.048,.115,.245,.038,.72);
@@ -156,9 +157,10 @@ export function createAndroid():RobotRig{
   rounded(knee,dark,0,-.12,.084,.034,.064,.006,.004);
   for(let i=0;i<3;i++)rounded(knee,metal,0,-.105-i*.016,.088,.025,.004,.002,.001);
   const ankle=pivot(knee,n+"_ankle",0,-.39,0,[1,0,0],-.65,.65);motor(ankle,.042);
-  rounded(ankle,rubber,0,-.095,.055,.142,.038,.26,.014);
-  rounded(ankle,shell,0,-.058,.062,.131,.057,.23,.023);
-  for(const z of [-.03,.03,.09,.15])rounded(ankle,dark,0,-.109,z,.116,.006,.013,.002);
+  const sole=pivot(ankle,n+"_ankle_roll",0,0,0,[0,0,1],-.24,.24);
+  rounded(sole,rubber,0,-.095,.055,.142,.038,.26,.014);
+  rounded(sole,shell,0,-.058,.062,.131,.057,.23,.023);
+  for(const z of [-.03,.03,.09,.15])rounded(sole,dark,0,-.109,z,.116,.006,.013,.002);
  }
  batchRigidAndroidMeshes(root);
  return {root,joints};
@@ -166,7 +168,7 @@ export function createAndroid():RobotRig{
 // Short, scripted approach using sagittal two-link inverse kinematics.
 export const ANDROID_APPROACH_DURATION=2.4;
 const STEP_TIME=.6,THIGH=.40,SHIN=.39;
-export function androidApproachPose(time:number){
+export function androidApproachPose(time:number,balanced=false){
  const t=THREE.MathUtils.clamp(time,0,ANDROID_APPROACH_DURATION);
  const step=Math.min(3,Math.floor(t/STEP_TIME)),u=THREE.MathUtils.clamp((t-step*STEP_TIME)/STEP_TIME,0,1);
  const smooth=u*u*u*(10+u*(-15+6*u));
@@ -179,22 +181,26 @@ export function androidApproachPose(time:number){
  feet[side]=THREE.MathUtils.lerp(feet[side],endpoints[step],smooth);
  lift[side]=.055*Math.sin(Math.PI*u)**4;
  const forward=(feet[0]+feet[1])/2;
+ // A bounded pelvis shift toward the stance foot; zero at step boundaries.
+ // This is a kinematic support strategy, not a dynamic ZMP controller.
+ const lateral=balanced?(side===0?1:-1)*.067*Math.sin(Math.PI*u)**2:0;
  const desiredHeight=.765+.025*THREE.MathUtils.smootherstep(t,2.1,2.4);
  // Limit pelvis height by both leg reach envelopes, including stance.
  const reach=THIGH+SHIN-1e-6;
- const hipHeight=Math.min(desiredHeight,...feet.map((foot,i)=>lift[i]+Math.sqrt(Math.max(0,reach**2-(foot-forward)**2))));
+ const hipHeight=Math.min(desiredHeight,...feet.map((foot,i)=>lift[i]+Math.sqrt(Math.max(0,reach**2-(foot-forward)**2-lateral*lateral))));
  const solve=(foot:number,h:number)=>{
-  const z=foot-forward,y=hipHeight-h;
+  const z=foot-forward,vertical=hipHeight-h,y=Math.hypot(vertical,lateral);
+  const roll=Math.atan2(-lateral,vertical);
   const d=THREE.MathUtils.clamp(Math.hypot(y,z),.01,THIGH+SHIN-1e-6);
   const knee=Math.PI-Math.acos(THREE.MathUtils.clamp((THIGH**2+SHIN**2-d*d)/(2*THIGH*SHIN),-1,1));
   const hip=Math.atan2(-z,y)-Math.acos(THREE.MathUtils.clamp((THIGH**2+d*d-SHIN**2)/(2*THIGH*d),-1,1));
-  return {hip,knee,ankle:-(hip+knee)};
+  return {hip,knee,ankle:-(hip+knee),roll,ankleRoll:-roll};
  };
- return {forward,hipHeight,feet,lift,left:solve(feet[0],lift[0]),right:solve(feet[1],lift[1]),swing:Math.sin(t/STEP_TIME*Math.PI)*Math.sin(Math.PI*t/ANDROID_APPROACH_DURATION)};
+ return {forward,hipHeight,feet,lift,lateral,left:solve(feet[0],lift[0]),right:solve(feet[1],lift[1]),swing:Math.sin(t/STEP_TIME*Math.PI)*Math.sin(Math.PI*t/ANDROID_APPROACH_DURATION)};
 }
 const clocks=new WeakMap<RobotRig,{last:number;start:number;origin:THREE.Vector3;approach:number;gaze:number;head:number;blinkAt:number;blinkIndex:number}>();
 const blinkIntervals=[3.7,5.1,2.9,4.6,6.2,3.3];
-export function animateAndroid(rig:RobotRig,time:number,attention:number,greeting:boolean,speaking=false,approach=false){
+export function animateAndroid(rig:RobotRig,time:number,attention:number,greeting:boolean,speaking=false,approach=false,jawTarget?:number){
  const old=clocks.get(rig),dt=THREE.MathUtils.clamp(time-(old?.last??time-1/60),0,.1);
  const origin=old?.origin??rig.root.position.clone();
  const approachTime=approach?Math.min(ANDROID_APPROACH_DURATION,(old?.approach??0)+dt):ANDROID_APPROACH_DURATION;
@@ -215,15 +221,15 @@ export function animateAndroid(rig:RobotRig,time:number,attention:number,greetin
  r_shoulder_pitch:-.12-.72*wave,r_shoulder_roll:.12+.75*wave,r_elbow:-.18-1.12*wave,r_wrist_pitch:.20*Math.sin(t*5.2-.35)*wave,
  l_shoulder_pitch:-.08,l_shoulder_roll:-.10,l_elbow:-.12};
  // Browser speech activity drives an approximate jaw envelope, not phoneme alignment.
- const speechEnvelope=speaking?(.05+.15*Math.pow(Math.sin(time*11.7),2)*(.55+.45*Math.sin(time*3.1)**2)):0;
+ const speechEnvelope=speaking?(jawTarget??(.05+.15*Math.pow(Math.sin(time*11.7),2)*(.55+.45*Math.sin(time*3.1)**2))):0;
  const blinkPhase=time-blinkAt;
  const blink=.82*(blinkPhase<0||blinkPhase>.24?0:blinkPhase<.075?THREE.MathUtils.smootherstep(blinkPhase,0,.075):1-THREE.MathUtils.smootherstep(blinkPhase,.075,.24));
  targets.jaw_open=speechEnvelope;targets.left_lid=blink;targets.right_lid=blink;
  if(approach){
-  const gait=androidApproachPose(approachTime);
-  rig.root.position.set(origin.x+Math.sin(rig.root.rotation.y)*gait.forward,origin.y+gait.hipHeight-.79,origin.z+Math.cos(rig.root.rotation.y)*gait.forward);
+  const gait=androidApproachPose(approachTime,true);
+  rig.root.position.set(origin.x+Math.sin(rig.root.rotation.y)*gait.forward+Math.cos(rig.root.rotation.y)*gait.lateral,origin.y+gait.hipHeight-.79,origin.z+Math.cos(rig.root.rotation.y)*gait.forward-Math.sin(rig.root.rotation.y)*gait.lateral);
   for(const [side,leg] of [["l",gait.left],["r",gait.right]] as const){
-   targets[side+"_hip"]=leg.hip;targets[side+"_knee"]=leg.knee;targets[side+"_ankle"]=leg.ankle;
+   targets[side+"_hip"]=leg.hip;targets[side+"_knee"]=leg.knee;targets[side+"_ankle"]=leg.ankle;targets[side+"_hip_roll"]=leg.roll;targets[side+"_ankle_roll"]=leg.ankleRoll;
   }
   if(walking){targets.l_shoulder_pitch=.20*gait.swing;targets.r_shoulder_pitch=-.20*gait.swing;targets.l_elbow=-.18;targets.r_elbow=-.18;}
  }
@@ -233,7 +239,7 @@ export function animateAndroid(rig:RobotRig,time:number,attention:number,greetin
   const finger=name.includes("_finger_")||name.includes("_tip_");
   const relaxed=finger?(.13+.035*(Number.isFinite(digit)?digit:0))*(1-wave)+.025*Math.sin(t*4.7-digit*.4)*wave:0;
   const angle=targets[name]??relaxed;
-  q.setFromAxisAngle(j.axis,THREE.MathUtils.clamp(angle,j.lower,j.upper));if(approach&&/_(hip|knee|ankle)$/.test(name))j.node.quaternion.copy(q);else j.node.quaternion.slerp(q,1-Math.exp(-(name.endsWith("_lid")?38:name.endsWith("_eye")?20:8)*dt));
+  q.setFromAxisAngle(j.axis,THREE.MathUtils.clamp(angle,j.lower,j.upper));if(approach&&/_(hip|knee|ankle|hip_roll|ankle_roll)$/.test(name))j.node.quaternion.copy(q);else j.node.quaternion.slerp(q,1-Math.exp(-(name.endsWith("_lid")?38:name.endsWith("_eye")?20:8)*dt));
  }
  return !walking&&greeting&&t>=3.8;
 }
