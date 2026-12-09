@@ -186,11 +186,12 @@ export function routeIntersectsFootprint(polygon:readonly (readonly [number,numb
 // Local collision prediction using measured ranges and a circular footprint.
 // Distances use simulator units; braking envelope includes sensor latency.
 export function safeVelocity(beams: Beam[], requested: number, braking = 440, latency = 0.125, radius = 19) {
-  if (requested === 0) return 0;
+  // An absent scan is unknown space, not evidence of a clear path.
+  if (!Number.isFinite(requested)||requested===0||!beams.some(b=>Number.isFinite(b.a)&&Number.isFinite(b.r)&&b.r>=0)) return 0;
   let clearance = RANGE;
   const direction = requested > 0 ? 1 : -1;
   for (const b of beams) {
-    if (!b.hit) continue;
+    if (!b.hit||!Number.isFinite(b.a)||!Number.isFinite(b.r)||b.r<0) continue;
     const longitudinal = direction * b.r * Math.cos(b.a);
     const lateral = Math.abs(b.r * Math.sin(b.a));
     if (longitudinal > 0 && lateral < radius + 5) {
@@ -285,6 +286,8 @@ export function aerialGroundPrior(points: ArrayLike<number>, count: number) {
 export function createGroundDrive(){return {left:0,right:0,leftSlip:0,rightSlip:0};}
 export function stepGroundDrive(drive:ReturnType<typeof createGroundDrive>,speed:number,turn:number,dt:number){
  const halfTrack=.72/(2*SCENE_SCALE),limit=300;
+ speed=Number.isFinite(speed)?speed:0;turn=Number.isFinite(turn)?turn:0;
+ dt=Number.isFinite(dt)?Math.max(0,dt):0;
  const clamp=(v:number,lo:number,hi:number)=>Math.max(lo,Math.min(hi,v));
  const desiredLeft=clamp(speed+halfTrack*turn,-limit,limit),desiredRight=clamp(speed-halfTrack*turn,-limit,limit);
  const oldLeft=drive.left,oldRight=drive.right;
@@ -317,7 +320,7 @@ export type CourtyardSimulation=ReturnType<typeof createCourtyardSimulation>;
 export function advanceCourtyardSimulation(sim:CourtyardSimulation,command?:DriveCommand) {
   const dt=SLAM_DT;
   let speed=0,turn=0;
-  if(command){speed=command.speed;turn=command.turn;}
+  if(command){speed=Number.isFinite(command.speed)?command.speed:0;turn=Number.isFinite(command.turn)?command.turn:0;}
   else if(sim.waypoint<route.length){
     const goal=route[sim.waypoint],p=sim.odometry;
     const distance=Math.hypot(goal.x-p.x,goal.y-p.y);

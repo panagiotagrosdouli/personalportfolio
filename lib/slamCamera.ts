@@ -1,6 +1,8 @@
 import * as THREE from "three";
 export function clearView(eye:THREE.Vector3,target:THREE.Vector3,clear:(p:THREE.Vector3)=>boolean,sample=new THREE.Vector3()){
- const steps=Math.max(1,Math.ceil(eye.distanceTo(target)/.12));
+ const distance=eye.distanceTo(target);
+ if(!Number.isFinite(distance)||distance>1000)return false;
+ const steps=Math.max(1,Math.ceil(distance/.12));
  for(let k=0;k<=steps;k++)if(!clear(sample.lerpVectors(eye,target,k/steps)))return false;
  return true;
 }

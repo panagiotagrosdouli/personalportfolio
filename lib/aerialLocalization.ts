@@ -49,10 +49,14 @@ export type AerialEstimator=ReturnType<typeof createAerialEstimator>;
 /** Three independent constant-acceleration Kalman blocks, coupled through
  * measured attitude. Only sensor observations enter the estimator. */
 export function advanceAerialEstimator(s:AerialEstimator,m:AerialMeasurement,dt:number){
- const h=Math.max(0,Math.min(.2,dt));if(!h)return s;
+ if(!Number.isFinite(dt)||dt<=0||![m.specificForce.x,m.specificForce.y,m.specificForce.z,m.gyro.roll,m.gyro.pitch,m.gyro.yaw].every(Number.isFinite))return s;
+ const h=Math.min(.2,dt);
+ const attitude=m.attitude&&[m.attitude.roll,m.attitude.pitch,m.attitude.yaw].every(Number.isFinite)?m.attitude:undefined;
+ const gnss=m.gnss&&[m.gnss.x,m.gnss.y,m.gnss.z].every(Number.isFinite)?m.gnss:undefined;
+ const barometer=m.barometer!==undefined&&Number.isFinite(m.barometer)?m.barometer:undefined;
  for(const k of ["roll","pitch","yaw"] as const){
   s.attitude[k]=wrap(s.attitude[k]+m.gyro[k]*h);
-  if(m.attitude)s.attitude[k]=wrap(s.attitude[k]+.2*wrap(m.attitude[k]-s.attitude[k]));
+  if(attitude)s.attitude[k]=wrap(s.attitude[k]+.2*wrap(attitude[k]-s.attitude[k]));
  }
  const a=bodyToWorld(m.specificForce,s.attitude);a.y-=gravity;
  for(let i=0;i<3;i++){
@@ -64,10 +68,10 @@ export function advanceAerialEstimator(s:AerialEstimator,m:AerialMeasurement,dt:
    s.position[k]+=kp*e;s.velocity[k]+=kv*e;
    s.covariance[i]=[Math.max(1e-8,(1-kp)*pp),(1-kp)*pc,Math.max(1e-8,pv-kv*pc)];
   };
-  if(m.gnss)observe(m.gnss[k],k==="y"?.27**2:.15**2);
-  if(k==="y"&&m.barometer!==undefined)observe(m.barometer,.055**2);
+  if(gnss)observe(gnss[k],k==="y"?.27**2:.15**2);
+  if(k==="y"&&barometer!==undefined)observe(barometer,.055**2);
  }
- s.samples++;if(m.gnss)s.gnssUpdates++;if(m.barometer!==undefined)s.barometerUpdates++;
+ s.samples++;if(gnss)s.gnssUpdates++;if(barometer!==undefined)s.barometerUpdates++;
  return s;
 }
 export function estimatedReturn(s:AerialEstimator,localOrigin:FlightVector,localDirection:FlightVector,range:number){

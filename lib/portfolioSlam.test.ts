@@ -17,7 +17,7 @@ it("maps shared geometry to the centered scene frame",()=>{expect(mapToScene(450
 
 describe("range-based braking and probability",()=>{
  it("stops for close frontal returns and ignores returns behind forward motion",()=>{expect(safeVelocity([{a:0,r:25,hit:true}],100)).toBe(0);expect(safeVelocity([{a:Math.PI,r:25,hit:true}],100)).toBe(100);});
- it("limits reverse motion and preserves clear paths",()=>{expect(safeVelocity([{a:Math.PI,r:25,hit:true}],-100)).toBe(0);expect(safeVelocity([],100)).toBe(100);});
+ it("limits reverse motion and stops without a scan; valid max-range beams permit motion",()=>{expect(safeVelocity([{a:Math.PI,r:25,hit:true}],-100)).toBe(0);expect(safeVelocity([],100)).toBe(0);expect(safeVelocity([{a:0,r:RANGE,hit:false}],100)).toBe(100);});
  it("maps log odds to probabilities and wraps heading error",()=>{expect(occupancyProbability(0)).toBe(.5);expect(occupancyProbability(4)).toBeGreaterThan(.98);expect(angleResidual(-Math.PI+.1,Math.PI-.1)).toBeCloseTo(.2);});
 });
 

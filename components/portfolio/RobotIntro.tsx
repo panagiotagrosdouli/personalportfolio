@@ -220,7 +220,9 @@ export function RobotIntro({initialMode="flight"}:{initialMode?:"flight"|"slam"}
     if(typeof Worker!=="undefined"){
       try{
         worker=new Worker(new URL("../../lib/slam.worker.ts",import.meta.url),{type:"module"});
+        const sessionWorker=worker;
         worker.onmessage=(event:MessageEvent<SlamWorkerResponse>)=>{
+          if(worker!==sessionWorker)return;
           lastWorkerMessage=performance.now();
           const message=event.data;
           if(message.type==="ready"){workerReady=true;return;}
@@ -231,8 +233,8 @@ export function RobotIntro({initialMode="flight"}:{initialMode?:"flight"|"slam"}
           Object.assign(sim,snapshot);
           workerScanned=workerScanned||message.scanned;
         };
-        worker.onerror=event=>{event.preventDefault();fallbackWorker();};
-        worker.onmessageerror=fallbackWorker;
+        worker.onerror=event=>{event.preventDefault();if(worker===sessionWorker)fallbackWorker();};
+        worker.onmessageerror=()=>{if(worker===sessionWorker)fallbackWorker();};
         const request:SlamWorkerRequest={type:"init",prior:aerialPriorRef.current};
         worker.postMessage(request);
       }catch{fallbackWorker();}
@@ -240,8 +242,9 @@ export function RobotIntro({initialMode="flight"}:{initialMode?:"flight"|"slam"}
 
 
     const keyDown = (event: KeyboardEvent) => {
-      if (event.altKey || event.ctrlKey || event.metaKey || (event.target instanceof HTMLElement && event.target.closest("input,textarea,select,[contenteditable=true]"))) return;
-      if (["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "w", "a", "s", "d"].includes(event.key)) {
+      if (event.defaultPrevented||event.altKey || event.ctrlKey || event.metaKey || (event.target instanceof HTMLElement && event.target.closest("input,textarea,select,[contenteditable=true]"))) return;
+      const key=event.key.length===1?event.key.toLowerCase():event.key;
+      if (["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "w", "a", "s", "d"].includes(key)) {
         event.preventDefault();
         goalRef.current=null;setGoalMode(false);setGoalStatus("");
         explorationRef.current=false;setExploring(false);
@@ -249,14 +252,16 @@ export function RobotIntro({initialMode="flight"}:{initialMode?:"flight"|"slam"}
         setAutomatic(false);
         doneAtRef.current=0;
         setManual(true);
-        pressed.add(event.key);
+        pressed.add(key);
       }
     };
-    const keyUp = (event: KeyboardEvent) => pressed.delete(event.key);
+    const keyUp = (event: KeyboardEvent) => pressed.delete(event.key.length===1?event.key.toLowerCase():event.key);
     const clearKeys = () => pressed.clear();
     window.addEventListener("keydown", keyDown);
     window.addEventListener("keyup", keyUp);
     window.addEventListener("blur", clearKeys);
+    const visibilityChanged=()=>{pressed.clear();lastFrame=0;lastWorkerMessage=performance.now();};
+    document.addEventListener("visibilitychange",visibilityChanged);
 
     const draw = (now: number) => {
       if (document.hidden) { lastFrame = 0; animationFrame = requestAnimationFrame(draw); return; }
@@ -431,6 +436,7 @@ export function RobotIntro({initialMode="flight"}:{initialMode?:"flight"|"slam"}
       window.removeEventListener("keydown", keyDown);
       window.removeEventListener("keyup", keyUp);
       window.removeEventListener("blur", clearKeys);
+      document.removeEventListener("visibilitychange",visibilityChanged);
       pressed.clear();
     };
   }, [active, run]);

@@ -77,6 +77,7 @@ async function loadUrdfRobot(basePath: string, model: "icub" | "turtlebot3", lab
   const gltf = new GLTFLoader();
   const stl = new STLLoader();
   const pending: Promise<void>[] = [];
+  const createdMaterials=new Set<THREE.Material>();
   const optimizedMeshes=new Set<string>();
   if(model==="turtlebot3"){
     try{
@@ -106,6 +107,7 @@ async function loadUrdfRobot(basePath: string, model: "icub" | "turtlebot3", lab
       const path = convertedModel ? sourcePath.replace(/\.dae$/i, ".glb") : sourcePath;
       const url = meshUrl(basePath, model, path);
       const material = linkMaterial(visual, materials) ?? new THREE.MeshStandardMaterial({ color: 0x87939b, metalness: 0.28, roughness: 0.56 });
+      createdMaterials.add(material);
       const extension = convertedModel ? "glb" : sourceExtension;
       if (extension === "stl") {
         const loadOriginal=()=>stl.loadAsync(url).then((geometry)=>{
@@ -189,7 +191,17 @@ async function loadUrdfRobot(basePath: string, model: "icub" | "turtlebot3", lab
   const roots = [...links.keys()].filter((name) => !childNames.has(name));
   for (const name of roots) attach(name, root);
   for (const name of links.keys()) if (!attached.has(name)) attach(name, root);
-  await Promise.all(pending);
+  // Wait for every load to settle before disposing a failed partial rig:
+  // otherwise later successful requests can attach resources after cleanup.
+  const settled=await Promise.allSettled(pending);
+  const failed=settled.find(result=>result.status==="rejected");
+  if(failed?.status==="rejected"){
+    const geometries=new Set<THREE.BufferGeometry>(),textures=new Set<THREE.Texture>();
+    root.traverse(object=>{if(object instanceof THREE.Mesh){geometries.add(object.geometry);for(const mat of Array.isArray(object.material)?object.material:[object.material])createdMaterials.add(mat);}});
+    for(const material of createdMaterials){for(const value of Object.values(material))if(value instanceof THREE.Texture)textures.add(value);material.dispose();}
+    for(const texture of textures)texture.dispose();for(const geometry of geometries)geometry.dispose();
+    throw failed.reason;
+  }
   root.updateMatrixWorld(true);
   return { root, joints };
 }
