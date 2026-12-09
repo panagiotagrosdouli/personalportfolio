@@ -16,4 +16,13 @@ describe("rigid android mesh batching",()=>{
   joint.rotation.y=Math.PI/2;root.updateMatrixWorld(true);
   expect(joint.children).toHaveLength(1);
  });
+ it("batches compatible meshes without merging UV-less geometry into textured layouts",()=>{
+  const root=new THREE.Group(),mat=new THREE.MeshStandardMaterial();
+  const withUV=new THREE.BoxGeometry(1,1,1),withoutUV=new THREE.BoxGeometry(1,1,1);withoutUV.deleteAttribute("uv");
+  for(const [i,g] of [withUV,withUV,withoutUV,withoutUV].entries()){const m=new THREE.Mesh(g,mat);m.position.x=i*2;root.add(m);}
+  const bounds=new THREE.Box3().setFromObject(root);
+  expect(batchRigidAndroidMeshes(root)).toEqual({before:4,after:2});
+  expect(root.children.filter(o=>o instanceof THREE.Mesh&&Boolean(o.geometry.getAttribute("uv")))).toHaveLength(1);
+  const next=new THREE.Box3().setFromObject(root);expect(next.min.distanceTo(bounds.min)).toBeLessThan(1e-6);expect(next.max.distanceTo(bounds.max)).toBeLessThan(1e-6);
+ });
 });
