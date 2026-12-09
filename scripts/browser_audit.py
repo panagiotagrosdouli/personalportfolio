@@ -374,10 +374,16 @@ def main() -> int:
             try:
                 controls.goto(origin + "/", wait_until="domcontentloaded", timeout=25000)
                 controls.wait_for_function("() => document.documentElement.dataset.cinematicIntroReady === 'true'", timeout=10000)
-                # The fresh tab must start the tour without any replay click.
-                controls.locator(".pg-opening-cover,.pg-campus-flight").first.wait_for(state="attached",timeout=15000)
-                if controls.evaluate("sessionStorage.getItem('pg-cinematic-auto-v10')") != "started":
-                    failures.append("cinematic [first-visit] automatic session was not recorded")
+                # The academic homepage must be usable without initializing WebGL.
+                controls.get_by_role("heading", name="Panagiota Grosdouli", exact=True).wait_for(state="visible",timeout=10000)
+                if controls.locator(".pg-opening-cover,.pg-campus-flight,.pg-intro-overlay").count():
+                    failures.append("cinematic [first-visit] unsolicited simulation")
+                controls.locator("#world-preview").click(timeout=10000)
+                controls.locator('[data-preview-phase="preview-flight"]').wait_for(state="visible",timeout=10000)
+                controls.locator('[data-preview-phase="preview-slam"]').wait_for(state="visible",timeout=20000)
+                controls.locator(".pg-preview-notice").wait_for(state="hidden",timeout=18000)
+                controls.wait_for_function("() => !document.querySelector('.pg-opening-cover,.pg-campus-render,.pg-intro-overlay')",timeout=15000)
+                controls.locator("#world-replay").click(timeout=10000)
                 controls.locator(".pg-campus-flight .pg-flight-skip").wait_for(state="visible", timeout=25000)
                 controls.locator(".pg-campus-flight .pg-campus-caption p").wait_for(state="visible", timeout=10000)
                 controls.wait_for_function("() => document.querySelector('.pg-campus-render')?.dataset.storyScene === 'takeoff'", timeout=25000)
@@ -530,7 +536,8 @@ def main() -> int:
                 response = cinematic.goto(origin + "/", wait_until="domcontentloaded", timeout=25000)
                 if not response or response.status != 200:
                     failures.append("cinematic [desktop] homepage did not return HTTP 200")
-                # Full tour is now driven by automatic first-entry behavior.
+                # Run the complete scientific tour explicitly, without the preview deadline.
+                cinematic.locator("#world-replay").click(timeout=15000)
                 cinematic.locator(".pg-campus-flight .pg-flight-skip").wait_for(state="visible", timeout=25000)
                 cinematic.locator(".pg-campus-flight .pg-campus-caption p").wait_for(state="visible", timeout=30000)
                 # Independent user-visible checkpoint; do not infer caption from a later scene.

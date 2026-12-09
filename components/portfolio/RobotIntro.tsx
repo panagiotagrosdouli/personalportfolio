@@ -28,7 +28,7 @@ function markIntroductionSeen() {
   }
 }
 
-export function RobotIntro({initialMode="flight"}:{initialMode?:"flight"|"slam"}) {
+export function RobotIntro({initialMode="flight"}:{initialMode?:"flight"|"slam"|"preview-slam"}) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const [active, setActive] = useState(false);
   const [automatic, setAutomatic] = useState(false);
@@ -135,16 +135,17 @@ export function RobotIntro({initialMode="flight"}:{initialMode?:"flight"|"slam"}
       aerialPriorRef.current=undefined;setAerialPriorCells(0);setCampusEvidence(undefined);
       goalRef.current=null;setGoalMode(false);setGoalStatus("");
       
-      setAutomatic(false);
+      const preview=initialMode==="preview-slam";
+      setAutomatic(preview);
       flightPending.current = false;
       if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
         summaryReturnFocus.current = true;
         setSummary(true);
         return;
       }
-      manualRef.current = true;
+      manualRef.current = !preview;
       doneAtRef.current = 0;
-      setManual(true);
+      setManual(!preview);
       setEngineering(false);
       keys.current.clear();
       setStats({ scans: 0, cells: 0, error: 0, drift: 0, edges: 0, velocity: 0, limited: false, rmse: 0, baselineRmse: 0, headingRmse: 0, loops:0, rpe:0, waypoint: 0, simTime: 0, blocked: 0, support: 0, observability: 0, recovery: 0, recovering: false, routeComplete:false });
@@ -157,7 +158,7 @@ export function RobotIntro({initialMode="flight"}:{initialMode?:"flight"|"slam"}
     window.addEventListener("pg-open-slam", launchSlam);
     window.addEventListener("pg-launch-world", launch);
     window.addEventListener("pg-replay-intro", launch);
-    const initialFrame=requestAnimationFrame(initialMode==="slam"?launchSlam:launch);
+    const initialFrame=requestAnimationFrame(initialMode==="flight"?launch:launchSlam);
     return () => {
       cancelAnimationFrame(initialFrame);
       window.removeEventListener("pg-open-slam", launchSlam);
