@@ -1,7 +1,7 @@
 import {describe,it,expect} from "vitest";
 import * as THREE from "three";
 import {androidApproachPose,androidDynamicApproachPose,createAndroid,animateAndroid,ANDROID_APPROACH_DURATION} from "./androidModel";
-import {DYNAMIC_APPROACH_DURATION} from "./humanoidBalance";
+import {DYNAMIC_APPROACH_DURATION,portraitClockStep} from "./humanoidBalance";
 describe("android approach contact",()=>{
  it("reconstructs both requested ankle targets throughout the approach",()=>{
   for(let i=0;i<=240;i++){
@@ -39,5 +39,18 @@ describe("android approach contact",()=>{
   const resting=rig.root.position.clone();
   for(let i=1;i<=240;i++)animateAndroid(rig,DYNAMIC_APPROACH_DURATION+2*dt+i*dt,0,true,false,true);
   expect(rig.root.position.distanceTo(resting)).toBeLessThan(1e-10);
+ });
+ it("completes the full gait and greeting under slow rendering without a hidden-tab jump",()=>{
+  const rig=createAndroid(),frameSeconds=.5334;
+  let clock=0,wall=0,complete=false;
+  for(let i=0;i<60&&!complete;i++){
+   if(i){wall+=frameSeconds;clock+=portraitClockStep(frameSeconds);}
+   complete=animateAndroid(rig,clock,0,true,false,true);
+  }
+  expect(complete).toBe(true);
+  expect(wall+2.5).toBeLessThan(30);
+  expect(rig.root.position.z).toBeCloseTo(.54,6);
+  expect(portraitClockStep(0)).toBe(0);
+  expect(portraitClockStep(NaN)).toBe(0);
  });
 });

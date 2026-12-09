@@ -2,6 +2,9 @@
  * Finite-horizon COM plan with explicit double support. The geometric
  * pelvis is a COM proxy, not a fully articulated dynamics solution. */
 export const BALANCE_DT=1/120;
+/** The walking reference is pre-solved, not integrated at render cadence.
+ * Sample bounded active-visible time even on a slow rendering device. */
+export const portraitClockStep=(elapsed:number)=>Number.isFinite(elapsed)?Math.min(.25,Math.max(0,elapsed)):0;
 export const COM_HEIGHT=.85;
 export const GRAVITY=9.81;
 const PREP=1.5,SWING=.6,TRANSFER=.2,SETTLE=1.5;
