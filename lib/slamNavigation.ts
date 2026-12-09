@@ -5,15 +5,18 @@ export type Goal={x:number;y:number};
 export function planKnownPath(map:Float32Array,start:Goal,goal:Goal):Goal[]{
  const from=index(start.x,start.y),to=index(goal.x,goal.y);
  if(from<0||to<0)return [];
- const free=(k:number)=>{
+ const inflation=Math.ceil(30/CELL);
+ const cache=new Int8Array(NX*NY).fill(-1);
+ const computeFree=(k:number)=>{
   if(map[k]>-.35)return false;
   const x=k%NX,y=Math.floor(k/NX);
-  if(x<3||y<3||x>=NX-3||y>=NY-3)return false;
-  for(let dy=-3;dy<=3;dy++)for(let dx=-3;dx<=3;dx++){
+  if(x<inflation||y<inflation||x>=NX-inflation||y>=NY-inflation)return false;
+  for(let dy=-inflation;dy<=inflation;dy++)for(let dx=-inflation;dx<=inflation;dx++){
    if(Math.hypot(dx,dy)*CELL<=30&&map[(y+dy)*NX+x+dx]>.2)return false;
   }
   return true;
  };
+ const free=(k:number)=>{if(cache[k]<0)cache[k]=computeFree(k)?1:0;return cache[k]===1;};
  if(!free(from)||!free(to))return [];
  const g=new Float64Array(NX*NY).fill(Infinity),parent=new Int32Array(NX*NY).fill(-1),open=new Set<number>([from]);
  const h=(k:number)=>Math.abs(k%NX-to%NX)+Math.abs(Math.floor(k/NX)-Math.floor(to/NX));
@@ -32,7 +35,10 @@ export function planKnownPath(map:Float32Array,start:Goal,goal:Goal):Goal[]{
  return [];
 }
 export function followKnownPath(pose:Pose,path:Goal[]):DriveCommand{
- const next=path.find(p=>Math.hypot(p.x-pose.x,p.y-pose.y)>7);
+ let closest=0,best=Infinity;
+ for(let i=0;i<path.length;i++){const d=Math.hypot(path[i].x-pose.x,path[i].y-pose.y);if(d<best){best=d;closest=i;}}
+ const next=path.slice(closest).find(p=>Math.hypot(p.x-pose.x,p.y-pose.y)>7)??path.at(-1);
+ if(next&&Math.hypot(next.x-pose.x,next.y-pose.y)<3)return {speed:0,turn:0};
  if(!next)return {speed:0,turn:0};
  const distance=Math.hypot(next.x-pose.x,next.y-pose.y);
  const error=angleResidual(Math.atan2(next.y-pose.y,next.x-pose.x),pose.a);
