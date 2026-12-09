@@ -20,7 +20,7 @@ import {SURVEY_TARGET_SECONDS,surveyLapLength,timedSurveyCruise} from "@/lib/tim
 import {createSurveyGuidance,resetSurveyLeg,surveyGuidance} from "@/lib/flightTrajectory";
 import {createAerialVoxelMap,insertVoxelReturn} from "@/lib/aerialVoxelMap";
 
-import { createRangeNoise, AERIAL_SENSOR_RANGE, createRotorMotorState, stepRotorMotor, ROTOR_MAX_ANGULAR_SPEED, createQuadrotorDynamicsState, stepQuadrotorDynamics } from "@/lib/dronePhysics";
+import { createRangeNoise, campusWind, AERIAL_SENSOR_RANGE, createRotorMotorState, stepRotorMotor, ROTOR_MAX_ANGULAR_SPEED, createQuadrotorDynamicsState, stepQuadrotorDynamics } from "@/lib/dronePhysics";
 import { SLAM_BEAM_COUNT, walls, lawns, mapToScene, sceneToMap, routeIntersectsFootprint, aerialGroundPrior, createCampusEvidence, recordCampusReturn, type CampusEvidence, type Beam, type Pose } from "@/lib/portfolioSlam";
 
 type RotorPart={node:THREE.Object3D;axis:"y"|"z";direction:number;motor:ReturnType<typeof createRotorMotorState>;blur:THREE.Mesh};
@@ -1401,7 +1401,8 @@ export function CampusFlight({
       dynamicsInitialized=true;
       flightBody.position={x:drone.position.x,y:drone.position.y,z:drone.position.z};
       flightBody.yaw=drone.rotation.y;flightBody.pitch=drone.rotation.x;flightBody.roll=-drone.rotation.z;
-      flightBody.motor.angularVelocity=ROTOR_MAX_ANGULAR_SPEED*Math.sqrt(1/2.15);
+      // Motors spool from rest while the aircraft is constrained by ground contact.
+      flightBody.motor.angularVelocity=0;
     };
     const stopDynamics=()=>{
       flightBody.position={x:drone.position.x,y:drone.position.y,z:drone.position.z};
@@ -1581,7 +1582,7 @@ export function CampusFlight({
               const control=surveyGuidance(guidance,surveyRoute,flightBody.position,flightBody.velocity,flightBody.yaw,surveyCruise,surveyStep);
               surveyIndex=guidance.index;
               if(surveyIndex>=surveyRoute.length)break;
-              stepQuadrotorDynamics(flightBody,{forward:0,right:0,climb:0,yaw:0,...control},surveyStep);
+              stepQuadrotorDynamics(flightBody,{forward:0,right:0,climb:0,yaw:0,...control,environment:{wind:campusWind(flightBody.position,flightBody.simulationTime),groundHeight:.18}},surveyStep);
               if(flightBody.position.y<.18){flightBody.position.y=.18;flightBody.velocity.y=Math.max(0,flightBody.velocity.y);}
               pilotCandidate.set(flightBody.position.x,flightBody.position.y,flightBody.position.z);
               if(droneLocalBounds){
@@ -1620,7 +1621,7 @@ export function CampusFlight({
           const forward=Number(keys.has("w")||keys.has("arrowup"))-Number(keys.has("s")||keys.has("arrowdown"));
           const side=Number(keys.has("d"))-Number(keys.has("a"));
           const vertical=Number(keys.has("e"))-Number(keys.has("q"));
-          stepQuadrotorDynamics(flightBody,{forward,right:side,climb:vertical,yaw:Number(keys.has("arrowleft"))-Number(keys.has("arrowright")),brake:keys.has(" ")},dt);
+          stepQuadrotorDynamics(flightBody,{forward,right:side,climb:vertical,yaw:Number(keys.has("arrowleft"))-Number(keys.has("arrowright")),brake:keys.has(" "),environment:{wind:campusWind(flightBody.position,flightBody.simulationTime),groundHeight:.18}},dt);
           if(droneLocalBounds)pilotBounds.copy(droneLocalBounds).translate(drone.position);
           else pilotBounds.setFromCenterAndSize(drone.position,new THREE.Vector3(2,1,2));
           flightBody.position.x=THREE.MathUtils.clamp(flightBody.position.x,-flightLimit,flightLimit);
@@ -1652,6 +1653,8 @@ export function CampusFlight({
         const velocity=pilotRef.current?pilotVelocity:surveyVelocity;
         if(now-lastHud>250){lastHud=now;setFlightHud(`Altitude ${drone.position.y.toFixed(1)} u · Speed ${velocity.length().toFixed(1)} u/s · Yaw ${THREE.MathUtils.radToDeg(drone.rotation.y).toFixed(0)}°`);}
         element.dataset.flightController="four-motor-fixed-step-dynamics";
+        const wind=campusWind(flightBody.position,flightBody.simulationTime);
+        element.dataset.simulatedWind= Math.hypot(wind.x,wind.y,wind.z).toFixed(3);
         const rotorRamp = THREE.MathUtils.smootherstep(flightElapsed,0,400);
         const rotorCommand=landed?0:dynamicsInitialized?flightBody.throttle:rotorRamp*Math.sqrt(1/2.15);
         spinRotors(now,motionAllowed?rotorCommand:0,motionAllowed&&!landed&&flightBody.motorsInitialized?flightBody.motors:undefined);
