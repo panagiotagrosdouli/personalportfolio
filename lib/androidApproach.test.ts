@@ -1,6 +1,7 @@
 import {describe,it,expect} from "vitest";
 import * as THREE from "three";
-import {androidApproachPose,createAndroid,animateAndroid,ANDROID_APPROACH_DURATION} from "./androidModel";
+import {androidApproachPose,androidDynamicApproachPose,createAndroid,animateAndroid,ANDROID_APPROACH_DURATION} from "./androidModel";
+import {DYNAMIC_APPROACH_DURATION} from "./humanoidBalance";
 describe("android approach contact",()=>{
  it("reconstructs both requested ankle targets throughout the approach",()=>{
   for(let i=0;i<=240;i++){
@@ -15,11 +16,28 @@ describe("android approach contact",()=>{
  });
  it("finishes with both feet together and a stationary root",()=>{
   const rig=createAndroid();
-  for(let i=0;i<=180;i++)animateAndroid(rig,i/60,0,true,false,true);
+  // V9 adds preparation, support transfers and settling to the 2.4 s
+  // legacy gait. Verify the live rig over its actual six-second trajectory.
+  const dt=1/60;
+  for(let i=0;i<=Math.ceil((DYNAMIC_APPROACH_DURATION+dt)/dt);i++){
+   animateAndroid(rig,i*dt,0,true,false,true);
+   const p=androidDynamicApproachPose(Math.min(DYNAMIC_APPROACH_DURATION,(i+1)*dt));
+   rig.root.updateMatrixWorld(true);
+   for(const [k,side] of ["l","r"].entries()){
+    const ankle=rig.joints.get(side+"_ankle")!.node.getWorldPosition(new THREE.Vector3());
+    expect(ankle.x).toBeCloseTo(k===0?-.105:.105,5);
+    expect(ankle.y).toBeCloseTo(.12+p.lift[k],5);
+    expect(ankle.z).toBeCloseTo(p.feet[k],5);
+   }
+  }
   expect(rig.root.position.z).toBeCloseTo(.54,4);
   const a=rig.joints.get("l_ankle")!.node.getWorldPosition(new THREE.Vector3());
   const b=rig.joints.get("r_ankle")!.node.getWorldPosition(new THREE.Vector3());
   expect(a.z).toBeCloseTo(b.z,4);expect(a.y).toBeCloseTo(b.y,4);
   expect(androidApproachPose(ANDROID_APPROACH_DURATION).forward).toBeCloseTo(.54);
+  expect(androidDynamicApproachPose(DYNAMIC_APPROACH_DURATION).forward).toBeCloseTo(.54);
+  const resting=rig.root.position.clone();
+  for(let i=1;i<=240;i++)animateAndroid(rig,DYNAMIC_APPROACH_DURATION+2*dt+i*dt,0,true,false,true);
+  expect(rig.root.position.distanceTo(resting)).toBeLessThan(1e-10);
  });
 });
