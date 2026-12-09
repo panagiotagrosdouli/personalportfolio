@@ -34,13 +34,65 @@ export function planKnownPath(map:Float32Array,start:Goal,goal:Goal):Goal[]{
  }
  return [];
 }
+/** Pure pursuit with a footprint-aware short look-ahead. For a large
+ * heading error rotate in place before following the path. */
 export function followKnownPath(pose:Pose,path:Goal[]):DriveCommand{
+ if(!path.length)return {speed:0,turn:0};
+ const final=path[path.length-1],remaining=Math.hypot(final.x-pose.x,final.y-pose.y);
+ if(remaining<3)return {speed:0,turn:0};
  let closest=0,best=Infinity;
  for(let i=0;i<path.length;i++){const d=Math.hypot(path[i].x-pose.x,path[i].y-pose.y);if(d<best){best=d;closest=i;}}
- const next=path.slice(closest).find(p=>Math.hypot(p.x-pose.x,p.y-pose.y)>7)??path.at(-1);
- if(next&&Math.hypot(next.x-pose.x,next.y-pose.y)<3)return {speed:0,turn:0};
- if(!next)return {speed:0,turn:0};
- const distance=Math.hypot(next.x-pose.x,next.y-pose.y);
- const error=angleResidual(Math.atan2(next.y-pose.y,next.x-pose.x),pose.a);
- return {speed:Math.min(55,distance*3)*Math.max(0,1-Math.abs(error)/.55),turn:Math.max(-2.5,Math.min(2.5,error*5))};
+ let target=path[closest],travel=best;
+ for(let i=closest+1;i<path.length&&travel<13;i++){travel+=Math.hypot(path[i].x-target.x,path[i].y-target.y);target=path[i];}
+ const distance=Math.max(1,Math.hypot(target.x-pose.x,target.y-pose.y));
+ const error=angleResidual(Math.atan2(target.y-pose.y,target.x-pose.x),pose.a);
+ if(Math.abs(error)>.65)return {speed:0,turn:Math.max(-2.5,Math.min(2.5,error*4))};
+ const speed=Math.min(48,remaining*2.5,45/(1+Math.abs(2*Math.sin(error)/distance)*35));
+ return {speed,turn:Math.max(-2.5,Math.min(2.5,2*speed*Math.sin(error)/distance))};
+}
+export type FrontierPlan={goal:Goal;path:Goal[];informationGain:number};
+/** Reachability and information gain use only the accumulated occupancy map.
+ * A breadth-first search excludes unknown cells, inflates occupied cells by
+ * the robot footprint, and selects observed free viewpoints near unknown cells. */
+export function planFrontier(map:Float32Array,start:Goal,excluded:readonly Goal[]=[]):FrontierPlan|undefined{
+ const source=index(start.x,start.y);if(source<0)return;
+ const count=NX*NY,blocked=new Uint8Array(count),radius=Math.ceil(30/CELL);
+ const integral=new Int32Array((NX+1)*(NY+1)),stride=NX+1;
+ for(let y=0;y<NY;y++){
+  let running=0;
+  for(let x=0;x<NX;x++){
+   const k=y*NX+x,v=map[k];running+=Number(Math.abs(v)<=.2);
+   integral[(y+1)*stride+x+1]=integral[y*stride+x+1]+running;
+   if(v>.2)for(let dy=-radius;dy<=radius;dy++)for(let dx=-radius;dx<=radius;dx++){
+    const X=x+dx,Y=y+dy;if(X>=0&&X<NX&&Y>=0&&Y<NY&&Math.hypot(dx,dy)*CELL<=30)blocked[Y*NX+X]=1;
+   }
+  }
+ }
+ const free=(k:number)=>{const x=k%NX,y=Math.floor(k/NX);return map[k]<=-.35&&!blocked[k]&&x>=radius&&x<NX-radius&&y>=radius&&y<NY-radius;};
+ if(!free(source))return;
+ const unknown=(x:number,y:number,r:number)=>{
+  const l=Math.max(0,x-r),t=Math.max(0,y-r),right=Math.min(NX,x+r+1),bottom=Math.min(NY,y+r+1);
+  return integral[bottom*stride+right]-integral[t*stride+right]-integral[bottom*stride+l]+integral[t*stride+l];
+ };
+ const queue=new Int32Array(count),parent=new Int32Array(count).fill(-1),distance=new Int32Array(count).fill(-1);
+ let head=0,tail=1,best=-1,bestScore=-Infinity,bestGain=0;queue[0]=source;distance[source]=0;
+ const r=Math.ceil(55/CELL);
+ while(head<tail){
+  const k=queue[head++],x=k%NX,y=Math.floor(k/NX),goal={x:(x+.5)*CELL,y:(y+.5)*CELL};
+  // Stay at least two robot radii away from the starting pose before selecting
+  // a new viewpoint; reject excluded/stale target neighbourhoods.
+  if(distance[k]*CELL>=40&&unknown(x,y,Math.ceil(25/CELL))>=3&&!excluded.some(p=>Math.hypot(p.x-goal.x,p.y-goal.y)<38)){
+   const gain=unknown(x,y,r),score=gain/(1+distance[k]*CELL/100);
+   if(gain>=16&&score>bestScore){bestScore=score;best=k;bestGain=gain;}
+  }
+  for(const [dx,dy] of [[1,0],[-1,0],[0,1],[0,-1]]){
+   const X=x+dx,Y=y+dy;if(X<0||X>=NX||Y<0||Y>=NY)continue;
+   const n=Y*NX+X;if(distance[n]>=0||!free(n))continue;
+   distance[n]=distance[k]+1;parent[n]=k;queue[tail++]=n;
+  }
+ }
+ if(best<0)return;
+ const path:Goal[]=[];
+ for(let k=best;k!==source;k=parent[k])path.push({x:(k%NX+.5)*CELL,y:(Math.floor(k/NX)+.5)*CELL});
+ path.reverse();return {goal:path[path.length-1],path,informationGain:bestGain};
 }
