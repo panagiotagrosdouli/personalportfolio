@@ -64,7 +64,6 @@ export function RobotIntro() {
     if(k>=0){ctx.fillStyle='#fff';ctx.beginPath();ctx.arc(k%n+.5,Math.floor(k/n)+.5,2,0,Math.PI*2);ctx.fill();}
   },[campusEvidence,groundPose,engineering]);
   const [aerialPriorCells,setAerialPriorCells]=useState(0);
-  const briefPreview=useRef(false);
   const goalRef=useRef<Goal|null>(null);
   const [goalMode,setGoalMode]=useState(false);
   const [goalStatus,setGoalStatus]=useState("");
@@ -90,7 +89,7 @@ export function RobotIntro() {
     setFlight(false);
     setActive(false);
     setStage(0);
-    briefPreview.current=false;
+    
     doneAtRef.current=0;
     setSummary(false);
     setEngineering(false);
@@ -108,7 +107,7 @@ export function RobotIntro() {
           summaryReturnFocus.current=true;
           setSummary(true);
         }else{
-          briefPreview.current=true;
+          
           flightPending.current=true;
           setAutomatic(true);
           setFlight(true);
@@ -131,7 +130,7 @@ export function RobotIntro() {
     const launch = () => {
       aerialPriorRef.current=undefined;setAerialPriorCells(0);setCampusEvidence(undefined);
       goalRef.current=null;setGoalMode(false);setGoalStatus("");
-      briefPreview.current=true;
+      
       setAutomatic(true);
       if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
         summaryReturnFocus.current = true;
@@ -154,7 +153,7 @@ export function RobotIntro() {
     const launchSlam = () => {
       aerialPriorRef.current=undefined;setAerialPriorCells(0);setCampusEvidence(undefined);
       goalRef.current=null;setGoalMode(false);setGoalStatus("");
-      briefPreview.current=false;
+      
       setAutomatic(false);
       flightPending.current = false;
       if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
@@ -223,7 +222,7 @@ export function RobotIntro() {
       if (["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "w", "a", "s", "d"].includes(event.key)) {
         event.preventDefault();
         goalRef.current=null;setGoalMode(false);setGoalStatus("");
-        briefPreview.current=false;
+        
         manualRef.current = true;
         setAutomatic(false);
         doneAtRef.current=0;
@@ -252,7 +251,7 @@ export function RobotIntro() {
       const command=goal?(Math.hypot(goal.x-sim.odometry.x,goal.y-sim.odometry.y)<12?{speed:0,turn:0}:followKnownPath(sim.odometry,planned)):manualRef.current?{
         speed:(pressed.has("ArrowUp")||pressed.has("w")?105:0)-(pressed.has("ArrowDown")||pressed.has("s")?75:0),
         turn:(pressed.has("ArrowRight")||pressed.has("d")?2.3:0)-(pressed.has("ArrowLeft")||pressed.has("a")?2.3:0)
-      }:doneAtRef.current||(briefPreview.current&&sim.time>=9.5)?{speed:0,turn:0}:undefined;
+      }:doneAtRef.current?{speed:0,turn:0}:undefined;
       let scanned=false;
       while(accumulator+1e-9>=SLAM_DT){
         scanned=advanceCourtyardSimulation(sim,command)||scanned;
@@ -275,8 +274,7 @@ export function RobotIntro() {
         }
       }
       const routeDone=courtyardRouteComplete(sim);
-      const previewDone=briefPreview.current&&sim.time>=10&&sim.scans>=60&&Math.abs(sim.linearVelocity)<2&&Math.abs(sim.angularVelocity)<.05;
-      const nextStage=(!manualRef.current&&!engineeringRef.current&&(routeDone||previewDone))||doneAtRef.current?3:sim.scans<8?1:2;
+      const nextStage=(!manualRef.current&&!engineeringRef.current&&routeDone)||doneAtRef.current?3:sim.scans<8?1:2;
       if(nextStage!==lastStage){
         lastStage=nextStage;
         if(nextStage===3)doneAtRef.current=now;
@@ -437,13 +435,13 @@ export function RobotIntro() {
   const askAndroid=(question:string)=>{
     const query=question.trim().slice(0,240);
     if(!query)return;
-    briefPreview.current=false;doneAtRef.current=0;setAutomatic(false);
+    doneAtRef.current=0;setAutomatic(false);
     setGuideQuestion(query);setGuideAnswer(retrievePortfolioTopic(query));
   };
 
   const setManualMode = (enabled: boolean) => {
     goalRef.current=null;setGoalMode(false);setGoalStatus("");
-    briefPreview.current=false;
+    
     setAutomatic(false);
     manualRef.current = enabled;
     doneAtRef.current = 0;
@@ -473,7 +471,7 @@ export function RobotIntro() {
       }}
       onSkip={finish}
     />}
-    {active && <div className="pg-intro-overlay" data-stage={stage} data-waypoint={stats.waypoint} data-sim-time={stats.simTime.toFixed(2)} data-blocked-steps={stats.blocked} data-route-complete={stats.routeComplete} data-preview-complete={automatic&&stage===3&&stats.simTime>=10} role="dialog" aria-labelledby="beyond-map-title" aria-modal="false">
+    {active && <div className="pg-intro-overlay" data-stage={stage} data-waypoint={stats.waypoint} data-sim-time={stats.simTime.toFixed(2)} data-blocked-steps={stats.blocked} data-route-complete={stats.routeComplete} data-preview-complete={automatic&&stage===3&&stats.routeComplete} role="dialog" aria-labelledby="beyond-map-title" aria-modal="false">
       <div className="pg-intro-top">
         <h2 id="beyond-map-title">Understanding the world</h2>
         <button type="button" onClick={finish}>Continue to portfolio ↗</button>
@@ -492,7 +490,7 @@ export function RobotIntro() {
           <p className="pg-narration-caption" aria-live="polite">From perception to intelligent motion. Welcome to my world.</p>
           <p>Integrated MEng · Democritus University of Thrace · 2026</p>
           <button type="button" onClick={toggleNarration}>{voice ? "Stop narration" : "Listen to the welcome"}</button>
-          <details onToggle={event=>{if(event.currentTarget.open){briefPreview.current=false;doneAtRef.current=0;setAutomatic(false);}}} style={{maxWidth:420,width:"100%",margin:"8px auto",textAlign:"left"}}>
+          <details onToggle={event=>{if(event.currentTarget.open){doneAtRef.current=0;setAutomatic(false);}}} style={{maxWidth:420,width:"100%",margin:"8px auto",textAlign:"left"}}>
             <summary>Ask the android · portfolio guide</summary>
             <form onSubmit={event=>{event.preventDefault();askAndroid(guideQuestion);}} style={{display:"flex",gap:6,flexWrap:"wrap",marginTop:8}}>
               <input aria-label="Ask about Panagiota's portfolio" value={guideQuestion} onChange={event=>setGuideQuestion(event.target.value)} maxLength={240} placeholder="Ask about the thesis, CV or robotics" style={{flex:"1 1 190px",minWidth:0,color:"#17232b",background:"#fff",padding:8,borderRadius:6}}/>
@@ -510,7 +508,7 @@ export function RobotIntro() {
       <div className="pg-intro-bottom">
         <span>SYNTHETIC 2D SLAM · {aerialPriorCells} aerial prior cells · {stats.scans} scans · {stats.cells} observed cells · {stats.waypoint}/{route.length-1} waypoints</span>
         <div>
-          <button type="button" onClick={() => { briefPreview.current=false; setAutomatic(false); engineeringRef.current = !engineeringRef.current; doneAtRef.current = 0; setEngineering(engineeringRef.current); }} aria-expanded={engineering}>{engineering ? "Hide engineering details" : "Engineering details"}</button>
+          <button type="button" onClick={() => {  setAutomatic(false); engineeringRef.current = !engineeringRef.current; doneAtRef.current = 0; setEngineering(engineeringRef.current); }} aria-expanded={engineering}>{engineering ? "Hide engineering details" : "Engineering details"}</button>
           {!automatic&&<button type="button" aria-pressed={goalMode} onClick={()=>{if(goalMode){goalRef.current=null;setGoalMode(false);setGoalStatus("");}else{setManualMode(true);setGoalMode(true);setGoalStatus("Click a mapped free point");}}}>{goalMode?"Cancel goal":"Set goal"}</button>}
           <button type="button" onClick={() => setManualMode(!manualRef.current)}>{manual ? "Autonomous demo" : "Drive simulation"}</button>
         </div>
