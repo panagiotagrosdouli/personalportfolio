@@ -1909,6 +1909,7 @@ export function CampusFlight({
           portraitKey.intensity=8.5;portraitFill.intensity=2.2;portraitRim.intensity=3.0;
         }
         element.dataset.humanoidLighting=portraitActive?"local-key-fill-rim":"inactive";
+        if(portraitActive&&humanoid.root.userData.balanceModel){element.dataset.humanoidBalance=String(humanoid.root.userData.balanceModel);element.dataset.humanoidSupport=String(humanoid.root.userData.support);element.dataset.humanoidZmp=[humanoid.root.userData.zmpX,humanoid.root.userData.zmpZ].map(v=>Number(v).toFixed(4)).join(",");}
         const head = humanoid.joints.get("neck_yaw")?.node;
         element.dataset.humanoidPosition = humanoid.root.position.toArray().map((value) => value.toFixed(2)).join(",");
         element.dataset.humanoidYaw = humanoid.root.rotation.y.toFixed(3);

@@ -2,6 +2,7 @@ import * as THREE from "three";
 import {RoundedBoxGeometry} from "three/addons/geometries/RoundedBoxGeometry.js";
 import type {RobotRig,RobotJoint} from "./icubModel";
 import {batchRigidAndroidMeshes} from "./androidMeshBatch";
+import {balanceSample,DYNAMIC_APPROACH_DURATION} from "./humanoidBalance";
 
 // Original, life-size kinematic android. Geometry is real 3-D, not a billboard.
 // Front is +Z; all articulated groups use anatomical local pivots.
@@ -198,13 +199,30 @@ export function androidApproachPose(time:number,balanced=false){
  };
  return {forward,hipHeight,feet,lift,lateral,left:solve(feet[0],lift[0]),right:solve(feet[1],lift[1]),swing:Math.sin(t/STEP_TIME*Math.PI)*Math.sin(Math.PI*t/ANDROID_APPROACH_DURATION)};
 }
+/** Live approach: COM reference dynamically planned, then mapped
+ * to the existing two-link IK. */
+export function androidDynamicApproachPose(time:number){
+ const planned=balanceSample(time),{feet,lift,lateral,forward}=planned;
+ const desiredHeight=.79-.025*THREE.MathUtils.smootherstep(planned.time,0,.65)+.025*THREE.MathUtils.smootherstep(planned.time,DYNAMIC_APPROACH_DURATION-.65,DYNAMIC_APPROACH_DURATION);
+ const reach=THIGH+SHIN-1e-6;
+ const hipHeight=Math.min(desiredHeight,...feet.map((foot,i)=>lift[i]+Math.sqrt(Math.max(0,reach**2-(foot-forward)**2-lateral*lateral))));
+ const solve=(foot:number,h:number)=>{
+  const z=foot-forward,vertical=hipHeight-h,y=Math.hypot(vertical,lateral);
+  const roll=Math.atan2(-lateral,vertical);
+  const d=THREE.MathUtils.clamp(Math.hypot(y,z),.01,THIGH+SHIN-1e-6);
+  const knee=Math.PI-Math.acos(THREE.MathUtils.clamp((THIGH**2+SHIN**2-d*d)/(2*THIGH*SHIN),-1,1));
+  const hip=Math.atan2(-z,y)-Math.acos(THREE.MathUtils.clamp((THIGH**2+d*d-SHIN**2)/(2*THIGH*d),-1,1));
+  return {hip,knee,ankle:-(hip+knee),roll,ankleRoll:-roll};
+ };
+ return {...planned,hipHeight,left:solve(feet[0],lift[0]),right:solve(feet[1],lift[1])};
+}
 const clocks=new WeakMap<RobotRig,{last:number;start:number;origin:THREE.Vector3;approach:number;gaze:number;head:number;vertical:number;blinkAt:number;blinkIndex:number}>();
 const blinkIntervals=[3.7,5.1,2.9,4.6,6.2,3.3];
 export function animateAndroid(rig:RobotRig,time:number,attention:number,greeting:boolean,speaking=false,approach=false,jawTarget?:number,verticalAttention=0){
  const old=clocks.get(rig),dt=THREE.MathUtils.clamp(time-(old?.last??time-1/60),0,.1);
  const origin=old?.origin??rig.root.position.clone();
- const approachTime=approach?Math.min(ANDROID_APPROACH_DURATION,(old?.approach??0)+dt):ANDROID_APPROACH_DURATION;
- const walking=approach&&approachTime<ANDROID_APPROACH_DURATION;
+ const approachTime=approach?Math.min(DYNAMIC_APPROACH_DURATION,(old?.approach??0)+dt):DYNAMIC_APPROACH_DURATION;
+ const walking=approach&&approachTime<DYNAMIC_APPROACH_DURATION;
  const start=greeting&&!walking?(old&&old.start>=0?old.start:time):-1;
  // Fast eyes lead a slower head turn, with bounded small fixation movements.
  const target=THREE.MathUtils.clamp(attention,-1,1);
@@ -227,7 +245,9 @@ export function animateAndroid(rig:RobotRig,time:number,attention:number,greetin
  const blink=.82*(blinkPhase<0||blinkPhase>.24?0:blinkPhase<.075?THREE.MathUtils.smootherstep(blinkPhase,0,.075):1-THREE.MathUtils.smootherstep(blinkPhase,.075,.24));
  targets.jaw_open=speechEnvelope;targets.left_lid=blink;targets.right_lid=blink;
  if(approach){
-  const gait=androidApproachPose(approachTime,true);
+  const gait=androidDynamicApproachPose(approachTime);
+  rig.root.userData.balanceModel="lipm-zmp-preview";rig.root.userData.support=gait.support;
+  rig.root.userData.zmpX=gait.zmpX;rig.root.userData.zmpZ=gait.zmpZ;
   rig.root.position.set(origin.x+Math.sin(rig.root.rotation.y)*gait.forward+Math.cos(rig.root.rotation.y)*gait.lateral,origin.y+gait.hipHeight-.79,origin.z+Math.cos(rig.root.rotation.y)*gait.forward-Math.sin(rig.root.rotation.y)*gait.lateral);
   for(const [side,leg] of [["l",gait.left],["r",gait.right]] as const){
    targets[side+"_hip"]=leg.hip;targets[side+"_knee"]=leg.knee;targets[side+"_ankle"]=leg.ankle;targets[side+"_hip_roll"]=leg.roll;targets[side+"_ankle_roll"]=leg.ankleRoll;
