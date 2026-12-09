@@ -20,6 +20,7 @@ import {wordJawEnvelope} from "@/lib/speechArticulation";
 import {createCinematicRenderer,type CinematicRenderer} from "@/lib/cinematicRender";
 import {MissionControl} from "./MissionControl";
 import {clearView,findSlamEye} from "@/lib/slamCamera";
+import {rotorExposure} from "@/lib/rotorExposure";
 import {SURVEY_TARGET_SECONDS,surveyLapLength,timedSurveyCruise} from "@/lib/timedSurvey";
 import {createSurveyGuidance,resetSurveyLeg,surveyGuidance} from "@/lib/flightTrajectory";
 import {createAerialVoxelMap,insertVoxelReturn,buildObservedSurface} from "@/lib/aerialVoxelMap";
@@ -28,10 +29,10 @@ import {createRobotMicrotexture} from "@/lib/robotMicrotexture";
 import {createRotorAudio,type RotorAudio} from "@/lib/rotorAudio";
 import {createAerialSensors,createAerialEstimator,sampleAerialSensors,advanceAerialEstimator,estimatedReturn,updateAerialVisualVelocity,type AerialSensors,type AerialEstimator} from "@/lib/aerialLocalization";
 
-import { createRangeNoise, campusWind, AERIAL_SENSOR_RANGE, createRotorMotorState, stepRotorMotor, ROTOR_MAX_ANGULAR_SPEED, createQuadrotorDynamicsState, stepQuadrotorDynamics } from "@/lib/dronePhysics";
+import { createRangeNoise, campusWind, AERIAL_SENSOR_RANGE, createRotorMotorState, stepRotorMotor, createQuadrotorDynamicsState, stepQuadrotorDynamics } from "@/lib/dronePhysics";
 import { SLAM_BEAM_COUNT, walls, lawns, mapToScene, sceneToMap, routeIntersectsFootprint, aerialGroundPrior, createCampusEvidence, recordCampusReturn, type CampusEvidence, type Beam, type Pose } from "@/lib/portfolioSlam";
 
-type RotorPart={node:THREE.Object3D;axis:"y"|"z";direction:number;motor:ReturnType<typeof createRotorMotorState>;blur:THREE.Mesh};
+type RotorPart={node:THREE.Object3D;axis:"y"|"z";direction:number;motor:ReturnType<typeof createRotorMotorState>;blur:THREE.Mesh; blades:THREE.Mesh[]; bladeMaterials:THREE.Material[]};
 
 function addRotorBlur(pivot:THREE.Object3D,radius:number,axis:"y"|"z"){
   const sweep=new THREE.Mesh(
@@ -1109,13 +1110,16 @@ export function CampusFlight({
       const dt = rotorLastFrame ? Math.min(0.25, Math.max(0, (now - rotorLastFrame) / 1000)) : 0;
       rotorLastFrame = now;
       let meanPhase=0,meanSpeed=0;
-      rotorParts.forEach(({ node, axis, direction, motor, blur },index) => {
+      rotorParts.forEach(({ node, axis, direction, motor, blur, blades, bladeMaterials },index) => {
         const physical=physicalMotors?.[index];
         if(physical){motor.phase=physical.phase;motor.angularVelocity=physical.angularVelocity;}
         else stepRotorMotor(motor,throttle,dt);
         node.rotation[axis] = motor.phase * direction;
         const material=blur.material as THREE.MeshBasicMaterial;
-        material.opacity=THREE.MathUtils.clamp(motor.angularVelocity/ROTOR_MAX_ANGULAR_SPEED,0,1)*.24;
+        const exposure=rotorExposure(motor.angularVelocity);
+        material.opacity=exposure.sweepOpacity;blur.visible=exposure.sweepOpacity>.001;
+        for(const m of bladeMaterials)m.opacity=exposure.sharpOpacity;
+        for(const blade of blades){blade.visible=exposure.sharpOpacity>.015;blade.castShadow=blade.name==="rotor-blade"&&exposure.sharpOpacity>.65;}
         meanPhase+=motor.phase;meanSpeed+=motor.angularVelocity;
       });
       element.dataset.rotorCount = String(rotorParts.length);
@@ -1235,12 +1239,16 @@ export function CampusFlight({
         const mount=new THREE.Group();mount.position.set(x,.26,z);mount.rotation.x=-Math.PI/2;rig.add(mount);
         const rotor=new THREE.Group();mount.add(rotor);
         mesh(new THREE.CylinderGeometry(.035,.035,.02,12).rotateX(Math.PI/2),metal,0,0,0,rotor);
+        const bladeMaterial=carbon.clone(),tipMaterial=teal.clone();
+        for(const m of [bladeMaterial,tipMaterial]){m.transparent=true;m.depthWrite=false;}
+        const blades:THREE.Mesh[]=[];
         for(const angle of [0,Math.PI]){
-          const blade=mesh(bladeGeometry,carbon,0,0,0,rotor);blade.rotation.z=angle;
-          const tip=mesh(new THREE.BoxGeometry(.035,.035,.009),teal,Math.cos(angle)*.29,Math.sin(angle)*.29,.004,rotor);tip.castShadow=false;
+          const blade=mesh(bladeGeometry,bladeMaterial,0,0,0,rotor);blade.rotation.z=angle;blade.name="rotor-blade";
+          const tip=mesh(new THREE.BoxGeometry(.035,.035,.009),tipMaterial,Math.cos(angle)*.29,Math.sin(angle)*.29,.004,rotor);tip.castShadow=false;
+          blades.push(blade,tip);
         }
         const blur=addRotorBlur(rotor,.32,"z");
-        rotorParts.push({node:rotor,axis:"z",direction:Math.sign(x*z),motor:createRotorMotorState(),blur});
+        rotorParts.push({node:rotor,axis:"z",direction:Math.sign(x*z),motor:createRotorMotorState(),blur,blades,bladeMaterials:[bladeMaterial,tipMaterial]});
       }
       drone.add(rig);
       // Include full rotor swept envelopes, independent of propeller phase.
@@ -2279,7 +2287,7 @@ export function CampusFlight({
         }
       }else{
         renderer.render(scene, camera);
-        element.dataset.cinematicEffects=cinematicRef.current?(cinematicFailed?"fallback":"adaptive-disabled"):"balanced";
+        element.dataset.cinematicEffects=cinematicRef.current?(cinematicFailed?"fallback":mappingOverlay?"mapping-safe":"adaptive-disabled"):"balanced";
       }
       element.dataset.cameraPosition=camera.position.toArray().map(v=>v.toFixed(4)).join(",");
       element.dataset.cameraQuaternion=camera.quaternion.toArray().map(v=>v.toFixed(6)).join(",");
@@ -2295,6 +2303,8 @@ export function CampusFlight({
         element.dataset.slowFrameFraction=(samples.filter(t=>t>50).length/samples.length).toFixed(3);
         element.dataset.drawCalls=String(renderer.info.render.calls);
         element.dataset.triangles=String(renderer.info.render.triangles);
+        element.dataset.gpuGeometries=String(renderer.info.memory.geometries);
+        element.dataset.gpuTextures=String(renderer.info.memory.textures);
       }
       if (introMode.current && !pilotRef.current && surveyIndex >= surveyRoute.length && !completed && (!mappedReady||(landed&&now-touchdownTime>=400))) { completed = true; finish.current(landed?aerialGroundPrior(pointPositions,pointCount):undefined,landed?campusEvidence:undefined); }
       if (document.visibilityState === "visible" && (motionAllowed || !modelReady)) frame = requestAnimationFrame(draw);

@@ -7,3 +7,5 @@
 - Browser regression verifies the WebGL viewport does not overlap the map and checks observed LiDAR hits in addition to camera visibility. Unit regression covers voxel evictions.
 
 This revision does not claim measured real-world robot fidelity, full-body dynamics, physically exact motion blur, or field Core Web Vitals. The existing V6 release gates are retained. The final visual appearance and GPU performance still require the browser audit and physical-device review.
+
+- Rotor visuals now crossfade the sharp blades into an exposure-dependent swept disk based on the simulated angular speed and a fixed virtual shutter. This is an appearance approximation, not physical camera integration. Mission Control includes frame P95, draw calls and live GPU texture/geometry counts (not byte-level memory). A synthetic courtyard-route unit check exercises eight azimuths per sampled segment; mapped-campus visibility remains a browser gate.
