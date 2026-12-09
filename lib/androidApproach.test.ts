@@ -3,6 +3,13 @@ import * as THREE from "three";
 import {androidApproachPose,androidDynamicApproachPose,createAndroid,animateAndroid,ANDROID_APPROACH_DURATION} from "./androidModel";
 import {DYNAMIC_APPROACH_DURATION,portraitClockStep} from "./humanoidBalance";
 describe("android approach contact",()=>{
+ it("uses a non-anthropomorphic optical sensor head while retaining the articulated joint contract",()=>{
+  const rig=createAndroid();
+  expect(rig.root.userData.faceDesign).toBe("paired-optical-sensors");
+  for(const name of ["left_eye","right_eye","left_lid","right_lid","jaw_open","neck_yaw","neck_pitch"]){
+   expect(rig.joints.has(name)).toBe(true);
+  }
+ });
  it("reconstructs both requested ankle targets throughout the approach",()=>{
   for(let i=0;i<=240;i++){
    const p=androidApproachPose(i/100);
