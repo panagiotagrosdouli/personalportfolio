@@ -151,6 +151,7 @@ describe("high-resolution LiDAR regression",()=>{
    expect(courtyardRouteComplete(sim)).toBe(true);
    expect(sim.blockedSteps).toBe(0);
    expect(diagnostics.positionRmse).toBeLessThan(.10);
+   expect(diagnostics.loopClosures).toBeGreaterThan(0);
    expect(diagnostics.positionRmse).toBeLessThan(diagnostics.rawOdometryRmse);
   }
  },30000);
