@@ -27,23 +27,25 @@ export default function Home() {
             <p className="clean-label pg-edition">ROBOTICS / INTELLIGENT SYSTEMS</p>
             <h1>Panagiota Grosdouli</h1>
             <p className="clean-lead">Electrical &amp; Computer Engineer</p>
-            <p className="pg-narrative-line">Perception. Prediction.<br/>Human-aware autonomy.</p>
-            
-            <p className="research-intro">I work at the intersection of robotics, machine learning and computer vision, with a focus on understanding dynamic environments and predicting human motion. Five-year Integrated MEng, Democritus University of Thrace (DUTH), 2026.</p>
-            <div className="pg-sensor-strip" aria-label="Engineering fields"><span>Robotics</span><span>AI</span><span>Machine learning</span><span>Computer vision</span></div>
-            <div className="clean-actions"><Link className="clean-primary" href="/projects/diploma-thesis">Explore my diploma thesis <span aria-hidden="true">↗</span></Link>
-              <Link className="clean-link" href="/cv">View CV ↗</Link>
-              {base&&<a className="clean-link print-hide" href={base+"/media/Panagiota_Grosdouli_CV.pdf"} download>Download CV (PDF) ↗</a>}
-              
-              
-              <Link className="clean-link" href="/contact">Contact</Link>
+            <p className="pg-hero-degree">Integrated MEng · Democritus University of Thrace · 2026</p>
+            <p className="research-intro">Trajectory forecasting for vulnerable road users and computer vision for autonomous delivery robots.</p>
+            <div className="pg-sensor-strip" aria-label="Engineering fields"><span>Robotics</span><span>Computer vision</span><span>Machine learning</span><span>Autonomous systems</span></div>
+            <div className="clean-actions pg-professional-actions" aria-label="Professional links">
+              {base?<a className="clean-primary print-hide" href={base+"/media/Panagiota_Grosdouli_CV.pdf"} download>Download CV (PDF) ↗</a>:<Link className="clean-primary" href="/cv">View CV ↗</Link>}
+              {base&&<Link className="clean-link" href="/cv">View CV ↗</Link>}
+              <Link className="clean-link" href="/projects/diploma-thesis">Diploma thesis ↗</Link>
             </div>
-            <div className="pg-experience-choice"><div><p className="clean-label">PROFESSIONAL MODE · DEFAULT</p><p>Read the thesis, CV and experience without starting 3D.</p></div><div><p className="clean-label">IMMERSIVE MODE · OPTIONAL</p><WorldLaunch /><p>Simulated campus flight, LiDAR, SLAM and humanoid. Approximate campus geometry; not a measured digital twin.</p></div></div>
+            <div className="pg-hero-social" aria-label="Professional contact">
+              <a href="https://www.linkedin.com/in/panagiota-g-b468b0201/" target="_blank" rel="noopener noreferrer">LinkedIn ↗</a>
+              <a href="https://github.com/panagiotagrosdouli" target="_blank" rel="noopener noreferrer">GitHub ↗</a>
+              <Link href="/contact">Contact ↗</Link>
+            </div>
+            <div className="pg-experience-choice"><div><p className="clean-label">OPTIONAL · ROBOTICS SIMULATION</p><p>Campus flight, LiDAR, SLAM and humanoid interaction.</p></div><WorldLaunch /></div>
           </div>
           <div className="pg-hero-media">
           
           <figure className="clean-portrait pg-profile-portrait">
-            <picture><source type="image/webp" srcSet={`${base}/profile-480.webp 480w, ${base}/profile-960.webp 960w, ${base}/profile-1448.webp 1448w`} sizes="(max-width: 760px) 90vw, 420px"/><Image src={base + "/profile.png"} alt="Portrait of Panagiota Grosdouli" width={1448} height={1086} loading="eager" fetchPriority="high" sizes="(max-width: 760px) 90vw, 420px" /></picture>
+            <picture><source type="image/webp" srcSet={`${base}/profile-320.webp 320w, ${base}/profile-480.webp 480w, ${base}/profile-640.webp 640w, ${base}/profile-960.webp 960w, ${base}/profile-1448.webp 1448w`} sizes="(max-width: 480px) calc(100vw - 36px), (max-width: 760px) 440px, (max-width: 1200px) 40vw, 500px"/><Image src={base + "/profile-640.webp"} alt="Portrait of Panagiota Grosdouli" width={640} height={480} loading="eager" fetchPriority="high" /></picture>
             <figcaption className="pg-portrait-caption"><strong>Panagiota Grosdouli</strong><span>Integrated MEng · DUTH, Greece · 2026</span></figcaption>
           </figure>
           <DeferredPortfolioRobot />
@@ -55,12 +57,12 @@ export default function Home() {
           <div><dt>Industry</dt><dd>OZZIE Robotics <small>Computer vision · 2025</small></dd></div>
         </dl>
         <nav className="pg-world-index" aria-label="Explore the portfolio">
-          <Link href="/research"><span>01 / RESEARCH</span><strong>Intelligence under uncertainty</strong><small>Scientific questions &amp; methods ↗</small></Link>
+          <Link href="/research"><span>01 / RESEARCH</span><strong>Research</strong><small>Diploma thesis overview ↗</small></Link>
           <Link href="/projects/diploma-thesis"><span>02 / DIPLOMA THESIS</span><strong>VRU trajectory prediction</strong><small>Diploma thesis · IMPTC dataset ↗</small></Link>
-          <Link href="/about"><span>03 / BACKGROUND</span><strong>The person behind the work</strong><small>Education &amp; experience ↗</small></Link>
+          <Link href="/about"><span>03 / BACKGROUND</span><strong>Education &amp; experience</strong><small>Professional background ↗</small></Link>
         </nav>
 
-        <section className="clean-section personal-practice" aria-labelledby="practice-heading"><div className="clean-section-title"><h2 id="practice-heading">The disciplines behind robotics</h2></div><div className="practice-grid"><article><span aria-hidden="true">01</span><h3>Software engineering</h3><p>Python, C/C++, data processing and reproducible development workflows.</p></article><article><span aria-hidden="true">02</span><h3>Machine learning &amp; vision</h3><p>Model development, trajectory forecasting, image segmentation and evaluation.</p></article><article><span aria-hidden="true">03</span><h3>Robotic perception</h3><p>Applying computer vision to scene understanding for autonomous systems.</p></article></div></section>
+        <section className="clean-section personal-practice" aria-labelledby="practice-heading"><div className="clean-section-title"><h2 id="practice-heading">Technical skills</h2></div><div className="practice-grid"><article><span aria-hidden="true">01</span><h3>Software engineering</h3><p>Python, C/C++, data processing and reproducible development workflows.</p></article><article><span aria-hidden="true">02</span><h3>Machine learning &amp; vision</h3><p>Model development, trajectory forecasting, image segmentation and evaluation.</p></article><article><span aria-hidden="true">03</span><h3>Robotic perception</h3><p>Applying computer vision to scene understanding for autonomous systems.</p></article></div></section>
         <section className="clean-section" aria-labelledby="thesis-heading">
           <div className="clean-section-title"><h2 id="thesis-heading">Diploma thesis</h2></div>
           <Link className="clean-thesis" href="/projects/diploma-thesis">
@@ -69,7 +71,7 @@ export default function Home() {
               <p className="clean-label">2026 · Completed</p>
               <h3>{thesis.title}</h3>
               <p>IMPTC dataset · Pedestrians, cyclists, scooters and motorcycles.</p>
-              <div className="pg-evidence-tags"><span>GRU / LSTM</span><span>Transformer / Mamba</span><span>GCN / MDN</span></div>
+              <div className="pg-evidence-tags"><span>GRU / LSTM</span><span>Transformer / Mamba-inspired SSM</span><span>GCN / MDN</span></div>
               <span className="clean-link">Thesis overview ↗</span>
             </div>
           </Link>
@@ -77,7 +79,7 @@ export default function Home() {
 
         <section className="clean-section clean-experience pg-experience-record"><div><p className="clean-label">INDUSTRY / 2025</p><h2 className="font-serif text-3xl font-semibold">Experience</h2></div><div><h3 className="text-base font-semibold">OZZIE Robotics</h3><p className="mt-1 text-sm text-[var(--clean-muted)]">Robotics and Computer Vision Intern · July–August 2025</p><p className="mt-3 text-sm leading-7 text-[var(--clean-muted)]">Dataset preparation, annotation, training and evaluation of a YOLO-based semantic segmentation model for an autonomous delivery robot. <Link className="clean-link" href="/cv">Experience &amp; CV ↗</Link></p></div></section>
 
-        <section className="clean-section pg-contact-band"><div><p className="clean-label">Next chapter</p><h2>Building intelligence for the physical world.</h2><p>I welcome conversations about robotics, perception, autonomous systems and scientific collaboration.</p></div><Link href="/contact" className="clean-primary">Get in touch ↗</Link></section>
+        <section className="clean-section pg-contact-band"><div><p className="clean-label">CONTACT</p><h2>Robotics &amp; computer vision opportunities.</h2><p>Contact me about engineering roles or research collaboration.</p></div><Link href="/contact" className="clean-primary">Get in touch ↗</Link></section>
       </div>
       <Footer />
       <ExperienceController />

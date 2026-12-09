@@ -26,6 +26,7 @@ def main() -> int:
     records = []
     lighthouse = []
     links = []
+    hero_images = []
     server = ThreadingHTTPServer(("127.0.0.1", 0), partial(LocalHandler, directory=str(OUT)))
     threading.Thread(target=server.serve_forever, daemon=True).start()
     origin = f"http://127.0.0.1:{server.server_port}/personalportfolio"
@@ -76,6 +77,26 @@ def main() -> int:
                                 page.wait_for_function("() => document.documentElement.dataset.cinematicIntroReady==='true'", timeout=15000)
                                 if page.locator(".pg-opening-cover,.pg-campus-render,.pg-intro-overlay,.pg-reduced-summary,.pg-robot-canvas canvas").count():
                                     failures.append(f"{engine} {width}: unsolicited simulation")
+                                actions=page.locator(".pg-professional-actions")
+                                for label in ("Download CV (PDF)", "View CV", "Diploma thesis"):
+                                    if not actions.get_by_role("link",name=label,exact=False).is_visible():
+                                        failures.append(f"{engine} {width}: missing direct professional action {label}")
+                                social=page.locator(".pg-hero-social")
+                                for label in ("LinkedIn", "GitHub", "Contact"):
+                                    if not social.get_by_role("link",name=label,exact=False).is_visible():
+                                        failures.append(f"{engine} {width}: missing contact action {label}")
+                                portrait=page.locator(".pg-profile-portrait img")
+                                image=portrait.evaluate("""async el => {
+                                    await el.decode();
+                                    return {url:el.currentSrc,width:el.naturalWidth,height:el.naturalHeight};
+                                }""")
+                                if not image["url"].endswith(".webp") or image["width"]<=0:
+                                    failures.append(f"{engine} {width}: responsive portrait derivative missing")
+                                else:
+                                    response_image=page.request.get(image["url"])
+                                    hero_images.append({"engine":engine,"viewport":width,"asset":urlparse(image["url"]).path,"bytes":len(response_image.body()),"width":image["width"]})
+                                    if not response_image.ok:
+                                        failures.append(f"{engine} {width}: portrait not served")
                                 # Explicit reduced-motion choice is accessible by keyboard.
                                 page.locator("#world-replay").focus()
                                 page.keyboard.press("Enter")
@@ -156,7 +177,8 @@ def main() -> int:
                         result=report["audits"].get(key,{})
                         if result.get("score") == 0:
                             failures.append(f"Lighthouse {preset}: failed essential audit {key}")
-                    lighthouse.append({"preset":preset,"scores":scores,"lab_metrics":metrics})
+                    lcp_items=report["audits"].get("largest-contentful-paint-element",{}).get("details",{}).get("items",[])
+                    lighthouse.append({"preset":preset,"scores":scores,"lab_metrics":metrics,"lcp_element":lcp_items})
                 except Exception as exc:
                     failures.append(f"Lighthouse {preset}: {exc}")
         # A contact URL can be correct even if an external platform blocks
@@ -174,9 +196,9 @@ def main() -> int:
     finally:
         server.shutdown()
         server.server_close()
-    record={"tested_commit":os.environ.get("TESTED_COMMIT","local-unverified"),"cross_browser":records,"lighthouse":lighthouse,"contact_http":links,"pdf_bytes":CV.stat().st_size if CV.exists() else 0,"failures":failures,"scope":"Local static export; automated engine checks and Lighthouse lab metrics only."}
+    record={"tested_commit":os.environ.get("TESTED_COMMIT","local-unverified"),"cross_browser":records,"lighthouse":lighthouse,"contact_http":links,"hero_images":hero_images,"pdf_bytes":CV.stat().st_size if CV.exists() else 0,"failures":failures,"scope":"Local static export; automated engine checks and Lighthouse lab metrics only."}
     (TARGET/"release-audit.json").write_text(json.dumps(record,indent=2))
-    print(json.dumps({"tested_commit":record["tested_commit"],"cross_browser_pages":len(records),"lighthouse":lighthouse,"contact_http":links,"pdf_bytes":record["pdf_bytes"],"failures":failures},indent=2))
+    print(json.dumps({"tested_commit":record["tested_commit"],"cross_browser_pages":len(records),"lighthouse":lighthouse,"contact_http":links,"hero_images":hero_images,"pdf_bytes":record["pdf_bytes"],"failures":failures},indent=2))
     if not failures:
         (OUT/"release-revision.json").write_text(json.dumps({"commit":record["tested_commit"],"release_audit":"passed"}))
     return 1 if failures else 0
