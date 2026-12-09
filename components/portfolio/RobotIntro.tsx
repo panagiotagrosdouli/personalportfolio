@@ -12,7 +12,7 @@ import {drawCampusSurvey,surveyReplayScan} from "@/lib/campusSurvey";
 const CampusFlight = dynamic(() => import("./CampusFlight").then(module => module.CampusFlight), { ssr: false });
 
 const INTRO_STORAGE_KEY = "pg-cinematic-intro-v2";
-const WELCOME = "Welcome to my world. I am Panagiota Grosdouli, an Electrical and Computer Engineer from Democritus University of Thrace. My work connects computer vision, trajectory prediction and robotics. Explore my research and engineering journey.";
+const WELCOME = "Welcome. Explore Panagiota Grosdouli’s engineering journey, from electrical and computer engineering at Democritus University of Thrace to computer vision, trajectory prediction and robotics.";
 const phases = [
   "Initializing the local map",
   "Acquiring LiDAR observations",
@@ -39,6 +39,7 @@ export function RobotIntro({initialMode="flight"}:{initialMode?:"flight"|"slam"|
   const [run, setRun] = useState(0);
   const [stage, setStage] = useState(0);
   const [voice, setVoice] = useState(false);
+  const [narrationStatus,setNarrationStatus]=useState("");
   const narrationSession=useRef(0);
   const [manual, setManual] = useState(false);
   const explorationRef=useRef(false);
@@ -80,6 +81,8 @@ export function RobotIntro({initialMode="flight"}:{initialMode?:"flight"|"slam"|
   useEffect(() => { playbackScaleRef.current=playbackScale; }, [playbackScale]);
 
   const finish = () => {
+    narrationSession.current+=1;
+    setNarrationStatus("");
     explorationRef.current=false;setExploring(false);
     goalRef.current=null;setGoalMode(false);setGoalStatus("");
     flightPending.current = false;
@@ -486,7 +489,16 @@ export function RobotIntro({initialMode="flight"}:{initialMode?:"flight"|"slam"|
     document.addEventListener("pg-rendered-frame",sync);sync();
     return()=>document.removeEventListener("pg-rendered-frame",sync);
   },[active,stage,graphicsUnavailable]);
-  useEffect(() => () => { if ("speechSynthesis" in window) window.speechSynthesis.cancel(); }, []);
+  useEffect(() => {
+    const stopWhenHidden=()=>{
+      if(!document.hidden)return;
+      narrationSession.current+=1;
+      if("speechSynthesis" in window)window.speechSynthesis.cancel();
+      setVoice(false);window.dispatchEvent(new CustomEvent("pg-speech-word",{detail:{word:""}}));
+    };
+    document.addEventListener("visibilitychange",stopWhenHidden);
+    return()=>{document.removeEventListener("visibilitychange",stopWhenHidden);narrationSession.current+=1;if("speechSynthesis" in window)window.speechSynthesis.cancel();};
+  }, []);
   useEffect(() => {
     if (!summary || !summaryReturnFocus.current) return;
     summaryClose.current?.focus({preventScroll:true});
@@ -494,24 +506,29 @@ export function RobotIntro({initialMode="flight"}:{initialMode?:"flight"|"slam"|
   }, [summary]);
 
   const speakGuide = (message:string) => {
-    if (!("speechSynthesis" in window)) return;
+    setNarrationStatus("");
+    if (!("speechSynthesis" in window)){setNarrationStatus("Voice is unavailable in this browser. You can read the welcome instead.");return;}
     const session=++narrationSession.current;
     window.speechSynthesis.cancel();
     setAutomatic(false);
     const utterance = new SpeechSynthesisUtterance(message);
     utterance.lang = "en-US";
     utterance.rate = 0.92;
+    const local=window.speechSynthesis.getVoices().filter(v=>v.localService&&v.lang.toLowerCase().startsWith("en"));
+    const preferred=local.find(v=>/natural|premium|enhanced/i.test(v.name))??local[0];
+    if(!preferred){setVoice(false);setNarrationStatus("No local English voice is available. You can read the welcome instead.");return;}
+    utterance.voice=preferred;
     utterance.onboundary=event=>{
       if(session!==narrationSession.current||event.name!=="word")return;
       const word=message.slice(event.charIndex).match(/^\S+/)?.[0]??"";
       window.dispatchEvent(new CustomEvent("pg-speech-word",{detail:{word}}));
     };
-    utterance.onend = utterance.onerror = () => {if(session===narrationSession.current){setVoice(false);window.dispatchEvent(new CustomEvent("pg-speech-word",{detail:{word:""}}));}};
+    utterance.onend = () => {if(session===narrationSession.current){setVoice(false);window.dispatchEvent(new CustomEvent("pg-speech-word",{detail:{word:""}}));}};
+    utterance.onerror=()=>{if(session===narrationSession.current){setVoice(false);setNarrationStatus("Voice playback is unavailable.");window.dispatchEvent(new CustomEvent("pg-speech-word",{detail:{word:""}}));}};
     setVoice(true);
     window.speechSynthesis.speak(utterance);
   };
   const toggleNarration = () => {
-    if (!("speechSynthesis" in window)) return;
     if(voice){++narrationSession.current;window.speechSynthesis.cancel();setVoice(false);return;}
     speakGuide(WELCOME);
   };
@@ -590,7 +607,7 @@ export function RobotIntro({initialMode="flight"}:{initialMode?:"flight"|"slam"|
         {stage!==3&&<p className="pg-slam-view-legend">{graphicsUnavailable?"2D mapping remains available. ":""}<span><i className="pg-map-key pg-map-key--unknown"/>Unknown</span><span><i className="pg-map-key pg-map-key--free"/>Observed free</span><span><i className="pg-map-key pg-map-key--occupied"/>Occupied</span><span><i className="pg-map-key pg-map-key--path"/>Estimated path</span><span><i className="pg-map-key pg-map-key--pose"/>Current pose</span><span><i className="pg-map-key pg-map-key--hit"/>LiDAR hit</span></p>}
         {stage===3&&<div className="pg-humanoid-finale">
           <button ref={humanoidTarget} hidden type="button" className="pg-humanoid-enter" onClick={()=>{window.dispatchEvent(new Event("pg-activate-companion"));finish();}} aria-label="Select humanoid to enter portfolio"/>
-          <div className="pg-finale-caption"><p>PANAGIOTA GROSDOULI · ELECTRICAL &amp; COMPUTER ENGINEER</p><strong>Welcome. I’m PG-01.</strong><span>{graphicsUnavailable?"3D rendering is unavailable. You can still enter the portfolio.":"Discover Panagiota’s work in robotics and intelligent systems. Select me to enter."}</span><div className="pg-finale-actions"><button ref={finaleEnter} type="button" className="pg-finale-primary" onClick={()=>{window.dispatchEvent(new Event("pg-activate-companion"));finish();}} aria-label="Meet Panagiota — enter portfolio">Enter portfolio <span aria-hidden="true">↗</span></button><button type="button" className="pg-finale-audio" onClick={toggleNarration}>{voice?"Stop narration":"Listen to welcome"}</button></div></div>
+          <div className="pg-finale-caption"><p>PANAGIOTA GROSDOULI · ELECTRICAL &amp; COMPUTER ENGINEER</p><strong>Welcome to my portfolio.</strong><span>{graphicsUnavailable?"3D rendering is unavailable. You can still enter the portfolio.":"Explore robotics, computer vision and intelligent systems."}</span><div className="pg-finale-actions"><button ref={finaleEnter} type="button" className="pg-finale-primary" onClick={()=>{window.dispatchEvent(new Event("pg-activate-companion"));finish();}} aria-label="Meet Panagiota — enter portfolio">Enter portfolio <span aria-hidden="true">↗</span></button><button type="button" className="pg-finale-audio" onClick={toggleNarration}>{voice?"Stop narration":"Listen to welcome"}</button></div>{narrationStatus&&<small role="status">{narrationStatus}</small>}</div>
         </div>}
       </div>
       {stage!==3&&<div className="pg-intro-bottom">
@@ -664,7 +681,7 @@ export function RobotIntro({initialMode="flight"}:{initialMode?:"flight"|"slam"|
           <li><strong>Meet Panagiota.</strong> A friendly humanoid connects her academic journey, industry experience and passion for robotics.</li>
         </ol>
         <button ref={summaryClose} type="button" onClick={finish}>Continue to portfolio</button>
-        <button type="button" onClick={toggleNarration}>{voice ? "Stop narration" : "Listen to the welcome"}</button>
+        <button type="button" onClick={toggleNarration}>{voice ? "Stop narration" : "Listen to the welcome"}</button>{narrationStatus&&<p role="status">{narrationStatus}</p>}
       </div>
     </div>}
   </>;

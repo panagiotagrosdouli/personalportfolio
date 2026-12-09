@@ -9,7 +9,7 @@ export function DeferredPortfolioRobot(){
  useEffect(()=>{const activate=()=>setMode(current=>current??"robot");window.addEventListener("pg-activate-companion",activate);return()=>window.removeEventListener("pg-activate-companion",activate);},[]);
  return <div className="pg-robot-slot">
   {mode?<SimulationBoundary fallback={<div className="pg-robot-placeholder"><strong>Interactive guide unavailable.</strong><p>The professional profile and CV remain accessible.</p><button className="pg-guide-button" onClick={()=>setMode(null)}>Return to profile guide</button></div>}><Suspense fallback={<div className="pg-robot-placeholder" role="status"><strong>Preparing the robot companion…</strong><button className="pg-guide-button" onClick={()=>setMode(null)}>Cancel</button></div>}><PortfolioRobot initialGuide={mode==="guide"} /></Suspense></SimulationBoundary>:<div className="pg-robot-placeholder pg-companion-entry">
-    <span>PG-01 · INTERACTIVE COMPANION</span><strong>Meet your guide</strong><p>Discover my research, CV and engineering journey. Activate the 3D companion or ask a question.</p>
+    <span>INTERACTIVE PORTFOLIO</span><strong>Explore my work</strong><p>Discover my research, CV and engineering journey. Activate the 3D companion or ask a question.</p>
     <div><button type="button" className="pg-guide-button" onClick={()=>setMode("robot")}>Activate 3D companion ↗</button><button type="button" className="pg-guide-button" onClick={()=>setMode("guide")}>Ask about my work ↗</button></div>
   </div>}
  </div>;

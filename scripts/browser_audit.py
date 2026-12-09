@@ -477,7 +477,7 @@ def main() -> int:
                       const parts = (value || '').split(',').map(Number);
                       return parts.length === size && parts.every(Number.isFinite) ? parts : null;
                     };
-                    evidence.flightSamples.push({elapsed:(timestamp-startedAt)/1000, position, progress, waypoint:d.surveyWaypoint, camera:d.flightCamera, quality:d.renderQuality, frameMs:Number(d.frameMs), cameraPosition:vector(d.cameraPosition,3), cameraQuaternion:vector(d.cameraQuaternion,4), droneQuaternion:vector(d.droneQuaternion,4)});
+                    evidence.flightSamples.push({elapsed:(timestamp-startedAt)/1000, position, progress, waypoint:d.surveyWaypoint, camera:d.flightCamera, droneInFrame:d.droneInFrame, droneLineOfSight:d.droneLineOfSight, quality:d.renderQuality, frameMs:Number(d.frameMs), cameraPosition:vector(d.cameraPosition,3), cameraQuaternion:vector(d.cameraQuaternion,4), droneQuaternion:vector(d.droneQuaternion,4)});
                     previousFlightTimestamp = timestamp;
                   }
                 }
@@ -683,6 +683,18 @@ def main() -> int:
 
                 flight_steps = [sum((b-a)**2 for a,b in zip(previous["position"], current["position"]))**0.5 for previous,current in zip(flight_samples, flight_samples[1:])]
                 performance["flight_rendered_samples"] = len(flight_samples)
+                # Automatic external camera must actually retain the aircraft,
+                # not just report that the mesh was initialized.
+                external_samples = [sample for sample in flight_samples if sample.get("camera") in ("cinematic-follow", "campus-low-lap")]
+                if len(external_samples) < 10:
+                    failures.append("cinematic [aerial visibility] insufficient external camera evidence")
+                else:
+                    for field in ("droneInFrame", "droneLineOfSight"):
+                        fraction = sum(sample.get(field) == "true" for sample in external_samples) / len(external_samples)
+                        performance["flight_" + field + "_fraction"] = round(fraction, 4)
+                        if fraction < .95:
+                            failures.append(f"cinematic [aerial visibility] {field} only {fraction:.1%} of rendered frames")
+
                 performance["flight_max_rendered_displacement_scene_units"] = max(flight_steps, default=0.0)
                 # Compare orientations using the shortest quaternion arc;
                 # q and -q represent the same orientation.
@@ -780,7 +792,7 @@ def main() -> int:
                 if not cinematic.get_by_role("heading", name="Panagiota Grosdouli").is_visible():
                     failures.append("cinematic [handoff] professional name was not visible after the experience")
                 cinematic.locator(".pg-robot-slot").scroll_into_view_if_needed(timeout=20000)
-                # Selecting the actual humanoid must activate PG-01 without a second click.
+                # Selecting the actual humanoid must activate Portfolio guide without a second click.
                 cinematic.locator(".pg-robot-companion").wait_for(state="visible",timeout=30000)
                 cinematic.locator(".pg-robot-canvas canvas").wait_for(state="visible", timeout=30000)
                 if not cinematic.locator(".pg-profile-portrait img").is_visible() or not cinematic.locator(".pg-robot-canvas canvas").is_visible():
@@ -866,10 +878,20 @@ def main() -> int:
                         panel=page.locator("#pg-companion-guide-panel")
                         panel.get_by_role("button",name="Diploma thesis",exact=True).click()
                         if "IMPTC" not in panel.inner_text():
-                            failures.append("PG-01 English thesis topic missing source content")
+                            failures.append("Portfolio guide English thesis topic missing source content")
+                        question=panel.get_by_role("textbox",name="Ask about my work")
+                        question.fill("tell me more")
+                        panel.get_by_role("button",name="Ask",exact=False).click()
+                        if "forecasting future positions" not in panel.inner_text():
+                            failures.append("Portfolio guide did not retain thesis context")
+                        question.fill("show me the scripts")
+                        panel.get_by_role("button",name="Ask",exact=False).click()
+                        if "do not generate or reproduce source code" not in panel.inner_text():
+                            failures.append("Portfolio guide returned an unexpected script response")
+                        panel.get_by_role("button",name="Diploma thesis",exact=True).click()
                         panel.get_by_role("button",name="ΕΛ",exact=True).click()
                         if "Διπλωματική εργασία" not in panel.inner_text():
-                            failures.append("PG-01 Greek localization missing")
+                            failures.append("Portfolio guide Greek localization missing")
                         panel.get_by_role("button",name="EN",exact=True).click()
                         panel.get_by_role("button",name="Close guide",exact=True).click()
                         page.locator(".pg-robot-actions summary").click()
