@@ -335,6 +335,13 @@ def main() -> int:
                     if not eyes_left or eyes_left == eyes_right:
                         failures.append(f"robot [{name}] pupils did not follow the cursor: {eyes_left} -> {eyes_right}")
                     page.screenshot(path=str(TARGET / f"robotics-homepage-{name}.png"), full_page=False, animations="disabled")
+                    # Reopen the real WebGL SLAM session after a complete handoff.
+                    page.locator(".pg-companion-guide .pg-world-replay").click(timeout=15000)
+                    page.wait_for_function("() => {const d=document.querySelector('.pg-campus-render')?.dataset;return d?.slamLineOfSight==='true'&&d?.slamRobotInFrame==='true'}",timeout=30000)
+                    page.get_by_role("button",name="Continue to portfolio",exact=False).click(timeout=15000)
+                    page.wait_for_function("() => !document.querySelector('.pg-campus-render,.pg-intro-overlay')",timeout=30000)
+                    if page.locator(".pg-campus-render canvas").count():
+                        failures.append(f"robotics [{name}] WebGL session persisted after relaunch")
                     if errors:
                         failures.append(f"robotics [{name}] JavaScript errors: {errors[:2]}")
                 except Exception as exc:
@@ -408,7 +415,7 @@ def main() -> int:
             # Record actual rendered states in the page, independently of slow CI
             # screenshots and Playwright round trips. Each checkpoint is retained.
             cinematic_context.add_init_script("""(() => {
-              const evidence = window.__auditScenes = {rotorSamples:[], flightSamples:[]};
+              const evidence = window.__auditScenes = {rotorSamples:[], flightSamples:[], slamVisibility:{frames:0,occluded:0,clipped:0,overlap:0,examples:[]}};
               let previousFlightTimestamp = null;
               let startedAt;
               let previousRotorPhase = null;
@@ -447,6 +454,15 @@ def main() -> int:
                     evidence.flightSamples.push({elapsed:(timestamp-startedAt)/1000, position, progress, waypoint:d.surveyWaypoint, camera:d.flightCamera, quality:d.renderQuality, frameMs:Number(d.frameMs), cameraPosition:vector(d.cameraPosition,3), cameraQuaternion:vector(d.cameraQuaternion,4), droneQuaternion:vector(d.droneQuaternion,4)});
                     previousFlightTimestamp = timestamp;
                   }
+                }
+                if(event?.type==='pg-rendered-frame'&&d.storyScene==='slam'&&d.turtlebotReady==='true'&&d.slamPose&&d.slamViewport==='separate'){
+                  const v=evidence.slamVisibility;
+                  const map=document.querySelector('.pg-live-map');
+                  const a=host.getBoundingClientRect(),b=map?.getBoundingClientRect();
+                  const overlap=Boolean(b&&a.left<b.right-1&&a.right>b.left+1&&a.top<b.bottom-1&&a.bottom>b.top+1);
+                  const occluded=d.slamLineOfSight!=='true',clipped=d.slamRobotInFrame!=='true';
+                  v.frames++;v.occluded+=Number(occluded);v.clipped+=Number(clipped);v.overlap+=Number(overlap);
+                  if((occluded||clipped||overlap)&&v.examples.length<12)v.examples.push({pose:d.slamPose,camera:d.slamCamera,view:d.slamViewFallback,occluded,clipped,overlap});
                 }
                 const save = key => {
                   if (!evidence[key]) evidence[key] = {...d, ...document.querySelector(".pg-intro-overlay")?.dataset, elapsed: (performance.now() - startedAt) / 1000};
@@ -593,6 +609,12 @@ def main() -> int:
                 elapsed = evidence["humanoid"]["elapsed"]
                 performance["automatic_tour_wall_seconds"] = float(elapsed)
                 final = evidence["humanoid"]
+                visibility=evidence.get("slamVisibility",{})
+                performance["slam_rendered_visibility"]=visibility
+                if visibility.get("frames",0)<10:
+                    failures.append("cinematic [SLAM] insufficient full-route rendered visibility evidence")
+                if any(visibility.get(k,0) for k in ("occluded","clipped","overlap")):
+                    failures.append(f"cinematic [SLAM] robot view obstructed or clipped: {visibility}")
                 rotor_samples = evidence.get("rotorSamples", [])
                 rotor_phases = {f"{float(sample['phase']):.2f}" for sample in rotor_samples}
                 rotor_peak = max((float(sample["angularVelocity"]) for sample in rotor_samples), default=0.0)

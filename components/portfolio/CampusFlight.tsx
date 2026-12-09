@@ -596,6 +596,7 @@ export function CampusFlight({
     let droneLocalBounds: THREE.Box3 | undefined;
     let humanoid: ICubRig | undefined;
     let mobileRig: RobotRig | undefined;
+    const mobileLocalBounds=new THREE.Box3(),mobileWorldBounds=new THREE.Box3();
     let fallbackHumanoid: ICubRig | undefined;
     let fallbackMobile: RobotRig | undefined;
     let refreshStatic = () => {};
@@ -1169,6 +1170,8 @@ export function CampusFlight({
       mobileRig = rig;
       rig.root.scale.setScalar(authored ? 2.4 : 1);
       rig.root.position.set(0, 0, 0);
+      // Cache the real rig envelope before attaching it to the moving robot.
+      rig.root.updateMatrixWorld(true);mobileLocalBounds.setFromObject(rig.root);
       rig.root.traverse((object) => {
         if (object instanceof THREE.Mesh) {
           object.castShadow = true;
@@ -2226,8 +2229,16 @@ export function CampusFlight({
       if(inSlamView){
         camera.lookAt(slamViewTarget);
         camera.updateMatrixWorld(true);
-        projectedCorner.copy(slamViewTarget).project(camera);
-        element.dataset.slamRobotInFrame=String(Math.abs(projectedCorner.x)<.85&&Math.abs(projectedCorner.y)<.85&&projectedCorner.z>=-1&&projectedCorner.z<=1);
+        robot.updateWorldMatrix(true,false);
+        mobileWorldBounds.copy(mobileLocalBounds).applyMatrix4(robot.matrixWorld);
+        let fullyFramed=!mobileWorldBounds.isEmpty();
+        for(const x of [mobileWorldBounds.min.x,mobileWorldBounds.max.x])
+          for(const y of [mobileWorldBounds.min.y,mobileWorldBounds.max.y])
+            for(const z of [mobileWorldBounds.min.z,mobileWorldBounds.max.z]){
+              projectedCorner.set(x,y,z).project(camera);
+              fullyFramed=fullyFramed&&Math.abs(projectedCorner.x)<.98&&Math.abs(projectedCorner.y)<.98&&projectedCorner.z>=-1&&projectedCorner.z<=1;
+            }
+        element.dataset.slamRobotInFrame=String(robot.visible&&fullyFramed);
         element.dataset.slamLineOfSight=String(clearView(camera.position,slamViewTarget,cameraClear,slamViewSample));
       }else{delete element.dataset.slamRobotInFrame;delete element.dataset.slamLineOfSight;}
       wasSlamView=inSlamView;
