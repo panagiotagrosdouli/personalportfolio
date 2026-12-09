@@ -4,6 +4,7 @@ export type Pose={x:number;y:number;a:number};
 export type Segment=readonly [number,number,number,number];
 export type Beam={a:number;r:number;hit:boolean};
 export const W=900,H=500,CELL=10,NX=90,NY=50,RANGE=230;
+export const SLAM_BEAM_COUNT=180;
 // Photo-inspired courtyard: north facade, east walkway edge, and a tapered lawn island.
 // The outer boundary is a simulated safety perimeter, not a surveyed campus boundary.
 export const lawn: readonly (readonly [number,number])[] = [[350,145],[690,145],[620,330],[250,330]];
@@ -16,9 +17,21 @@ export const walls:Segment[]=[[40,40,860,40],[860,40,860,460],[860,460,40,460],[
 
 const cross=(ax:number,ay:number,bx:number,by:number)=>ax*by-ay*bx;
 export function ray(p:Pose,a:number):Beam{const dx=Math.cos(p.a+a),dy=Math.sin(p.a+a);let r=RANGE;for(const [x,y,X,Y] of walls){const sx=X-x,sy=Y-y,d=cross(dx,dy,sx,sy);if(Math.abs(d)<1e-8)continue;const t=cross(x-p.x,y-p.y,sx,sy)/d,u=cross(x-p.x,y-p.y,dx,dy)/d;if(t>=0&&u>=0&&u<=1&&t<r)r=t;}return {a,r,hit:r<RANGE};}
-export function scan(p:Pose){return Array.from({length:90},(_,i)=>ray(p,i*Math.PI*2/90));}
+export function scan(p:Pose){return Array.from({length:SLAM_BEAM_COUNT},(_,i)=>ray(p,i*Math.PI*2/SLAM_BEAM_COUNT));}
 export function index(x:number,y:number){const i=Math.floor(x/CELL),j=Math.floor(y/CELL);return i>=0&&i<NX&&j>=0&&j<NY?j*NX+i:-1;}
-export function integrate(map:Float32Array,p:Pose,beams:Beam[]){for(const b of beams){const dx=Math.cos(p.a+b.a),dy=Math.sin(p.a+b.a);let prev=-1;for(let r=0;r<b.r-8;r+=5){const k=index(p.x+r*dx,p.y+r*dy);if(k>=0&&k!==prev){map[k]=Math.max(-4,map[k]-.35);prev=k;}}if(b.hit){const k=index(p.x+b.r*dx,p.y+b.r*dy);if(k>=0)map[k]=Math.min(4,map[k]+.85);}}}
+// One inverse-sensor update per cell per scan: correlated beams must not
+// saturate confidence or erase a return from another beam in the same scan.
+export function integrate(map:Float32Array,p:Pose,beams:Beam[]){
+  const free=new Set<number>(),occupied=new Set<number>();
+  for(const b of beams){
+    const dx=Math.cos(p.a+b.a),dy=Math.sin(p.a+b.a);
+    const end=b.hit?Math.max(0,b.r-8):b.r;
+    for(let r=0;r<end;r+=5){const k=index(p.x+r*dx,p.y+r*dy);if(k>=0)free.add(k);}
+    if(b.hit){const k=index(p.x+b.r*dx,p.y+b.r*dy);if(k>=0)occupied.add(k);}
+  }
+  for(const k of free)if(!occupied.has(k))map[k]=Math.max(-4,map[k]-.35);
+  for(const k of occupied)map[k]=Math.min(4,map[k]+.85);
+}
 // Interpolate occupied evidence at grid-cell centres rather than rewarding
 // arbitrary adjacent cells. A conservative odometry prior suppresses drift
 // along long, weakly observable facades.
@@ -35,7 +48,9 @@ function occupiedEvidence(map:Float32Array,x:number,y:number) {
 // Coarse-to-fine correlative scan matching. Only the prior, observed ranges
 // and previously accumulated occupancy evidence are available to the estimator.
 export function match(map:Float32Array,odom:Pose,beams:Beam[]):Pose {
-  const hits=beams.filter(b=>b.hit);
+  const allHits=beams.filter(b=>b.hit);
+  // Use a bounded angular sample in the expensive registration search.
+  const hits=allHits.filter((_,i)=>i%Math.max(1,Math.ceil(allHits.length/90))===0);
   if(hits.length<6)return {...odom};
   const score=(p:Pose)=>{
     let evidence=0;
@@ -49,7 +64,7 @@ export function match(map:Float32Array,odom:Pose,beams:Beam[]):Pose {
     return evidence/hits.length-.012*(dx*dx+dy*dy)-65*da*da;
   };
   let best={...odom},bestScore=score(best);
-  for(const [translation,rotation] of [[4,.04],[2,.02],[1,.01]]){
+  for(const [translation,rotation] of [[4,.04],[2,.02],[1,.01],[.5,.005]]){
     const center={...best};
     for(const da of [-rotation,0,rotation])for(const dx of [-translation,0,translation])for(const dy of [-translation,0,translation]){
       const p={x:center.x+dx,y:center.y+dy,a:center.a+da};
@@ -308,6 +323,9 @@ export function advanceCourtyardSimulation(sim:CourtyardSimulation,command?:Driv
       correctScanHistory(sim.keyframes,anchor,end,sim.estimate,closure.pose);
       sim.estimate={...closure.pose};sim.odometry={...sim.estimate};
       rebuildScanHistory(sim.map,sim.prefixMap,sim.scanHistory);
+      // The visible estimate trail must agree with the corrected scan history.
+      const recent=sim.scanHistory.slice(-sim.trail.length);
+      for(let i=0;i<recent.length;i++)sim.trail[sim.trail.length-recent.length+i]={...recent[i].pose};
       sim.loopClosures++;sim.lastLoopScan=sim.scans;
     }
     sim.keyframes.push({pose:{...sim.estimate},beams:sim.beams,scan:sim.scans+1});
