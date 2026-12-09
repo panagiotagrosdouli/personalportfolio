@@ -72,23 +72,24 @@ export function createAndroid():RobotRig{
  tube(root,metal,0,1.49,0,.045,.11);
  const yaw=pivot(root,"neck_yaw",0,1.53,0,[0,1,0],-.55,.55);
  const head=pivot(yaw,"neck_pitch",0,0,0,[1,0,0],-.3,.3);
- // A clearly non-human, rounded companion face: a single smooth visor,
- // soft luminous eyes and a small smile, without realistic facial anatomy.
+ // A clearly non-human optical sensor head: a smoked visor, paired
+ // optical modules and restrained indicators instead of a cartoon face.
  const faceShell=new THREE.MeshPhysicalMaterial({color:0xf2eee4,metalness:.08,roughness:.43,clearcoat:.22});
- const visor=new THREE.MeshPhysicalMaterial({color:0x243b43,metalness:.15,roughness:.32,clearcoat:.35});
- const glow=new THREE.MeshStandardMaterial({color:0xb8eee0,emissive:0x73cdb7,emissiveIntensity:.42,roughness:.55});
+ const visor=new THREE.MeshPhysicalMaterial({color:0x243239,metalness:.28,roughness:.27,clearcoat:.35});
+ const glow=new THREE.MeshStandardMaterial({color:0xa8d7ce,emissive:0x6bb4a8,emissiveIntensity:.19,roughness:.48});
  rounded(head,faceShell,0,.137,-.009,.238,.267,.218,.087);
  rounded(head,visor,0,.145,.092,.203,.157,.041,.045);
  for(const side of [-1,1]){
   ell(head,faceShell,side*.116,.138,-.008,.018,.042,.044);
   const eye=pivot(head,side<0?"left_eye":"right_eye",side*.047,.166,.117,[0,1,0],-.22,.22);
-  rounded(eye,glow,0,0,.006,.029,.045,.009,.012);
+  const lens=ell(eye,optic,0,0,.003,.018,.018,.009);lens.name="optical-lens";
+  const indicator=rounded(eye,glow,0,-.024,.008,.024,.004,.004,.001);indicator.name="sensor-indicator";
   // Retain the joint contract; the visor itself masks the lid during a blink.
   const lid=pivot(head,side<0?"left_lid":"right_lid",side*.047,.184,.128,[1,0,0],0,.85);
   rounded(lid,visor,0,.012,0,.035,.023,.008,.006);
  }
- const smile=new THREE.QuadraticBezierCurve3(new THREE.Vector3(-.031,.127,.121),new THREE.Vector3(0,.098,.125),new THREE.Vector3(.031,.127,.121));
- mesh(head,new THREE.TubeGeometry(smile,20,.0035,8,false),glow,0,0,0,1,1,1);
+ // No anthropomorphic mouth: retain the jaw pivot for rig compatibility.
+ root.userData.faceDesign="paired-optical-sensors";
  pivot(head,"jaw_open",0,.055,.035,[1,0,0],0,.24);
  for(const side of [-1,1]){
   const n=side<0?"l":"r";

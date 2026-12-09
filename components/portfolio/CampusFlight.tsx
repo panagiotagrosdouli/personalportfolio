@@ -1957,9 +1957,11 @@ export function CampusFlight({
           portraitTarget.position.set(p.x,p.y+1.30,p.z);
           portraitFill.position.set(p.x-1.25,p.y+1.55,p.z+1.4);
           portraitRim.position.set(p.x+.15,p.y+1.95,p.z-1.05);
-          portraitKey.intensity=4.8;portraitFill.intensity=3.0;portraitRim.intensity=1.5;
+          // The robot stands in the same daylight as the ground survey.
+          // Subtle fill protects visor legibility without a studio-lit appearance.
+          portraitKey.intensity=1.35;portraitFill.intensity=.8;portraitRim.intensity=.3;
         }
-        element.dataset.humanoidLighting=portraitActive?"local-key-fill-rim":"inactive";
+        element.dataset.humanoidLighting=portraitActive?"campus-daylight-with-soft-fill":"inactive";
         if(portraitActive&&humanoid.root.userData.balanceModel){element.dataset.humanoidBalance=String(humanoid.root.userData.balanceModel);element.dataset.humanoidSupport=String(humanoid.root.userData.support);element.dataset.humanoidZmp=[humanoid.root.userData.zmpX,humanoid.root.userData.zmpZ].map(v=>Number(v).toFixed(4)).join(",");}
         const head = humanoid.joints.get("neck_yaw")?.node;
         element.dataset.humanoidPosition = humanoid.root.position.toArray().map((value) => value.toFixed(2)).join(",");
