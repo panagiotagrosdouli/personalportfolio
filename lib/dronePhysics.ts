@@ -88,11 +88,11 @@ export function stepQuadrotorDynamics(state:QuadrotorDynamicsState,controls:Flig
       const ex=target.x-state.velocity.x,ey=target.y-state.velocity.y,ez=target.z-state.velocity.z;
       const integral=state.velocityIntegral;
       integral.x=Math.max(-2,Math.min(2,integral.x+ex*h));integral.y=Math.max(-1,Math.min(1,integral.y+ey*h));integral.z=Math.max(-2,Math.min(2,integral.z+ez*h));
-      let ax=2.1*ex+.22*integral.x+feed.x,ay=2.8*ey+.35*integral.y+feed.y,az=2.1*ez+.22*integral.z+feed.z;
+      let ax=3.4*ex+.04*integral.x+feed.x,ay=2.8*ey+.35*integral.y+feed.y,az=3.4*ez+.04*integral.z+feed.z;
       const norm=Math.hypot(ax,az);if(norm>3.5){ax*=3.5/norm;az*=3.5/norm;}ay=Math.max(-3,Math.min(3,ay));
       // Bound the change of acceleration (jerk) before attitude conversion.
       const cmd=state.accelerationCommand,dx=ax-cmd.x,dy=ay-cmd.y,dz=az-cmd.z;
-      const step=Math.min(1,10*h/Math.max(1e-9,Math.hypot(dx,dy,dz)));
+      const step=Math.min(1,16*h/Math.max(1e-9,Math.hypot(dx,dy,dz)));
       cmd.x+=dx*step;cmd.y+=dy*step;cmd.z+=dz*step;
       const fx=cmd.x+.32*state.velocity.x,fz=cmd.z+.32*state.velocity.z,fy=Math.max(4,GRAVITY+cmd.y+.32*state.velocity.y);
       const c=Math.cos(state.yaw),s=Math.sin(state.yaw),localX=c*fx-s*fz,localZ=s*fx+c*fz;
@@ -103,8 +103,9 @@ export function stepQuadrotorDynamics(state:QuadrotorDynamicsState,controls:Flig
       state.velocityIntegral.x=state.velocityIntegral.y=state.velocityIntegral.z=0;
       state.accelerationCommand.x=state.accelerationCommand.y=state.accelerationCommand.z=0;
     }
-    state.rollRate=Math.max(-2.2,Math.min(2.2,state.rollRate+((rollTarget-state.roll)*15-state.rollRate*5.4)*h));
-    state.pitchRate=Math.max(-2.2,Math.min(2.2,state.pitchRate+((pitchTarget-state.pitch)*15-state.pitchRate*5.4)*h));
+    const attitudeKp=controls.velocityTarget?24:15,attitudeKd=controls.velocityTarget?9:5.4;
+    state.rollRate=Math.max(-2.2,Math.min(2.2,state.rollRate+((rollTarget-state.roll)*attitudeKp-state.rollRate*attitudeKd)*h));
+    state.pitchRate=Math.max(-2.2,Math.min(2.2,state.pitchRate+((pitchTarget-state.pitch)*attitudeKp-state.pitchRate*attitudeKd)*h));
     state.roll+=state.rollRate*h;
     state.pitch+=state.pitchRate*h;
     const yawError=controls.yawTarget===undefined?0:Math.atan2(Math.sin(controls.yawTarget-state.yaw),Math.cos(controls.yawTarget-state.yaw));
