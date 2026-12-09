@@ -18,7 +18,7 @@ export function detectRevisit(frames:Keyframe[],pose:Pose,beams:Beam[],scan:numb
   const f=frames[k];if(scan-f.scan<60||Math.hypot(pose.x-f.pose.x,pose.y-f.pose.y)>30)continue;
   const points=f.beams.filter(b=>b.hit).map(b=>({x:f.pose.x+b.r*Math.cos(f.pose.a+b.a),y:f.pose.y+b.r*Math.sin(f.pose.a+b.a)}));
   if(points.length<20)continue;
-  for(const da of [-.08,0,.08])for(const dx of [-12,-6,0,6,12])for(const dy of [-12,-6,0,6,12]){
+  for(const da of [-.04,-.02,0,.02,.04])for(const dx of [-8,-4,0,4,8])for(const dy of [-8,-4,0,4,8]){
    const p={x:pose.x+dx,y:pose.y+dy,a:pose.a+da};let sum=0,n=0;
    for(const b of hits){
     const x=p.x+b.r*Math.cos(p.a+b.a),y=p.y+b.r*Math.sin(p.a+b.a);
