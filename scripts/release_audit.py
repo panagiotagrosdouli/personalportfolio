@@ -108,11 +108,8 @@ def main() -> int:
                                 page.get_by_role("dialog", name="A journey through robotics").wait_for(state="visible",timeout=15000)
                                 page.keyboard.press("Escape")
                                 page.get_by_role("dialog", name="A journey through robotics").wait_for(state="hidden",timeout=15000)
-                                # Repeat from the independent entry point after teardown.
-                                page.get_by_role("button",name="Open SLAM simulator",exact=False).click()
-                                page.get_by_role("dialog", name="A journey through robotics").wait_for(state="visible",timeout=15000)
-                                page.keyboard.press("Escape")
-                                page.get_by_role("dialog", name="A journey through robotics").wait_for(state="hidden",timeout=15000)
+                                if page.get_by_role("button",name="Open SLAM simulator",exact=False).count():
+                                    failures.append(f"{engine} {width}: standalone SLAM entry still visible")
                                 if page.locator(".pg-campus-render,.pg-robot-canvas canvas").count():
                                     failures.append(f"{engine} {width}: unsolicited WebGL after repeated reduced-motion launches")
                             if route == "/research/":
@@ -120,15 +117,8 @@ def main() -> int:
                                     failures.append(f"{engine} {width}: unsolicited research simulation")
                                 if page.locator("#robotics-lab,.pg-lab-grid").count():
                                     failures.append(f"{engine} {width}: removed Robotics Lab is still visible")
-                                if engine == "chromium" and width == 390:
-                                    page.get_by_role("button",name="Open experiment dashboard").click()
-                                    page.get_by_role("button",name="Run three seeds").click()
-                                    page.get_by_text("All three runs returned.",exact=False).wait_for(timeout=180000)
-                                    if page.locator(".pg-experiment-table tbody tr").count()!=3:
-                                        failures.append("research dashboard did not return three computed rows")
-                                    if not page.get_by_role("button",name="Export CSV").is_enabled():
-                                        failures.append("research dashboard export not enabled")
-                                    page.get_by_role("button",name="Close experiment dashboard").click()
+                                if page.locator("#experiment-heading,.pg-experiment-table").count():
+                                    failures.append(f"{engine} {width}: standalone SLAM dashboard still visible")
                             body = page.locator("body").inner_text().lower()
                             if route in ("/projects/diploma-thesis/", "/projects/safecrossai/"):
                                 removed = ("what the experiments found", "probabilistic model loss", "matched pedestrian analysis", "context ablation · historical protocol audit", "limitations and future work", "next research directions")

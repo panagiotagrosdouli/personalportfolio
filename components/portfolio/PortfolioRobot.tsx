@@ -27,7 +27,7 @@ function disposeScene(scene: THREE.Scene) {
 export function PortfolioRobot({initialGuide=false}:{initialGuide?:boolean}) {
   const host = useRef<HTMLDivElement>(null);
   const [unavailable, setUnavailable] = useState(false);
-  const actionRequest=useRef<{id:number;action:AndroidGesture|"wave"|"walk"|"reset"}>({id:0,action:"wave"});
+  const actionRequest=useRef<{id:number;action:AndroidGesture|"wave"|"walk"|"reset"}>({id:0,action:"idle"});
   const [language,setLanguage]=useState<GuideLanguage>("en");
   const [vision,setVision]=useState(false);
   const visionRef=useRef(false);
@@ -49,13 +49,13 @@ export function PortfolioRobot({initialGuide=false}:{initialGuide?:boolean}) {
   const guideButton = useRef<HTMLButtonElement>(null);
   const closeButton = useRef<HTMLButtonElement>(null);
   useEffect(() => { if (guide) closeButton.current?.focus({preventScroll:true}); }, [guide]);
-  const messageTopics=["About Panagiota","Education","Diploma thesis","Industry experience","Research laboratory","Contact"] as const;
+  const messageTopics=["About Panagiota","Education","Diploma thesis","Industry experience","Research interests","Contact"] as const;
   const messages=messageTopics.map(title=>localizedTopic(topics.find(topic=>topic.title===title)!,language));
   const localizedAnswer=answer?localizedTopic(answer,language):null;
   useEffect(()=>{visionRef.current=vision;requestStaticFrame.current();},[vision]);
   function selectTopic(title:string){
     stopVoice();const match=topics.find(topic=>topic.title===title);
-    setAnswer(match);setQuestion("");requestAction(title==="Curriculum vitae"||title==="About Panagiota"?"present-right":title==="Research laboratory"||title==="Diploma thesis"?"present-left":"explain");
+    setAnswer(match);setQuestion("");requestAction("nod");
   }
   function changeLanguage(next:GuideLanguage){stopVoice();setLanguage(next);setSpeechStatus("");}
   function stopVoice() {
@@ -65,7 +65,7 @@ export function PortfolioRobot({initialGuide=false}:{initialGuide?:boolean}) {
     setVoice(false);
   }
   function openGuide() {
-    requestAction("wave");
+    requestAction("nod");
     guideOpen.current = true;
     setGuide(true);
   }
@@ -357,9 +357,8 @@ export function PortfolioRobot({initialGuide=false}:{initialGuide?:boolean}) {
           <label htmlFor="pg-guide-question">{text("Ask about my work","Ρώτησε για τη δουλειά μου")}</label><input id="pg-guide-question" value={question} onChange={event=>setQuestion(event.target.value)} placeholder={text("Thesis, CV, SLAM, experience…","Διπλωματική, CV, SLAM, εμπειρία…")} maxLength={240} required/><button type="submit">{text("Ask","Ρώτησε")} ↗</button>
         </form>
         <div className="pg-guide-actions">
-          <button type="button" onClick={()=>{stopVoice();setAnswer(undefined);setMessage(n=>(n+1)%messages.length);requestAction("explain");}}>{text("Next","Επόμενο")} ↗</button>
+          <button type="button" onClick={()=>{stopVoice();setAnswer(undefined);setMessage(n=>(n+1)%messages.length);requestAction("nod");}}>{text("Next","Επόμενο")} ↗</button>
           <button type="button" onClick={listen} disabled={answer===null}>{voice?text("Stop voice","Διακοπή"):text("Listen","Άκουσε")}</button>
-          <button type="button" onClick={()=>{closeGuide();window.dispatchEvent(new Event("pg-open-slam"));}}>SLAM demo</button>
         </div>
         {speechStatus&&<p role="status">{speechStatus}</p>}
         <small>{text("Local documented portfolio guide · no generative AI or microphone.","Τοπικός τεκμηριωμένος οδηγός · χωρίς παραγωγική AI ή μικρόφωνο.")}</small>
@@ -372,7 +371,6 @@ export function PortfolioRobot({initialGuide=false}:{initialGuide?:boolean}) {
         <button type="button" onClick={()=>requestAction("reset")}>{text("Reset pose","Επαναφορά στάσης")}</button>
         <button type="button" disabled={unavailable} aria-pressed={vision} onClick={()=>setVision(v=>!v)}>{text("Sensor ray","Ακτίνα αισθητήρα")}</button>
       </div>{actionLabel&&<small role="status">{text("Selected behaviour: ","Επιλεγμένη συμπεριφορά: ")}{actionLabel==="walk"?text("Bounded forward gait. Reset pose before replay; reduced motion uses a still pose.","Περιορισμένη βάδιση. Επαναφορά πριν την επανάληψη· στατική στάση σε reduced motion."):actionLabel}</small>}{vision&&<p className="pg-robot-sensor-readout">{text("Synthetic ray intersection: ","Συνθετική τομή ακτίνας: ")}<span ref={visionReadout}>—</span><br/>{text("Ray to a known virtual target; not measured hardware or AI detection.","Ακτίνα προς γνωστό εικονικό στόχο· όχι πραγματική μέτρηση ή ανίχνευση AI.")}</p>}</details>
-      <button type="button" className="pg-world-replay" onClick={() => { closeGuide(); window.dispatchEvent(new Event("pg-open-slam")); }}>Open SLAM simulator ↗</button>
       <button ref={guideButton} type="button" className="pg-guide-button" aria-expanded={guide} aria-controls={guide ? "pg-companion-guide-panel" : undefined} onClick={() => guide ? closeGuide() : openGuide()}>
         <span>{guide?text("Close guide","Κλείσιμο οδηγού"):text("Ask about my work","Ρώτησε για τη δουλειά μου")} ↗</span>
       </button>
