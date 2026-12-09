@@ -169,7 +169,7 @@ def main() -> int:
                             failures.append(f"{route} [{width}] removed Rosie 600 visualization remains in rendered content")
                         if route == "/research/":
                             headings = page.locator("section.clean-section h2").all_text_contents()
-                            expected = ["Trajectory Prediction of Vulnerable Road Users at Smart Intersections for Road Safety and Autonomous Driving Applications", "Research interests & future directions", "SLAM engineering dashboard"]
+                            expected = ["Trajectory Prediction of Vulnerable Road Users at Smart Intersections for Road Safety and Autonomous Driving Applications", "Research interests & future directions"]
                             if headings != expected:
                                 failures.append(f"{route} [{width}] research sections differ from the approved research content after removal of Robotics Lab: {headings}")
                             projects = page.locator("section.pg-research-study h2").all_text_contents()
@@ -279,8 +279,11 @@ def main() -> int:
                     page.wait_for_function("() => Boolean(document.querySelector('.pg-robot-companion')?.dataset.eyeGaze)", timeout=15000)
                     if not response or response.status != 200:
                         failures.append(f"robotics [{name}] homepage did not return HTTP 200")
-                    page.locator(".pg-companion-guide .pg-world-replay").click(no_wait_after=True)
-                    page.get_by_role("heading", name="Understanding the world").wait_for(state="visible")
+                    if page.get_by_role("button",name="Open SLAM simulator",exact=False).count():
+                        failures.append("standalone SLAM launch still visible in profile")
+                    # Internal diagnostic harness only; the public entry is the complete intro.
+                    page.evaluate("window.dispatchEvent(new Event('pg-open-slam'))")
+                    page.get_by_role("heading", name="Mapping the unseen").wait_for(state="visible")
                     page.wait_for_function("() => document.querySelector('.pg-campus-render')?.dataset.cameraSubject === 'turtlebot3'", timeout=30000)
                     for mode in ("Top", "Front", "Left", "Right", "Rear", "Follow", "Orbit"):
                         print(f"[robotics {name}] camera {mode}", flush=True)
@@ -358,7 +361,7 @@ def main() -> int:
                         failures.append(f"robot [{name}] pupils did not follow the cursor: {eyes_left} -> {eyes_right}")
                     page.screenshot(path=str(TARGET / f"robotics-homepage-{name}.png"), full_page=False, animations="disabled")
                     # Reopen the real WebGL SLAM session after a complete handoff.
-                    page.locator(".pg-companion-guide .pg-world-replay").click(timeout=15000)
+                    page.evaluate("window.dispatchEvent(new Event('pg-open-slam'))")
                     page.wait_for_function("() => {const d=document.querySelector('.pg-campus-render')?.dataset;return d?.slamLineOfSight==='true'&&d?.slamRobotInFrame==='true'}",timeout=30000)
                     page.locator(".pg-campus-render canvas").dispatch_event("webglcontextlost",{"cancelable":True})
                     page.get_by_role("status").filter(has_text="3D rendering is unavailable").wait_for(state="visible",timeout=10000)
@@ -509,6 +512,8 @@ def main() -> int:
                 if (d.storyScene === 'slam' && d.turtlebotReady === 'true' &&
                     d.cameraSubject === 'turtlebot3' && ['0','1','2'].includes(d.storyStage) &&
                     d.slamPose && d.slamLineOfSight==='true' && d.slamRobotInFrame==='true' && d.slamViewport==='separate' && visible(document.querySelector('.pg-intro-overlay'))) save('slam');
+                const survey=document.querySelector(".pg-campus-survey-map canvas");
+                if (d.storyScene==="slam" && visible(survey) && Number(survey.dataset.observedCells)>0 && document.querySelector(".pg-intro-overlay")?.dataset.campusSurvey==="osm-468190902") save("campus-survey");
                 const finishedMap=document.querySelector('.pg-intro-overlay[data-map-completed="true"]');
                 const completion=finishedMap?.querySelector(".pg-intro-scan-label");
                 if (d.storyScene==="slam" && d.slamRayCount==="0" && visible(completion) && completion.textContent.includes("Local map completed")) save("map-complete");
@@ -739,6 +744,8 @@ def main() -> int:
                         f"cinematic [rotors] four independently articulated propellers did not show continuous spin-up: "
                         f"{len(rotor_samples)} samples, {len(rotor_phases)} phases, peak {rotor_peak:.1f} rad/s"
                     )
+                if not evidence.get("campus-survey"):
+                    failures.append("cinematic [campus] missing visible OSM-referenced retained observations after flight")
                 completed_map=evidence.get("map-complete")
                 if not completed_map or completed_map.get("simTime")!=final.get("simTime"):
                     failures.append("cinematic [SLAM] final map was not visibly completed with frozen simulated time and cleared rays before humanoid")
@@ -920,7 +927,7 @@ def main() -> int:
             try:
                 fallback.goto(origin + "/", wait_until="domcontentloaded", timeout=25000)
                 fallback.wait_for_function("() => document.documentElement.dataset.cinematicAutoStarted === 'true'", timeout=15000)
-                fallback.get_by_role("heading", name="Understanding the world").wait_for(state="visible", timeout=25000)
+                fallback.get_by_role("heading", name="Mapping the unseen").wait_for(state="visible", timeout=25000)
                 fallback.get_by_role("status").filter(has_text="3D rendering is unavailable").wait_for(state="visible",timeout=10000)
                 fallback.locator(".pg-live-map canvas").wait_for(state="visible")
                 fallback.screenshot(path=str(TARGET / "07-webgl-fallback.png"), full_page=False)

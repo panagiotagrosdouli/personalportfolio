@@ -156,3 +156,6 @@ describe("high-resolution LiDAR regression",()=>{
   }
  },30000);
 });
+
+import {surveyReplayScan,visibleSurveyCell} from "./campusSurvey";
+it("replays only retained simulated campus observations in acquisition order",()=>{const e=createCampusEvidence(),k=campusCell(12,30);recordCampusReturn(e,12,0,30,3);recordCampusReturn(e,12,5,30,8);recordCampusReturn(e,12,0,30,10);expect(e.firstGroundScan[k]).toBe(3);expect(e.firstElevatedScan[k]).toBe(8);expect(visibleSurveyCell(e,k,2)).toBe("unknown");expect(visibleSurveyCell(e,k,3)).toBe("ground");expect(visibleSurveyCell(e,k,8)).toBe("elevated");expect(surveyReplayScan(e.scanCount,2)).toBe(5);expect(surveyReplayScan(e.scanCount,0,true)).toBe(10);});

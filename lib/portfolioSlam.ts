@@ -256,20 +256,23 @@ export function correctScanHistory(history:Keyframe[],anchorScan:number,endScan:
 // or a claim that the full vertical column is obstacle-free.
 // Campus-scale observed-return raster in the same simulated metre frame.
 export const CAMPUS_GRID_SIZE=256,CAMPUS_GRID_RESOLUTION=1;
-export type CampusEvidence={ground:Uint8Array;elevated:Uint8Array};
+export type CampusFootprint={way:468190902;version?:number;points:ReadonlyArray<readonly [number,number]>};
+export type CampusEvidence={ground:Uint8Array;elevated:Uint8Array;firstGroundScan:Uint16Array;firstElevatedScan:Uint16Array;scanCount:number;footprint?:CampusFootprint};
 export function campusCell(x:number,z:number){
   const i=Math.floor(x/CAMPUS_GRID_RESOLUTION+CAMPUS_GRID_SIZE/2);
   const j=Math.floor(z/CAMPUS_GRID_RESOLUTION+CAMPUS_GRID_SIZE/2);
   return Number.isFinite(i)&&Number.isFinite(j)&&i>=0&&j>=0&&i<CAMPUS_GRID_SIZE&&j<CAMPUS_GRID_SIZE?j*CAMPUS_GRID_SIZE+i:-1;
 }
-export function recordCampusReturn(evidence:CampusEvidence,x:number,y:number,z:number){
+export function recordCampusReturn(evidence:CampusEvidence,x:number,y:number,z:number,scan=1){
   const k=campusCell(x,z);if(k<0||!Number.isFinite(y))return;
   // Returns are observations, not proof of traversability or occupancy.
-  if(Math.abs(y)<=.12)evidence.ground[k]=1;
-  else if(y>.12)evidence.elevated[k]=1;
+  const ordinal=Math.max(1,Math.min(65535,Math.floor(scan)||1));
+  evidence.scanCount=Math.max(evidence.scanCount,ordinal);
+  if(Math.abs(y)<=.12){evidence.ground[k]=1;if(!evidence.firstGroundScan[k])evidence.firstGroundScan[k]=ordinal;}
+  else if(y>.12){evidence.elevated[k]=1;if(!evidence.firstElevatedScan[k])evidence.firstElevatedScan[k]=ordinal;}
 }
 export function createCampusEvidence():CampusEvidence{
-  return {ground:new Uint8Array(CAMPUS_GRID_SIZE**2),elevated:new Uint8Array(CAMPUS_GRID_SIZE**2)};
+  return {ground:new Uint8Array(CAMPUS_GRID_SIZE**2),elevated:new Uint8Array(CAMPUS_GRID_SIZE**2),firstGroundScan:new Uint16Array(CAMPUS_GRID_SIZE**2),firstElevatedScan:new Uint16Array(CAMPUS_GRID_SIZE**2),scanCount:0};
 }
 export function aerialGroundPrior(points: ArrayLike<number>, count: number) {
   const prior=new Float32Array(NX*NY);

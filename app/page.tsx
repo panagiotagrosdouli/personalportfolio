@@ -40,7 +40,7 @@ export default function Home() {
               <a href="https://github.com/panagiotagrosdouli" target="_blank" rel="noopener noreferrer">GitHub ↗</a>
               <Link prefetch={false} href="/contact">Contact ↗</Link>
             </div>
-            <div className="pg-experience-choice"><div><p className="clean-label">REPLAY · ROBOTICS SIMULATION</p><p>Simulated campus flight, LiDAR, SLAM and humanoid interaction. Replay the accelerated introduction or explore the full mission at normal simulation speed (1×).</p></div><WorldLaunch /></div>
+            <div className="pg-experience-choice"><div><p className="clean-label">REPLAY · ROBOTICS SIMULATION</p><p>Replay the introduction: campus flight, mapping and the humanoid welcome.</p></div><WorldLaunch /></div>
           </div>
           <div className="pg-hero-media">
           

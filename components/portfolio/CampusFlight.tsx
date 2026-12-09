@@ -1104,6 +1104,7 @@ export function CampusFlight({
         fallbackGroundDetails.visible=false;
         for(let i=obstacles.length-1;i>=0;i--)if(obstacles[i].name==="takeoff-pad-roof")obstacles.splice(i,1);
         element.dataset.groundDetails="mapped-only";
+        campusEvidence.footprint={way:468190902,version:typeof data.properties?.osm_version==="number"?data.properties.osm_version:undefined,points:points.map(p=>[p.x,-p.y] as const)};
         mappedReady=true;element.dataset.campusGeometry="osm-footprint-assumed-height";refreshStatic();
       }).catch(error=>{if(!disposed){element.dataset.campusGeometry="illustrative-fallback";element.dataset.campusGeometryError=String(error);}});
 
@@ -2064,7 +2065,7 @@ export function CampusFlight({
           // The raycast belongs to the sensor simulator; reconstruction uses
           // only measured range and the independent navigation estimate.
           const reconstructed=estimatedReturn(aerialEstimate,{x:0,y:.24,z:0},localDirection,measuredRange);
-          recordCampusReturn(campusEvidence,reconstructed.x,reconstructed.y,reconstructed.z);
+          recordCampusReturn(campusEvidence,reconstructed.x,reconstructed.y,reconstructed.z,scanNumber);
           const slot=insertVoxelReturn(voxelMap,reconstructed.x,reconstructed.y,reconstructed.z);
           if(slot>=0){
             pointColor.setHSL(.55-.43*THREE.MathUtils.clamp(pointPositions[slot*3+1]/18,0,1),.65,.59);
