@@ -551,6 +551,18 @@ export function CampusFlight({
     const robot = new THREE.Group();
     robot.visible = false;
     scene.add(robot);
+    // Small local contact occlusion for the mobile robot; it remains visible
+    // when the GPU falls back to cached or disabled dynamic shadow maps.
+    const contactPixels=new Uint8Array(64*64*4);
+    for(let y=0;y<64;y++)for(let x=0;x<64;x++){
+      const radius=Math.hypot((x+0.5-32)/32,(y+0.5-32)/32);
+      const alpha=Math.max(0,1-radius*radius)**2,i=(y*64+x)*4;
+      contactPixels[i]=contactPixels[i+1]=contactPixels[i+2]=0;contactPixels[i+3]=Math.round(255*alpha);
+    }
+    const contactTexture=new THREE.DataTexture(contactPixels,64,64,THREE.RGBAFormat);
+    contactTexture.needsUpdate=true;contactTexture.minFilter=THREE.LinearFilter;contactTexture.magFilter=THREE.LinearFilter;
+    const mobileContact=new THREE.Mesh(new THREE.PlaneGeometry(.88,.82),new THREE.MeshBasicMaterial({map:contactTexture,transparent:true,opacity:.30,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-1}));
+    mobileContact.rotation.x=-Math.PI/2;mobileContact.visible=false;scene.add(mobileContact);
     let modelReady = false;
     let disposed = false;
     let droneLocalBounds: THREE.Box3 | undefined;
@@ -1285,6 +1297,8 @@ export function CampusFlight({
     }, { threshold: [0.25, 0.5, 0.75] });
     chapterNodes.forEach((node) => chapterObserver.observe(node));
     const cameraGoal = new THREE.Vector3(0, 3.8, 11);
+    const gimbalOffset=new THREE.Vector3(),gimbalLook=new THREE.Vector3();
+    const gimbalHeading=new THREE.Quaternion();let onboardActive=false;
     const campusOverview=new THREE.Vector3();
     const campusFramingBounds=new THREE.Box3();
     const projectedCorner=new THREE.Vector3();
@@ -1770,6 +1784,7 @@ export function CampusFlight({
         element.dataset.humanoidYaw = humanoid.root.rotation.y.toFixed(3);
         element.dataset.humanoidAttention = head?.quaternion.toArray().map((value) => value.toFixed(3)).join(",") ?? "untracked";
       }
+      mobileContact.visible=false;
       if (mobileRig) {
         robot.visible = !introMode.current && slamActive && introScene !== 3;
         const seconds = motionAllowed ? (now - ambientStart) / 1000 : 0;
@@ -1794,7 +1809,10 @@ export function CampusFlight({
         robotEuler.set(0, yaw, 0);
         robotQuaternion.setFromEuler(robotEuler);
         robot.quaternion.slerp(robotQuaternion, 1 - Math.exp(-(slamActive ? 12 : 3.4) * dt));
-        if (robot.visible) animateTurtlebot3(mobileRig, seconds, moving, slamActive ? wheelAngles : undefined);
+        if (robot.visible) {
+          animateTurtlebot3(mobileRig, seconds, moving, slamActive ? wheelAngles : undefined);
+          mobileContact.position.set(robot.position.x,.052,robot.position.z);mobileContact.visible=showSlamLab;
+        }
       }
 
       pointCloud.visible = introMode.current && (progress>=.12||pilotRef.current);
@@ -1860,20 +1878,38 @@ export function CampusFlight({
           if(camera.far<requiredFar){camera.far=requiredFar;camera.updateProjectionMatrix();}
           cameraGoal.set(campusOverview.x,campusOverview.y+distance,campusOverview.z+.01);
         }else if(mode==="top"||mode==="campus")cameraGoal.set(drone.position.x,drone.position.y+Math.max(15,mappedReady?flightLimit*.85:15),drone.position.z+.01);
-        else if(mode==="onboard")cameraGoal.set(drone.position.x,drone.position.y+.35,drone.position.z);
+        else if(mode==="onboard"){
+          // Camera mount follows body translation; a stabilized horizon does
+          // not inherit full roll/pitch from the vehicle.
+          gimbalOffset.set(0,.35,-.18).applyQuaternion(drone.quaternion);
+          cameraGoal.copy(drone.position).add(gimbalOffset);
+        }
         else {
           const pitch=mode==="free"?freeOrbit.current.pitch:0.42;
           const radius=mode==="third"?4.5:8;
           cameraGoal.set(drone.position.x+Math.cos(pilotOrbit)*radius*Math.cos(pitch),drone.position.y+radius*Math.sin(pitch),drone.position.z+Math.sin(pilotOrbit)*radius*Math.cos(pitch));
         }
-        if(cameraClear(cameraGoal))camera.position.lerp(cameraGoal,1-Math.exp(-5*dt));
-        if(mode==="onboard")camera.lookAt(drone.position.x-Math.sin(pilotYaw)*10,drone.position.y-.8,drone.position.z-Math.cos(pilotYaw)*10);
-        else if(mode==="campus"&&mappedReady)camera.lookAt(campusOverview);
-        else camera.lookAt(drone.position.x,drone.position.y,drone.position.z);
+        if(cameraClear(cameraGoal)){
+          if(mode==="onboard"&&onboardActive)camera.position.copy(cameraGoal);
+          else camera.position.lerp(cameraGoal,1-Math.exp(-5*dt));
+        }
+        if(mode==="onboard"){
+          gimbalLook.set(camera.position.x-Math.sin(pilotYaw)*10,camera.position.y-1,camera.position.z-Math.cos(pilotYaw)*10);
+          camera.lookAt(gimbalLook);
+          if(!onboardActive)gimbalHeading.copy(camera.quaternion);
+          else gimbalHeading.slerp(camera.quaternion,1-Math.exp(-8*cameraDt));
+          camera.quaternion.copy(gimbalHeading);onboardActive=true;
+        }
+        else {
+          onboardActive=false;
+          if(mode==="campus"&&mappedReady)camera.lookAt(campusOverview);
+          else camera.lookAt(drone.position.x,drone.position.y,drone.position.z);
+        }
         element.dataset.flightCamera=mode==="campus"&&mappedReady?"campus-overview":mode;
         element.closest(".pg-campus-flight")?.setAttribute("data-camera-composition",mode==="campus"&&mappedReady?"campus-overview":"aircraft-follow");
         element.dataset.flightControl="manual";
       } else if (introMode.current) {
+        onboardActive=false;
         // Follow takeoff, then track the nearest facade from outside the flight lap.
         // Never pull back to a high aerial overview in automatic mode.
         const blend=mappedReady?THREE.MathUtils.smootherstep(drone.position.y,1.2,5.5):0;
@@ -2039,7 +2075,7 @@ export function CampusFlight({
       element.dataset.droneCollision = droneCollision;
       element.dataset.cameraCollision = cameraCollision;
       element.dataset.collisionFrames = String(collisionFrames);
-      renderer.shadowMap.needsUpdate = renderer.shadowMap.enabled&&now-lastShadowUpdate>=(reducedResolution?4000:350);
+      renderer.shadowMap.needsUpdate = renderer.shadowMap.enabled&&now-lastShadowUpdate>=(reducedResolution?4000:120);
       if(renderer.shadowMap.needsUpdate)lastShadowUpdate=now;
       if(introMode.current&&mappedReady&&element.dataset.flightCamera==="campus-overview"){
         camera.updateMatrixWorld(true);
@@ -2134,7 +2170,7 @@ export function CampusFlight({
         <span ref={storyMarker}>01 / THE BEGINNING</span>
         <strong ref={storyTitle}>Every journey begins somewhere.</strong>
         <p ref={storyText} aria-live="polite">Mine began at Democritus University of Thrace (DUTH), where I studied Electrical and Computer Engineering at the Kimmeria campus in Xanthi, Greece.</p>
-        <small>ECE buildings A &amp; B only · mapped footprint where available · approximate heights · kinematic flight · finite-range synthetic LiDAR with illustrative range noise</small>
+        <small>ECE buildings A &amp; B only · mapped footprint where available · approximate heights · four-motor simulated flight · finite-range synthetic LiDAR</small>
       </div>
       {intro && <dialog ref={referenceDialog} aria-labelledby="campus-reference-title" onClose={()=>flightKeys.current.clear()} style={{width:"min(92vw, 900px)",maxHeight:"86dvh",overflow:"auto",background:"#f5f4ef",color:"#222",border:"1px solid #aaa",borderRadius:8,padding:20}}>
         <button type="button" onClick={()=>referenceDialog.current?.close()} style={{float:"right"}}>Return to simulation</button>
