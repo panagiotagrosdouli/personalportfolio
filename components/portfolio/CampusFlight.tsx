@@ -2160,7 +2160,7 @@ export function CampusFlight({
         const chaseHeight=THREE.MathUtils.lerp(2.6,1.35,opening);
         const sideOffset=THREE.MathUtils.lerp(1.6,1.15,opening);
         cameraGoal.set(drone.position.x+cameraHeading.x*chaseDistance+cameraHeading.z*sideOffset,drone.position.y+chaseHeight,drone.position.z+cameraHeading.z*chaseDistance-cameraHeading.x*sideOffset);
-        cinematicLook.set(drone.position.x,drone.position.y-.65,drone.position.z);
+        cinematicLook.set(drone.position.x,drone.position.y-(camera.aspect<.8?1.05:.65),drone.position.z);
         if(blend>0){
           // Use the nearest point of the mapped bounds rather than a radial
           // vector to the campus centre. This stays nearly normal to each facade.
@@ -2327,21 +2327,44 @@ export function CampusFlight({
           if(angle>maxAngle)camera.quaternion.slerp(previousRenderedOrientation,1-maxAngle/angle);
         }
       }
-      if(introMode.current&&drone.visible){previousRenderedOrientation.copy(camera.quaternion);previousFlightPosition.copy(drone.position);renderedFlightPose=true;}
-      else renderedFlightPose=false;
       if(introMode.current&&drone.visible&&droneLocalBounds){
         flightSubject.copy(drone.position);flightSubject.y+=.23;
-        camera.updateMatrixWorld(true);
-        let framed=true;
-        for(const x of [droneBounds.min.x,droneBounds.max.x])
-          for(const y of [droneBounds.min.y,droneBounds.max.y])
-            for(const z of [droneBounds.min.z,droneBounds.max.z]){
-              projectedCorner.set(x,y,z).project(camera);
-              framed=framed&&Math.abs(projectedCorner.x)<.98&&Math.abs(projectedCorner.y)<.98&&projectedCorner.z>=-1&&projectedCorner.z<=1;
+        const isFramed=()=>{
+          camera.updateMatrixWorld(true);
+          let framed=true;
+          for(const x of [droneBounds.min.x,droneBounds.max.x])
+            for(const y of [droneBounds.min.y,droneBounds.max.y])
+              for(const z of [droneBounds.min.z,droneBounds.max.z]){
+                projectedCorner.set(x,y,z).project(camera);
+                framed=framed&&Math.abs(projectedCorner.x)<.98&&Math.abs(projectedCorner.y)<.98&&projectedCorner.z>=-1&&projectedCorner.z<=1;
+              }
+          return framed;
+        };
+        let sight=clearView(camera.position,flightSubject,cameraClear,flightSightSample);
+        let framed=isFramed();
+        // Keep manual/onboard/overview cameras intentional. Automatic framing
+        // may recover when the building blocks the view or bounded yaw lags.
+        if(!pilotRef.current&&(!sight||!framed)){
+          camera.lookAt(cinematicTarget);
+          framed=isFramed();
+          if(!sight||!framed){
+            const angle=Math.atan2(cameraGoal.z-drone.position.z,cameraGoal.x-drone.position.x);
+            const radius=5.2*THREE.MathUtils.clamp(1/Math.max(.5,camera.aspect),1,1.4);
+            for(const offset of [0,Math.PI/6,-Math.PI/6,Math.PI/3,-Math.PI/3,Math.PI/2,-Math.PI/2,Math.PI]){
+              safeCameraEye.set(drone.position.x+Math.cos(angle+offset)*radius,drone.position.y+2,drone.position.z+Math.sin(angle+offset)*radius);
+              if(!clearView(safeCameraEye,flightSubject,cameraClear,flightSightSample))continue;
+              camera.position.copy(safeCameraEye);
+              camera.lookAt(cinematicTarget);
+              sight=true;framed=isFramed();
+              if(framed)break;
             }
+          }
+        }
         element.dataset.droneInFrame=String(framed);
-        element.dataset.droneLineOfSight=String(clearView(camera.position,flightSubject,cameraClear,flightSightSample));
+        element.dataset.droneLineOfSight=String(sight);
       }else{delete element.dataset.droneInFrame;delete element.dataset.droneLineOfSight;}
+      if(introMode.current&&drone.visible){previousRenderedOrientation.copy(camera.quaternion);previousFlightPosition.copy(drone.position);renderedFlightPose=true;}
+      else renderedFlightPose=false;
       cameraInitialized=cameraClear(camera.position);
       if(cameraInitialized)previousCamera.copy(camera.position);
       // Center the sky on the final collision-corrected camera position.
