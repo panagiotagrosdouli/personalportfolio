@@ -538,15 +538,21 @@ def main() -> int:
                 cinematic.get_by_role("region", name="Drone mission control").get_by_text("Rotor 1", exact=True).wait_for(timeout=15000)
                 cinematic.get_by_role("button", name="Hide mission control", exact=True).click(timeout=25000)
                 # Retained checkpoints cannot be missed while a screenshot is encoding.
-                for key, filename in (
-                    ("takeoff", "01-duth-takeoff.png"),
-                    ("campus-low-lap", "02-campus-low-lap.png"),
-                    ("perception", "02-aerial-perception.png"),
-                    ("slam", "03-mobile-slam.png"),
-                    ("humanoid", "04-humanoid-greeting.png"),
+                # The full mission runs at 1x simulated time. On software-rendered CI,
+                # a frame can take 0.65–0.83 s while physics advances at most 0.2 s.
+                # Allow the real landing and subsequent SLAM mission to finish without
+                # speeding up physics, skipping scenes or relaxing geometry checks.
+                # Each checkpoint still has a finite wall-clock deadline, and the
+                # workflow has an independent 45-minute overall timeout.
+                for key, filename, timeout_ms in (
+                    ("takeoff", "01-duth-takeoff.png", 180_000),
+                    ("campus-low-lap", "02-campus-low-lap.png", 300_000),
+                    ("perception", "02-aerial-perception.png", 300_000),
+                    ("slam", "03-mobile-slam.png", 600_000),
+                    ("humanoid", "04-humanoid-greeting.png", 300_000),
                 ):
                     cinematic.wait_for_function(
-                        "(key) => Boolean(window.__auditScenes?.[key] || (key==='campus-low-lap' && window.__auditScenes?.takeoff?.campusGeometry==='illustrative-fallback'))", arg=key, timeout=180000
+                        "(key) => Boolean(window.__auditScenes?.[key] || (key==='campus-low-lap' && window.__auditScenes?.takeoff?.campusGeometry==='illustrative-fallback'))", arg=key, timeout=timeout_ms
                     )
                     if key == "campus-low-lap" and not cinematic.evaluate("Boolean(window.__auditScenes?.['campus-low-lap'])"):
                         details = cinematic.evaluate("({takeoff:window.__auditScenes.takeoff,error:window.__auditScenes.campusGeometryError})")
