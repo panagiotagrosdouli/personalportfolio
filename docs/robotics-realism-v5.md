@@ -1,0 +1,13 @@
+# Robotics realism V5
+
+## Implemented scope
+- Sparse image corner selection, patch correspondence with ambiguity rejection, robust translation consensus and subpixel refinement. A level north-aligned downward camera renders actual 128×96 scene images into a WebGL render target, excluding the aircraft and synthetic mapping overlays. The estimated altitude scales image translation to horizontal velocity. A conservative innovation gate fuses the visual velocity with the existing IMU/GNSS/barometer filter. This is visual/inertial aiding over approximately planar, textured ground; it is not full six-degree-of-freedom VIO, visual SLAM, or GNSS-denied navigation. Visual processing is disabled on the constrained rendering profile; low texture, inconsistent tracks, altitude changes and large innovations are rejected.
+- Optional bounded horizontal surface triangulation from observed neighboring LiDAR voxels, rejecting large edges and height discontinuities. No filling of unobserved holes, no claim of watertight or photogrammetric reconstruction. GPU index storage is reused.
+- Kinematic lateral pelvis transfer with hip/ankle roll compensation, preserving sagittal foot targets and level soles. This is not a dynamic ZMP, force/contact or whole-body balance solver.
+- Word-conditioned jaw opening driven by browser speech synthesis word events when available, with a fallback envelope. Browser word boundaries are not phoneme timestamps; this is approximate articulation, not true lip sync.
+- Campus geometry, terrain, footprint and architecture remain unchanged.
+
+## Isolated verification
+Four translated 128×96 deterministic textured images, including zero displacement: all recovered within 0.02 pixels per axis; 25–28 consensus tracks. Featureless frames rejected. A 3×3 sampled plane produced exactly eight triangles and no bridge to an isolated or elevated sample. 241 sampled approach poses with lateral transfer reconstructed both analytical ankle targets to floating-point tolerance and remained inside existing sagittal joint limits. These checks executed isolated algorithm bodies with type annotations removed, not Vitest or real browser frame captures.
+
+Regression tests are committed. Full lint, typecheck, tests, build, browser audit and actual GPU image tracking quality/performance remain to be verified. No claim is made that optical flow improves the existing numerical navigation benchmark until rendered-frame measurements are available. Advanced postprocessing (SSAO, depth of field, cinematic motion blur), full visual SLAM, dense general surface reconstruction and true dynamic humanoid balance remain future work.
