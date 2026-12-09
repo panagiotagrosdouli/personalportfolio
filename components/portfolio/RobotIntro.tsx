@@ -11,7 +11,7 @@ import {CINEMATIC_PREVIEW_TIME_SCALE,simulationElapsed,acceptSimulationDemand} f
 const CampusFlight = dynamic(() => import("./CampusFlight").then(module => module.CampusFlight), { ssr: false });
 
 const INTRO_STORAGE_KEY = "pg-cinematic-intro-v2";
-const WELCOME = "Every journey begins somewhere. Mine began at Democritus University of Thrace, known as DUTH, a public university in Greece, where I studied Electrical and Computer Engineering in Xanthi. Through engineering, I discovered the fascinating relationship between perception, intelligence and motion. My studies led to practical experience in robotics and computer vision during my internship in 2025. After completing my five-year Integrated MEng in 2026, I carry that same curiosity into the next chapter of my professional journey. Welcome to my world.";
+const WELCOME = "Welcome to my world. I am Panagiota Grosdouli, an Electrical and Computer Engineer from Democritus University of Thrace. My work connects computer vision, trajectory prediction and robotics. Explore my research and engineering journey.";
 const phases = [
   "03 / UNDERSTAND · DUTH courtyard · simulated SLAM",
   "03 / UNDERSTAND · geometric LiDAR and noisy odometry",
@@ -582,8 +582,8 @@ export function RobotIntro({initialMode="flight"}:{initialMode?:"flight"|"slam"|
         <div className="pg-intro-scan-label"><i />{phases[stage]}</div>
         {stage!==3&&<p className="pg-slam-view-legend">{graphicsUnavailable?"2D mapping remains available; 3D camera controls do not affect the map.":"Cyan: latest scan rays · amber: measured hits · map: estimated pose and occupancy."}</p>}
         {stage===3&&<div className="pg-humanoid-finale">
-          <button ref={humanoidTarget} hidden type="button" className="pg-humanoid-enter" onClick={finish} aria-label="Select humanoid to enter portfolio"/>
-          <div className="pg-finale-caption"><p>PANAGIOTA GROSDOULI · ELECTRICAL &amp; COMPUTER ENGINEER</p><strong>From perception to intelligent motion.</strong><span>{graphicsUnavailable?"3D rendering is unavailable. You can still enter the portfolio.":"Select the humanoid or continue below."}</span><div className="pg-finale-actions"><button ref={finaleEnter} type="button" className="pg-finale-primary" onClick={finish} aria-label="Meet Panagiota — enter portfolio">Enter portfolio <span aria-hidden="true">↗</span></button><button type="button" className="pg-finale-audio" onClick={toggleNarration}>{voice?"Stop narration":"Listen to welcome"}</button></div></div>
+          <button ref={humanoidTarget} hidden type="button" className="pg-humanoid-enter" onClick={()=>{window.dispatchEvent(new Event("pg-activate-companion"));finish();}} aria-label="Select humanoid to enter portfolio"/>
+          <div className="pg-finale-caption"><p>PANAGIOTA GROSDOULI · ELECTRICAL &amp; COMPUTER ENGINEER</p><strong>From perception to intelligent motion.</strong><span>{graphicsUnavailable?"3D rendering is unavailable. You can still enter the portfolio.":"Select the humanoid or continue below."}</span><div className="pg-finale-actions"><button ref={finaleEnter} type="button" className="pg-finale-primary" onClick={()=>{window.dispatchEvent(new Event("pg-activate-companion"));finish();}} aria-label="Meet Panagiota — enter portfolio">Enter portfolio <span aria-hidden="true">↗</span></button><button type="button" className="pg-finale-audio" onClick={toggleNarration}>{voice?"Stop narration":"Listen to welcome"}</button></div></div>
         </div>}
       </div>
       {stage!==3&&<div className="pg-intro-bottom">
