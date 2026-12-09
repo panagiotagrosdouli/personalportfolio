@@ -6,7 +6,7 @@ import dynamic from "next/dynamic";
 import {planKnownPath,followKnownPath,planFrontier,type Goal,type FrontierPlan} from "@/lib/slamNavigation";
 import {uncertaintyEllipse} from "@/lib/slamFusion";
 import type {SimulationBatch,SlamWorkerRequest,SlamWorkerResponse} from "@/lib/slamWorkerProtocol";
-import {CINEMATIC_PREVIEW_TIME_SCALE,simulationElapsed,acceptSimulationDemand} from "@/lib/experienceTiming";
+import {CINEMATIC_PREVIEW_TIME_SCALE,simulationElapsed,acceptSimulationDemand,completedMapHoldElapsed,SLAM_COMPLETION_HOLD_SECONDS} from "@/lib/experienceTiming";
 
 const CampusFlight = dynamic(() => import("./CampusFlight").then(module => module.CampusFlight), { ssr: false });
 
@@ -15,7 +15,7 @@ const WELCOME = "Welcome to my world. I am Panagiota Grosdouli, an Electrical an
 const phases = [
   "Initializing the local map",
   "Acquiring LiDAR observations",
-  "Localizing & building the map",
+  "Estimating pose & updating occupancy",
   "Meet Panagiota",
 ];
 
@@ -71,6 +71,7 @@ export function RobotIntro({initialMode="flight"}:{initialMode?:"flight"|"slam"|
   const [goalMode,setGoalMode]=useState(false);
   const [goalStatus,setGoalStatus]=useState("");
   const [stats, setStats] = useState({ scans: 0, cells: 0, error: 0, drift: 0, edges: 0, velocity: 0, limited: false, rmse: 0, baselineRmse: 0, headingRmse: 0, loops:0, rpe:0, waypoint: 0, simTime: 0, blocked: 0, support: 0, observability: 0, recovery: 0, recovering: false, routeComplete:false });
+  const completing=stage!==3&&stats.routeComplete&&!manual&&!engineering&&!exploring;
   const playbackScale=automatic&&!engineering?CINEMATIC_PREVIEW_TIME_SCALE:1;
   const playbackScaleRef=useRef(playbackScale);
   const keys = useRef(new Set<string>());
@@ -274,13 +275,19 @@ export function RobotIntro({initialMode="flight"}:{initialMode?:"flight"|"slam"|
     const visibilityChanged=()=>{pressed.clear();lastFrame=0;lastWorkerMessage=performance.now();};
     document.addEventListener("visibilitychange",visibilityChanged);
 
-    let paintedSteps=-1,paintedEngineering=false,paintedGoal:unknown=undefined,paintedStage=-1;
+    let paintedSteps=-1,paintedEngineering=false,paintedGoal:unknown=undefined,paintedStage=-1,paintedComplete=false,completionElapsed=0;
+    const presentFinale=()=>{setStage(3);worker?.terminate();worker=undefined;};
     const draw = (now: number) => {
       if (document.hidden) { lastFrame = 0; animationFrame = requestAnimationFrame(draw); return; }
 
       const frameTime=Math.max(0,(now-(lastFrame||now))/1000),elapsed=frameTime;
       if(frameTime>0)fps=fps?fps*.92+.08/frameTime:1/frameTime;
       lastFrame=now;
+      if(doneAtRef.current&&!pending&&paintedComplete){
+        completionElapsed=completedMapHoldElapsed(completionElapsed,elapsed);
+        if(completionElapsed>=SLAM_COMPLETION_HOLD_SECONDS){presentFinale();return;}
+        animationFrame=requestAnimationFrame(draw);return;
+      }
       const requested=doneAtRef.current?0:simulationElapsed(elapsed,playbackScaleRef.current);
       // Backpressure: slow the presentation clock when the engine is behind.
       // Already accepted steps are never discarded.
@@ -344,13 +351,14 @@ export function RobotIntro({initialMode="flight"}:{initialMode?:"flight"|"slam"|
         }
       }
       const routeDone=courtyardRouteComplete(sim);
-      const nextStage=(!explorationRef.current&&!manualRef.current&&!engineeringRef.current&&routeDone)||doneAtRef.current?3:sim.scans<8?1:2;
-      if(nextStage!==lastStage){
-        lastStage=nextStage;
-        if(nextStage===3){doneAtRef.current=now;accumulator=0;}
-        setStage(nextStage);
+      const complete=!pending&&!explorationRef.current&&!manualRef.current&&!engineeringRef.current&&routeDone;
+      if(complete&&!doneAtRef.current){
+        doneAtRef.current=now;accumulator=0;
+        window.dispatchEvent(new CustomEvent("pg-slam-sensor",{detail:{pose:{...sim.scanPose},beams:[]}}));
       }
-      if(sim.time-lastTelemetry>=.25||(nextStage===3&&lastTelemetry<sim.time)){
+      const nextStage=sim.scans<8?1:2;
+      if(nextStage!==lastStage){lastStage=nextStage;setStage(nextStage);}
+      if(sim.time-lastTelemetry>=.25||complete){
         lastTelemetry=sim.time;
         const wallTime=Math.max(0,(performance.now()-wallStart)/1000);
         setRuntime({fps,uncertainty:uncertaintyEllipse(sim.filter).major*SCENE_SCALE,backend:workerReady?"web worker":"main thread",traction:Math.abs(sim.drive.leftTraction)+Math.abs(sim.drive.rightTraction),torque:Math.max(Math.abs(sim.drive.leftTorque),Math.abs(sim.drive.rightTorque)),slip:Math.max(Math.abs(sim.drive.left-sim.drive.contactLeft),Math.abs(sim.drive.right-sim.drive.contactRight))*SCENE_SCALE,wallTime,realTimeFactor:wallTime>0?sim.time/wallTime:0,debt:Math.max(0,accumulator)+(pending?.steps??0)*SLAM_DT});
@@ -359,7 +367,7 @@ export function RobotIntro({initialMode="flight"}:{initialMode?:"flight"|"slam"|
         setStats({scans:sim.scans,cells:observedCells,error:Math.hypot(estimate.x-sim.scanPose.x,estimate.y-sim.scanPose.y),drift:Math.hypot(biasedOdometry.x-truth.x,biasedOdometry.y-truth.y),edges:edgeCount,velocity:sim.linearVelocity,limited:sim.limited,rmse:diagnostics.positionRmse,baselineRmse:diagnostics.rawOdometryRmse,headingRmse:diagnostics.headingRmseDeg,loops:sim.loopClosures,rpe:diagnostics.rpeMeters,waypoint:Math.min(sim.waypoint-1,route.length-1),simTime:sim.time,blocked:sim.blockedSteps,support:sim.scanSupport,observability:sim.observability,recovery:sim.recoveryAttempts,recovering:sim.recoveryTicks>0,routeComplete:routeDone});
       }
 
-      if(!mapDirty&&paintedSteps===sim.steps&&paintedEngineering===engineeringRef.current&&paintedGoal===goal&&paintedStage===nextStage&&nextStage!==3){animationFrame=requestAnimationFrame(draw);return;}
+      if(!complete&&!mapDirty&&paintedSteps===sim.steps&&paintedEngineering===engineeringRef.current&&paintedGoal===goal&&paintedStage===nextStage){animationFrame=requestAnimationFrame(draw);return;}
       paintedSteps=sim.steps;paintedEngineering=engineeringRef.current;paintedGoal=goal;paintedStage=nextStage;
       if (mapDirty && occupancyContext && occupancyPixels) {
         const pixels=occupancyPixels.data;
@@ -400,7 +408,7 @@ export function RobotIntro({initialMode="flight"}:{initialMode?:"flight"|"slam"|
       context.lineTo(sim.odometry.x,sim.odometry.y);context.stroke();
       // Rays remain at the last estimated acquisition pose; marker follows the live prediction.
       context.strokeStyle = "rgba(121,217,229,0.12)";context.lineWidth=1;context.beginPath();
-      for (let index = 0; index < beams.length; index += 2) {
+      for (let index = 0; !complete&&index < beams.length; index += 2) {
         const beam = beams[index];
         const beamAngle = estimate.a + beam.a;
         const x = estimate.x + beam.r * Math.cos(beamAngle);
@@ -446,8 +454,9 @@ export function RobotIntro({initialMode="flight"}:{initialMode?:"flight"|"slam"|
       context.strokeStyle="#d8e6e5";context.lineWidth=2;context.beginPath();context.moveTo(20,H-20);context.lineTo(20+scaleBarLength,H-20);context.moveTo(20,H-25);context.lineTo(20,H-15);context.moveTo(20+scaleBarLength,H-25);context.lineTo(20+scaleBarLength,H-15);context.stroke();
       context.fillStyle="#d8e6e5";context.font="13px sans-serif";context.textAlign="center";context.fillText("1 m",20+scaleBarLength/2,H-25);context.restore();
 
-      // The final scene uses the separate 3D render loop. The mapping engine has finished.
-      if(nextStage===3&&!pending){worker?.terminate();worker=undefined;return;}
+      // Paint the final observed map once; freeze the engine and remove the last scan fan.
+      // The hold advances only while visible, then the separate 3D finale takes over.
+      if(complete){paintedComplete=true;completionElapsed=0;worker?.terminate();worker=undefined;}
       animationFrame = requestAnimationFrame(draw);
     };
 
@@ -565,14 +574,14 @@ export function RobotIntro({initialMode="flight"}:{initialMode?:"flight"|"slam"|
       onSkip={finish}
       onUnavailable={()=>setGraphicsUnavailable(true)}
     />}
-    {active && <div className="pg-intro-overlay" data-stage={stage} data-waypoint={stats.waypoint} data-sim-time={stats.simTime.toFixed(2)} data-wall-time={runtime.wallTime.toFixed(2)} data-real-time-factor={runtime.realTimeFactor.toFixed(2)} data-blocked-steps={stats.blocked} data-route-complete={stats.routeComplete} data-exploration={exploring} data-slam-backend={runtime.backend} data-preview-complete={automatic&&stage===3&&stats.routeComplete} role="dialog" aria-labelledby="beyond-map-title" aria-modal="true">
+    {active && <div className="pg-intro-overlay" data-stage={stage} data-map-completed={completing} data-waypoint={stats.waypoint} data-sim-time={stats.simTime.toFixed(2)} data-wall-time={runtime.wallTime.toFixed(2)} data-real-time-factor={runtime.realTimeFactor.toFixed(2)} data-blocked-steps={stats.blocked} data-route-complete={stats.routeComplete} data-exploration={exploring} data-slam-backend={runtime.backend} data-preview-complete={automatic&&stage===3&&stats.routeComplete} role="dialog" aria-labelledby="beyond-map-title" aria-modal="true">
       <div className="pg-intro-top">
         <div className="pg-chapter-heading"><span className="pg-chapter-kicker">{stage===3?"03 / 03 · MEET THE HUMANOID":"02 / 03 · LOCALIZATION & MAPPING"}</span><h2 id="beyond-map-title">{stage===3?"Welcome to my world":"Mapping the unseen"}</h2></div>
         <button ref={slamExit} type="button" className="pg-experience-exit" onClick={finish}>{stage===3?"Continue to portfolio ↗":"Exit SLAM · Continue to portfolio"}</button>
       </div>
       <div className="pg-intro-scene">
         {stage!==3&&<div className="pg-slam-view-window" aria-label={graphicsUnavailable?"3D view unavailable":"Live 3D TurtleBot view"}>{graphicsUnavailable?<p role="status" style={{padding:16,color:"#e2e8f0",lineHeight:1.6}}>3D rendering is unavailable. The 2D SLAM map and navigation remain active.</p>:<span>LIVE 3D · TURTLEBOT / LiDAR</span>}</div>}
-        <div className="pg-live-map"><span className="pg-map-label">ESTIMATED OCCUPANCY MAP</span><canvas ref={canvas} width={900} height={500} aria-label="SLAM occupancy map" style={{cursor:goalMode?"crosshair":undefined}} onClick={event=>{
+        <div className="pg-live-map"><span className="pg-map-label">{completing?"ROUTE COMPLETE · FINAL MAP":"ESTIMATED OCCUPANCY MAP"}</span><canvas ref={canvas} width={900} height={500} aria-label="SLAM occupancy map" style={{cursor:goalMode?"crosshair":undefined}} onClick={event=>{
           if(!goalMode)return;
           const rect=event.currentTarget.getBoundingClientRect();
           const scale=Math.min(rect.width/W,rect.height/H),left=rect.left+(rect.width-W*scale)/2,top=rect.top+(rect.height-H*scale)/2;
@@ -581,8 +590,8 @@ export function RobotIntro({initialMode="flight"}:{initialMode?:"flight"|"slam"|
           goalRef.current={x,y};
           setGoalStatus("Planning from observed map…");
         }}/></div>
-        <div className="pg-intro-scan-label"><i />{phases[stage]}</div>
-        {stage!==3&&<p className="pg-slam-view-legend">{graphicsUnavailable?"2D mapping remains available. ":""}<span><i className="pg-map-key pg-map-key--unknown"/>Unknown</span><span><i className="pg-map-key pg-map-key--free"/>Observed free</span><span><i className="pg-map-key pg-map-key--occupied"/>Occupied</span><span><i className="pg-map-key pg-map-key--path"/>Estimated path</span><span><i className="pg-map-key pg-map-key--hit"/>LiDAR hit</span></p>}
+        <div className="pg-intro-scan-label" role="status"><i />{completing?"Local map completed":phases[stage]}</div>
+        {stage!==3&&<p className="pg-slam-view-legend">{graphicsUnavailable?"2D mapping remains available. ":""}<span><i className="pg-map-key pg-map-key--unknown"/>Unknown</span><span><i className="pg-map-key pg-map-key--free"/>Observed free</span><span><i className="pg-map-key pg-map-key--occupied"/>Occupied</span><span><i className="pg-map-key pg-map-key--path"/>Estimated path</span><span><i className="pg-map-key pg-map-key--pose"/>Current pose</span><span><i className="pg-map-key pg-map-key--hit"/>LiDAR hit</span></p>}
         {stage===3&&<div className="pg-humanoid-finale">
           <button ref={humanoidTarget} hidden type="button" className="pg-humanoid-enter" onClick={()=>{window.dispatchEvent(new Event("pg-activate-companion"));finish();}} aria-label="Select humanoid to enter portfolio"/>
           <div className="pg-finale-caption"><p>PANAGIOTA GROSDOULI · ELECTRICAL &amp; COMPUTER ENGINEER</p><strong>Hi, I’m Panagiota’s robotic companion.</strong><span>{graphicsUnavailable?"3D rendering is unavailable. You can still enter the portfolio.":"Explore her journey in robotics, perception and intelligent systems. Select me to enter."}</span><div className="pg-finale-actions"><button ref={finaleEnter} type="button" className="pg-finale-primary" onClick={()=>{window.dispatchEvent(new Event("pg-activate-companion"));finish();}} aria-label="Meet Panagiota — enter portfolio">Enter portfolio <span aria-hidden="true">↗</span></button><button type="button" className="pg-finale-audio" onClick={toggleNarration}>{voice?"Stop narration":"Listen to welcome"}</button></div></div>
@@ -590,13 +599,13 @@ export function RobotIntro({initialMode="flight"}:{initialMode?:"flight"|"slam"|
       </div>
       {stage!==3&&<div className="pg-intro-bottom">
         <span className="pg-slam-status"><span className="pg-slam-status-title">SYNTHETIC 2D SLAM · {playbackScale}× simulation time</span><span className="pg-slam-progress-track" aria-hidden="true"><i style={{width:`${Math.min(100,100*stats.waypoint/(route.length-1))}%`}}/></span><span>{exploring?"Frontier exploration":`${stats.waypoint}/${route.length-1} waypoints`} · {stats.scans} scans · {stats.cells} observed cells</span><small>{stats.simTime.toFixed(1)} simulated seconds · {aerialPriorCells} aerial prior cells</small></span>
-        <div>
+        {!completing&&<div>
           <button type="button" onClick={() => {  setAutomatic(false); engineeringRef.current = !engineeringRef.current; doneAtRef.current = 0; setEngineering(engineeringRef.current); }} aria-expanded={engineering}>{engineering ? "Hide engineering details" : "Engineering details"}</button>
           {(!automatic||engineering)&&<button type="button" aria-pressed={enhancedGraphics} onClick={()=>{const enabled=!enhancedGraphics;setEnhancedGraphics(enabled);window.dispatchEvent(new CustomEvent("pg-cinematic-graphics",{detail:{enabled}}));}}>{enhancedGraphics?"Balanced graphics":"Cinematic graphics"}</button>}
           {!automatic&&<button type="button" aria-pressed={goalMode} onClick={()=>{if(goalMode){goalRef.current=null;setGoalMode(false);setGoalStatus("");}else{setManualMode(true);setGoalMode(true);setGoalStatus("Click a mapped free point");}}}>{goalMode?"Cancel goal":"Set goal"}</button>}
           {(!automatic||engineering)&&<button type="button" aria-pressed={exploring} onClick={startExploration}>{exploring?"Stop exploration":"Explore unknown space"}</button>}
-          <button type="button" onClick={() => setManualMode(!manualRef.current)}>{manual ? "Autonomous demo" : "Drive simulation"}</button>
-        </div>
+          {(!automatic||engineering)&&<button type="button" onClick={() => setManualMode(!manualRef.current)}>{manual ? "Autonomous demo" : "Drive simulation"}</button>}
+        </div>}
       </div>
       }{(goalMode||exploring)&&<p role="status" className="pg-sim-legend">{goalStatus}</p>}
       {engineering && <>
@@ -632,12 +641,12 @@ export function RobotIntro({initialMode="flight"}:{initialMode?:"flight"|"slam"|
         </div>
         <p className="pg-sim-legend">Map and pose marker: SLAM estimate · white outline: simulated ground truth · amber: uncorrected odometry baseline. * Metres use the illustrative rendering scale (1 u = 0.012 m), not surveyed distances. Forces and torques use an illustrative 3 kg differential-drive model, not measured TurtleBot specifications. RMSE is sampled at scan updates in the known initial frame. The uncorrected odometry baseline integrates the same biased encoder increments as the scan-corrected estimator, without scan updates. Dashed white and amber paths indicate simulated truth and uncorrected odometry. Wheel odometry and a separately simulated gyroscope feed an EKF; coarse-to-fine matching is refined with robust point-to-line ICP when map support improves. Loop constraints use bounded nonlinear SE(2) graph optimization with retained scan replay. Violet ellipse: modeled 2σ position uncertainty (not calibrated against hardware). Online RMSE is not retrospectively aligned. RPE uses adjacent scan poses. Camera imagery is synthetic. The 3D TurtleBot shows simulated ground truth; the map marker shows the estimated pose. Cyan 3D rays show noisy LiDAR measurements in the shared courtyard geometry, inspired by a campus photograph; dimensions are illustrative.</p>
       </>}
-      {stage!==3 && (!automatic||engineering) && <div className="pg-camera-panel" aria-label="SLAM camera controls">
+      {stage!==3 && !completing && (!automatic||engineering) && <div className="pg-camera-panel" aria-label="SLAM camera controls">
         <span>CAMERA VIEW</span>
         {["orbit","follow","top","front","left","right","rear"].map(mode=><button type="button" key={mode} aria-pressed={cameraMode===mode} onClick={()=>{setCameraMode(mode);window.dispatchEvent(new CustomEvent("pg-slam-camera",{detail:{mode}}));}}>{mode[0].toUpperCase()+mode.slice(1)}</button>)}
         <button type="button" className="pg-camera-drag" aria-label="Rotate camera; use arrow keys or drag" aria-pressed={cameraMode==="free"} onKeyDown={event=>{const delta:Record<string,[number,number]>={ArrowLeft:[-15,0],ArrowRight:[15,0],ArrowUp:[0,15],ArrowDown:[0,-15]};if(!delta[event.key])return;event.preventDefault();event.stopPropagation();const [dx,dy]=delta[event.key];setCameraMode("free");window.dispatchEvent(new CustomEvent("pg-slam-camera-rotate",{detail:{dx,dy}}));}} onPointerDown={event=>{event.currentTarget.setPointerCapture(event.pointerId);cameraDrag.current={x:event.clientX,y:event.clientY};}} onPointerMove={event=>{if(!cameraDrag.current)return;const dx=event.clientX-cameraDrag.current.x,dy=event.clientY-cameraDrag.current.y;cameraDrag.current={x:event.clientX,y:event.clientY};setCameraMode("free");window.dispatchEvent(new CustomEvent("pg-slam-camera-rotate",{detail:{dx,dy}}));}} onPointerUp={()=>{cameraDrag.current=null;}} onPointerCancel={()=>{cameraDrag.current=null;}}>Drag to rotate ↔</button>
       </div>}
-      {(!automatic||manual||engineering) && <div className="pg-drive-controls">
+      {stage!==3 && !completing && (!automatic||manual||engineering) && <div className="pg-drive-controls">
         <span>{manual ? "Manual mode" : exploring?"Frontier exploration":"Autonomous demo"} · WASD / arrows</span>
         {[["ArrowLeft", "←"], ["ArrowUp", "↑"], ["ArrowDown", "↓"], ["ArrowRight", "→"]].map(([key, label]) =>
           <button key={key} type="button" aria-label={`Drive simulation ${key}`} onPointerDown={(event) => {

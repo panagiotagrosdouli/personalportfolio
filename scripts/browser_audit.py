@@ -509,6 +509,9 @@ def main() -> int:
                 if (d.storyScene === 'slam' && d.turtlebotReady === 'true' &&
                     d.cameraSubject === 'turtlebot3' && ['0','1','2'].includes(d.storyStage) &&
                     d.slamPose && d.slamLineOfSight==='true' && d.slamRobotInFrame==='true' && d.slamViewport==='separate' && visible(document.querySelector('.pg-intro-overlay'))) save('slam');
+                const finishedMap=document.querySelector('.pg-intro-overlay[data-map-completed="true"]');
+                const completion=finishedMap?.querySelector(".pg-intro-scan-label");
+                if (d.storyScene==="slam" && d.slamRayCount==="0" && visible(completion) && completion.textContent.includes("Local map completed")) save("map-complete");
                 const title = document.querySelector('.pg-intro-top .pg-chapter-kicker');
                 if (d.storyStage === '3' && d.icubReady === 'true' &&
                     d.cameraSubject === 'humanoid' && d.humanoidGreeting === 'true' &&
@@ -736,6 +739,9 @@ def main() -> int:
                         f"cinematic [rotors] four independently articulated propellers did not show continuous spin-up: "
                         f"{len(rotor_samples)} samples, {len(rotor_phases)} phases, peak {rotor_peak:.1f} rad/s"
                     )
+                completed_map=evidence.get("map-complete")
+                if not completed_map or completed_map.get("simTime")!=final.get("simTime"):
+                    failures.append("cinematic [SLAM] final map was not visibly completed with frozen simulated time and cleared rays before humanoid")
                 if final.get("routeComplete") != "true" or final.get("blockedSteps") != "0":
                     failures.append(f"cinematic [preview] full autonomous mapping demonstration did not finish safely: {final}")
                 sim_time = float(final.get("simTime", "0"))
