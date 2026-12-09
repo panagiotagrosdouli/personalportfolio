@@ -17,3 +17,14 @@ it("localizes documented topics and keeps source destinations identical",()=>{
  expect(retrievePortfolioTopic("υπολογιστική όραση")?.href).toBe("/about");
  expect(quickGuideTopics.every(title=>topics.some(t=>t.title===title))).toBe(true);
 });
+
+import {resolveGuideQuestion,guideDetail} from "../lib/portfolioGuide";
+it("handles follow-up questions without inventing code or identity",()=>{
+ const topic=retrievePortfolioTopic("drone");expect(topic?.title).toBe("Campus introduction");
+ expect(resolveGuideQuestion("tell me more",topic).kind).toBe("detail");
+ expect(resolveGuideQuestion("show me the scripts",topic).kind).toBe("code");
+ expect(resolveGuideQuestion("γεια σου").kind).toBe("greeting");
+ expect(resolveGuideQuestion("who are you").kind).toBe("identity");
+ expect(retrievePortfolioTopic("abcvalue")).toBeNull();
+ expect(guideDetail(topic!,"en")).toContain("LiDAR");
+});
