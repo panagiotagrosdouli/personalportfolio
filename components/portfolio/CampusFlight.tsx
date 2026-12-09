@@ -18,7 +18,6 @@ import {
 } from "@/lib/icubModel";
 import {createAndroid,animateAndroid} from "@/lib/androidModel";
 import {DYNAMIC_APPROACH_DURATION,portraitClockStep} from "@/lib/humanoidBalance";
-import {wordJawEnvelope} from "@/lib/speechArticulation";
 import {createCinematicRenderer,type CinematicRenderer} from "@/lib/cinematicRender";
 import {MissionControl} from "./MissionControl";
 import {clearView,findSlamEye} from "@/lib/slamCamera";
@@ -1113,7 +1112,7 @@ export function CampusFlight({
     element.dataset.droneReady = "loading";
     element.dataset.icubReady = "loading";
     element.dataset.turtlebotReady = "loading";
-    let pointerX = 0, pointerY = 0;
+    let pointerX = 0;
     let slamPose: Pose | undefined;
     let physicalPose: Pose | undefined;
     let scanPose: Pose | undefined;
@@ -1338,9 +1337,6 @@ export function CampusFlight({
       slamActive = Boolean((event as CustomEvent<{ active: boolean }>).detail?.active);
       if (!slamActive) { physicalPose = undefined; scanPose=undefined; sensorBeams = []; slamPose = undefined; }
     };
-    let spokenWord="",wordAt=-Infinity;
-    const speechWordListener=(event:Event)=>{spokenWord=(event as CustomEvent<{word:string}>).detail?.word??"";wordAt=performance.now();};
-    window.addEventListener("pg-speech-word",speechWordListener);
     const graphicsListener=(event:Event)=>{cinematicRef.current=Boolean((event as CustomEvent<{enabled:boolean}>).detail?.enabled);setCinematic(cinematicRef.current);};
     window.addEventListener("pg-cinematic-graphics",graphicsListener);
     const sceneListener = (event: Event) => {
@@ -1352,7 +1348,6 @@ export function CampusFlight({
     window.addEventListener("pg-intro-stage", sceneListener);
     const onPointerMove = (event: PointerEvent) => {
       pointerX = (event.clientX / window.innerWidth) * 2 - 1;
-      pointerY = (event.clientY / window.innerHeight) * 2 - 1;
       element.dataset.pointerX = pointerX.toFixed(3);
     };
     window.addEventListener("pointermove", onPointerMove, { passive: true });
@@ -1952,10 +1947,9 @@ export function CampusFlight({
         element.dataset.humanoidGreeting = greeting ? "true" : "false";
         if (humanoid.root.visible) {
           const greetingPhase=!androidGreetingRendered;
-          const speaking=motionAllowed&&typeof window.speechSynthesis!=='undefined'&&window.speechSynthesis.speaking&&!window.speechSynthesis.paused;
-          const greetingComplete=animateAndroid(humanoid, elapsed, chapterAttention, greeting&&greetingPhase, speaking, motionAllowed,spokenWord&&now-wordAt<1200?wordJawEnvelope(spokenWord,(now-wordAt)/1000):undefined,0);
+          const greetingComplete=animateAndroid(humanoid, elapsed, chapterAttention, greeting&&greetingPhase, false, motionAllowed);
           if(greetingComplete)androidGreetingRendered=true;
-          element.dataset.humanoidBehavior=!motionAllowed?"resting":speaking?"speaking":elapsed<DYNAMIC_APPROACH_DURATION?"approaching":androidGreetingRendered?"attentive":"greeting";
+          element.dataset.humanoidBehavior=!motionAllowed?"resting":elapsed<DYNAMIC_APPROACH_DURATION?"approaching":androidGreetingRendered?"attentive":"greeting";
         }
         if(portraitActive){
           const p=humanoid.root.position;
@@ -2504,7 +2498,6 @@ export function CampusFlight({
       window.removeEventListener("pg-slam-camera",cameraModeListener);
       window.removeEventListener("pg-slam-camera-rotate",cameraRotateListener);
       window.removeEventListener("pg-intro-stage", sceneListener);
-      window.removeEventListener("pg-speech-word",speechWordListener);
       window.removeEventListener("pg-cinematic-graphics",graphicsListener);
       document.removeEventListener("visibilitychange", resume);
       document.removeEventListener("visibilitychange",muteWhenHidden);
