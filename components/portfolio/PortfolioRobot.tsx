@@ -162,15 +162,15 @@ export function PortfolioRobot({initialGuide=false}:{initialGuide?:boolean}) {
     camera.position.set(0.27, 1.24, 3.65);
     camera.lookAt(0, .88, 0);
     scene.add(new THREE.HemisphereLight(0xf6f5ee, 0x777777, 0.48));
-    const key = new THREE.DirectionalLight(0xfff5e8, 2.35);
+    const key = new THREE.DirectionalLight(0xfff5e8, 2.15);
     key.position.set(-3.5, 5, 4.5);
     key.castShadow = true;
     key.shadow.mapSize.set(512, 512);
     scene.add(key);
-    const rim = new THREE.DirectionalLight(0xc8dfff, 1.35);
+    const rim = new THREE.DirectionalLight(0xc8dfff, 1.1);
     rim.position.set(3, 2.4, -3);
     scene.add(rim);
-    const fill=new THREE.DirectionalLight(0xc8e0f1,.65);fill.position.set(2,1.3,3);scene.add(fill);
+    const fill=new THREE.DirectionalLight(0xdce9f3,.85);fill.position.set(2,1.3,3);scene.add(fill);
 
     const robot = createAndroid();
     // Synthetic geometric sensor demonstration, not a camera or learned detector.
@@ -209,16 +209,22 @@ export function PortfolioRobot({initialGuide=false}:{initialGuide?:boolean}) {
     const projectedHead = new THREE.Vector3();
     let proximity = 0;
     const onTouch = (event: PointerEvent) => { if (event.pointerType === 'touch') onPointerMove(event); };
+    let pointerFrame=0,pointerClientX=0,pointerClientY=0;
     const onPointerMove = (event: PointerEvent) => {
+      pointerClientX=event.clientX;pointerClientY=event.clientY;
+      if(pointerFrame)return;
+      pointerFrame=requestAnimationFrame(()=>{
+      pointerFrame=0;
       const rect = element.getBoundingClientRect();
       head.getWorldPosition(projectedHead).project(camera);
       const cx = rect.left + (projectedHead.x + 1) * rect.width / 2;
       const cy = rect.top + (1 - projectedHead.y) * rect.height / 2;
-      pointer.x = THREE.MathUtils.clamp((event.clientX - cx) / Math.max(100, rect.width * 0.55), -1, 1);
-      pointer.y = THREE.MathUtils.clamp((event.clientY - cy) / Math.max(100, rect.height * 0.55), -1, 1);
-      proximity = Math.max(0, 1 - Math.hypot(event.clientX - cx, event.clientY - cy) / 180);
+      pointer.x = THREE.MathUtils.clamp((pointerClientX - cx) / Math.max(100, rect.width * 0.55), -1, 1);
+      pointer.y = THREE.MathUtils.clamp((pointerClientY - cy) / Math.max(100, rect.height * 0.55), -1, 1);
+      proximity = Math.max(0, 1 - Math.hypot(pointerClientX - cx, pointerClientY - cy) / 180);
+      });
     };
-    const onPointerLeave = () => { pointer.x = 0; pointer.y = 0; proximity = 0; };
+    const onPointerLeave = () => { cancelAnimationFrame(pointerFrame);pointerFrame=0;pointer.x = 0; pointer.y = 0; proximity = 0; };
     window.addEventListener("pointermove", onPointerMove, { passive: true });
     window.addEventListener("blur", onPointerLeave);
     element.addEventListener("pointerdown", onTouch);
@@ -234,7 +240,8 @@ export function PortfolioRobot({initialGuide=false}:{initialGuide?:boolean}) {
     const draw=(milliseconds:number)=>{
       frame=0;
       if(!visible||document.hidden||cinematic)return;
-      const interval=reducedMotion.matches?200:window.innerWidth<700?33:speaking.current||(walkPose&&elapsed-walkStarted<DYNAMIC_APPROACH_DURATION)||proximity>.15?20:50;
+      const activeMotion=speaking.current||(walkPose&&elapsed-walkStarted<DYNAMIC_APPROACH_DURATION)||elapsed-waveStart<3.8||(gesture!=="idle"&&elapsed-actionStart<2.8)||proximity>.15;
+      const interval=reducedMotion.matches?200:window.innerWidth<700?(activeMotion?33:66):activeMotion?16:50;
       if(previous&&milliseconds-previous<interval-1){schedule();return;}
       const dt=Math.min(.1,previous?(milliseconds-previous)/1000:1/60);
       previous=milliseconds;elapsed+=dt;
@@ -307,6 +314,7 @@ export function PortfolioRobot({initialGuide=false}:{initialGuide?:boolean}) {
 
     return () => {
       requestStaticFrame.current=()=>{};
+      cancelAnimationFrame(pointerFrame);
       cancelAnimationFrame(frame);
       resizeObserver.disconnect();
       observer.disconnect();
