@@ -22,6 +22,9 @@ export function MissionControl({enabled}:{enabled:boolean}){
     {label:"Speed",value:withUnit(d.flightSpeed," u/s")},
     {label:"Heading",value:withUnit(d.flightYaw,"°")},
     {label:"Wind",value:withUnit(d.simulatedWind," u/s")},
+    {label:"Model thrust",value:withUnit(d.thrustForce," N*")},
+    {label:"Body torque norm",value:withUnit(d.bodyTorque," N·m*")},
+    {label:"Ground reaction",value:withUnit(d.groundNormalForce," N*")},
     ...Array.from({length:4},(_,i)=>({label:"Rotor "+(i+1),value:withUnit(rpm[i]," RPM")})),
     {label:"GNSS updates",value:withUnit(d.aerialGnssUpdates)},
     {label:"Barometer updates",value:withUnit(d.aerialBarometerUpdates)},
@@ -44,5 +47,5 @@ export function MissionControl({enabled}:{enabled:boolean}){
   return()=>document.removeEventListener("pg-rendered-frame",collect);
  },[enabled]);
  if(!enabled)return null;
- return <section className="pg-flight-mission" aria-label="Drone mission control"><p className="pg-flight-mission-title">MISSION CONTROL · SYNTHETIC</p><dl>{readings.length?readings.map(r=><div key={r.label}><dt>{r.label}</dt><dd>{r.value}</dd></div>):<div><dt>Telemetry</dt><dd>Awaiting first frame</dd></div>}</dl><small>Scene units; uncertainty is model-based and not hardware-calibrated. Truth comparison is a simulator-only diagnostic. GPU counts are resource counts, not measured VRAM bytes.</small></section>;
+ return <section className="pg-flight-mission" aria-label="Drone mission control"><p className="pg-flight-mission-title">MISSION CONTROL · SYNTHETIC</p><dl>{readings.length?readings.map(r=><div key={r.label}><dt>{r.label}</dt><dd>{r.value}</dd></div>):<div><dt>Telemetry</dt><dd>Awaiting first frame</dd></div>}</dl><small>Scene units; *forces and torques assume the illustrative unit-scale mass/inertia model. Uncertainty is model-based and not hardware-calibrated. Truth comparison is a simulator-only diagnostic. GPU counts are resource counts, not measured VRAM bytes.</small></section>;
 }

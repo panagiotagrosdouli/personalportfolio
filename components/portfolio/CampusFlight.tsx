@@ -1786,6 +1786,10 @@ export function CampusFlight({
           element.dataset.aerialUncertainty=(2*Math.sqrt(Math.max(...aerialEstimate.covariance.map(p=>p[0])))).toFixed(3);
         }
         const wind=campusWind(flightBody.position,flightBody.simulationTime);
+        element.dataset.physicsModel="coupled-newton-euler";
+        element.dataset.thrustForce=flightBody.thrustForce.toFixed(2);
+        element.dataset.bodyTorque=Math.hypot(flightBody.bodyTorque.x,flightBody.bodyTorque.y,flightBody.bodyTorque.z).toFixed(3);
+        element.dataset.groundNormalForce=flightBody.groundNormalForce.toFixed(2);
         element.dataset.simulatedWind= Math.hypot(wind.x,wind.y,wind.z).toFixed(3);
         const rotorRamp = THREE.MathUtils.smootherstep(flightElapsed,0,400);
         const rotorCommand=landed?0:dynamicsInitialized?flightBody.throttle:rotorRamp*Math.sqrt(1/2.15);
@@ -1905,6 +1909,7 @@ export function CampusFlight({
           portraitKey.intensity=8.5;portraitFill.intensity=2.2;portraitRim.intensity=3.0;
         }
         element.dataset.humanoidLighting=portraitActive?"local-key-fill-rim":"inactive";
+        if(portraitActive&&humanoid.root.userData.balanceModel){element.dataset.humanoidBalance=String(humanoid.root.userData.balanceModel);element.dataset.humanoidSupport=String(humanoid.root.userData.support);element.dataset.humanoidZmp=[humanoid.root.userData.zmpX,humanoid.root.userData.zmpZ].map(v=>Number(v).toFixed(4)).join(",");}
         const head = humanoid.joints.get("neck_yaw")?.node;
         element.dataset.humanoidPosition = humanoid.root.position.toArray().map((value) => value.toFixed(2)).join(",");
         element.dataset.humanoidYaw = humanoid.root.rotation.y.toFixed(3);

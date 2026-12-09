@@ -1,4 +1,5 @@
 import type { Vector3 } from "three";
+import {AIRFRAME_MASS,AIRFRAME_INERTIA,MAX_TOTAL_THRUST,MAX_REACTION_TORQUE,attitudeTorque,integrateAttitude,dragCoefficient,groundContact} from "./rigidBodyMechanics";
 
 // Illustrative scene units, not a calibrated aircraft or certified sensor.
 export const AERIAL_SENSOR_RANGE = 80;
@@ -43,6 +44,7 @@ export type QuadrotorDynamicsState = {
   velocityIntegral:FlightVector; accelerationCommand:FlightVector;
   motor:RotorMotorState;
   motors:RotorMotorState[]; motorsInitialized:boolean;
+  thrustForce:number;bodyTorque:FlightVector;groundNormalForce:number;
 };
 
 const GRAVITY=9.81;
@@ -58,6 +60,7 @@ export function createQuadrotorDynamicsState(position={x:0,y:1.8,z:0},yaw=0):Qua
     rollRate:0,pitchRate:0,yawRate:0,throttle:0,accumulator:0,simulationTime:0,motor:createRotorMotorState(),
     velocityIntegral:{x:0,y:0,z:0},accelerationCommand:{x:0,y:0,z:0},
     motors:Array.from({length:4},()=>createRotorMotorState()),motorsInitialized:false,
+    thrustForce:0,bodyTorque:{x:0,y:0,z:0},groundNormalForce:0,
   };
 }
 
@@ -97,11 +100,12 @@ export function stepQuadrotorDynamics(state:QuadrotorDynamicsState,controls:Flig
       const cmd=state.accelerationCommand,dx=ax-cmd.x,dy=ay-cmd.y,dz=az-cmd.z;
       const step=Math.min(1,16*h/Math.max(1e-9,Math.hypot(dx,dy,dz)));
       cmd.x+=dx*step;cmd.y+=dy*step;cmd.z+=dz*step;
-      const fx=cmd.x+.32*state.velocity.x,fz=cmd.z+.32*state.velocity.z,fy=Math.max(4,GRAVITY+cmd.y+.32*state.velocity.y);
+      const drag=dragCoefficient(Math.hypot(state.velocity.x,state.velocity.y,state.velocity.z));
+      const fx=cmd.x+drag*state.velocity.x,fz=cmd.z+drag*state.velocity.z,fy=Math.max(4,GRAVITY+cmd.y+drag*state.velocity.y);
       const c=Math.cos(state.yaw),s=Math.sin(state.yaw),localX=c*fx-s*fz,localZ=s*fx+c*fz;
       rollTarget=Math.max(-MAX_ATTITUDE,Math.min(MAX_ATTITUDE,Math.atan2(localX,fy)));
       pitchTarget=Math.max(-MAX_ATTITUDE,Math.min(MAX_ATTITUDE,Math.atan2(localZ,Math.hypot(localX,fy))));
-      verticalAcceleration=cmd.y+.32*state.velocity.y;
+      verticalAcceleration=cmd.y+drag*state.velocity.y;
     }else{
       state.velocityIntegral.x=state.velocityIntegral.y=state.velocityIntegral.z=0;
       state.accelerationCommand.x=state.accelerationCommand.y=state.accelerationCommand.z=0;
@@ -125,29 +129,31 @@ export function stepQuadrotorDynamics(state:QuadrotorDynamicsState,controls:Flig
     }
     stepRotorMotor(state.motor,state.throttle,h);
     const collective=(state.motor.angularVelocity/ROTOR_MAX_ANGULAR_SPEED)**2;
-    const demand=mixRotorThrust(collective,rollAccel,pitchAccel,yawAccel);
+    const rates={roll:state.rollRate,pitch:state.pitchRate,yaw:state.yawRate};
+    const torque=attitudeTorque(state,rates,{roll:rollAccel,pitch:pitchAccel,yaw:yawAccel});
+    const demand=mixRotorThrust(collective,-torque.z/AIRFRAME_INERTIA.z,torque.x/AIRFRAME_INERTIA.x,torque.y/AIRFRAME_INERTIA.y);
     for(let i=0;i<4;i++)stepRotorMotor(state.motors[i],Math.sqrt(demand[i]),h,ROTOR_MAX_ANGULAR_SPEED,.035);
     const loads=rotorLoads(state.motors);
-    state.rollRate=Math.max(-2.2,Math.min(2.2,state.rollRate+loads.roll*h));
-    state.pitchRate=Math.max(-2.2,Math.min(2.2,state.pitchRate+loads.pitch*h));
-    state.yawRate+=loads.yaw*h;
-    state.roll+=state.rollRate*h;
-    state.pitch+=state.pitchRate*h;
-    state.yaw+=state.yawRate*h;
+    const applied={x:loads.pitch*AIRFRAME_INERTIA.x,y:loads.yaw*AIRFRAME_INERTIA.y,z:-loads.roll*AIRFRAME_INERTIA.z};
+    const updated=integrateAttitude(state,rates,applied,h);
+    state.roll=updated.attitude.roll;state.pitch=updated.attitude.pitch;state.yaw=updated.attitude.yaw;
+    state.rollRate=updated.rates.roll;state.pitchRate=updated.rates.pitch;state.yawRate=updated.rates.yaw;
     const thrust=loads.thrust*groundEffect;
+    state.thrustForce=thrust*AIRFRAME_MASS;state.bodyTorque=applied;state.groundNormalForce=0;
     const sinRoll=Math.sin(state.roll),cosRoll=Math.cos(state.roll);
     const sinPitch=Math.sin(state.pitch),cosPitch=Math.cos(state.pitch);
     const localUpX=sinRoll*cosPitch,localUpY=cosRoll*cosPitch,localUpZ=sinPitch;
     const cosYaw=Math.cos(state.yaw),sinYaw=Math.sin(state.yaw);
-    const drag=.32;
+    const drag=dragCoefficient(Math.hypot(state.velocity.x-wind.x,state.velocity.y-wind.y,state.velocity.z-wind.z));
     const ax=(cosYaw*localUpX+sinYaw*localUpZ)*thrust-(state.velocity.x-wind.x)*drag;
     const ay=localUpY*thrust-GRAVITY-(state.velocity.y-wind.y)*drag;
     const az=(-sinYaw*localUpX+cosYaw*localUpZ)*thrust-(state.velocity.z-wind.z)*drag;
     state.velocity.x+=ax*h;state.velocity.y+=ay*h;state.velocity.z+=az*h;
     state.position.x+=state.velocity.x*h;state.position.y+=state.velocity.y*h;state.position.z+=state.velocity.z*h;
     if(environment?.groundHeight!==undefined&&state.position.y<environment.groundHeight){
-      state.position.y=environment.groundHeight;state.velocity.y=Math.max(0,state.velocity.y);
-      const friction=Math.exp(-9*h);state.velocity.x*=friction;state.velocity.z*=friction;
+      state.position.y=environment.groundHeight;
+      const contact=groundContact(state.velocity);state.velocity=contact.velocity;
+      state.groundNormalForce=AIRFRAME_MASS*contact.normalImpulse/h;
     }
     state.simulationTime+=h;
     state.accumulator-=h;
@@ -181,7 +187,7 @@ export function createRangeNoise(seed:number,sigma:number){
 // (+x,-z), (+x,+z). Coefficients represent illustrative inertia/arm
 // and reaction-torque ratios; they are not manufacturer specifications.
 const ROTOR_ROLL=[1,1,-1,-1],ROTOR_PITCH=[1,-1,1,-1],ROTOR_YAW=[-1,1,1,-1];
-const TILT_TORQUE_GAIN=125,YAW_TORQUE_GAIN=22;
+const TILT_TORQUE_GAIN=MAX_TOTAL_THRUST*.51/AIRFRAME_INERTIA.z,YAW_TORQUE_GAIN=MAX_REACTION_TORQUE/AIRFRAME_INERTIA.y;
 export function mixRotorThrust(collective:number,roll:number,pitch:number,yaw:number){
  const base=Math.max(0,Math.min(1,collective));
  const offset=ROTOR_ROLL.map((r,i)=>r*roll/TILT_TORQUE_GAIN+ROTOR_PITCH[i]*pitch/TILT_TORQUE_GAIN+ROTOR_YAW[i]*yaw/YAW_TORQUE_GAIN);
