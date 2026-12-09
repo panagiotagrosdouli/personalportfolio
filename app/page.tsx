@@ -21,7 +21,7 @@ export default function Home() {
   return (
     <main className="folio clean-portfolio pg-signature-home">
       <SiteNav />
-      <div className="clean-wrap">
+      <div id="main-content" tabIndex={-1} className="clean-wrap">
         <section id="professional-profile" className="clean-intro cinematic-hero pg-narrative-hero">
           <div className="pg-hero-copy">
             <p className="clean-label pg-edition">ROBOTICS / INTELLIGENT SYSTEMS</p>
@@ -40,7 +40,7 @@ export default function Home() {
               <a href="https://github.com/panagiotagrosdouli" target="_blank" rel="noopener noreferrer">GitHub ↗</a>
               <Link href="/contact">Contact ↗</Link>
             </div>
-            <div className="pg-experience-choice"><div><p className="clean-label">OPTIONAL · ROBOTICS SIMULATION</p><p>Campus flight, LiDAR, SLAM and humanoid interaction.</p></div><WorldLaunch /></div>
+            <div className="pg-experience-choice"><div><p className="clean-label">OPTIONAL · ROBOTICS SIMULATION</p><p>Simulated campus flight, LiDAR, SLAM and humanoid interaction. Choose accelerated playback or the full mission at 1×.</p></div><WorldLaunch /></div>
           </div>
           <div className="pg-hero-media">
           

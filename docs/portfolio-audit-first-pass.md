@@ -1,0 +1,3 @@
+# V10 integration audit
+
+The initial time-limited excerpt approach was superseded by the Codex 3.5× complete-route playback implementation. This integration retains main's opt-in homepage and provides 1× research mode directly on the homepage. It retains public-route skip links, navigation and heading corrections, research methodology clarity without restored numerical results, and vision request lifecycle fixes. No preview deadline or independent partial survey remains. Previous quality checks passed but the browser audit failed on the old draft head; the integrated revision requires fresh CI. The full original continuity audit runs at 1×, with separate accelerated-launch verification. Complete sensor and estimator equivalence at accelerated speed remains unverified.

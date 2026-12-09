@@ -376,6 +376,7 @@ def main() -> int:
                 controls.get_by_role("heading",name="Panagiota Grosdouli",exact=True).wait_for(state="visible")
                 controls.locator("#world-replay").click(timeout=20000)
                 controls.locator(".pg-campus-flight .pg-flight-skip").wait_for(state="visible", timeout=25000)
+                controls.wait_for_function("() => document.querySelector('.pg-campus-render')?.dataset.simulationTimeScale === '3.5'", timeout=25000)
                 controls.locator(".pg-campus-flight .pg-campus-caption p").wait_for(state="visible", timeout=10000)
                 controls.wait_for_function("() => document.querySelector('.pg-campus-render')?.dataset.storyScene === 'takeoff'", timeout=25000)
                 controls.locator(".pg-campus-flight .pg-flight-skip").evaluate("el => el.click()")
@@ -526,7 +527,8 @@ def main() -> int:
                 response = cinematic.goto(origin + "/", wait_until="domcontentloaded", timeout=25000)
                 if not response or response.status != 200:
                     failures.append("cinematic [desktop] homepage did not return HTTP 200")
-                cinematic.locator("#world-replay").click(timeout=20000)
+                # Preserve the full-mission continuity audit at the original 1× scale.
+                cinematic.locator("#world-research").click(timeout=20000)
                 cinematic.locator(".pg-campus-flight .pg-flight-skip").wait_for(state="visible", timeout=25000)
                 cinematic.locator(".pg-campus-flight .pg-campus-caption p").wait_for(state="visible", timeout=30000)
                 # Independent user-visible checkpoint; do not infer caption from a later scene.
@@ -726,7 +728,7 @@ def main() -> int:
                         f"cinematic [rotors] four independently articulated propellers did not show continuous spin-up: "
                         f"{len(rotor_samples)} samples, {len(rotor_phases)} phases, peak {rotor_peak:.1f} rad/s"
                     )
-                if final.get("previewComplete") != "true" or final.get("blockedSteps") != "0":
+                if final.get("routeComplete") != "true" or final.get("blockedSteps") != "0":
                     failures.append(f"cinematic [preview] full autonomous mapping demonstration did not finish safely: {final}")
                 sim_time = float(final.get("simTime", "0"))
                 performance["courtyard_simulated_seconds"] = sim_time
@@ -735,7 +737,8 @@ def main() -> int:
                 # The first-visit tour wall time includes reference-dialog
                 # inspection and software-rendered CI. Keep the simulated-time
                 # bound above and the bounded checkpoint waits as correctness gates.\n                # Full-loop safety remains independently checked by slamFullRoute.test.ts.
-                # Verify the automatic handoff to the established SLAM story after flight.
+                # Research mode remains open after completion for inspection.
+                cinematic.get_by_role("button", name="Continue to portfolio", exact=False).first.click(timeout=30000)
                 cinematic.locator(".pg-intro-overlay").wait_for(state="hidden", timeout=30000)
                 cinematic.wait_for_function("() => !document.querySelector('.pg-campus-render')", timeout=30000)
                 if not cinematic.get_by_role("heading", name="Panagiota Grosdouli").is_visible():

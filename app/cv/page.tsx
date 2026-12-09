@@ -31,7 +31,7 @@ export default function CVPage() {
   return (
     <main id="cv" className="folio clean-portfolio clean-document pg-inner pg-cv">
       <SiteNav />
-      <div className="clean-wrap pg-cv-sheet">
+      <div id="main-content" tabIndex={-1} className="clean-wrap pg-cv-sheet">
         <div className="p-0">
           <div className="flex flex-wrap items-start justify-between gap-6 pb-10">
             <div>
@@ -58,7 +58,7 @@ export default function CVPage() {
           <Section label="Education">
             <div className="pg-cv-record">
               <div className="flex flex-wrap items-start justify-between gap-4">
-                <h2 className="text-lg font-semibold tracking-tight text-[var(--foreground)]">Five-year Diploma in Electrical & Computer Engineering (Integrated Master&apos;s level)</h2>
+                <h3 className="text-lg font-semibold tracking-tight text-[var(--foreground)]">Five-year Diploma in Electrical & Computer Engineering (Integrated Master&apos;s level)</h3>
                 <span className="mt-1.5 shrink-0 font-mono text-xs text-[var(--muted)]">2020–2026</span>
               </div>
               <p className="mt-1 text-sm text-[var(--muted)]">Democritus University of Thrace, Xanthi, Greece</p>
@@ -68,7 +68,7 @@ export default function CVPage() {
 
           <Section label="Industry Experience">
             <div className="pg-cv-record">
-              <h2 className="text-lg font-semibold">OZZIE Robotics — Robotics and Computer Vision Internship</h2>
+              <h3 className="text-lg font-semibold">OZZIE Robotics — Robotics and Computer Vision Internship</h3>
               <p className="mt-1 text-sm text-[var(--muted)]">July–August 2025 · Thessaloniki, Greece</p>
               <p className="mt-3 text-sm leading-7 text-[var(--muted)]">Curated and annotated a task-specific dataset, trained and evaluated a YOLO-based semantic segmentation model, and contributed to the scene-understanding pipeline for an autonomous delivery robot.</p>
             </div>

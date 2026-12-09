@@ -16,6 +16,7 @@ export function VisionPlayground(){
  const [detectStatus,setDetectStatus]=useState("");
  const [busy,setBusy]=useState(false);
  const detectionCanvas=useRef<HTMLCanvasElement>(null);
+ useEffect(()=>()=>{request.current++;detectionRequest.current++;},[]);
  function invalidateDetection(){++detectionRequest.current;setBusy(false);setDetections(null);setDetectStatus("");}
  async function detect(){
   if(!source||busy)return;
@@ -61,7 +62,7 @@ export function VisionPlayground(){
     const scale=Math.min(1,768/Math.max(bitmap.width,bitmap.height));
     const canvas=document.createElement("canvas");canvas.width=Math.max(1,Math.round(bitmap.width*scale));canvas.height=Math.max(1,Math.round(bitmap.height*scale));
     const ctx=canvas.getContext("2d");if(!ctx)throw Error("Canvas unavailable");
-    ctx.drawImage(bitmap,0,0,canvas.width,canvas.height);setSource(ctx.getImageData(0,0,canvas.width,canvas.height));
+    ctx.drawImage(bitmap,0,0,canvas.width,canvas.height);const next=ctx.getImageData(0,0,canvas.width,canvas.height);invalidateDetection();setSource(next);
    }finally{bitmap.close();}
   }catch{if(id===request.current)setError("Image could not be decoded in this browser.");}
  }

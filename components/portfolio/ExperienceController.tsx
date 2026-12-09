@@ -2,16 +2,18 @@
 import {lazy,Suspense,useEffect,useState} from "react";
 import {SimulationBoundary} from "./SimulationBoundary";
 const RobotIntro=lazy(()=>import("./RobotIntro").then(m=>({default:m.RobotIntro})));
-type Mode="flight"|"slam";
+type Mode="flight"|"slam"|"research";
 /** Simulation modules are requested only after a visitor chooses the experience. */
 export function ExperienceController(){
  const [request,setRequest]=useState<Mode|null>(null);
  useEffect(()=>{
   const flight=()=>setRequest(current=>current??"flight");
   const slam=()=>setRequest(current=>current??"slam");
+  const research=()=>setRequest(current=>current??"research");
   window.addEventListener("pg-launch-world",flight);
   window.addEventListener("pg-replay-intro",flight);
   window.addEventListener("pg-open-slam",slam);
+  window.addEventListener("pg-research-simulation",research);
   const close=()=>setRequest(null);
   window.addEventListener("pg-experience-closed",close);
   document.documentElement.dataset.cinematicIntroReady="true";
@@ -19,6 +21,7 @@ export function ExperienceController(){
    window.removeEventListener("pg-launch-world",flight);
    window.removeEventListener("pg-replay-intro",flight);
    window.removeEventListener("pg-open-slam",slam);
+   window.removeEventListener("pg-research-simulation",research);
    window.removeEventListener("pg-experience-closed",close);
    delete document.documentElement.dataset.cinematicIntroReady;
   };
