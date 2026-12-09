@@ -13,10 +13,10 @@ const CampusFlight = dynamic(() => import("./CampusFlight").then(module => modul
 const INTRO_STORAGE_KEY = "pg-cinematic-intro-v2";
 const WELCOME = "Welcome to my world. I am Panagiota Grosdouli, an Electrical and Computer Engineer from Democritus University of Thrace. My work connects computer vision, trajectory prediction and robotics. Explore my research and engineering journey.";
 const phases = [
-  "03 / UNDERSTAND · DUTH courtyard · simulated SLAM",
-  "03 / UNDERSTAND · geometric LiDAR and noisy odometry",
-  "03 / UNDERSTAND · occupancy mapping and scan matching",
-  "04 / MEET PANAGIOTA",
+  "Initializing the local map",
+  "Acquiring LiDAR observations",
+  "Localizing & building the map",
+  "Meet Panagiota",
 ];
 
 function markIntroductionSeen() {
@@ -206,6 +206,8 @@ export function RobotIntro({initialMode="flight"}:{initialMode?:"flight"|"slam"|
     const occupancyPixels=occupancyContext?.createImageData(NX,NY);
     let mapDirty = true;
     let observedCells = 0;
+    const scaleBarMeters=1;
+    const scaleBarLength=scaleBarMeters/SCENE_SCALE;
     const cameraPixels = cameraContext?.createImageData(160, 80);
     const edgePixels = edgeContext?.createImageData(160, 80);
 
@@ -363,14 +365,20 @@ export function RobotIntro({initialMode="flight"}:{initialMode?:"flight"|"slam"|
         const pixels=occupancyPixels.data;
         for(let k=0;k<map.length;k++){
           const value=map[k],probability=occupancyProbability(value),strength=Math.abs(value)<.2?0:Math.abs(probability-.5)*2;
-          const rgb=value>0?[155,238,238]:[67,133,154],i=k*4;
-          pixels[i]=16+(rgb[0]-16)*strength;pixels[i+1]=28+(rgb[1]-28)*strength;pixels[i+2]=41+(rgb[2]-41)*strength;pixels[i+3]=255;
+          // Distinguish genuinely unobserved, free and occupied cells. No ground-truth walls.
+          const rgb=value>0?[220,230,224]:[39,82,86],i=k*4;
+          pixels[i]=12+(rgb[0]-12)*strength;pixels[i+1]=23+(rgb[1]-23)*strength;pixels[i+2]=31+(rgb[2]-31)*strength;pixels[i+3]=255;
         }
         occupancyContext.putImageData(occupancyPixels,0,0);mapDirty=false;
       }
       context.imageSmoothingEnabled=false;
       context.drawImage(occupancyCanvas,0,0,W,H);
       context.imageSmoothingEnabled=true;
+      // A metric reference grid is a coordinate aid, not mapped geometry.
+      context.save();context.strokeStyle="rgba(170,208,210,.08)";context.lineWidth=1;context.beginPath();
+      for(let x=0;x<W;x+=scaleBarLength){context.moveTo(x,0);context.lineTo(x,H);}
+      for(let y=0;y<H;y+=scaleBarLength){context.moveTo(0,y);context.lineTo(W,y);}
+      context.stroke();context.restore();
       const activeGoal=explorationRef.current?frontier?.goal:goal,activePath=explorationRef.current?frontier?.path:planned;
       if(activeGoal){
         context.save();context.strokeStyle="#f3b77b";context.lineWidth=2;context.setLineDash([5,4]);context.beginPath();context.moveTo(sim.odometry.x,sim.odometry.y);activePath?.forEach(p=>context.lineTo(p.x,p.y));context.stroke();context.setLineDash([]);context.beginPath();context.arc(activeGoal.x,activeGoal.y,9,0,Math.PI*2);context.stroke();context.restore();
@@ -384,12 +392,14 @@ export function RobotIntro({initialMode="flight"}:{initialMode?:"flight"|"slam"|
           poses.forEach((p,i)=>i?context.lineTo(p.x,p.y):context.moveTo(p.x,p.y));context.stroke();context.restore();
         }
       }
-      context.strokeStyle = "#4bc7d7";
-      context.lineWidth = 2;
+      context.strokeStyle = "#55d9e3";
+      context.lineWidth = 3;
+      context.lineJoin="round";context.lineCap="round";
       context.beginPath();
       trail.forEach((pose, index) => index ? context.lineTo(pose.x, pose.y) : context.moveTo(pose.x, pose.y));
-      context.stroke();
-      context.strokeStyle = "rgba(121,217,229,0.14)";context.lineWidth=1;context.beginPath();
+      context.lineTo(sim.odometry.x,sim.odometry.y);context.stroke();
+      // Rays remain at the last estimated acquisition pose; marker follows the live prediction.
+      context.strokeStyle = "rgba(121,217,229,0.12)";context.lineWidth=1;context.beginPath();
       for (let index = 0; index < beams.length; index += 2) {
         const beam = beams[index];
         const beamAngle = estimate.a + beam.a;
@@ -398,26 +408,18 @@ export function RobotIntro({initialMode="flight"}:{initialMode?:"flight"|"slam"|
         context.moveTo(estimate.x, estimate.y);
         context.lineTo(x, y);
         if (beam.hit) {
-          context.fillStyle = "#b6ffff";
+          context.fillStyle = "#efc68f";
           context.fillRect(x - 1, y - 1, 2, 2);
         }
       }
       context.stroke();
       context.save();
-      context.translate(estimate.x, estimate.y);
-      context.rotate(estimate.a);
-      context.strokeStyle = "#c8eeec";
-      context.lineWidth = 2;
-      context.beginPath();
-      context.arc(0, 0, 8, 0, Math.PI * 2);
-      context.stroke();
-      context.beginPath();
-      context.moveTo(0, 0);
-      context.lineTo(17, 0);
-      context.lineTo(11, -5);
-      context.moveTo(17, 0);
-      context.lineTo(11, 5);
-      context.stroke();
+      context.translate(sim.odometry.x, sim.odometry.y);
+      context.rotate(sim.odometry.a);
+      context.fillStyle="#132b33";context.strokeStyle="#b9f1ee";context.lineWidth=2.5;
+      context.beginPath();context.arc(0,0,14,0,Math.PI*2);context.fill();context.stroke();
+      context.beginPath();context.moveTo(23,0);context.lineTo(7,-7);context.lineTo(7,7);context.closePath();context.fillStyle="#b9f1ee";context.fill();
+      context.fillStyle="#55d9e3";context.beginPath();context.arc(0,0,3,0,Math.PI*2);context.fill();
       context.restore();
 
       if (engineeringRef.current) {
@@ -433,18 +435,16 @@ export function RobotIntro({initialMode="flight"}:{initialMode?:"flight"|"slam"|
         context.drawImage(edgeCanvas, 744, 363, 134, 80);
         context.fillText(`Pixel processing · ${edgeCount} edge pixels`, 595, 463);
       }
-      context.strokeStyle = "#f3b77b";
-      context.setLineDash([4, 4]);
-      context.beginPath();
-      context.moveTo(truth.x, truth.y);
-      context.lineTo(biasedOdometry.x, biasedOdometry.y);
-      context.stroke();
-      context.setLineDash([]);
-      context.strokeRect(biasedOdometry.x - 5, biasedOdometry.y - 5, 10, 10);
-      context.strokeStyle = "#e5eef5";
-      context.beginPath();
-      context.arc(truth.x, truth.y, 7, 0, Math.PI * 2);
-      context.stroke();
+      // Ground truth and the exaggerated legacy baseline are diagnostics, never the main map.
+      if(engineeringRef.current){
+        context.strokeStyle="#f3b77b";context.setLineDash([4,4]);context.beginPath();
+        context.moveTo(truth.x,truth.y);context.lineTo(biasedOdometry.x,biasedOdometry.y);context.stroke();context.setLineDash([]);
+        context.strokeRect(biasedOdometry.x-5,biasedOdometry.y-5,10,10);
+        context.strokeStyle="#e5eef5";context.beginPath();context.arc(truth.x,truth.y,7,0,Math.PI*2);context.stroke();
+      }
+      context.save();context.fillStyle="#0c171fe8";context.fillRect(10,H-40,scaleBarLength+26,30);
+      context.strokeStyle="#d8e6e5";context.lineWidth=2;context.beginPath();context.moveTo(20,H-20);context.lineTo(20+scaleBarLength,H-20);context.moveTo(20,H-25);context.lineTo(20,H-15);context.moveTo(20+scaleBarLength,H-25);context.lineTo(20+scaleBarLength,H-15);context.stroke();
+      context.fillStyle="#d8e6e5";context.font="13px sans-serif";context.textAlign="center";context.fillText("1 m",20+scaleBarLength/2,H-25);context.restore();
 
       // The final scene uses the separate 3D render loop. The mapping engine has finished.
       if(nextStage===3&&!pending){worker?.terminate();worker=undefined;return;}
@@ -567,12 +567,12 @@ export function RobotIntro({initialMode="flight"}:{initialMode?:"flight"|"slam"|
     />}
     {active && <div className="pg-intro-overlay" data-stage={stage} data-waypoint={stats.waypoint} data-sim-time={stats.simTime.toFixed(2)} data-wall-time={runtime.wallTime.toFixed(2)} data-real-time-factor={runtime.realTimeFactor.toFixed(2)} data-blocked-steps={stats.blocked} data-route-complete={stats.routeComplete} data-exploration={exploring} data-slam-backend={runtime.backend} data-preview-complete={automatic&&stage===3&&stats.routeComplete} role="dialog" aria-labelledby="beyond-map-title" aria-modal="true">
       <div className="pg-intro-top">
-        <div className="pg-chapter-heading"><span className="pg-chapter-kicker">{stage===3?"03 / 03 · MEET THE HUMANOID":"02 / 03 · LOCALIZATION & MAPPING"}</span><h2 id="beyond-map-title">{stage===3?"Welcome to my world":"Understanding the world"}</h2></div>
+        <div className="pg-chapter-heading"><span className="pg-chapter-kicker">{stage===3?"03 / 03 · MEET THE HUMANOID":"02 / 03 · LOCALIZATION & MAPPING"}</span><h2 id="beyond-map-title">{stage===3?"Welcome to my world":"Mapping the unseen"}</h2></div>
         <button ref={slamExit} type="button" className="pg-experience-exit" onClick={finish}>{stage===3?"Continue to portfolio ↗":"Exit SLAM · Continue to portfolio"}</button>
       </div>
       <div className="pg-intro-scene">
         {stage!==3&&<div className="pg-slam-view-window" aria-label={graphicsUnavailable?"3D view unavailable":"Live 3D TurtleBot view"}>{graphicsUnavailable?<p role="status" style={{padding:16,color:"#e2e8f0",lineHeight:1.6}}>3D rendering is unavailable. The 2D SLAM map and navigation remain active.</p>:<span>LIVE 3D · TURTLEBOT / LiDAR</span>}</div>}
-        <div className="pg-live-map"><canvas ref={canvas} width={900} height={500} aria-label="SLAM occupancy map" style={{cursor:goalMode?"crosshair":undefined}} onClick={event=>{
+        <div className="pg-live-map"><span className="pg-map-label">ESTIMATED OCCUPANCY MAP</span><canvas ref={canvas} width={900} height={500} aria-label="SLAM occupancy map" style={{cursor:goalMode?"crosshair":undefined}} onClick={event=>{
           if(!goalMode)return;
           const rect=event.currentTarget.getBoundingClientRect();
           const scale=Math.min(rect.width/W,rect.height/H),left=rect.left+(rect.width-W*scale)/2,top=rect.top+(rect.height-H*scale)/2;
@@ -582,14 +582,14 @@ export function RobotIntro({initialMode="flight"}:{initialMode?:"flight"|"slam"|
           setGoalStatus("Planning from observed map…");
         }}/></div>
         <div className="pg-intro-scan-label"><i />{phases[stage]}</div>
-        {stage!==3&&<p className="pg-slam-view-legend">{graphicsUnavailable?"2D mapping remains available; 3D camera controls do not affect the map.":"Cyan: latest scan rays · amber: measured hits · map: estimated pose and occupancy."}</p>}
+        {stage!==3&&<p className="pg-slam-view-legend">{graphicsUnavailable?"2D mapping remains available. ":""}<span><i className="pg-map-key pg-map-key--unknown"/>Unknown</span><span><i className="pg-map-key pg-map-key--free"/>Observed free</span><span><i className="pg-map-key pg-map-key--occupied"/>Occupied</span><span><i className="pg-map-key pg-map-key--path"/>Estimated path</span><span><i className="pg-map-key pg-map-key--hit"/>LiDAR hit</span></p>}
         {stage===3&&<div className="pg-humanoid-finale">
           <button ref={humanoidTarget} hidden type="button" className="pg-humanoid-enter" onClick={()=>{window.dispatchEvent(new Event("pg-activate-companion"));finish();}} aria-label="Select humanoid to enter portfolio"/>
-          <div className="pg-finale-caption"><p>PANAGIOTA GROSDOULI · ELECTRICAL &amp; COMPUTER ENGINEER</p><strong>From perception to intelligent motion.</strong><span>{graphicsUnavailable?"3D rendering is unavailable. You can still enter the portfolio.":"Select the humanoid or continue below."}</span><div className="pg-finale-actions"><button ref={finaleEnter} type="button" className="pg-finale-primary" onClick={()=>{window.dispatchEvent(new Event("pg-activate-companion"));finish();}} aria-label="Meet Panagiota — enter portfolio">Enter portfolio <span aria-hidden="true">↗</span></button><button type="button" className="pg-finale-audio" onClick={toggleNarration}>{voice?"Stop narration":"Listen to welcome"}</button></div></div>
+          <div className="pg-finale-caption"><p>PANAGIOTA GROSDOULI · ELECTRICAL &amp; COMPUTER ENGINEER</p><strong>Hi, I’m Panagiota’s robotic companion.</strong><span>{graphicsUnavailable?"3D rendering is unavailable. You can still enter the portfolio.":"Explore her journey in robotics, perception and intelligent systems. Select me to enter."}</span><div className="pg-finale-actions"><button ref={finaleEnter} type="button" className="pg-finale-primary" onClick={()=>{window.dispatchEvent(new Event("pg-activate-companion"));finish();}} aria-label="Meet Panagiota — enter portfolio">Enter portfolio <span aria-hidden="true">↗</span></button><button type="button" className="pg-finale-audio" onClick={toggleNarration}>{voice?"Stop narration":"Listen to welcome"}</button></div></div>
         </div>}
       </div>
       {stage!==3&&<div className="pg-intro-bottom">
-        <span>{playbackScale>1?`CINEMATIC PREVIEW · ${playbackScale}× SIMULATION TIME`:"RESEARCH SIMULATION · 1×"} · {stats.simTime.toFixed(1)} sim s · SYNTHETIC 2D SLAM · {aerialPriorCells} aerial prior cells · {stats.scans} scans · {stats.cells} observed cells · {exploring?"frontier exploration":`${stats.waypoint}/${route.length-1} waypoints`}</span>
+        <span className="pg-slam-status"><span className="pg-slam-status-title">SYNTHETIC 2D SLAM · {playbackScale}× simulation time</span><span className="pg-slam-progress-track" aria-hidden="true"><i style={{width:`${Math.min(100,100*stats.waypoint/(route.length-1))}%`}}/></span><span>{exploring?"Frontier exploration":`${stats.waypoint}/${route.length-1} waypoints`} · {stats.scans} scans · {stats.cells} observed cells</span><small>{stats.simTime.toFixed(1)} simulated seconds · {aerialPriorCells} aerial prior cells</small></span>
         <div>
           <button type="button" onClick={() => {  setAutomatic(false); engineeringRef.current = !engineeringRef.current; doneAtRef.current = 0; setEngineering(engineeringRef.current); }} aria-expanded={engineering}>{engineering ? "Hide engineering details" : "Engineering details"}</button>
           {(!automatic||engineering)&&<button type="button" aria-pressed={enhancedGraphics} onClick={()=>{const enabled=!enhancedGraphics;setEnhancedGraphics(enabled);window.dispatchEvent(new CustomEvent("pg-cinematic-graphics",{detail:{enabled}}));}}>{enhancedGraphics?"Balanced graphics":"Cinematic graphics"}</button>}
