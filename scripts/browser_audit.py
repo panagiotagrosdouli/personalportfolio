@@ -637,11 +637,11 @@ def main() -> int:
                         f"{len(rotor_samples)} samples, {len(rotor_phases)} phases, peak {rotor_peak:.1f} rad/s"
                     )
                 if final.get("previewComplete") != "true" or final.get("blockedSteps") != "0":
-                    failures.append(f"cinematic [preview] short autonomous mapping demonstration did not finish safely: {final}")
+                    failures.append(f"cinematic [preview] full autonomous mapping demonstration did not finish safely: {final}")
                 sim_time = float(final.get("simTime", "0"))
                 performance["courtyard_simulated_seconds"] = sim_time
-                if not 10 <= sim_time <= 14:
-                    failures.append(f"cinematic [simulation duration] preview took {sim_time:.1f}s")
+                if not 14 <= sim_time <= 25:
+                    failures.append(f"cinematic [simulation duration] full route took {sim_time:.1f}s")
                 # The automatic first-visit tour wall time includes reference-dialog
                 # inspection and software-rendered CI. Keep the simulated-time
                 # bound above and the bounded checkpoint waits as correctness gates.\n                # Full-loop safety remains independently checked by slamFullRoute.test.ts.
