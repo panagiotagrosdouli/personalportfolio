@@ -31,7 +31,7 @@ import {createRotorAudio,type RotorAudio} from "@/lib/rotorAudio";
 import {createAerialSensors,createAerialEstimator,sampleAerialSensors,advanceAerialEstimator,estimatedReturn,updateAerialVisualVelocity,type AerialSensors,type AerialEstimator} from "@/lib/aerialLocalization";
 
 import { createRangeNoise, campusWind, AERIAL_SENSOR_RANGE, createRotorMotorState, stepRotorMotor, createQuadrotorDynamicsState, stepQuadrotorDynamics, SURVEY_GENTLE_CRUISE, totalTilt } from "@/lib/dronePhysics";
-import {simulationElapsed} from "@/lib/experienceTiming";
+import {boundedSurveyElapsed} from "@/lib/experienceTiming";
 import { SLAM_BEAM_COUNT, walls, lawns, mapToScene, sceneToMap, routeIntersectsFootprint, aerialGroundPrior, createCampusEvidence, recordCampusReturn, type CampusEvidence, type Beam, type Pose } from "@/lib/portfolioSlam";
 
 type RotorPart={node:THREE.Object3D;axis:"y"|"z";direction:number;motor:ReturnType<typeof createRotorMotorState>;blur:THREE.Mesh; blades:THREE.Mesh[]; bladeMaterials:THREE.Material[]};
@@ -1649,7 +1649,7 @@ export function CampusFlight({
       const dt = Math.min(0.20, frameMs / 1000);
       // Automatic survey uses elapsed time with bounded 60 Hz substeps.
       // Keep manual physics and camera damping on their existing short timestep.
-      const surveyDt = simulationElapsed(dt,pilotRef.current?1:timeScaleRef.current);
+      const surveyDt = boundedSurveyElapsed(dt,pilotRef.current?1:timeScaleRef.current);
       const cameraDt=Math.min(.20,frameMs/1000);
       if (frameMs > 50) slowFrames += 1; else slowFrames = Math.max(0, slowFrames - 1);
       if (!reducedResolution && slowFrames >= 3) {
@@ -1687,7 +1687,7 @@ export function CampusFlight({
           start=now;drone.visible=true;element.dataset.droneReady="true";
         }
         if (start && motionAllowed && !pilotRef.current && !referenceDialog.current?.open) {
-          if (lastFlightFrame) flightElapsed += simulationElapsed(Math.min(200,Math.max(0, now - lastFlightFrame))/1000,pilotRef.current?1:timeScaleRef.current)*1000;
+          if (lastFlightFrame) flightElapsed += boundedSurveyElapsed(Math.max(0, now - lastFlightFrame)/1000,pilotRef.current?1:timeScaleRef.current)*1000;
           lastFlightFrame = now;
         }else lastFlightFrame=0;
         // Continuous, monotonic narrative progress, rather than discrete waypoint jumps.
@@ -2146,7 +2146,10 @@ export function CampusFlight({
         onboardActive=false;
         // Follow takeoff, then track the nearest facade from outside the flight lap.
         // Never pull back to a high aerial overview in automatic mode.
-        const blend=mappedReady?THREE.MathUtils.smootherstep(drone.position.y,1.2,5.5):0;
+        // Keep exterior tracking through descent, avoiding a camera swing at touchdown.
+        const altitudeBlend=THREE.MathUtils.smootherstep(drone.position.y,1.2,5.5);
+        const landingBlend=THREE.MathUtils.smootherstep(progress,.85,.94);
+        const blend=mappedReady?Math.max(altitudeBlend,landingBlend):0;
         const opening=1-THREE.MathUtils.smootherstep(progress,.025,.13);
         // Chase from the actual direction of travel. During vertical segments retain the last heading.
         if(Math.hypot(surveyVelocity.x,surveyVelocity.z)>.4){
@@ -2459,7 +2462,7 @@ export function CampusFlight({
         element.dataset.gpuGeometries=String(renderer.info.memory.geometries);
         element.dataset.gpuTextures=String(renderer.info.memory.textures);
       }
-      if (introMode.current && !pilotRef.current && surveyIndex >= surveyRoute.length && !completed && (!mappedReady||(landed&&now-touchdownTime>=400))) { completed = true; finish.current(landed?aerialGroundPrior(pointPositions,pointCount):undefined,landed?campusEvidence:undefined); }
+      if (introMode.current && !pilotRef.current && surveyIndex >= surveyRoute.length && !completed && (!mappedReady||(landed&&now-touchdownTime>=850))) { completed = true; finish.current(landed?aerialGroundPrior(pointPositions,pointCount):undefined,landed?campusEvidence:undefined); }
       if (document.visibilityState === "visible" && (motionAllowed || !modelReady)) frame = requestAnimationFrame(draw);
     };
 
@@ -2533,6 +2536,7 @@ export function CampusFlight({
   return (
     <div
       className={enabled ? (intro ? "pg-campus-flight" : "pg-campus-flight--story") : "pg-campus-flight--idle"}
+      data-presentation={timeScale>1&&!pilot?"preview":"research"} data-controls-open={showFlightControls}
       role={intro?"dialog":undefined} aria-modal={intro?true:undefined} aria-label={intro?"Aerial perception simulation":undefined}
       aria-hidden={intro ? "false" : "true"}
     >

@@ -526,7 +526,7 @@ export function RobotIntro({initialMode="flight"}:{initialMode?:"flight"|"slam"|
 
   return <>
     {flight && <div className="pg-opening-cover" role="dialog" aria-modal="true" aria-label="Preparing campus flight">
-      <div className="pg-campus-caption"><span>01 / THE BEGINNING</span><strong>Every journey begins somewhere.</strong><p>Mine began at Democritus University of Thrace (DUTH), where I studied Electrical and Computer Engineering at the Kimmeria campus in Xanthi.</p><small>Preparing the interactive campus reconstruction…</small></div>
+      <div className="pg-campus-caption"><span>01 / THE BEGINNING</span><strong>Where curiosity became engineering.</strong><p>My journey began at Democritus University of Thrace (DUTH), where I studied Electrical and Computer Engineering in Xanthi.</p><small>Preparing the interactive campus reconstruction…</small></div>
       <button autoFocus type="button" className="pg-loading-skip" onClick={finish}>Skip to portfolio ↗</button>
     </div>}
     {(flight || active) && <CampusFlight
@@ -547,7 +547,7 @@ export function RobotIntro({initialMode="flight"}:{initialMode?:"flight"|"slam"|
       onSkip={finish}
       onUnavailable={()=>setGraphicsUnavailable(true)}
     />}
-    {active && <div className="pg-intro-overlay" data-stage={stage} data-campus-survey={mappedSurvey?"osm-468190902":"unavailable"} data-map-completed={completing} data-waypoint={stats.waypoint} data-sim-time={stats.simTime.toFixed(2)} data-wall-time={runtime.wallTime.toFixed(2)} data-real-time-factor={runtime.realTimeFactor.toFixed(2)} data-blocked-steps={stats.blocked} data-route-complete={stats.routeComplete} data-exploration={exploring} data-slam-backend={runtime.backend} data-preview-complete={automatic&&stage===3&&stats.routeComplete} role="dialog" aria-labelledby="beyond-map-title" aria-modal="true">
+    {active && <div className="pg-intro-overlay" data-presentation={automatic&&!engineering?"preview":"research"} data-stage={stage} data-campus-survey={mappedSurvey?"osm-468190902":"unavailable"} data-map-completed={completing} data-waypoint={stats.waypoint} data-sim-time={stats.simTime.toFixed(2)} data-wall-time={runtime.wallTime.toFixed(2)} data-real-time-factor={runtime.realTimeFactor.toFixed(2)} data-blocked-steps={stats.blocked} data-route-complete={stats.routeComplete} data-exploration={exploring} data-slam-backend={runtime.backend} data-preview-complete={automatic&&stage===3&&stats.routeComplete} role="dialog" aria-labelledby="beyond-map-title" aria-modal="true">
       <div className="pg-intro-top">
         <div className="pg-chapter-heading"><span className="pg-chapter-kicker">{stage===3?"03 / 03 · WELCOME":"02 / 03 · LOCALIZATION & MAPPING"}</span><h2 id="beyond-map-title">{stage===3?"Welcome":mappedSurvey?"Mapping the DUTH campus":"Mapping the unseen"}</h2></div>
         {stage!==3&&<button ref={slamExit} type="button" className="pg-experience-exit" onClick={finish}>Exit SLAM · Continue to portfolio</button>}
@@ -568,7 +568,7 @@ export function RobotIntro({initialMode="flight"}:{initialMode?:"flight"|"slam"|
         <div className="pg-intro-scan-label" role="status"><i />{completing?"Local map completed":phases[stage]}</div>
         {stage!==3&&<p className="pg-slam-view-legend">{graphicsUnavailable?"2D mapping remains available. ":""}<span><i className="pg-map-key pg-map-key--unknown"/>Unknown</span><span><i className="pg-map-key pg-map-key--free"/>Observed free</span><span><i className="pg-map-key pg-map-key--occupied"/>Occupied</span><span><i className="pg-map-key pg-map-key--path"/>Estimated path</span><span><i className="pg-map-key pg-map-key--pose"/>Current pose</span><span><i className="pg-map-key pg-map-key--hit"/>LiDAR hit</span></p>}
         {stage===3&&<div className="pg-humanoid-finale">
-          <div className="pg-finale-caption"><strong>Welcome to my portfolio.</strong><span>Opening the homepage…</span><button ref={finaleEnter} type="button" onClick={finish}>Continue now ↗</button></div>
+          <div className="pg-finale-caption"><strong>Panagiota Grosdouli</strong><span>Electrical &amp; Computer Engineer · From perception to intelligent motion.</span><button ref={finaleEnter} type="button" onClick={finish}>Continue now ↗</button></div>
         </div>}
       </div>
       {stage!==3&&<div className="pg-intro-bottom">

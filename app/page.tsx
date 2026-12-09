@@ -39,7 +39,7 @@ export default function Home() {
               <a href="https://github.com/panagiotagrosdouli" target="_blank" rel="noopener noreferrer">GitHub ↗</a>
               <Link prefetch={false} href="/contact">Contact ↗</Link>
             </div>
-            <div className="pg-experience-choice"><div><p className="clean-label">CAMPUS SIMULATION</p><p>A short introduction inspired by my engineering studies.</p></div><WorldLaunch /></div>
+            <div className="pg-experience-choice"><div><p className="clean-label">FROM PERCEPTION TO INTELLIGENT MOTION</p><p>One simulated mission: aerial survey, ground mapping and the engineering journey behind them.</p></div><WorldLaunch /></div>
           </div>
           <div className="pg-hero-media">
           

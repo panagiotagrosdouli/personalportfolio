@@ -858,3 +858,24 @@ body:has(.pg-intro-overlay) .pg-skip-link{visibility:hidden}
 .pg-intro-overlay[data-stage="3"] .pg-finale-caption{width:min(90vw,360px);padding:10px 16px;background:#172a31e8;border-radius:8px}
 .pg-intro-overlay[data-stage="3"] .pg-finale-caption button{font-weight:600;min-height:44px}
 @media(max-height:520px){.pg-intro-overlay[data-stage="3"] .pg-finale-caption{width:min(36vw,280px)}}
+
+
+/* One mission: restrained presentation, shared typography, technical controls on demand. */
+.pg-campus-flight[data-presentation="preview"][data-controls-open="false"] .pg-flight-hud{display:none}
+.pg-campus-flight[data-presentation="preview"] .pg-campus-caption{max-width:min(100%,650px);gap:7px}
+.pg-campus-flight[data-presentation="preview"] .pg-campus-caption>strong{font-family:var(--font-inter),Arial,sans-serif;font-size:clamp(23px,3vw,39px);font-weight:550}
+.pg-campus-flight[data-presentation="preview"] .pg-campus-caption>p{max-width:48ch}
+.pg-campus-flight[data-presentation="preview"] .pg-flight-progress{width:min(100%,320px)}
+.clean-portfolio .pg-intro-overlay[data-presentation="preview"] .pg-intro-top{border:0;box-shadow:none;background:transparent}
+.clean-portfolio .pg-intro-overlay[data-presentation="preview"] .pg-intro-top h2{font-weight:550;letter-spacing:-.025em}
+.clean-portfolio .pg-intro-overlay[data-presentation="preview"] .pg-intro-bottom .pg-slam-status small{display:none}
+.clean-portfolio .pg-intro-overlay[data-presentation="preview"] .pg-intro-bottom .pg-slam-status-title{letter-spacing:.04em}
+.clean-portfolio .pg-intro-overlay[data-stage="3"] .pg-finale-caption{width:min(92vw,450px);border:0;border-radius:4px;box-shadow:none;background:#101b22eb;text-align:left;justify-items:start;padding:14px 20px}
+.clean-portfolio .pg-intro-overlay[data-stage="3"] .pg-finale-caption strong{font-family:var(--font-inter),Arial,sans-serif;font-size:clamp(18px,2.4vw,27px);letter-spacing:-.025em}
+.clean-portfolio .pg-intro-overlay[data-stage="3"] .pg-finale-caption button{justify-self:start;text-underline-offset:4px}
+@media(min-width:761px){.clean-portfolio .pg-intro-overlay[data-stage="3"] .pg-finale-caption{left:clamp(20px,4vw,56px);transform:none;bottom:clamp(18px,4vh,40px)}}
+@media(max-height:520px){.clean-portfolio .pg-intro-overlay[data-stage="3"] .pg-finale-caption{width:min(36vw,300px);padding:8px 12px}}
+@media(prefers-reduced-motion:no-preference){
+ @keyframes pg-mission-reveal{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+ html[data-welcome-handoff="greeting-complete"] .pg-signature-home:not(:has(.pg-intro-overlay,.pg-campus-flight))>#main-content{animation:pg-mission-reveal .55s ease-out both}
+}

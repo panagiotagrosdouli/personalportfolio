@@ -352,7 +352,7 @@ def main() -> int:
                 controls.wait_for_function("() => document.documentElement.dataset.cinematicAutoStarted === 'true'", timeout=10000)
                 # First visit launches the accelerated tour without a click.
                 controls.locator(".pg-campus-flight .pg-flight-skip").wait_for(state="visible", timeout=25000)
-                controls.wait_for_function("() => document.querySelector('.pg-campus-render')?.dataset.simulationTimeScale === '3.5'", timeout=25000)
+                controls.wait_for_function("() => document.querySelector('.pg-campus-render')?.dataset.simulationTimeScale === '2'", timeout=25000)
                 controls.locator(".pg-campus-flight .pg-campus-caption p").wait_for(state="visible", timeout=10000)
                 controls.wait_for_function("() => document.querySelector('.pg-campus-render')?.dataset.storyScene === 'takeoff'", timeout=25000)
                 controls.locator(".pg-campus-flight .pg-flight-skip").evaluate("el => el.click()")

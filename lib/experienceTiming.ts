@@ -1,10 +1,17 @@
-export const CINEMATIC_PREVIEW_TIME_SCALE=3.5;
+export const CINEMATIC_PREVIEW_TIME_SCALE=2;
 
 /** Scale simulated elapsed time while leaving each physics integrator's fixed step unchanged. */
 export function simulationElapsed(wallElapsedSeconds:number,timeScale:number){
  const elapsed=Number.isFinite(wallElapsedSeconds)?Math.max(0,wallElapsedSeconds):0;
  const scale=Number.isFinite(timeScale)?Math.max(0,timeScale):1;
  return elapsed*scale;
+}
+
+/** Bound simulated translation between rendered survey frames, even in accelerated playback.
+ * The flight controller still integrates at its fixed physics timestep.
+ * Under rendering load the presentation slows rather than jumping ahead. */
+export function boundedSurveyElapsed(wallElapsedSeconds:number,timeScale:number){
+ return Math.min(.2,simulationElapsed(wallElapsedSeconds,timeScale));
 }
 
 /** Slow the presentation clock under load; never discard previously accepted work. */
