@@ -164,7 +164,7 @@ def main() -> int:
                         if "rosie 600" in page.locator("body").inner_text().lower():
                             failures.append(f"{route} [{width}] removed Rosie 600 visualization remains in rendered content")
                         if route == "/research/":
-                            projects = page.locator("section.clean-section h2").all_text_contents()
+                            projects = page.locator("section.pg-research-study h2").all_text_contents()
                             if projects != ["Trajectory Prediction of Vulnerable Road Users at Smart Intersections for Road Safety and Autonomous Driving Applications"]:
                                 failures.append(f"{route} [{width}] expected only the diploma thesis, found {projects}")
                         scroll_width = page.evaluate("document.documentElement.scrollWidth")
@@ -184,6 +184,18 @@ def main() -> int:
                         if status != 200: failures.append(f"{route} [{width}] HTTP {status}")
                         if h1 != 1: failures.append(f"{route} [{width}] expected one h1, got {h1}")
                         if not title: failures.append(f"{route} [{width}] missing document title")
+                        description = page.locator('meta[name="description"]').first.get_attribute("content") if page.locator('meta[name="description"]').count() else None
+                        if not description or not description.strip():
+                            failures.append(f"{route} [{width}] missing search description")
+                        language = page.locator("html").get_attribute("lang")
+                        if not language:
+                            failures.append(f"{route} [{width}] missing document language")
+                        if route == "/research/":
+                            if page.locator("#research-directions").count() != 1:
+                                failures.append(f"{route} [{width}] research directions missing")
+                        if route == "/":
+                            if page.locator(".pg-evidence-strip dd").count() != 3:
+                                failures.append(f"{route} [{width}] academic evidence strip missing")
                         if scroll_width > viewport_width + 3: failures.append(f"{route} [{width}] horizontal overflow: {scroll_width} > {viewport_width}")
                         if broken_images: failures.append(f"{route} [{width}] image load failures: {broken_images[:3]}")
                         if errors: failures.append(f"{route} [{width}] JavaScript errors: {errors[:2]}")
