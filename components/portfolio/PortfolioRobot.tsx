@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import {retrievePortfolioTopic,localizedTopic,topics,quickGuideTopics,type GuideLanguage} from "@/lib/portfolioGuide";
+import {type retrievePortfolioTopic,resolveGuideQuestion,guideDetail,localizedTopic,topics,quickGuideTopics,type GuideLanguage} from "@/lib/portfolioGuide";
 import * as THREE from "three";
 import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
 import {createAndroid,animateAndroid,resetAndroidMotion,type AndroidGesture} from "@/lib/androidModel";
@@ -46,16 +46,32 @@ export function PortfolioRobot({initialGuide=false}:{initialGuide?:boolean}) {
   const [question,setQuestion]=useState("");
   const [answer,setAnswer]=useState<ReturnType<typeof retrievePortfolioTopic>|undefined>(undefined);
   const [voice, setVoice] = useState(false);
+  const [replyKind,setReplyKind]=useState<ReturnType<typeof resolveGuideQuestion>["kind"]>("topic");
+  const previousTopic=useRef<ReturnType<typeof retrievePortfolioTopic>>(null);
   const guideButton = useRef<HTMLButtonElement>(null);
   const closeButton = useRef<HTMLButtonElement>(null);
   useEffect(() => { if (guide) closeButton.current?.focus({preventScroll:true}); }, [guide]);
   const messageTopics=["About Panagiota","Education","Diploma thesis","Industry experience","Research interests","Contact"] as const;
   const messages=messageTopics.map(title=>localizedTopic(topics.find(topic=>topic.title===title)!,language));
   const localizedAnswer=answer?localizedTopic(answer,language):null;
+  const responseBody=replyKind==="greeting"?text("Hello! I can help you explore Panagiota’s studies, thesis, experience and research. What would you like to know?","Γεια σου! Μπορώ να σε βοηθήσω να γνωρίσεις τις σπουδές, τη διπλωματική, την εμπειρία και την έρευνα της Παναγιώτας. Τι θα ήθελες να μάθεις;"):
+    replyKind==="identity"?text("I am an interactive guide to this portfolio. I can explain the documented work and help you find the relevant pages.","Είμαι ένας διαδραστικός οδηγός του portfolio. Μπορώ να εξηγήσω την τεκμηριωμένη δουλειά και να σε οδηγήσω στις σχετικές σελίδες."):
+    replyKind==="code"?text("I can explain the methodology and point you to the relevant portfolio page, but I do not generate or reproduce source code.","Μπορώ να εξηγήσω τη μεθοδολογία και να σε οδηγήσω στη σχετική σελίδα, αλλά δεν παράγω ή εμφανίζω πηγαίο κώδικα."):
+    replyKind==="detail"&&answer?guideDetail(answer,language):
+    localizedAnswer?.body??(answer===null?text("I don't have documented information about that. Try asking about the thesis, education, robotics or experience.","Δεν έχω τεκμηριωμένες πληροφορίες για αυτό. Δοκίμασε μια ερώτηση για τη διπλωματική, τις σπουδές, τη ρομποτική ή την εμπειρία."):messages[message].body);
+  const responseTitle=replyKind==="greeting"||replyKind==="identity"?text("Welcome","Καλώς ήρθες"):replyKind==="code"?text("Methodology and sources","Μεθοδολογία και πηγές"):replyKind==="unknown"?text("Let's find the right topic","Ας βρούμε το κατάλληλο θέμα"):localizedAnswer?.title??messages[message].title;
+  function submitQuestion(){
+    stopVoice();
+    const reply=resolveGuideQuestion(question,previousTopic.current);
+    setReplyKind(reply.kind);setAnswer(reply.topic);
+    if(reply.topic)previousTopic.current=reply.topic;
+    setQuestion("");
+    requestAction(reply.kind==="greeting"?"wave":reply.kind==="detail"||reply.kind==="topic"?"explain":"nod");
+  }
   useEffect(()=>{visionRef.current=vision;requestStaticFrame.current();},[vision]);
   function selectTopic(title:string){
     stopVoice();const match=topics.find(topic=>topic.title===title);
-    setAnswer(match);setQuestion("");requestAction("nod");
+    setAnswer(match);setReplyKind("topic");previousTopic.current=match??null;setQuestion("");requestAction("explain");
   }
   function changeLanguage(next:GuideLanguage){stopVoice();setLanguage(next);setSpeechStatus("");}
   function stopVoice() {
@@ -79,7 +95,7 @@ export function PortfolioRobot({initialGuide=false}:{initialGuide?:boolean}) {
     if (!("speechSynthesis" in window)) {setSpeechStatus(text("Speech is unavailable in this browser.","Η ομιλία δεν υποστηρίζεται από τον browser."));return;}
     if (voice) { stopVoice(); return; }
     window.speechSynthesis.cancel();
-    const messageText=localizedAnswer?.body??messages[message].body;
+    const messageText=responseBody;
     speechWord.current={word:"",at:-Infinity};
     const utterance = new SpeechSynthesisUtterance(messageText);
     utterance.lang = language==="el"?"el-GR":"en-US";
@@ -339,29 +355,29 @@ export function PortfolioRobot({initialGuide=false}:{initialGuide?:boolean}) {
     <div className="pg-robot-companion" role="button" tabIndex={0} style={{ cursor: "pointer", pointerEvents: "auto" }} aria-label={text("Interactive robot companion. Activate to meet Panagiota.","Διαδραστικός οδηγός ρομπότ. Ενεργοποίηση για να γνωρίσεις την Παναγιώτα.")} aria-expanded={guide} onClick={openGuide} onKeyDown={(event) => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); openGuide(); } }}>
       <div ref={host} className="pg-robot-canvas" aria-hidden="true" />
       {unavailable && <div className="pg-robot-fallback">
-        <span className="pg-android-fallback-label">PG / PORTFOLIO GUIDE</span>
+        <span className="pg-android-fallback-label">PORTFOLIO GUIDE</span>
 
         <span>Interactive 3D is unavailable in this browser.</span>
       </div>}
     </div>
     <aside className="pg-guide pg-companion-guide" aria-label="Portfolio profile guide" onKeyDown={(event) => { if (event.key === "Escape" && guide) closeGuide(); }}>
-      <div className="pg-android-intro"><span>PG-01 / PERSONAL ROBOTIC INTELLIGENCE</span><strong>{text("Meet your research guide.","Γνώρισε τον ερευνητικό οδηγό σου.")}</strong><p>{text("Discover Panagiota’s work, research and engineering journey.","Ανακάλυψε τη δουλειά και την ερευνητική πορεία της Παναγιώτας.")}</p></div>
+      <div className="pg-android-intro"><span>{text("INTERACTIVE PORTFOLIO","ΔΙΑΔΡΑΣΤΙΚΟ PORTFOLIO")}</span><strong>{text("Explore my work.","Γνώρισε τη δουλειά μου.")}</strong><p>{text("Discover Panagiota’s work, research and engineering journey.","Ανακάλυψε τη δουλειά και την ερευνητική πορεία της Παναγιώτας.")}</p></div>
       {guide && <section id="pg-companion-guide-panel" className="pg-guide-panel" aria-labelledby="pg-guide-title" lang={language}>
-        <div className="pg-guide-head"><span>PG-01 / {text("PROFILE GUIDE","ΟΔΗΓΟΣ PROFILE")}</span><button ref={closeButton} type="button" onClick={closeGuide} aria-label={text("Close guide","Κλείσιμο οδηγού")}>×</button></div>
+        <div className="pg-guide-head"><span>{text("PORTFOLIO GUIDE","ΟΔΗΓΟΣ PORTFOLIO")}</span><button ref={closeButton} type="button" onClick={closeGuide} aria-label={text("Close guide","Κλείσιμο οδηγού")}>×</button></div>
         <div className="pg-robot-languages" aria-label={text("Language","Γλώσσα")}><button type="button" aria-pressed={language==="en"} onClick={()=>changeLanguage("en")}>EN</button><button type="button" aria-pressed={language==="el"} onClick={()=>changeLanguage("el")}>ΕΛ</button></div>
-        <strong id="pg-guide-title">{localizedAnswer?.title??messages[message].title}</strong>
-        <p aria-live="polite">{localizedAnswer?.body??(answer===null?text("I could not match that question. Try a topic below.","Δεν βρέθηκε αντίστοιχη απάντηση. Δοκίμασε ένα θέμα παρακάτω."):messages[message].body)}</p>
+        <strong id="pg-guide-title">{responseTitle}</strong>
+        <p aria-live="polite">{responseBody}</p>
         {localizedAnswer&&<Link className="clean-link" href={localizedAnswer.href} onClick={stopVoice}>{text("Explore source","Δες την πηγή")} ↗</Link>}
         <div className="pg-robot-topics" aria-label={text("Suggested topics","Προτεινόμενα θέματα")}>{quickGuideTopics.map(title=>{const topic=topics.find(t=>t.title===title)!;return <button key={title} type="button" aria-pressed={answer?.title===title} onClick={()=>selectTopic(title)}>{localizedTopic(topic,language).title}</button>;})}</div>
-        <form className="pg-guide-search" onSubmit={event=>{event.preventDefault();stopVoice();setAnswer(retrievePortfolioTopic(question));requestAction("nod");}}>
+        <form className="pg-guide-search" onSubmit={event=>{event.preventDefault();submitQuestion();}}>
           <label htmlFor="pg-guide-question">{text("Ask about my work","Ρώτησε για τη δουλειά μου")}</label><input id="pg-guide-question" value={question} onChange={event=>setQuestion(event.target.value)} placeholder={text("Thesis, CV, SLAM, experience…","Διπλωματική, CV, SLAM, εμπειρία…")} maxLength={240} required/><button type="submit">{text("Ask","Ρώτησε")} ↗</button>
         </form>
         <div className="pg-guide-actions">
-          <button type="button" onClick={()=>{stopVoice();setAnswer(undefined);setMessage(n=>(n+1)%messages.length);requestAction("nod");}}>{text("Next","Επόμενο")} ↗</button>
-          <button type="button" onClick={listen} disabled={answer===null}>{voice?text("Stop voice","Διακοπή"):text("Listen","Άκουσε")}</button>
+          <button type="button" onClick={()=>{stopVoice();setAnswer(undefined);setReplyKind("topic");setMessage(n=>(n+1)%messages.length);requestAction("nod");}}>{text("Next","Επόμενο")} ↗</button>
+          <button type="button" onClick={listen} disabled={replyKind==="unknown"}>{voice?text("Stop voice","Διακοπή"):text("Listen","Άκουσε")}</button>
         </div>
         {speechStatus&&<p role="status">{speechStatus}</p>}
-        <small>{text("Local documented portfolio guide · no generative AI or microphone.","Τοπικός τεκμηριωμένος οδηγός · χωρίς παραγωγική AI ή μικρόφωνο.")}</small>
+        <small>{text("Answers based on documented portfolio information.","Απαντήσεις βάσει των τεκμηριωμένων πληροφοριών του portfolio.")}</small>
       </section>}
       <details className="pg-robot-actions"><summary>{text("Robot demonstrations","Επιδείξεις ρομπότ")}</summary><div className="pg-robot-topics">
         <button type="button" onClick={()=>requestAction("wave")}>{text("Wave","Χαιρετισμός")}</button>
