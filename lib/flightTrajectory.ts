@@ -1,0 +1,61 @@
+import type {FlightVector} from "./dronePhysics";
+import {timedSurveySpeed,SURVEY_CORNER_SPEED,SURVEY_MAX_SPEED,SURVEY_MAX_VERTICAL_SPEED,SURVEY_LANDING_SPEED} from "./timedSurvey";
+const difference=(a:FlightVector,b:FlightVector)=>({x:a.x-b.x,y:a.y-b.y,z:a.z-b.z});
+const length=(v:FlightVector)=>Math.hypot(v.x,v.y,v.z);
+const scale=(v:FlightVector,k:number)=>({x:v.x*k,y:v.y*k,z:v.z*k});
+const sum=(a:FlightVector,b:FlightVector)=>({x:a.x+b.x,y:a.y+b.y,z:a.z+b.z});
+const unit=(v:FlightVector)=>scale(v,1/Math.max(1e-9,length(v)));
+const dot=(a:FlightVector,b:FlightVector)=>a.x*b.x+a.y*b.y+a.z*b.z;
+const clamp=(v:number,lo:number,hi:number)=>Math.max(lo,Math.min(hi,v));
+export function minimumJerkProgress(elapsed:number,duration:number){
+ const t=clamp(elapsed/Math.max(1e-6,duration),0,1);
+ return {position:t*t*t*(10+t*(-15+6*t)),velocity:30*t*t*(1-t)*(1-t)/duration,acceleration:60*t*(1-t)*(1-2*t)/(duration*duration)};
+}
+export type SurveyGuidance={index:number;legElapsed:number;legOrigin:FlightVector|null;legDuration:number};
+export function createSurveyGuidance(index=1):SurveyGuidance{return {index,legElapsed:0,legOrigin:null,legDuration:0};}
+export function resetSurveyLeg(state:SurveyGuidance,index=state.index){state.index=index;state.legElapsed=0;state.legOrigin=null;state.legDuration=0;}
+/** Position/velocity reference for a bounded survey. Vertical stages use
+ * zero endpoint velocity and acceleration quintics. Cruise steers along
+ * a short continuous look-ahead on the rounded polyline. */
+export function surveyGuidance(state:SurveyGuidance,route:readonly FlightVector[],position:FlightVector,velocity:FlightVector,yaw:number,cruise:number,dt:number){
+ const zero={x:0,y:0,z:0};
+ for(let attempt=0;attempt<2;attempt++){
+  if(state.index>=route.length)return {velocityTarget:zero,accelerationFeedforward:zero,yawTarget:yaw};
+  const i=state.index,waypoint=route[i],previous=route[i-1],next=route[i+1];
+  const leg=difference(waypoint,previous),delta=difference(waypoint,position),distance=length(delta);
+  const vertical=Math.abs(leg.y)>1&&Math.hypot(leg.x,leg.z)<.5;
+  const gate=!next||Math.abs(leg.y)>1||Math.abs(next.y-waypoint.y)>1;
+  const reversal=next&&dot(unit(leg),unit(difference(next,waypoint)))<.35;
+  const blend=!gate&&!reversal;
+  if(vertical){
+   if(!state.legOrigin){state.legOrigin={...position};const d=length(difference(waypoint,state.legOrigin));
+    const maxSpeed=i===route.length-1?SURVEY_LANDING_SPEED:SURVEY_MAX_VERTICAL_SPEED;
+    state.legDuration=Math.max(2,1.875*d/maxSpeed,Math.sqrt(5.78*d/2.5),Math.cbrt(60*d/8));
+   }
+   state.legElapsed+=dt;
+   if(state.legElapsed>=state.legDuration&&distance<.28&&length(velocity)<.45){resetSurveyLeg(state,i+1);continue;}
+   const q=minimumJerkProgress(state.legElapsed,state.legDuration),span=difference(waypoint,state.legOrigin);
+   const target=sum(state.legOrigin,scale(span,q.position)),feedback=scale(difference(target,position),1.6);
+   const desired=sum(scale(span,q.velocity),feedback);
+   return {velocityTarget:{x:clamp(desired.x,-1.5,1.5),y:clamp(desired.y,-SURVEY_MAX_VERTICAL_SPEED,SURVEY_MAX_VERTICAL_SPEED),z:clamp(desired.z,-1.5,1.5)},accelerationFeedforward:scale(span,q.acceleration),yawTarget:yaw};
+  }
+  const along=dot(difference(position,previous),unit(leg)),cross=length(difference(difference(position,previous),scale(unit(leg),along)));
+  if((blend&&(distance<1.6||(along>=length(leg)&&cross<2.8)))||(!blend&&distance<.32&&length(velocity)<.65)){resetSurveyLeg(state,i+1);continue;}
+  let remaining=distance,cornerDistance=Infinity;
+  for(let j=i;j<route.length-2;j++){
+   const l=length(difference(route[j+1],route[j]));if(l<5&&cornerDistance===Infinity)cornerDistance=remaining;remaining+=l;
+  }
+  if(distance<6&&length(leg)<5)cornerDistance=0;
+  if(!blend)remaining=distance;
+  const speed=Math.min(SURVEY_MAX_SPEED,timedSurveySpeed(distance,Math.abs(unit(delta).y),remaining,Math.min(cruise,8),i===route.length-1,cornerDistance),!blend?distance*1.35:Infinity);
+  let aim=delta;
+  if(blend&&next&&distance<Math.max(2.4,length(velocity)*.5)){
+   const t=clamp((Math.max(2.4,length(velocity)*.5)-distance)/Math.max(2.4,length(velocity)*.5),0,1);
+   aim=sum(delta,scale(unit(difference(next,waypoint)),t*Math.min(2.4,SURVEY_CORNER_SPEED*.6)));
+  }
+  const target=scale(unit(aim),speed);
+  const yawTarget=Math.hypot(target.x,target.z)>.15?Math.atan2(-target.x,-target.z):yaw;
+  return {velocityTarget:target,accelerationFeedforward:zero,yawTarget};
+ }
+ return {velocityTarget:zero,accelerationFeedforward:zero,yawTarget:yaw};
+}
