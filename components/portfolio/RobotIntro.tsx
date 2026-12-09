@@ -8,6 +8,7 @@ import {retrievePortfolioTopic} from "@/lib/portfolioGuide";
 import {planKnownPath,followKnownPath,planFrontier,type Goal,type FrontierPlan} from "@/lib/slamNavigation";
 import {uncertaintyEllipse} from "@/lib/slamFusion";
 import type {SimulationBatch,SlamWorkerRequest,SlamWorkerResponse} from "@/lib/slamWorkerProtocol";
+import {CINEMATIC_PREVIEW_TIME_SCALE,simulationElapsed} from "@/lib/experienceTiming";
 
 const CampusFlight = dynamic(() => import("./CampusFlight").then(module => module.CampusFlight), { ssr: false });
 
@@ -28,7 +29,7 @@ function markIntroductionSeen() {
   }
 }
 
-export function RobotIntro({initialMode="flight"}:{initialMode?:"flight"|"slam"}) {
+export function RobotIntro({initialMode="flight"}:{initialMode?:"flight"|"slam"|"research"}) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const [active, setActive] = useState(false);
   const [automatic, setAutomatic] = useState(false);
@@ -45,7 +46,7 @@ export function RobotIntro({initialMode="flight"}:{initialMode?:"flight"|"slam"}
   const [manual, setManual] = useState(false);
   const explorationRef=useRef(false);
   const [exploring,setExploring]=useState(false);
-  const [runtime,setRuntime]=useState({fps:0,uncertainty:0,backend:"main thread",traction:0,torque:0,slip:0});
+  const [runtime,setRuntime]=useState({fps:0,uncertainty:0,backend:"main thread",traction:0,torque:0,slip:0,wallTime:0,realTimeFactor:0});
   const [engineering, setEngineering] = useState(false);
   const [enhancedGraphics,setEnhancedGraphics]=useState(false);
   const [cameraMode,setCameraMode]=useState("orbit");
@@ -74,12 +75,15 @@ export function RobotIntro({initialMode="flight"}:{initialMode?:"flight"|"slam"}
   const [goalMode,setGoalMode]=useState(false);
   const [goalStatus,setGoalStatus]=useState("");
   const [stats, setStats] = useState({ scans: 0, cells: 0, error: 0, drift: 0, edges: 0, velocity: 0, limited: false, rmse: 0, baselineRmse: 0, headingRmse: 0, loops:0, rpe:0, waypoint: 0, simTime: 0, blocked: 0, support: 0, observability: 0, recovery: 0, recovering: false, routeComplete:false });
+  const playbackScale=automatic&&!engineering?CINEMATIC_PREVIEW_TIME_SCALE:1;
+  const playbackScaleRef=useRef(playbackScale);
   const keys = useRef(new Set<string>());
   const manualRef = useRef(false);
   const summaryClose = useRef<HTMLButtonElement>(null);
   const summaryReturnFocus = useRef(false);
 
   useEffect(() => { engineeringRef.current = engineering; }, [engineering]);
+  useEffect(() => { playbackScaleRef.current=playbackScale; }, [playbackScale]);
 
   const finish = () => {
     explorationRef.current=false;setExploring(false);
@@ -106,12 +110,12 @@ export function RobotIntro({initialMode="flight"}:{initialMode?:"flight"|"slam"}
   };
 
   useEffect(() => {
-    const launch = () => {
+    const launchFlight = (preview:boolean) => {
       explorationRef.current=false;setExploring(false);
       aerialPriorRef.current=undefined;setAerialPriorCells(0);setCampusEvidence(undefined);
       goalRef.current=null;setGoalMode(false);setGoalStatus("");
       
-      setAutomatic(true);
+      setAutomatic(preview);
       if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
         summaryReturnFocus.current = true;
         setSummary(true);
@@ -130,6 +134,8 @@ export function RobotIntro({initialMode="flight"}:{initialMode?:"flight"|"slam"}
       setFlightRun(value=>value+1);
       setFlight(true);
     };
+    const launch = () => launchFlight(true);
+    const launchResearch = () => launchFlight(false);
     const launchSlam = () => {
       explorationRef.current=false;setExploring(false);
       aerialPriorRef.current=undefined;setAerialPriorCells(0);setCampusEvidence(undefined);
@@ -155,12 +161,14 @@ export function RobotIntro({initialMode="flight"}:{initialMode?:"flight"|"slam"}
       setActive(true);
     };
     window.addEventListener("pg-open-slam", launchSlam);
+    window.addEventListener("pg-research-simulation", launchResearch);
     window.addEventListener("pg-launch-world", launch);
     window.addEventListener("pg-replay-intro", launch);
-    const initialFrame=requestAnimationFrame(initialMode==="slam"?launchSlam:launch);
+    const initialFrame=requestAnimationFrame(initialMode==="slam"?launchSlam:initialMode==="research"?launchResearch:launch);
     return () => {
       cancelAnimationFrame(initialFrame);
       window.removeEventListener("pg-open-slam", launchSlam);
+      window.removeEventListener("pg-research-simulation", launchResearch);
       window.removeEventListener("pg-launch-world", launch);
       window.removeEventListener("pg-replay-intro", launch);
     };
@@ -206,11 +214,12 @@ export function RobotIntro({initialMode="flight"}:{initialMode?:"flight"|"slam"}
     // batch in flight bounds memory and avoids out-of-order state updates.
     let worker:Worker|undefined,workerReady=false,workerScanned=false,pending:SimulationBatch|undefined;
     let lastWorkerMessage=performance.now(),replayable=true;
+    const wallStart=performance.now();
     const batches:SimulationBatch[]=[];
     const fallbackWorker=()=>{
       if(!worker)return;
       worker.terminate();worker=undefined;workerReady=false;
-      if(pending){accumulator=Math.min(.25,accumulator+pending.steps*SLAM_DT);pending=undefined;}
+      if(pending){accumulator+=pending.steps*SLAM_DT;pending=undefined;}
       // Restore the exact deterministic state for short/normal sessions.
       const restored=createCourtyardSimulation(2026,1.2,true,aerialPriorRef.current);
       if(replayable)for(const batch of batches)for(let i=0;i<batch.steps;i++)advanceCourtyardSimulation(restored,batch.command);
@@ -267,10 +276,11 @@ export function RobotIntro({initialMode="flight"}:{initialMode?:"flight"|"slam"}
     const draw = (now: number) => {
       if (document.hidden) { lastFrame = 0; animationFrame = requestAnimationFrame(draw); return; }
 
-      const frameTime=Math.max(0,(now-(lastFrame||now))/1000),elapsed=Math.min(.25,frameTime);
+      const frameTime=Math.max(0,(now-(lastFrame||now))/1000),elapsed=frameTime;
       if(frameTime>0)fps=fps?fps*.92+.08/frameTime:1/frameTime;
       lastFrame=now;
-      accumulator=Math.min(.25,accumulator+elapsed);
+      accumulator+=simulationElapsed(elapsed,playbackScaleRef.current);
+      if(worker&&accumulator>1)fallbackWorker();
       if(worker&&(!workerReady||pending)&&now-lastWorkerMessage>5000)fallbackWorker();
       const goal=goalRef.current;
       if(goal&&(goal!==plannedGoal||sim.time-lastPlan>=.5)){
@@ -303,9 +313,11 @@ export function RobotIntro({initialMode="flight"}:{initialMode?:"flight"|"slam"}
           try{worker.postMessage(request);}catch{fallbackWorker();}
         }
       }else{
-        while(accumulator+1e-9>=SLAM_DT){
+        let mainThreadSteps=0;
+        while(accumulator+1e-9>=SLAM_DT&&mainThreadSteps<15){
           scanned=advanceCourtyardSimulation(sim,command)||scanned;
           accumulator-=SLAM_DT;
+          mainThreadSteps++;
         }
       }
       const {truth,estimate,rawOdometry:biasedOdometry,beams,trail}=sim;
@@ -333,7 +345,8 @@ export function RobotIntro({initialMode="flight"}:{initialMode?:"flight"|"slam"}
       }
       if(sim.time-lastTelemetry>=.25||(nextStage===3&&lastTelemetry<sim.time)){
         lastTelemetry=sim.time;
-        setRuntime({fps,uncertainty:uncertaintyEllipse(sim.filter).major*SCENE_SCALE,backend:workerReady?"web worker":"main thread",traction:Math.abs(sim.drive.leftTraction)+Math.abs(sim.drive.rightTraction),torque:Math.max(Math.abs(sim.drive.leftTorque),Math.abs(sim.drive.rightTorque)),slip:Math.max(Math.abs(sim.drive.left-sim.drive.contactLeft),Math.abs(sim.drive.right-sim.drive.contactRight))*SCENE_SCALE});
+        const wallTime=Math.max(0,(performance.now()-wallStart)/1000);
+        setRuntime({fps,uncertainty:uncertaintyEllipse(sim.filter).major*SCENE_SCALE,backend:workerReady?"web worker":"main thread",traction:Math.abs(sim.drive.leftTraction)+Math.abs(sim.drive.rightTraction),torque:Math.max(Math.abs(sim.drive.leftTorque),Math.abs(sim.drive.rightTorque)),slip:Math.max(Math.abs(sim.drive.left-sim.drive.contactLeft),Math.abs(sim.drive.right-sim.drive.contactRight))*SCENE_SCALE,wallTime,realTimeFactor:wallTime>0?sim.time/wallTime:0});
         if(engineeringRef.current)setGroundPose(mapToScene(sim.estimate.x,sim.estimate.y));
         setStats({scans:sim.scans,cells:observedCells,error:Math.hypot(estimate.x-sim.scanPose.x,estimate.y-sim.scanPose.y),drift:Math.hypot(biasedOdometry.x-truth.x,biasedOdometry.y-truth.y),edges:edgeCount,velocity:sim.linearVelocity,limited:sim.limited,rmse:simulationDiagnostics(sim).positionRmse,baselineRmse:simulationDiagnostics(sim).rawOdometryRmse,headingRmse:simulationDiagnostics(sim).headingRmseDeg,loops:sim.loopClosures,rpe:simulationDiagnostics(sim).rpeMeters,waypoint:Math.min(sim.waypoint-1,route.length-1),simTime:sim.time,blocked:sim.blockedSteps,support:sim.scanSupport,observability:sim.observability,recovery:sim.recoveryAttempts,recovering:sim.recoveryTicks>0,routeComplete:routeDone});
       }
@@ -540,6 +553,7 @@ export function RobotIntro({initialMode="flight"}:{initialMode?:"flight"|"slam"}
       key={flightRun}
       enabled={flight || active}
       intro={flight}
+      timeScale={automatic?CINEMATIC_PREVIEW_TIME_SCALE:1}
       onComplete={(prior,evidence) => {
         if (!flightPending.current) return;
         setCampusEvidence(evidence);
@@ -553,7 +567,7 @@ export function RobotIntro({initialMode="flight"}:{initialMode?:"flight"|"slam"}
       onSkip={finish}
       onUnavailable={()=>setGraphicsUnavailable(true)}
     />}
-    {active && <div className="pg-intro-overlay" data-stage={stage} data-waypoint={stats.waypoint} data-sim-time={stats.simTime.toFixed(2)} data-blocked-steps={stats.blocked} data-route-complete={stats.routeComplete} data-exploration={exploring} data-slam-backend={runtime.backend} data-preview-complete={automatic&&stage===3&&stats.routeComplete} role="dialog" aria-labelledby="beyond-map-title" aria-modal="false">
+    {active && <div className="pg-intro-overlay" data-stage={stage} data-waypoint={stats.waypoint} data-sim-time={stats.simTime.toFixed(2)} data-wall-time={runtime.wallTime.toFixed(2)} data-real-time-factor={runtime.realTimeFactor.toFixed(2)} data-blocked-steps={stats.blocked} data-route-complete={stats.routeComplete} data-exploration={exploring} data-slam-backend={runtime.backend} data-preview-complete={automatic&&stage===3&&stats.routeComplete} role="dialog" aria-labelledby="beyond-map-title" aria-modal="false">
       <div className="pg-intro-top">
         <h2 id="beyond-map-title">Understanding the world</h2>
         <button type="button" className="pg-experience-exit" onClick={finish}>{stage===3?"Continue to portfolio ↗":"Exit SLAM · Continue to portfolio"}</button>
@@ -593,7 +607,7 @@ export function RobotIntro({initialMode="flight"}:{initialMode?:"flight"|"slam"}
         </div>}
       </div>
       <div className="pg-intro-bottom">
-        <span>SYNTHETIC 2D SLAM · {aerialPriorCells} aerial prior cells · {stats.scans} scans · {stats.cells} observed cells · {exploring?"frontier exploration":`${stats.waypoint}/${route.length-1} waypoints`}</span>
+        <span>{playbackScale>1?`CINEMATIC PREVIEW · ${playbackScale}× SIMULATION TIME`:"RESEARCH SIMULATION · 1×"} · {stats.simTime.toFixed(1)} sim s · SYNTHETIC 2D SLAM · {aerialPriorCells} aerial prior cells · {stats.scans} scans · {stats.cells} observed cells · {exploring?"frontier exploration":`${stats.waypoint}/${route.length-1} waypoints`}</span>
         <div>
           <button type="button" onClick={() => {  setAutomatic(false); engineeringRef.current = !engineeringRef.current; doneAtRef.current = 0; setEngineering(engineeringRef.current); }} aria-expanded={engineering}>{engineering ? "Hide engineering details" : "Engineering details"}</button>
           {(!automatic||engineering)&&<button type="button" aria-pressed={enhancedGraphics} onClick={()=>{const enabled=!enhancedGraphics;setEnhancedGraphics(enabled);window.dispatchEvent(new CustomEvent("pg-cinematic-graphics",{detail:{enabled}}));}}>{enhancedGraphics?"Balanced graphics":"Cinematic graphics"}</button>}
@@ -607,6 +621,8 @@ export function RobotIntro({initialMode="flight"}:{initialMode?:"flight"|"slam"}
         {campusEvidence&&<details style={{maxWidth:320,margin:"8px auto",color:"inherit"}}><summary>Campus survey · observed returns</summary><canvas ref={campusCanvas} width={CAMPUS_GRID_SIZE} height={CAMPUS_GRID_SIZE} aria-label="Campus aerial returns and local ground robot position" style={{width:"100%",imageRendering:"pixelated"}}/><p>Blue: ground returns · amber: elevated returns · white: estimated UGV position and local mapping area. Dark: unobserved. Simulated coordinates; not a traversability map.</p></details>}
         <div className="pg-telemetry" aria-label="Live simulation diagnostics">
           <div><span>SLAM BACKEND</span><strong>{runtime.backend}</strong></div>
+          <div><span>SIM / WALL TIME</span><strong>{stats.simTime.toFixed(1)} / {runtime.wallTime.toFixed(1)} s</strong></div>
+          <div><span>REAL-TIME FACTOR</span><strong>{runtime.realTimeFactor.toFixed(2)}×</strong></div>
           <div><span>RENDER FPS</span><strong>{runtime.fps.toFixed(1)}</strong></div>
           <div title="Illustrative covariance, not a calibrated confidence interval"><span>2σ POSITION MAJOR AXIS</span><strong>{runtime.uncertainty.toFixed(3)} m*</strong></div>
           <div><span>MAP OBSERVED</span><strong>{(stats.cells / (NX * NY) * 100).toFixed(1)}%</strong></div>

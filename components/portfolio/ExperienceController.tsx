@@ -2,7 +2,7 @@
 import {lazy,Suspense,useEffect,useState} from "react";
 import {SimulationBoundary} from "./SimulationBoundary";
 const RobotIntro=lazy(()=>import("./RobotIntro").then(m=>({default:m.RobotIntro})));
-type Mode="flight"|"slam";
+type Mode="flight"|"slam"|"research";
 const SESSION_KEY="pg-cinematic-auto-v10";
 let openedInMemory=false;
 /** Cinematic first on each new tab session, without replaying on refresh
@@ -22,9 +22,11 @@ export function ExperienceController(){
  useEffect(()=>{
   const flight=()=>setRequest(current=>current??"flight");
   const slam=()=>setRequest(current=>current??"slam");
+  const research=()=>setRequest(current=>current??"research");
   window.addEventListener("pg-launch-world",flight);
   window.addEventListener("pg-replay-intro",flight);
   window.addEventListener("pg-open-slam",slam);
+  window.addEventListener("pg-research-simulation",research);
   const close=()=>setRequest(null);
   window.addEventListener("pg-experience-closed",close);
   // Defer the decision until the first client frame, so server HTML remains
@@ -41,6 +43,7 @@ export function ExperienceController(){
    window.removeEventListener("pg-launch-world",flight);
    window.removeEventListener("pg-replay-intro",flight);
    window.removeEventListener("pg-open-slam",slam);
+   window.removeEventListener("pg-research-simulation",research);
    window.removeEventListener("pg-experience-closed",close);
    delete document.documentElement.dataset.cinematicIntroReady;
    delete document.documentElement.dataset.cinematicAutoStarted;

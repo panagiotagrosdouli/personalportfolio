@@ -1,0 +1,20 @@
+import {describe,it,expect} from "vitest";
+import {createQuadrotorDynamicsState,stepQuadrotorDynamics} from "./dronePhysics";
+import {CINEMATIC_PREVIEW_TIME_SCALE,simulationElapsed} from "./experienceTiming";
+
+describe("cinematic simulation timing",()=>{
+ it("uses an explicit preview playback factor without changing physics steps",()=>{
+  expect(CINEMATIC_PREVIEW_TIME_SCALE).toBe(3.5);
+  const normal=createQuadrotorDynamicsState(),preview=createQuadrotorDynamicsState();
+  for(let i=0;i<42;i++)stepQuadrotorDynamics(normal,{forward:0,right:0,climb:0,yaw:0},1/60);
+  for(let i=0;i<12;i++)stepQuadrotorDynamics(preview,{forward:0,right:0,climb:0,yaw:0},simulationElapsed(1/60,CINEMATIC_PREVIEW_TIME_SCALE));
+  expect(preview.simulationTime).toBe(normal.simulationTime);
+  expect(preview.position).toEqual(normal.position);
+  expect(preview.velocity).toEqual(normal.velocity);
+ });
+ it("rejects negative and non-finite elapsed times and scales",()=>{
+  expect(simulationElapsed(-1,3)).toBe(0);
+  expect(simulationElapsed(Number.NaN,3)).toBe(0);
+  expect(simulationElapsed(1,Number.NaN)).toBe(1);
+ });
+});
