@@ -44,6 +44,7 @@ export function ExperienceController({autoStart=false}:{autoStart?:boolean}){
   if(!request)return;
   const underlay=Array.from(document.querySelectorAll<HTMLElement>(".folio > .folio-nav-wrap,.folio > #main-content,.folio > .folio-footer,.pg-skip-link"));
   const previous=underlay.map(el=>el.inert);underlay.forEach(el=>{el.inert=true;});
+  const previousOverflow=document.body.style.overflow;document.body.style.overflow="hidden";
   const trap=(event:KeyboardEvent)=>{
    if(event.key!=="Tab"||document.querySelector("dialog[open]"))return;
    const modal=Array.from(document.querySelectorAll<HTMLElement>(".pg-reduced-summary,.pg-intro-overlay,.pg-campus-flight,.pg-opening-cover")).find(el=>el.getClientRects().length>0&&getComputedStyle(el).visibility!=="hidden");
@@ -54,7 +55,7 @@ export function ExperienceController({autoStart=false}:{autoStart?:boolean}){
    if(event.shiftKey&&(current===first||!modal.contains(current))){event.preventDefault();last.focus();}
    else if(!event.shiftKey&&(current===last||!modal.contains(current))){event.preventDefault();first.focus();}
   };
-  document.addEventListener("keydown",trap);return()=>{document.removeEventListener("keydown",trap);underlay.forEach((el,i)=>{el.inert=previous[i];});};
+  document.addEventListener("keydown",trap);return()=>{document.removeEventListener("keydown",trap);underlay.forEach((el,i)=>{el.inert=previous[i];});document.body.style.overflow=previousOverflow;};
  },[request]);
  const close=()=>window.dispatchEvent(new Event("pg-experience-closed"));
  return request?<SimulationBoundary fallback={<div className="pg-opening-cover" role="dialog" aria-modal="true" aria-label="Simulation unavailable"><div className="pg-campus-caption"><strong>The simulation could not load.</strong><p>The professional portfolio remains available.</p></div><button type="button" className="pg-loading-skip" onClick={close}>Return to portfolio</button></div>}><Suspense fallback={<div className="pg-opening-cover" role="dialog" aria-modal="true" aria-label="Preparing simulation" onKeyDown={event=>{if(event.key==="Escape"){event.preventDefault();close();}}}><div className="pg-campus-caption"><strong>Preparing the immersive experience.</strong><p>The professional portfolio is always available.</p></div><button autoFocus type="button" className="pg-loading-skip" onClick={close}>Skip to portfolio ↗</button></div>}><RobotIntro initialMode={request}/></Suspense></SimulationBoundary>:null;

@@ -272,6 +272,7 @@ export function RobotIntro({initialMode="flight"}:{initialMode?:"flight"|"slam"|
     const visibilityChanged=()=>{pressed.clear();lastFrame=0;lastWorkerMessage=performance.now();};
     document.addEventListener("visibilitychange",visibilityChanged);
 
+    let paintedSteps=-1,paintedEngineering=false,paintedGoal:unknown=undefined,paintedStage=-1;
     const draw = (now: number) => {
       if (document.hidden) { lastFrame = 0; animationFrame = requestAnimationFrame(draw); return; }
 
@@ -352,9 +353,12 @@ export function RobotIntro({initialMode="flight"}:{initialMode?:"flight"|"slam"|
         const wallTime=Math.max(0,(performance.now()-wallStart)/1000);
         setRuntime({fps,uncertainty:uncertaintyEllipse(sim.filter).major*SCENE_SCALE,backend:workerReady?"web worker":"main thread",traction:Math.abs(sim.drive.leftTraction)+Math.abs(sim.drive.rightTraction),torque:Math.max(Math.abs(sim.drive.leftTorque),Math.abs(sim.drive.rightTorque)),slip:Math.max(Math.abs(sim.drive.left-sim.drive.contactLeft),Math.abs(sim.drive.right-sim.drive.contactRight))*SCENE_SCALE,wallTime,realTimeFactor:wallTime>0?sim.time/wallTime:0,debt:Math.max(0,accumulator)+(pending?.steps??0)*SLAM_DT});
         if(engineeringRef.current)setGroundPose(mapToScene(sim.estimate.x,sim.estimate.y));
-        setStats({scans:sim.scans,cells:observedCells,error:Math.hypot(estimate.x-sim.scanPose.x,estimate.y-sim.scanPose.y),drift:Math.hypot(biasedOdometry.x-truth.x,biasedOdometry.y-truth.y),edges:edgeCount,velocity:sim.linearVelocity,limited:sim.limited,rmse:simulationDiagnostics(sim).positionRmse,baselineRmse:simulationDiagnostics(sim).rawOdometryRmse,headingRmse:simulationDiagnostics(sim).headingRmseDeg,loops:sim.loopClosures,rpe:simulationDiagnostics(sim).rpeMeters,waypoint:Math.min(sim.waypoint-1,route.length-1),simTime:sim.time,blocked:sim.blockedSteps,support:sim.scanSupport,observability:sim.observability,recovery:sim.recoveryAttempts,recovering:sim.recoveryTicks>0,routeComplete:routeDone});
+        const diagnostics=simulationDiagnostics(sim);
+        setStats({scans:sim.scans,cells:observedCells,error:Math.hypot(estimate.x-sim.scanPose.x,estimate.y-sim.scanPose.y),drift:Math.hypot(biasedOdometry.x-truth.x,biasedOdometry.y-truth.y),edges:edgeCount,velocity:sim.linearVelocity,limited:sim.limited,rmse:diagnostics.positionRmse,baselineRmse:diagnostics.rawOdometryRmse,headingRmse:diagnostics.headingRmseDeg,loops:sim.loopClosures,rpe:diagnostics.rpeMeters,waypoint:Math.min(sim.waypoint-1,route.length-1),simTime:sim.time,blocked:sim.blockedSteps,support:sim.scanSupport,observability:sim.observability,recovery:sim.recoveryAttempts,recovering:sim.recoveryTicks>0,routeComplete:routeDone});
       }
 
+      if(!mapDirty&&paintedSteps===sim.steps&&paintedEngineering===engineeringRef.current&&paintedGoal===goal&&paintedStage===nextStage&&nextStage!==3){animationFrame=requestAnimationFrame(draw);return;}
+      paintedSteps=sim.steps;paintedEngineering=engineeringRef.current;paintedGoal=goal;paintedStage=nextStage;
       if (mapDirty && occupancyContext && occupancyPixels) {
         const pixels=occupancyPixels.data;
         for(let k=0;k<map.length;k++){
@@ -385,22 +389,20 @@ export function RobotIntro({initialMode="flight"}:{initialMode?:"flight"|"slam"|
       context.beginPath();
       trail.forEach((pose, index) => index ? context.lineTo(pose.x, pose.y) : context.moveTo(pose.x, pose.y));
       context.stroke();
+      context.strokeStyle = "rgba(121,217,229,0.14)";context.lineWidth=1;context.beginPath();
       for (let index = 0; index < beams.length; index += 2) {
         const beam = beams[index];
         const beamAngle = estimate.a + beam.a;
         const x = estimate.x + beam.r * Math.cos(beamAngle);
         const y = estimate.y + beam.r * Math.sin(beamAngle);
-        context.strokeStyle = "rgba(121,217,229,0.14)";
-        context.lineWidth = 1;
-        context.beginPath();
         context.moveTo(estimate.x, estimate.y);
         context.lineTo(x, y);
-        context.stroke();
         if (beam.hit) {
           context.fillStyle = "#b6ffff";
           context.fillRect(x - 1, y - 1, 2, 2);
         }
       }
+      context.stroke();
       context.save();
       context.translate(estimate.x, estimate.y);
       context.rotate(estimate.a);

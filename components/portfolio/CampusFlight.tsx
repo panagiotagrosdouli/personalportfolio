@@ -5,6 +5,7 @@ import Image from "next/image";
 import MappedEceView from "./MappedEceView";
 import { campusFrameDistance, findClearCameraAltitude } from "@/lib/campusFraming";
 import * as THREE from "three";
+import {renderPixelRatio} from "@/lib/renderBudget";
 import { ECE_ELEVATION, facadeOutwardNormal, matchConnectorAnchors } from "@/lib/campusArchitecture";
 import { createSurfaceMaps, applySurfaceMaps } from "@/lib/campusMaterials";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
@@ -115,21 +116,24 @@ export function CampusFlight({
 
     element.dataset.photoGate="disabled";
     if(introMode.current){element.dataset.storyScene="takeoff";element.dataset.cameraSubject="drone";element.dataset.flightCamera="cinematic-follow";}
+    const compactPreview=timeScaleRef.current>1&&window.innerWidth<700;
     let renderer: THREE.WebGLRenderer;
     try {
-      renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false, powerPreference: "high-performance" });
+      renderer = new THREE.WebGLRenderer({ antialias: !compactPreview, alpha: false, powerPreference: compactPreview?"low-power":"high-performance" });
     } catch {
       let frame=0;
       const tick=()=>{element.dataset.graphicsStatus="unavailable";unavailableCallback.current?.();if(introMode.current)finish.current();};
       frame=requestAnimationFrame(tick);
       return ()=>cancelAnimationFrame(frame);
     }
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, window.innerWidth < 700 ? 1 : 1.35));
+    let rasterCeiling=window.innerWidth<700?1:1.35;
+    const rasterBudget=timeScaleRef.current>1?(compactPreview?380_000:1_050_000):2_400_000;
+    renderer.setPixelRatio(renderPixelRatio(element.clientWidth,element.clientHeight,window.devicePixelRatio,rasterCeiling,rasterBudget));
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.setClearColor(0xb9cbd4);
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
     renderer.toneMappingExposure = 1.02;
-    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.enabled = !compactPreview;
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     renderer.shadowMap.autoUpdate = false;
     renderer.shadowMap.needsUpdate = true;
@@ -1423,6 +1427,7 @@ export function CampusFlight({
 
     const raycaster = new THREE.Raycaster();
     raycaster.far = AERIAL_SENSOR_RANGE;
+    const scanHits:THREE.Intersection[]=[];
     const droneBounds = new THREE.Box3();
     const cameraProbe = new THREE.Sphere(new THREE.Vector3(), 0.18);
     const previousCamera = new THREE.Vector3();
@@ -1472,7 +1477,10 @@ export function CampusFlight({
       const width = element.clientWidth;
       const height = element.clientHeight;
       if (!width || !height) return;
+      const ratio=renderPixelRatio(width,height,window.devicePixelRatio,rasterCeiling,rasterBudget);
+      if(Math.abs(renderer.getPixelRatio()-ratio)>.001)renderer.setPixelRatio(ratio);
       renderer.setSize(width, height, false);
+      element.dataset.rasterRatio=ratio.toFixed(3);
       cinematicRenderer?.resize(width,height);
       camera.aspect = width / height;
       camera.updateProjectionMatrix();
@@ -1574,6 +1582,7 @@ export function CampusFlight({
     let lastRenderFrame = 0;
     let slowFrames = 0;
     let reducedResolution = false;
+    let essentialResolution=false;
     let localDetailLatched = false;
     let lastShadowUpdate=-Infinity;
     let lastMetricsUpdate=-Infinity;
@@ -1642,15 +1651,15 @@ export function CampusFlight({
       const cameraDt=Math.min(.20,frameMs/1000);
       if (frameMs > 50) slowFrames += 1; else slowFrames = Math.max(0, slowFrames - 1);
       if (!reducedResolution && slowFrames >= 3) {
-        reducedResolution = true; renderer.setPixelRatio(0.85); resize();
+        reducedResolution = true; rasterCeiling=Math.min(rasterCeiling,.85); resize();
         // Software rendering or a constrained GPU: prioritize interaction over dynamic shadows.
         // Keep the cached shadow map on constrained GPUs; update it less often below.
         renderer.shadowMap.needsUpdate=true;
         element.dataset.renderQuality="adaptive-low";
       }
-      if(reducedResolution&&slowFrames>=6&&frameMs>180&&renderer.shadowMap.enabled){
-        renderer.shadowMap.enabled=false;
-        renderer.setPixelRatio(.5);resize();
+      if(reducedResolution&&!essentialResolution&&slowFrames>=6&&frameMs>180){
+        essentialResolution=true;renderer.shadowMap.enabled=false;
+        rasterCeiling=Math.min(rasterCeiling,.5);resize();
         element.dataset.renderQuality="adaptive-essential";
       }
       frameHistory[frameHistoryIndex]=frameMs;frameHistoryIndex=(frameHistoryIndex+1)%frameHistory.length;frameHistoryCount=Math.min(frameHistoryCount+1,frameHistory.length);
@@ -1709,7 +1718,7 @@ export function CampusFlight({
         }
         if(now-lastHudUpdate>=200){lastHudUpdate=now;
           if(liveWaypoint.current)liveWaypoint.current.textContent=start?String(Math.min(surveyIndex-1,surveyRoute.length-1))+"/"+String(surveyRoute.length-1):"Preparing";
-          if(liveLidar.current)liveLidar.current.textContent=pointCount>0?pointCount.toLocaleString("en-US")+" returns":"Awaiting returns";
+          if(liveLidar.current)liveLidar.current.textContent=pointCount>0?pointCount.toLocaleString("en-US")+" voxels":"Awaiting returns";
           if(liveProgress.current)liveProgress.current.style.width=(100*progress).toFixed(1)+"%";
         }
         if(!pilotRef.current){
@@ -2035,7 +2044,8 @@ export function CampusFlight({
           localDirection.set(Math.cos(angle) * spread, -1, Math.sin(angle) * spread).normalize();
           direction.copy(localDirection).applyQuaternion(drone.quaternion);
           raycaster.set(origin, direction);
-          const hits = raycaster.intersectObjects(scanSurfaces, false);
+          scanHits.length=0;
+          const hits = raycaster.intersectObjects(scanSurfaces, false,scanHits);
           if (hits[0]) architectureHits += 1;
           const point = hits[0]?.point ?? raycaster.ray.intersectPlane(groundPlane, hitPoint);
           if (!point || origin.distanceTo(point) > AERIAL_SENSOR_RANGE || origin.distanceTo(point)<.12) {

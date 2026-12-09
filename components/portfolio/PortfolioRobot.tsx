@@ -144,6 +144,7 @@ export function PortfolioRobot({initialGuide=false}:{initialGuide?:boolean}) {
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
     renderer.toneMappingExposure = .92;
     renderer.shadowMap.enabled = window.innerWidth>=700;
+    renderer.shadowMap.needsUpdate=true;
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     renderer.shadowMap.autoUpdate=false;renderer.shadowMap.needsUpdate=true;
     renderer.setClearColor(0x000000, 0);
@@ -175,6 +176,7 @@ export function PortfolioRobot({initialGuide=false}:{initialGuide?:boolean}) {
     // Synthetic geometric sensor demonstration, not a camera or learned detector.
     const visionTarget=new THREE.Mesh(new THREE.SphereGeometry(.095,16,12),new THREE.MeshBasicMaterial({color:0x55cdd5}));
     const rayPositions=new Float32Array(6),rayGeometry=new THREE.BufferGeometry();
+    const targetHits:THREE.Intersection[]=[];
     rayGeometry.setAttribute("position",new THREE.BufferAttribute(rayPositions,3));
     const visionRay=new THREE.Line(rayGeometry,new THREE.LineBasicMaterial({color:0x55cdd5,transparent:true,opacity:.8}));
     visionRay.frustumCulled=false;visionTarget.visible=visionRay.visible=false;scene.add(visionTarget,visionRay);
@@ -260,7 +262,7 @@ export function PortfolioRobot({initialGuide=false}:{initialGuide?:boolean}) {
       if(visionRef.current){
         robot.root.updateMatrixWorld(true);robot.joints.get("left_eye")!.node.getWorldPosition(eyePosition);
         visionTarget.updateMatrixWorld(true);eyeDirection.copy(visionTarget.position).sub(eyePosition).normalize();
-        raycaster.set(eyePosition,eyeDirection);const hit=raycaster.intersectObject(visionTarget,false)[0];
+        raycaster.set(eyePosition,eyeDirection);targetHits.length=0;raycaster.intersectObject(visionTarget,false,targetHits);const hit=targetHits[0];
         const end=hit?.point??visionTarget.position;rayPositions.set([eyePosition.x,eyePosition.y,eyePosition.z,end.x,end.y,end.z]);rayGeometry.attributes.position.needsUpdate=true;
         if(milliseconds-lastVision>200){lastVision=milliseconds;if(visionReadout.current)visionReadout.current.textContent=hit?hit.distance.toFixed(2)+" m":"—";}
       }
@@ -289,10 +291,10 @@ export function PortfolioRobot({initialGuide=false}:{initialGuide?:boolean}) {
       if (visible) schedule();
       else pause();
     });
-    const onMotionChange=()=>{previous=0;schedule();};
+    const onMotionChange=()=>{previous=0;if(reducedMotion.matches){resetAndroidMotion(robot);robot.root.rotation.y=homeYaw;walkPose=false;walkStarted=-Infinity;gesture="idle";waveStart=-10;}schedule();};
     reducedMotion.addEventListener("change",onMotionChange);
     const onVisibilityChange = () => {
-      if (document.hidden) pause();
+      if (document.hidden) {pause();if("speechSynthesis" in window)window.speechSynthesis.cancel();speaking.current=false;}
       else schedule();
     };
     observer.observe(element);
