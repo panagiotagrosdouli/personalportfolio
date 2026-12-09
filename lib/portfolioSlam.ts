@@ -1,6 +1,7 @@
 import {detectRevisit,relativeError,relativePose,optimizePoseGraph,applyGraphCorrection,type Keyframe,type ScanGraphConstraint} from "./slamGraph";
 import {refinePointToLine} from "./slamRegistration";
 import {createPoseFilter,simulateGyro,predictPose,updatePose,uncertaintyEllipse} from "./slamFusion";
+import {resolveWheelContact,DEFAULT_FRICTION,GROUND_TRACK} from "./groundMechanics";
 // Educational 2-D lidar SLAM: noisy odometry, scan-to-map matching and log-odds occupancy mapping.
 export type Pose={x:number;y:number;a:number};
 export type Segment=readonly [number,number,number,number];
@@ -283,9 +284,9 @@ export function aerialGroundPrior(points: ArrayLike<number>, count: number) {
 // Illustrative differential-drive motor and tyre model. Wheel surface speeds
 // are in map units/s. Independent motor lag, torque-limited acceleration and
 // slip separate encoder rotation from the motion of the body.
-export function createGroundDrive(){return {left:0,right:0,leftSlip:0,rightSlip:0};}
+export function createGroundDrive(friction=DEFAULT_FRICTION){return {left:0,right:0,leftSlip:0,rightSlip:0,contactLeft:0,contactRight:0,leftTraction:0,rightTraction:0,leftTorque:0,rightTorque:0,friction};}
 export function stepGroundDrive(drive:ReturnType<typeof createGroundDrive>,speed:number,turn:number,dt:number){
- const halfTrack=.72/(2*SCENE_SCALE),limit=300;
+ const halfTrack=GROUND_TRACK/(2*SCENE_SCALE),limit=300;
  speed=Number.isFinite(speed)?speed:0;turn=Number.isFinite(turn)?turn:0;
  dt=Number.isFinite(dt)?Math.max(0,dt):0;
  const clamp=(v:number,lo:number,hi:number)=>Math.max(lo,Math.min(hi,v));
@@ -298,8 +299,11 @@ export function stepGroundDrive(drive:ReturnType<typeof createGroundDrive>,speed
  const targetLeft=slip(drive.left,oldLeft),targetRight=slip(drive.right,oldRight);
  const blend=1-Math.exp(-dt/.08);
  drive.leftSlip+=(targetLeft-drive.leftSlip)*blend;drive.rightSlip+=(targetRight-drive.rightSlip)*blend;
- const left=drive.left*(1-drive.leftSlip),right=drive.right*(1-drive.rightSlip);
- return {linear:(left+right)/2,angular:(left-right)/(2*halfTrack),encoderDistance:(drive.left+drive.right)*dt/2,encoderTurn:(drive.left-drive.right)*dt/(2*halfTrack)};
+ const left=resolveWheelContact(drive.contactLeft*SCENE_SCALE,drive.left*(1-drive.leftSlip)*SCENE_SCALE,(drive.left-oldLeft)*SCENE_SCALE/Math.max(dt,1e-6),dt,drive.friction);
+ const right=resolveWheelContact(drive.contactRight*SCENE_SCALE,drive.right*(1-drive.rightSlip)*SCENE_SCALE,(drive.right-oldRight)*SCENE_SCALE/Math.max(dt,1e-6),dt,drive.friction);
+ drive.contactLeft=left.speed/SCENE_SCALE;drive.contactRight=right.speed/SCENE_SCALE;
+ drive.leftTraction=left.traction;drive.rightTraction=right.traction;drive.leftTorque=left.torque;drive.rightTorque=right.torque;
+ return {linear:(drive.contactLeft+drive.contactRight)/2,angular:(drive.contactLeft-drive.contactRight)/(2*halfTrack),encoderDistance:(drive.left+drive.right)*dt/2,encoderTurn:(drive.left-drive.right)*dt/(2*halfTrack)};
 }
 
 export function createCourtyardSimulation(seed=2026,rangeSigma=1.2,enableLoopClosure=true,aerialPrior?:Float32Array) {
@@ -351,7 +355,7 @@ export function advanceCourtyardSimulation(sim:CourtyardSimulation,command?:Driv
   const next=advancePose(sim.truth,requestedDistance,yawDelta);
   const moved=canMove(next)&&canMove(advancePose(sim.truth,requestedDistance/2,yawDelta/2));
   sim.truth=moved?next:advancePose(sim.truth,0,yawDelta);
-  if(!moved){sim.linearVelocity=0;sim.drive.left=0;sim.drive.right=0;sim.blockedSteps++;}
+  if(!moved){sim.linearVelocity=0;sim.drive.left=0;sim.drive.right=0;sim.drive.contactLeft=0;sim.drive.contactRight=0;sim.blockedSteps++;}
   const distance=moved?requestedDistance:0;
   sim.biasedOdometry=advancePose(sim.biasedOdometry,distance*1.045,yawDelta*1.06);
   const measuredWheels=measureWheelEncoder(sim.encoder,(moved?motion.encoderDistance:0)*1.012,motion.encoderTurn*1.018);
