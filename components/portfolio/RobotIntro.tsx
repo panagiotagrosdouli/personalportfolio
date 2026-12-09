@@ -76,6 +76,9 @@ export function RobotIntro({initialMode="flight"}:{initialMode?:"flight"|"slam"|
   const keys = useRef(new Set<string>());
   const manualRef = useRef(false);
   const summaryClose = useRef<HTMLButtonElement>(null);
+  const humanoidTarget=useRef<HTMLButtonElement>(null);
+  const finaleEnter=useRef<HTMLButtonElement>(null);
+  const slamExit=useRef<HTMLButtonElement>(null);
   const summaryReturnFocus = useRef(false);
 
   useEffect(() => { engineeringRef.current = engineering; }, [engineering]);
@@ -463,6 +466,21 @@ export function RobotIntro({initialMode="flight"}:{initialMode?:"flight"|"slam"|
     return () => { window.dispatchEvent(new CustomEvent("pg-slam-state", { detail: { active: false } })); };
   }, [active]);
   useEffect(() => { window.dispatchEvent(new CustomEvent("pg-intro-stage", { detail: { stage } })); }, [stage]);
+  useEffect(()=>{if(active)slamExit.current?.focus({preventScroll:true});},[active]);
+  useEffect(()=>{
+    if(!active||stage!==3)return;
+    finaleEnter.current?.focus({preventScroll:true});
+    const sync=()=>{
+      const target=humanoidTarget.current;if(!target)return;
+      const host=document.querySelector<HTMLElement>(".pg-campus-render");
+      const values=host?.dataset.humanoidHitRect?.split(",").map(Number);
+      if(!values||values.length!==4||!values.every(Number.isFinite)||graphicsUnavailable){target.hidden=true;return;}
+      const [x,y,w,h]=values;
+      target.hidden=false;Object.assign(target.style,{left:x+"%",top:y+"%",width:w+"%",height:h+"%"});
+    };
+    document.addEventListener("pg-rendered-frame",sync);sync();
+    return()=>document.removeEventListener("pg-rendered-frame",sync);
+  },[active,stage,graphicsUnavailable]);
   useEffect(() => () => { if ("speechSynthesis" in window) window.speechSynthesis.cancel(); }, []);
   useEffect(() => {
     if (!summary || !summaryReturnFocus.current) return;
@@ -545,10 +563,10 @@ export function RobotIntro({initialMode="flight"}:{initialMode?:"flight"|"slam"|
       onSkip={finish}
       onUnavailable={()=>setGraphicsUnavailable(true)}
     />}
-    {active && <div className="pg-intro-overlay" data-stage={stage} data-waypoint={stats.waypoint} data-sim-time={stats.simTime.toFixed(2)} data-wall-time={runtime.wallTime.toFixed(2)} data-real-time-factor={runtime.realTimeFactor.toFixed(2)} data-blocked-steps={stats.blocked} data-route-complete={stats.routeComplete} data-exploration={exploring} data-slam-backend={runtime.backend} data-preview-complete={automatic&&stage===3&&stats.routeComplete} role="dialog" aria-labelledby="beyond-map-title" aria-modal="false">
+    {active && <div className="pg-intro-overlay" data-stage={stage} data-waypoint={stats.waypoint} data-sim-time={stats.simTime.toFixed(2)} data-wall-time={runtime.wallTime.toFixed(2)} data-real-time-factor={runtime.realTimeFactor.toFixed(2)} data-blocked-steps={stats.blocked} data-route-complete={stats.routeComplete} data-exploration={exploring} data-slam-backend={runtime.backend} data-preview-complete={automatic&&stage===3&&stats.routeComplete} role="dialog" aria-labelledby="beyond-map-title" aria-modal="true">
       <div className="pg-intro-top">
-        <h2 id="beyond-map-title">{stage===3?"Welcome to my world":"Understanding the world"}</h2>
-        <button type="button" className="pg-experience-exit" onClick={finish}>{stage===3?"Continue to portfolio ↗":"Exit SLAM · Continue to portfolio"}</button>
+        <div className="pg-chapter-heading"><span className="pg-chapter-kicker">{stage===3?"03 / 03 · MEET THE HUMANOID":"02 / 03 · LOCALIZATION & MAPPING"}</span><h2 id="beyond-map-title">{stage===3?"Welcome to my world":"Understanding the world"}</h2></div>
+        <button ref={slamExit} type="button" className="pg-experience-exit" onClick={finish}>{stage===3?"Continue to portfolio ↗":"Exit SLAM · Continue to portfolio"}</button>
       </div>
       <div className="pg-intro-scene">
         {stage!==3&&<div className="pg-slam-view-window" aria-label={graphicsUnavailable?"3D view unavailable":"Live 3D TurtleBot view"}>{graphicsUnavailable?<p role="status" style={{padding:16,color:"#e2e8f0",lineHeight:1.6}}>3D rendering is unavailable. The 2D SLAM map and navigation remain active.</p>:<span>LIVE 3D · TURTLEBOT / LiDAR</span>}</div>}
@@ -564,8 +582,8 @@ export function RobotIntro({initialMode="flight"}:{initialMode?:"flight"|"slam"|
         <div className="pg-intro-scan-label"><i />{phases[stage]}</div>
         {stage!==3&&<p className="pg-slam-view-legend">{graphicsUnavailable?"2D mapping remains available; 3D camera controls do not affect the map.":"Cyan: latest scan rays · amber: measured hits · map: estimated pose and occupancy."}</p>}
         {stage===3&&<div className="pg-humanoid-finale">
-          <button type="button" className="pg-humanoid-enter" onClick={finish} aria-label="Meet Panagiota — enter portfolio"><span>Enter portfolio <span aria-hidden="true">↗</span></span></button>
-          <div className="pg-finale-caption"><p>MEET PANAGIOTA</p><strong>From perception to intelligent motion.</strong><span>Select the humanoid to explore my portfolio.</span><button type="button" onClick={toggleNarration}>{voice?"Stop narration":"Listen to welcome"}</button></div>
+          <button ref={humanoidTarget} hidden type="button" className="pg-humanoid-enter" onClick={finish} aria-label="Select humanoid to enter portfolio"/>
+          <div className="pg-finale-caption"><p>PANAGIOTA GROSDOULI · ELECTRICAL &amp; COMPUTER ENGINEER</p><strong>From perception to intelligent motion.</strong><span>{graphicsUnavailable?"3D rendering is unavailable. You can still enter the portfolio.":"Select the humanoid or continue below."}</span><div className="pg-finale-actions"><button ref={finaleEnter} type="button" className="pg-finale-primary" onClick={finish} aria-label="Meet Panagiota — enter portfolio">Enter portfolio <span aria-hidden="true">↗</span></button><button type="button" className="pg-finale-audio" onClick={toggleNarration}>{voice?"Stop narration":"Listen to welcome"}</button></div></div>
         </div>}
       </div>
       {stage!==3&&<div className="pg-intro-bottom">

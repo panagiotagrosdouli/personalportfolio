@@ -746,7 +746,13 @@ def main() -> int:
                 cinematic.wait_for_timeout(3000)
                 if not finale.is_visible() or finale.get_attribute("data-sim-time")!=final_time:
                     failures.append("cinematic [finale] auto-closed or mapping time continued after route completion")
-                cinematic.get_by_role("button", name="Meet Panagiota — enter portfolio").click(timeout=30000)
+                # Actual animated humanoid projection must produce a usable click target.
+                robot_target=cinematic.get_by_role("button",name="Select humanoid to enter portfolio")
+                robot_target.wait_for(state="visible",timeout=30000)
+                rect=robot_target.bounding_box()
+                if not rect or rect["width"]<10 or rect["height"]<10:
+                    failures.append("cinematic [finale] projected humanoid target is invalid")
+                robot_target.click(timeout=30000)
                 cinematic.locator(".pg-intro-overlay").wait_for(state="hidden", timeout=30000)
                 cinematic.wait_for_function("() => !document.querySelector('.pg-campus-render')", timeout=30000)
                 if not cinematic.get_by_role("heading", name="Panagiota Grosdouli").is_visible():
