@@ -51,6 +51,16 @@ const GRAVITY=9.81;
 const MAX_THRUST_ACCELERATION=GRAVITY*2.15;
 const PHYSICS_STEP=1/120;
 const MAX_ATTITUDE=Math.PI*24/180;
+export const SURVEY_MAX_TILT=Math.PI*18/180;
+export const SURVEY_GENTLE_CRUISE=6.7;
+/** Project desired force onto a single circular thrust cone, preserving its
+ * horizontal direction and vertical support. YZX convention matches rendering. */
+export function thrustAttitude(x:number,y:number,z:number,yaw:number,maxTilt:number){
+ const fy=Math.max(1e-6,y),horizontal=Math.hypot(x,z),scale=Math.min(1,fy*Math.tan(maxTilt)/Math.max(1e-9,horizontal));
+ const c=Math.cos(yaw),s=Math.sin(yaw),lx=scale*(c*x-s*z),lz=scale*(s*x+c*z);
+ return {roll:Math.atan2(lx,fy),pitch:Math.atan2(lz,Math.hypot(lx,fy))};
+}
+export function totalTilt(roll:number,pitch:number){return Math.acos(Math.max(-1,Math.min(1,Math.cos(roll)*Math.cos(pitch))));}
 const clampControl=(value:number)=>Number.isFinite(value)?Math.max(-1,Math.min(1,value)):0;
 
 /** Create a bounded, illustrative quadrotor flight state in scene units. */
@@ -100,15 +110,21 @@ export function stepQuadrotorDynamics(state:QuadrotorDynamicsState,controls:Flig
       const cmd=state.accelerationCommand,dx=ax-cmd.x,dy=ay-cmd.y,dz=az-cmd.z;
       const step=Math.min(1,16*h/Math.max(1e-9,Math.hypot(dx,dy,dz)));
       cmd.x+=dx*step;cmd.y+=dy*step;cmd.z+=dz*step;
-      const drag=dragCoefficient(Math.hypot(state.velocity.x,state.velocity.y,state.velocity.z));
-      const fx=cmd.x+drag*state.velocity.x,fz=cmd.z+drag*state.velocity.z,fy=Math.max(4,GRAVITY+cmd.y+drag*state.velocity.y);
-      const c=Math.cos(state.yaw),s=Math.sin(state.yaw),localX=c*fx-s*fz,localZ=s*fx+c*fz;
-      rollTarget=Math.max(-MAX_ATTITUDE,Math.min(MAX_ATTITUDE,Math.atan2(localX,fy)));
-      pitchTarget=Math.max(-MAX_ATTITUDE,Math.min(MAX_ATTITUDE,Math.atan2(localZ,Math.hypot(localX,fy))));
-      verticalAcceleration=cmd.y+drag*state.velocity.y;
+      const wind=controls.environment?.wind??{x:0,y:0,z:0};
+      const relative={x:state.velocity.x-wind.x,y:state.velocity.y-wind.y,z:state.velocity.z-wind.z};
+      const drag=dragCoefficient(Math.hypot(relative.x,relative.y,relative.z));
+      const fx=cmd.x+drag*relative.x,fz=cmd.z+drag*relative.z,fy=Math.max(4,GRAVITY+cmd.y+drag*relative.y);
+      const attitude=thrustAttitude(fx,fy,fz,state.yaw,SURVEY_MAX_TILT);
+      rollTarget=attitude.roll;pitchTarget=attitude.pitch;
+      verticalAcceleration=fy-GRAVITY;
     }else{
       state.velocityIntegral.x=state.velocityIntegral.y=state.velocityIntegral.z=0;
       state.accelerationCommand.x=state.accelerationCommand.y=state.accelerationCommand.z=0;
+    }
+    // Manual diagonal commands and braking also share a single thrust cone.
+    if(!controls.velocityTarget){
+      const limited=thrustAttitude(Math.sin(rollTarget)*Math.cos(pitchTarget),Math.cos(rollTarget)*Math.cos(pitchTarget),Math.sin(pitchTarget),0,MAX_ATTITUDE);
+      rollTarget=limited.roll;pitchTarget=limited.pitch;
     }
     const attitudeKp=controls.velocityTarget?24:15,attitudeKd=controls.velocityTarget?9:5.4;
     const rollAccel=(rollTarget-state.roll)*attitudeKp-state.rollRate*attitudeKd;
