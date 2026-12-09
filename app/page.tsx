@@ -56,7 +56,7 @@ export default function Home() {
         </dl>
         <nav className="pg-world-index" aria-label="Explore the portfolio">
           <Link href="/research"><span>01 / RESEARCH</span><strong>Intelligence under uncertainty</strong><small>Scientific questions &amp; methods ↗</small></Link>
-          <Link href="/projects/diploma-thesis"><span>02 / DIPLOMA THESIS</span><strong>Predicting motion, improving safety</strong><small>Trajectory forecasting at smart intersections ↗</small></Link>
+          <Link href="/projects/diploma-thesis"><span>02 / DIPLOMA THESIS</span><strong>VRU trajectory prediction</strong><small>Diploma thesis · IMPTC dataset ↗</small></Link>
           <Link href="/about"><span>03 / BACKGROUND</span><strong>The person behind the work</strong><small>Education &amp; experience ↗</small></Link>
         </nav>
 
@@ -68,7 +68,7 @@ export default function Home() {
             <div className="clean-thesis-copy">
               <p className="clean-label">2026 · Completed</p>
               <h3>{thesis.title}</h3>
-              <p>Comparing deterministic and probabilistic trajectory forecasting for vulnerable road users, using motion history and multimodal scene context.</p>
+              <p>IMPTC dataset · Pedestrians, cyclists, scooters and motorcycles.</p>
               <div className="pg-evidence-tags"><span>GRU / LSTM</span><span>Transformer / Mamba</span><span>GCN / MDN</span></div>
               <span className="clean-link">Thesis overview ↗</span>
             </div>

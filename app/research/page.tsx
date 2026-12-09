@@ -20,15 +20,12 @@ export default function ResearchPage() {
         <header className="clean-projects-head">
           <p className="clean-label pg-edition">01 / DIPLOMA THESIS</p>
           <h1 className="clean-page-title">Research</h1>
-          <p className="max-w-3xl text-sm leading-7 text-[var(--clean-muted)]">
-            Completed diploma thesis on motion forecasting for vulnerable road users at smart intersections.
-          </p>
         </header>
 
         <section className="clean-section pg-research-study" aria-labelledby="thesis-project-title">
           <p className="clean-label">Diploma thesis · Completed 2026</p>
           <h2 id="thesis-project-title" className="mt-3 font-serif text-3xl font-semibold">{thesis.title}</h2>
-          <p className="mt-4 max-w-3xl text-sm leading-7 text-[var(--clean-muted)]">{thesis.overview}</p>
+          <p className="mt-4 max-w-3xl text-sm leading-7 text-[var(--clean-muted)]">IMPTC dataset · Pedestrians, cyclists, scooters and motorcycles · Context-aware trajectory forecasting.</p>
           <Link className="clean-link mt-5 inline-block" href="/projects/diploma-thesis">Thesis details ↗</Link>
         </section>
 
