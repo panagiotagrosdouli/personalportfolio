@@ -18,7 +18,7 @@ export default function ProjectsPage() {
       <div className="clean-wrap clean-projects-body">
         <header className="clean-projects-head">
           
-          <p className="clean-label pg-edition">02 / SELECTED ENGINEERING</p><h1 className="clean-page-title">From questions to engineering.</h1><p>My diploma thesis on motion forecasting for road safety and autonomous driving.</p>
+          <p className="clean-label pg-edition">02 / SELECTED ENGINEERING</p><h1 className="clean-page-title">Projects</h1>
           
         </header>
         <section className="clean-section" aria-label="Diploma thesis">
@@ -29,7 +29,7 @@ export default function ProjectsPage() {
             <div className="clean-thesis-copy">
               <p className="clean-label">Diploma thesis · 2026</p>
               <h2 className="thesis-card-title">{thesis.title}</h2>
-              <p>Comparison of deterministic and probabilistic trajectory prediction models for vulnerable road users.</p>
+              <p>IMPTC dataset · Pedestrians, cyclists, scooters and motorcycles.</p>
               <span className="clean-link">Thesis overview ↗</span>
             </div>
           </Link>

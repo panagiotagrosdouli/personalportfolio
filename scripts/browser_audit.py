@@ -297,6 +297,18 @@ def main() -> int:
                     expanded.wait_for(state="visible", timeout=10000)
                     if expanded.get_attribute("aria-expanded") != "true":
                         failures.append(f"robotics [{name}] engineering detail toggle failed to open")
+                    exit_button = page.get_by_role("button", name="Exit SLAM", exact=False)
+                    exit_button.wait_for(state="visible", timeout=10000)
+                    # Scroll to the bottom of the engineering panel and verify the exit
+                    # remains within the viewport and actually receives pointer hits.
+                    original_scroll = page.locator(".pg-intro-overlay").evaluate("el => { const old=el.scrollTop; el.scrollTop=el.scrollHeight; return old; }")
+                    page.wait_for_function("""() => {
+                        const b=document.querySelector('.pg-experience-exit');
+                        if(!b)return false;
+                        const r=b.getBoundingClientRect();
+                        return r.top>=0&&r.left>=0&&r.bottom<=innerHeight+1&&r.right<=innerWidth+1&&b.contains(document.elementFromPoint(r.left+r.width/2,r.top+r.height/2));
+                    }""", timeout=10000)
+                    page.locator(".pg-intro-overlay").evaluate("(el, y) => { el.scrollTop=y; }", original_scroll)
                     page.screenshot(path=str(TARGET / f"robotics-engineering-{name}.png"), full_page=False, animations="disabled")
                     expanded.evaluate("el => el.click()")
                     engineering.wait_for(state="visible", timeout=10000)
@@ -311,7 +323,7 @@ def main() -> int:
                     page.get_by_text("Manual mode · WASD / arrows", exact=True).wait_for(state="visible", timeout=30000)
                     page.get_by_role("button", name="Autonomous demo", exact=True).wait_for(state="visible", timeout=30000)
                     page.screenshot(path=str(TARGET / f"robotics-slam-{name}.png"), full_page=False, animations="disabled")
-                    page.get_by_role("button", name="Continue to portfolio").click(timeout=30000, force=True, no_wait_after=True)
+                    page.get_by_role("button", name="Exit SLAM", exact=False).click(timeout=30000, no_wait_after=True)
                     page.locator(".pg-intro-overlay").wait_for(state="hidden", timeout=30000)
                     page.wait_for_function("() => !document.querySelector('.pg-campus-render')", timeout=30000)
                     if not page.get_by_role("heading", name="Panagiota Grosdouli").is_visible():

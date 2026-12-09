@@ -749,3 +749,10 @@ body:has(.pg-opening-cover),body:has(.pg-campus-flight){overflow:hidden}
 .pg-companion-entry button{font:600 12px/1.35 var(--font-inter),sans-serif;min-height:42px;padding:8px 10px;color:var(--ink);background:var(--mode-paper);border:1px solid var(--world-border);border-radius:4px;text-align:left;cursor:pointer}
 .pg-companion-entry button:hover{border-color:var(--teal)}
 @media(max-width:600px){.pg-companion-entry button{min-height:44px}}
+
+/* Keep the existing exit action accessible even with expanded diagnostics and on short mobile screens. */
+.clean-portfolio .pg-intro-overlay:not([data-stage="3"]) .pg-intro-top{position:sticky;top:0;z-index:10;flex-shrink:0;background:#101b22;padding:6px 0;align-items:center}
+.clean-portfolio .pg-intro-overlay:not([data-stage="3"]) .pg-intro-top h2{flex:1;min-width:0}
+.clean-portfolio .pg-intro-top .pg-experience-exit{min-height:44px;max-width:60%;flex-shrink:0;white-space:normal;line-height:1.35;background:#e5f4f2;color:#132b31;border:1px solid #94c8c6;font-weight:650;letter-spacing:0;text-align:center}
+.clean-portfolio .pg-intro-overlay:not([data-stage="3"]):has(.pg-telemetry){justify-content:safe start}
+@media(max-width:600px){.clean-portfolio .pg-intro-overlay:not([data-stage="3"]) .pg-intro-top{gap:8px}.clean-portfolio .pg-intro-top .pg-experience-exit{font-size:11px;padding:8px;max-width:52%}}

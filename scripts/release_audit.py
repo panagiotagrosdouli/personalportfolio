@@ -94,9 +94,12 @@ def main() -> int:
                                 removed = ("what the experiments found", "probabilistic model loss", "matched pedestrian analysis", "context ablation · historical protocol audit", "limitations and future work", "next research directions")
                                 if page.locator('#results, #limitations, a[href="#results"], a[href="#limitations"]').count() or any(heading in body for heading in removed):
                                     failures.append(f"{engine} {width}: removed thesis sections or links are visible")
-                                for section in ("abstract", "methodology", "evaluation"):
-                                    if not page.locator("#"+section).is_visible():
-                                        failures.append(f"{engine} {width}: retained thesis section {section} missing")
+                                if page.locator("article h2, article h3, article table, .thesis-jump").count():
+                                    failures.append(f"{engine} {width}: thesis page is no longer a brief title-and-summary overview")
+                                if not page.get_by_role("heading", name="Trajectory Prediction of Vulnerable Road Users at Smart Intersections for Road Safety and Autonomous Driving Applications", exact=True).is_visible():
+                                    failures.append(f"{engine} {width}: exact thesis title missing")
+                                if "imptc dataset" not in body:
+                                    failures.append(f"{engine} {width}: specific thesis summary missing")
                             if any(name in body for name in EXCLUDED_TEXT):
                                 failures.append(f"{engine} {route}: excluded project visible")
                             data = page.evaluate("""() => ({
