@@ -111,7 +111,7 @@ export function PortfolioRobot({initialGuide=false}:{initialGuide?:boolean}) {
     return()=>{observer.disconnect();lifecycle.disconnect();cancelAnimationFrame(frame);};
   },[]);
   useEffect(() => {
-    if(!renderEnabled)return;
+    if(!renderEnabled||unavailable)return;
     const element = host.current;
     if (!element) return;
     let renderer: THREE.WebGLRenderer;
@@ -229,6 +229,7 @@ export function PortfolioRobot({initialGuide=false}:{initialGuide?:boolean}) {
     const schedule = () => {
       if (visible && !document.hidden && !cinematic && !frame) frame = requestAnimationFrame(draw);
     };
+    const contextLost=(event:Event)=>{event.preventDefault();pause();setUnavailable(true);};
     const pause = () => {
       cancelAnimationFrame(frame);
       frame = 0;
@@ -250,6 +251,7 @@ export function PortfolioRobot({initialGuide=false}:{initialGuide?:boolean}) {
     const sceneObserver = new MutationObserver(checkCinematic);
     sceneObserver.observe(document.body, { childList: true, subtree: true });
     checkCinematic();
+    renderer.domElement.addEventListener("webglcontextlost",contextLost);
     document.addEventListener("visibilitychange", onVisibilityChange);
 
     return () => {
@@ -257,6 +259,7 @@ export function PortfolioRobot({initialGuide=false}:{initialGuide?:boolean}) {
       resizeObserver.disconnect();
       observer.disconnect();
       sceneObserver.disconnect();
+      renderer.domElement.removeEventListener("webglcontextlost",contextLost);
       document.removeEventListener("visibilitychange", onVisibilityChange);
       reducedMotion.removeEventListener("change",onMotionChange);
       window.removeEventListener("pointermove", onPointerMove);
@@ -268,7 +271,7 @@ export function PortfolioRobot({initialGuide=false}:{initialGuide?:boolean}) {
       renderer.forceContextLoss();
       renderer.domElement.remove();
     };
-  }, [renderEnabled]);
+  }, [renderEnabled,unavailable]);
 
   return (
     <>

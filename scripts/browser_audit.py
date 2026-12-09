@@ -338,6 +338,9 @@ def main() -> int:
                     # Reopen the real WebGL SLAM session after a complete handoff.
                     page.locator(".pg-companion-guide .pg-world-replay").click(timeout=15000)
                     page.wait_for_function("() => {const d=document.querySelector('.pg-campus-render')?.dataset;return d?.slamLineOfSight==='true'&&d?.slamRobotInFrame==='true'}",timeout=30000)
+                    page.locator(".pg-campus-render canvas").dispatch_event("webglcontextlost",{"cancelable":True})
+                    page.get_by_role("status").filter(has_text="3D rendering is unavailable").wait_for(state="visible",timeout=10000)
+                    page.locator(".pg-live-map canvas").wait_for(state="visible")
                     page.get_by_role("button",name="Continue to portfolio",exact=False).click(timeout=15000)
                     page.wait_for_function("() => !document.querySelector('.pg-campus-render,.pg-intro-overlay')",timeout=30000)
                     if page.locator(".pg-campus-render canvas").count():
@@ -796,6 +799,9 @@ def main() -> int:
                     if not gaze_left or gaze_left == gaze_right:
                         failures.append(f"portfolio [{name}] robot pupils did not independently follow cursor: {gaze_left} -> {gaze_right}")
                     page.screenshot(path=str(TARGET / f"portfolio-home-{name}.png"), full_page=False, animations="disabled")
+                    page.locator(".pg-robot-canvas canvas").dispatch_event("webglcontextlost",{"cancelable":True})
+                    page.get_by_text("Interactive 3D is unavailable in this browser.").wait_for(state="visible",timeout=10000)
+                    page.locator(".pg-robot-canvas canvas").wait_for(state="detached",timeout=10000)
                     if page_errors:
                         failures.append(f"portfolio [{name}] JavaScript errors: {page_errors[:2]}")
                 except Exception as exc:
@@ -841,6 +847,8 @@ def main() -> int:
                 fallback.goto(origin + "/", wait_until="domcontentloaded", timeout=25000)
                 fallback.locator("#world-replay").click(timeout=20000)
                 fallback.get_by_role("heading", name="Understanding the world").wait_for(state="visible", timeout=25000)
+                fallback.get_by_role("status").filter(has_text="3D rendering is unavailable").wait_for(state="visible",timeout=10000)
+                fallback.locator(".pg-live-map canvas").wait_for(state="visible")
                 fallback.screenshot(path=str(TARGET / "07-webgl-fallback.png"), full_page=False)
                 fallback.get_by_role("button", name="Continue to portfolio").click()
                 fallback.wait_for_function("() => !document.querySelector('.pg-campus-render')", timeout=5000)
