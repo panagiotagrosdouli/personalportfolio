@@ -32,13 +32,14 @@ export function stepRotorMotor(
 }
 
 export type FlightVector={x:number;y:number;z:number};
-export type FlightControls = { forward:number; right:number; climb:number; yaw:number; brake?:boolean; velocityTarget?:FlightVector; yawTarget?:number; accelerationFeedforward?:FlightVector };
+export type FlightEnvironment={wind?:FlightVector;groundHeight?:number};
+export type FlightControls = { environment?:FlightEnvironment; forward:number; right:number; climb:number; yaw:number; brake?:boolean; velocityTarget?:FlightVector; yawTarget?:number; accelerationFeedforward?:FlightVector };
 export type QuadrotorDynamicsState = {
   position:{x:number;y:number;z:number};
   velocity:{x:number;y:number;z:number};
   roll:number; pitch:number; yaw:number;
   rollRate:number; pitchRate:number; yawRate:number;
-  throttle:number; accumulator:number;
+  throttle:number; accumulator:number; simulationTime:number;
   velocityIntegral:FlightVector; accelerationCommand:FlightVector;
   motor:RotorMotorState;
   motors:RotorMotorState[]; motorsInitialized:boolean;
@@ -54,7 +55,7 @@ const clampControl=(value:number)=>Number.isFinite(value)?Math.max(-1,Math.min(1
 export function createQuadrotorDynamicsState(position={x:0,y:1.8,z:0},yaw=0):QuadrotorDynamicsState{
   return {
     position:{...position},velocity:{x:0,y:0,z:0},roll:0,pitch:0,yaw,
-    rollRate:0,pitchRate:0,yawRate:0,throttle:0,accumulator:0,motor:createRotorMotorState(),
+    rollRate:0,pitchRate:0,yawRate:0,throttle:0,accumulator:0,simulationTime:0,motor:createRotorMotorState(),
     velocityIntegral:{x:0,y:0,z:0},accelerationCommand:{x:0,y:0,z:0},
     motors:Array.from({length:4},()=>createRotorMotorState()),motorsInitialized:false,
   };
@@ -129,17 +130,26 @@ export function stepQuadrotorDynamics(state:QuadrotorDynamicsState,controls:Flig
     state.roll+=state.rollRate*h;
     state.pitch+=state.pitchRate*h;
     state.yaw+=state.yawRate*h;
-    const thrust=loads.thrust;
+    const environment=controls.environment,wind=environment?.wind??{x:0,y:0,z:0};
+    const groundDistance=environment?.groundHeight===undefined?Infinity:Math.max(0,state.position.y-environment.groundHeight);
+    // Small bounded induced-power correction near a flat supporting surface.
+    const groundEffect=1+.07*Math.exp(-groundDistance/.45);
+    const thrust=loads.thrust*groundEffect;
     const sinRoll=Math.sin(state.roll),cosRoll=Math.cos(state.roll);
     const sinPitch=Math.sin(state.pitch),cosPitch=Math.cos(state.pitch);
     const localUpX=sinRoll*cosPitch,localUpY=cosRoll*cosPitch,localUpZ=sinPitch;
     const cosYaw=Math.cos(state.yaw),sinYaw=Math.sin(state.yaw);
     const drag=.32;
-    const ax=(cosYaw*localUpX+sinYaw*localUpZ)*thrust-state.velocity.x*drag;
-    const ay=localUpY*thrust-GRAVITY-state.velocity.y*drag;
-    const az=(-sinYaw*localUpX+cosYaw*localUpZ)*thrust-state.velocity.z*drag;
+    const ax=(cosYaw*localUpX+sinYaw*localUpZ)*thrust-(state.velocity.x-wind.x)*drag;
+    const ay=localUpY*thrust-GRAVITY-(state.velocity.y-wind.y)*drag;
+    const az=(-sinYaw*localUpX+cosYaw*localUpZ)*thrust-(state.velocity.z-wind.z)*drag;
     state.velocity.x+=ax*h;state.velocity.y+=ay*h;state.velocity.z+=az*h;
     state.position.x+=state.velocity.x*h;state.position.y+=state.velocity.y*h;state.position.z+=state.velocity.z*h;
+    if(environment?.groundHeight!==undefined&&state.position.y<environment.groundHeight){
+      state.position.y=environment.groundHeight;state.velocity.y=Math.max(0,state.velocity.y);
+      const friction=Math.exp(-9*h);state.velocity.x*=friction;state.velocity.z*=friction;
+    }
+    state.simulationTime+=h;
     state.accumulator-=h;
   }
   return state;
@@ -183,4 +193,11 @@ export function rotorLoads(motors:RotorMotorState[]){
  const q=motors.map(m=>(m.angularVelocity/ROTOR_MAX_ANGULAR_SPEED)**2);
  const weighted=(signs:number[])=>q.reduce((sum,v,i)=>sum+v*signs[i],0)/4;
  return {thrust:MAX_THRUST_ACCELERATION*q.reduce((sum,v)=>sum+v,0)/4,roll:TILT_TORQUE_GAIN*weighted(ROTOR_ROLL),pitch:TILT_TORQUE_GAIN*weighted(ROTOR_PITCH),yaw:YAW_TORQUE_GAIN*weighted(ROTOR_YAW)};
+}
+
+/** Deterministic gentle wind field in scene units. Smooth in time and space;
+ * deliberately illustrative, not local weather or CFD. */
+export function campusWind(position:FlightVector,time:number):FlightVector{
+ const altitude=Math.min(1,Math.max(0,position.y/5));
+ return {x:altitude*(.45+.22*Math.sin(time*.7+position.z*.045)),y:altitude*.06*Math.sin(time*1.1+position.x*.07),z:altitude*(.18+.16*Math.cos(time*.43+position.x*.06))};
 }
