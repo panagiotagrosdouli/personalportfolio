@@ -501,10 +501,10 @@ def main() -> int:
                 if (d.storyScene === 'slam' && d.turtlebotReady === 'true' &&
                     d.cameraSubject === 'turtlebot3' && ['0','1','2'].includes(d.storyStage) &&
                     d.slamPose && d.slamLineOfSight==='true' && d.slamRobotInFrame==='true' && d.slamViewport==='separate' && visible(document.querySelector('.pg-intro-overlay'))) save('slam');
-                const title = document.querySelector('.pg-intro-scan-label');
+                const title = document.querySelector('.pg-intro-top .pg-chapter-kicker');
                 if (d.storyStage === '3' && d.icubReady === 'true' &&
                     d.cameraSubject === 'humanoid' && d.humanoidGreeting === 'true' &&
-                    visible(title) && title.textContent.trim() === '04 / MEET PANAGIOTA') save('humanoid');
+                    visible(title) && title.textContent.trim() === '03 / 03 · MEET THE HUMANOID') save('humanoid');
               };
               // Capture after actual WebGL frames, not every attribute write.
               // Installed before hydration, including for an explicit first launch.
@@ -752,7 +752,8 @@ def main() -> int:
                 rect=robot_target.bounding_box()
                 if not rect or rect["width"]<10 or rect["height"]<10:
                     failures.append("cinematic [finale] projected humanoid target is invalid")
-                robot_target.click(timeout=30000)
+                # A moving animated target may never satisfy Playwright stability; use a real pointer click at the current projected center.
+                robot_target.click(timeout=30000, force=True)
                 cinematic.locator(".pg-intro-overlay").wait_for(state="hidden", timeout=30000)
                 cinematic.wait_for_function("() => !document.querySelector('.pg-campus-render')", timeout=30000)
                 if not cinematic.get_by_role("heading", name="Panagiota Grosdouli").is_visible():

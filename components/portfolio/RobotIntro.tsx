@@ -541,9 +541,9 @@ export function RobotIntro({initialMode="flight"}:{initialMode?:"flight"|"slam"|
   },[flight,active,summary]);
 
   return <>
-    {flight && <div className="pg-opening-cover" aria-label="Preparing campus flight">
+    {flight && <div className="pg-opening-cover" role="dialog" aria-modal="true" aria-label="Preparing campus flight">
       <div className="pg-campus-caption"><span>01 / THE BEGINNING</span><strong>Every journey begins somewhere.</strong><p>Mine began at Democritus University of Thrace (DUTH), where I studied Electrical and Computer Engineering at the Kimmeria campus in Xanthi.</p><small>Preparing the interactive campus reconstruction…</small></div>
-      <button type="button" className="pg-loading-skip" onClick={finish}>Skip intro ↗</button>
+      <button autoFocus type="button" className="pg-loading-skip" onClick={finish}>Skip to portfolio ↗</button>
     </div>}
     {(flight || active) && <CampusFlight
       key={flightRun}
