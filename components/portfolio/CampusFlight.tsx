@@ -1358,7 +1358,7 @@ export function CampusFlight({
     let lastScan = 0;
     const hitPoint = new THREE.Vector3();
     const localVelocity = new THREE.Vector3();
-    const rayData = new Float32Array(24 * 6);
+    const rayData = new Float32Array(beamsPerScan * 6);
     const rayGeometry = new THREE.BufferGeometry();
     rayGeometry.setAttribute("position", new THREE.BufferAttribute(rayData, 3));
     const beams = new THREE.LineSegments(
