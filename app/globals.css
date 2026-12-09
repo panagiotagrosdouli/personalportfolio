@@ -851,3 +851,10 @@ body:has(.pg-intro-overlay) .pg-skip-link{visibility:hidden}
 
 /* On narrow screens the campus map takes priority over the local detail. */
 @media(max-width:600px){.clean-portfolio .pg-campus-mapping-scene .pg-mapping-stack{grid-template-columns:minmax(0,1fr);gap:8px}.pg-campus-survey-map{padding:9px}.pg-campus-survey-map canvas{width:min(100%,300px);align-self:center}.pg-campus-survey-map figcaption strong{font-size:12px}.pg-campus-survey-key,.pg-campus-survey-map small{font-size:10px}.clean-portfolio .pg-intro-overlay:not([data-stage="3"]) .pg-campus-mapping-scene .pg-live-map{aspect-ratio:1.8}.pg-campus-survey-map figcaption span{font-size:10px}}
+
+/* A quiet professional homepage: no companion panel or ornamental portrait frame. */
+.clean-portfolio.pg-signature-home .pg-hero-media .pg-profile-portrait img{outline:0;outline-offset:0;border-radius:4px}
+.clean-portfolio.pg-signature-home .pg-portrait-caption{border:0;padding:8px 0}
+.pg-intro-overlay[data-stage="3"] .pg-finale-caption{width:min(90vw,360px);padding:10px 16px;background:#172a31e8;border-radius:8px}
+.pg-intro-overlay[data-stage="3"] .pg-finale-caption button{font-weight:600;min-height:44px}
+@media(max-height:520px){.pg-intro-overlay[data-stage="3"] .pg-finale-caption{width:min(36vw,280px)}}
