@@ -478,7 +478,7 @@ export function RobotIntro({initialMode="flight"}:{initialMode?:"flight"|"slam"|
       visibleTime+=dt;
       const host=document.querySelector<HTMLElement>(".pg-campus-render");
       if(host?.dataset.humanoidGreetingComplete==="true")hold+=dt;
-      if(hold>=.65||visibleTime>25||(graphicsUnavailable&&visibleTime>=1)){
+      if(hold>=.65||visibleTime>35||(graphicsUnavailable&&visibleTime>=1)){
         finished=true;markIntroductionSeen();
         document.documentElement.dataset.welcomeHandoff=hold>=.65?"greeting-complete":"fallback";
         window.dispatchEvent(new Event("pg-experience-closed"));
@@ -550,7 +550,7 @@ export function RobotIntro({initialMode="flight"}:{initialMode?:"flight"|"slam"|
     {active && <div className="pg-intro-overlay" data-stage={stage} data-campus-survey={mappedSurvey?"osm-468190902":"unavailable"} data-map-completed={completing} data-waypoint={stats.waypoint} data-sim-time={stats.simTime.toFixed(2)} data-wall-time={runtime.wallTime.toFixed(2)} data-real-time-factor={runtime.realTimeFactor.toFixed(2)} data-blocked-steps={stats.blocked} data-route-complete={stats.routeComplete} data-exploration={exploring} data-slam-backend={runtime.backend} data-preview-complete={automatic&&stage===3&&stats.routeComplete} role="dialog" aria-labelledby="beyond-map-title" aria-modal="true">
       <div className="pg-intro-top">
         <div className="pg-chapter-heading"><span className="pg-chapter-kicker">{stage===3?"03 / 03 · WELCOME":"02 / 03 · LOCALIZATION & MAPPING"}</span><h2 id="beyond-map-title">{stage===3?"Welcome":mappedSurvey?"Mapping the DUTH campus":"Mapping the unseen"}</h2></div>
-        <button ref={slamExit} type="button" className="pg-experience-exit" onClick={finish}>{stage===3?"Continue to portfolio ↗":"Exit SLAM · Continue to portfolio"}</button>
+        {stage!==3&&<button ref={slamExit} type="button" className="pg-experience-exit" onClick={finish}>Exit SLAM · Continue to portfolio</button>}
       </div>
       <div className={`pg-intro-scene${mappedSurvey&&stage!==3?" pg-campus-mapping-scene":""}`}>
         {stage!==3&&<div className="pg-slam-view-window" aria-label={graphicsUnavailable?"3D view unavailable":"Live 3D TurtleBot view"}>{graphicsUnavailable?<p role="status" style={{padding:16,color:"#e2e8f0",lineHeight:1.6}}>3D rendering is unavailable. The 2D SLAM map and navigation remain active.</p>:<span>LIVE 3D · TURTLEBOT / LiDAR</span>}</div>}
