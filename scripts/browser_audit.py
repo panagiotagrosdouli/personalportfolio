@@ -81,19 +81,22 @@ def assert_scene_clear(page, stage: str, failures: list[str]) -> None:
 
 
 def activate_companion(page):
-    """The V8 professional homepage never initializes WebGL unsolicited."""
+    """The companion itself remains opt-in after the cinematic handoff."""
     if page.locator(".pg-robot-companion").count():
         return
     page.get_by_role("button", name="Activate 3D companion", exact=False).click(timeout=15000)
     page.locator(".pg-robot-companion").wait_for(state="visible",timeout=20000)
 
 def dismiss_initial_intro(page) -> None:
-    """Verify the professional-first page; dismiss any explicitly opened experience."""
+    """Dismiss the first-session intro, or use the accessible static profile."""
     page.wait_for_function("() => document.documentElement.dataset.cinematicIntroReady === 'true'", timeout=10000)
+    if page.evaluate("document.documentElement.dataset.cinematicAutoStarted==='true'") and not page.locator(".pg-opening-cover,.pg-campus-flight,.pg-intro-overlay,.pg-reduced-summary").count():
+        # Wait for the first React commit, not for the heavy renderer to finish loading.
+        page.locator(".pg-opening-cover,.pg-campus-flight,.pg-intro-overlay,.pg-reduced-summary").first.wait_for(state="attached",timeout=15000)
     if page.get_by_role("dialog", name="A journey through robotics").is_visible():
         page.get_by_role("button", name="Continue to portfolio").click()
-    elif page.locator(".pg-campus-flight .pg-flight-skip, .pg-opening-cover .pg-loading-skip").count():
-        page.locator(".pg-campus-flight .pg-flight-skip, .pg-opening-cover .pg-loading-skip").last.click()
+    elif page.locator(".pg-campus-flight .pg-flight-skip:visible, .pg-opening-cover .pg-loading-skip:visible").count():
+        page.locator(".pg-campus-flight .pg-flight-skip:visible, .pg-opening-cover .pg-loading-skip:visible").last.click(timeout=15000)
     elif page.locator(".pg-intro-overlay").count():
         page.get_by_role("button", name="Continue to portfolio").click()
     page.get_by_role("heading", name="Panagiota Grosdouli", exact=True).wait_for(state="visible", timeout=10000)
@@ -371,10 +374,10 @@ def main() -> int:
             try:
                 controls.goto(origin + "/", wait_until="domcontentloaded", timeout=25000)
                 controls.wait_for_function("() => document.documentElement.dataset.cinematicIntroReady === 'true'", timeout=10000)
-                if controls.locator(".pg-opening-cover,.pg-campus-flight,.pg-campus-render,.pg-intro-overlay,.pg-reduced-summary").count():
-                    failures.append("professional mode: fresh homepage opened simulation without consent")
-                controls.get_by_role("heading",name="Panagiota Grosdouli",exact=True).wait_for(state="visible")
-                controls.locator("#world-replay").click(timeout=20000)
+                # The fresh tab must start the tour without any replay click.
+                controls.locator(".pg-opening-cover,.pg-campus-flight").first.wait_for(state="attached",timeout=15000)
+                if controls.evaluate("sessionStorage.getItem('pg-cinematic-auto-v10')") != "started":
+                    failures.append("cinematic [first-visit] automatic session was not recorded")
                 controls.locator(".pg-campus-flight .pg-flight-skip").wait_for(state="visible", timeout=25000)
                 controls.locator(".pg-campus-flight .pg-campus-caption p").wait_for(state="visible", timeout=10000)
                 controls.wait_for_function("() => document.querySelector('.pg-campus-render')?.dataset.storyScene === 'takeoff'", timeout=25000)
@@ -384,7 +387,7 @@ def main() -> int:
                     failures.append("cinematic [first-visit] completion was not persisted")
                 controls.reload(wait_until="domcontentloaded", timeout=25000)
                 controls.wait_for_function("() => document.documentElement.dataset.cinematicIntroReady === 'true'", timeout=10000)
-                if controls.locator(".pg-campus-render, .pg-flight-skip, .pg-intro-overlay, .pg-reduced-summary").count():
+                if controls.locator(".pg-opening-cover, .pg-campus-render, .pg-flight-skip, .pg-intro-overlay, .pg-reduced-summary").count():
                     failures.append("cinematic [first-visit] replayed automatically after its completed state was persisted")
                 controls.locator("#world-replay").wait_for(state="visible", timeout=5000)
                 controls.locator("#world-replay").click(timeout=20000)
@@ -527,7 +530,7 @@ def main() -> int:
                 response = cinematic.goto(origin + "/", wait_until="domcontentloaded", timeout=25000)
                 if not response or response.status != 200:
                     failures.append("cinematic [desktop] homepage did not return HTTP 200")
-                cinematic.locator("#world-replay").click(timeout=20000)
+                # Full tour is now driven by automatic first-entry behavior.
                 cinematic.locator(".pg-campus-flight .pg-flight-skip").wait_for(state="visible", timeout=25000)
                 cinematic.locator(".pg-campus-flight .pg-campus-caption p").wait_for(state="visible", timeout=30000)
                 # Independent user-visible checkpoint; do not infer caption from a later scene.
@@ -869,7 +872,6 @@ def main() -> int:
             """)
             try:
                 fallback.goto(origin + "/", wait_until="domcontentloaded", timeout=25000)
-                fallback.locator("#world-replay").click(timeout=20000)
                 fallback.get_by_role("heading", name="Understanding the world").wait_for(state="visible", timeout=25000)
                 fallback.get_by_role("status").filter(has_text="3D rendering is unavailable").wait_for(state="visible",timeout=10000)
                 fallback.locator(".pg-live-map canvas").wait_for(state="visible")
