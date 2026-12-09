@@ -74,8 +74,9 @@ export function stepQuadrotorDynamics(state:QuadrotorDynamicsState,controls:Flig
     if(controls.brake || (Math.abs(forward)<.01 && Math.abs(right)<.01)){
       const forwardSpeed=-(state.velocity.x*Math.sin(state.yaw)+state.velocity.z*Math.cos(state.yaw));
       const rightSpeed=state.velocity.x*Math.cos(state.yaw)-state.velocity.z*Math.sin(state.yaw);
-      pitchTarget=Math.max(-MAX_ATTITUDE,Math.min(MAX_ATTITUDE,forwardSpeed*.14));
-      rollTarget=Math.max(-MAX_ATTITUDE,Math.min(MAX_ATTITUDE,-rightSpeed*.14));
+      const brakingGain=controls.brake ? .14 : .07;
+      pitchTarget=Math.max(-MAX_ATTITUDE,Math.min(MAX_ATTITUDE,forwardSpeed*brakingGain));
+      rollTarget=Math.max(-MAX_ATTITUDE,Math.min(MAX_ATTITUDE,-rightSpeed*brakingGain));
       if(controls.brake)climb=clampControl(-state.velocity.y*.28);
     }
     state.rollRate=Math.max(-2.2,Math.min(2.2,state.rollRate+((rollTarget-state.roll)*15-state.rollRate*5.4)*h));
