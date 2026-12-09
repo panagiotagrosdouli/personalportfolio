@@ -69,13 +69,14 @@ export function stepQuadrotorDynamics(state:QuadrotorDynamicsState,controls:Flig
     const h=PHYSICS_STEP;
     let rollTarget=right*MAX_ATTITUDE;
     let pitchTarget=-forward*MAX_ATTITUDE;
-    let climb=climbInput;
-    if(controls.brake){
+    // Vertical-rate feedback prevents momentum from turning neutral throttle into drift.
+    let climb=clampControl(climbInput-state.velocity.y*.28);
+    if(controls.brake || (Math.abs(forward)<.01 && Math.abs(right)<.01)){
       const forwardSpeed=-(state.velocity.x*Math.sin(state.yaw)+state.velocity.z*Math.cos(state.yaw));
       const rightSpeed=state.velocity.x*Math.cos(state.yaw)-state.velocity.z*Math.sin(state.yaw);
       pitchTarget=Math.max(-MAX_ATTITUDE,Math.min(MAX_ATTITUDE,forwardSpeed*.14));
       rollTarget=Math.max(-MAX_ATTITUDE,Math.min(MAX_ATTITUDE,-rightSpeed*.14));
-      climb=Math.max(-1,Math.min(1,-state.velocity.y*.22));
+      if(controls.brake)climb=clampControl(-state.velocity.y*.28);
     }
     state.rollRate=Math.max(-2.2,Math.min(2.2,state.rollRate+((rollTarget-state.roll)*15-state.rollRate*5.4)*h));
     state.pitchRate=Math.max(-2.2,Math.min(2.2,state.pitchRate+((pitchTarget-state.pitch)*15-state.pitchRate*5.4)*h));
