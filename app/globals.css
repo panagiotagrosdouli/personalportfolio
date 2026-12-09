@@ -743,3 +743,9 @@ body:has(.pg-opening-cover),body:has(.pg-campus-flight){overflow:hidden}
  .pg-slam-view-legend{font-size:10px}
  .clean-portfolio .pg-intro-overlay .pg-camera-panel{flex-shrink:0}
 }
+
+.pg-companion-entry{min-height:clamp(178px,21vw,270px)}
+.pg-companion-entry>div{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:8px}
+.pg-companion-entry button{font:600 12px/1.35 var(--font-inter),sans-serif;min-height:42px;padding:8px 10px;color:var(--ink);background:var(--mode-paper);border:1px solid var(--world-border);border-radius:4px;text-align:left;cursor:pointer}
+.pg-companion-entry button:hover{border-color:var(--teal)}
+@media(max-width:600px){.pg-companion-entry button{min-height:44px}}

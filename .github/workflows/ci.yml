@@ -107,6 +107,8 @@ jobs:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
+      - name: Checkout verification script
+        uses: actions/checkout@v4
       - name: Check that the tested revision is still current
         id: freshness
         env:
@@ -123,3 +125,8 @@ jobs:
         if: steps.freshness.outputs.current == 'true'
         id: deployment
         uses: actions/deploy-pages@v4
+      - name: Verify the public revision and downloadable CV
+        if: steps.freshness.outputs.current == 'true'
+        env:
+          PAGE_URL: ${{ steps.deployment.outputs.page_url }}
+        run: python3 scripts/verify_deployment.py

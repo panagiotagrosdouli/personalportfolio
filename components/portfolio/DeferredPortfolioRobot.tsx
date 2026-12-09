@@ -1,15 +1,15 @@
 "use client";
-import {lazy,Suspense,useEffect,useRef,useState} from "react";
+import {lazy,Suspense,useState} from "react";
+import {SimulationBoundary} from "./SimulationBoundary";
 const PortfolioRobot=lazy(()=>import("./PortfolioRobot").then(m=>({default:m.PortfolioRobot})));
-function Placeholder(){return <div className="pg-robot-placeholder"><span>INTERACTIVE GUIDE</span><strong>Explore my engineering work.</strong><p>The local portfolio guide loads when it enters view.</p></div>;}
+/** The expensive WebGL companion is a deliberate enhancement, not a
+ * prerequisite for reading the profile. Direct SLAM remains one click away. */
 export function DeferredPortfolioRobot(){
- const host=useRef<HTMLDivElement>(null);
- const [visible,setVisible]=useState(false);
- useEffect(()=>{
-  if(!host.current)return;
-  if(!("IntersectionObserver" in window)){const frame=requestAnimationFrame(()=>setVisible(true));return()=>cancelAnimationFrame(frame);}
-  const observer=new IntersectionObserver(entries=>{if(entries.some(entry=>entry.isIntersecting)){setVisible(true);observer.disconnect();}},{rootMargin:"240px"});
-  observer.observe(host.current);return()=>observer.disconnect();
- },[]);
- return <div ref={host} className="pg-robot-slot"><Suspense fallback={<Placeholder/>}>{visible?<PortfolioRobot/>:<Placeholder/>}</Suspense></div>;
+ const [mode,setMode]=useState<"robot"|"guide"|null>(null);
+ return <div className="pg-robot-slot">
+  {mode?<SimulationBoundary fallback={<div className="pg-robot-placeholder"><strong>Interactive guide unavailable.</strong><p>The professional profile and CV remain accessible.</p><button className="pg-guide-button" onClick={()=>setMode(null)}>Return to profile guide</button></div>}><Suspense fallback={<div className="pg-robot-placeholder" role="status"><strong>Preparing the robot companion…</strong><button className="pg-guide-button" onClick={()=>setMode(null)}>Cancel</button></div>}><PortfolioRobot initialGuide={mode==="guide"} /></Suspense></SimulationBoundary>:<div className="pg-robot-placeholder pg-companion-entry">
+    <span>INTERACTIVE GUIDE</span><strong>Explore my engineering work.</strong><p>Thesis, robotics, experience and CV. Enable the interactive companion when you want to explore.</p>
+    <div><button type="button" className="pg-guide-button" onClick={()=>setMode("robot")}>Activate 3D companion ↗</button><button type="button" className="pg-guide-button" onClick={()=>setMode("guide")}>Ask about my work ↗</button><button type="button" className="pg-world-replay" onClick={()=>window.dispatchEvent(new Event("pg-open-slam"))}>Open SLAM simulator ↗</button></div>
+  </div>}
+ </div>;
 }

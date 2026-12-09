@@ -21,15 +21,15 @@ function disposeScene(scene: THREE.Scene) {
   materials.forEach((material) => material.dispose());
 }
 
-export function PortfolioRobot() {
+export function PortfolioRobot({initialGuide=false}:{initialGuide?:boolean}) {
   const host = useRef<HTMLDivElement>(null);
   const [unavailable, setUnavailable] = useState(false);
   const waveRequest = useRef(0);
   const speaking = useRef(false);
   const speechWord = useRef({word:"",at:-Infinity});
   const speechSession = useRef(0);
-  const guideOpen = useRef(false);
-  const [guide, setGuide] = useState(false);
+  const guideOpen = useRef(initialGuide);
+  const [guide, setGuide] = useState(initialGuide);
   const [message, setMessage] = useState(0);
   const [question,setQuestion]=useState("");
   const [answer,setAnswer]=useState<ReturnType<typeof retrievePortfolioTopic>|undefined>(undefined);
@@ -84,7 +84,8 @@ export function PortfolioRobot() {
     const hide = () => { speechSession.current += 1; speaking.current = false; guideOpen.current = false; if ("speechSynthesis" in window) window.speechSynthesis.cancel(); setVoice(false); setGuide(false); };
     window.addEventListener("pg-launch-world", hide);
     window.addEventListener("pg-replay-intro", hide);
-    return () => { window.removeEventListener("pg-launch-world", hide); window.removeEventListener("pg-replay-intro", hide); };
+    window.addEventListener("pg-open-slam", hide);
+    return () => { window.removeEventListener("pg-launch-world", hide); window.removeEventListener("pg-replay-intro", hide); window.removeEventListener("pg-open-slam",hide); };
   }, []);
 
   const [renderEnabled,setRenderEnabled]=useState(false);
@@ -95,7 +96,7 @@ export function PortfolioRobot() {
       if(frame)return;
       frame=requestAnimationFrame(()=>{
         frame=0;
-        const blocked=document.querySelector(".pg-opening-cover,.pg-campus-flight,.pg-intro-overlay");
+        const blocked=document.querySelector(".pg-opening-cover,.pg-campus-flight,.pg-intro-overlay,.pg-reduced-summary");
         setRenderEnabled(visible&&!blocked&&document.documentElement.dataset.cinematicIntroReady==="true");
       });
     };
@@ -125,6 +126,7 @@ export function PortfolioRobot() {
     renderer.toneMappingExposure = .92;
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.shadowMap.autoUpdate=false;renderer.shadowMap.needsUpdate=true;
     renderer.setClearColor(0x000000, 0);
     element.appendChild(renderer.domElement);
 
@@ -196,7 +198,7 @@ export function PortfolioRobot() {
     const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
     let visible = false;
     let frame = 0;
-    let previous=0,elapsed=0,seenWave=waveRequest.current,waveStart=-10;
+    let previous=0,elapsed=0,seenWave=waveRequest.current,waveStart=-10,lastShadow=-Infinity;
     let cinematic=false,attentionX=0,attentionY=0;
     const draw=(milliseconds:number)=>{
       frame=0;
@@ -218,8 +220,9 @@ export function PortfolioRobot() {
       element.dataset.behavior=greeting?"greeting":speaking.current?"introducing":guideOpen.current?"attentive":"resting";
       element.dataset.robotModel="shared-articulated-android";
       if(element.parentElement)element.parentElement.dataset.eyeGaze=gaze;
+      if(milliseconds-lastShadow>=(greeting?100:350)){renderer.shadowMap.needsUpdate=true;lastShadow=milliseconds;}
       renderer.render(scene, camera);
-      schedule();
+      if(!reducedMotion.matches)schedule();
     };
     const schedule = () => {
       if (visible && !document.hidden && !cinematic && !frame) frame = requestAnimationFrame(draw);
@@ -234,6 +237,8 @@ export function PortfolioRobot() {
       if (visible) schedule();
       else pause();
     });
+    const onMotionChange=()=>{previous=0;schedule();};
+    reducedMotion.addEventListener("change",onMotionChange);
     const onVisibilityChange = () => {
       if (document.hidden) pause();
       else schedule();
@@ -251,6 +256,7 @@ export function PortfolioRobot() {
       observer.disconnect();
       sceneObserver.disconnect();
       document.removeEventListener("visibilitychange", onVisibilityChange);
+      reducedMotion.removeEventListener("change",onMotionChange);
       window.removeEventListener("pointermove", onPointerMove);
       window.removeEventListener("blur", onPointerLeave);
       element.removeEventListener("pointerdown", onTouch);

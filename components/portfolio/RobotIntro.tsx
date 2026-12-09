@@ -100,6 +100,7 @@ export function RobotIntro({initialMode="flight"}:{initialMode?:"flight"|"slam"}
     setSummary(false);
     setEngineering(false);
     setEnhancedGraphics(false);
+    window.dispatchEvent(new Event("pg-experience-closed"));
     requestAnimationFrame(() => document.getElementById("world-replay")?.focus({preventScroll:true}));
   };
 
@@ -447,6 +448,7 @@ export function RobotIntro({initialMode="flight"}:{initialMode?:"flight"|"slam"}
       if(document.querySelector<HTMLElement>(".pg-campus-render")?.dataset.humanoidGreetingComplete!=="true")return;
       timer=window.setTimeout(()=>{
         markIntroductionSeen();setAutomatic(false);setActive(false);setEngineering(false);setVoice(false);
+        window.dispatchEvent(new Event("pg-experience-closed"));
         keys.current.clear();
         if("speechSynthesis" in window)window.speechSynthesis.cancel();
         requestAnimationFrame(()=>document.getElementById("world-replay")?.focus({preventScroll:true}));
