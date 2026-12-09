@@ -23,3 +23,6 @@ describe("cinematic simulation timing",()=>{
   expect(simulationElapsed(1,Number.NaN)).toBe(1);
  });
 });
+
+import {completedMapHoldElapsed,SLAM_COMPLETION_HOLD_SECONDS} from "./experienceTiming";
+it("keeps the finished map visible for a bounded presentation interval without jumping on slow frames",()=>{expect(completedMapHoldElapsed(0,10)).toBe(.25);expect(completedMapHoldElapsed(.4,0)).toBe(.4);expect(completedMapHoldElapsed(.4,NaN)).toBe(.4);let elapsed=0;for(let i=0;i<100;i++)elapsed=completedMapHoldElapsed(elapsed,1/60);expect(elapsed).toBe(SLAM_COMPLETION_HOLD_SECONDS);});

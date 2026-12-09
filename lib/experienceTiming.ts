@@ -12,3 +12,9 @@ export const MAX_OUTSTANDING_SIM_SECONDS=1;
 export function acceptSimulationDemand(requested:number,queued:number,inFlight:number){
  return Math.min(Math.max(0,requested),Math.max(0,MAX_OUTSTANDING_SIM_SECONDS-Math.max(0,queued)-Math.max(0,inFlight)));
 }
+
+/** Brief visible hold of the final map, independent of simulation time. */
+export const SLAM_COMPLETION_HOLD_SECONDS=1.2;
+export function completedMapHoldElapsed(previous:number,visibleFrameSeconds:number){
+ return Math.min(SLAM_COMPLETION_HOLD_SECONDS,Math.max(0,previous)+Math.min(.25,Math.max(0,Number.isFinite(visibleFrameSeconds)?visibleFrameSeconds:0)));
+}
