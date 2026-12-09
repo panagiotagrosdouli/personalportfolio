@@ -798,3 +798,7 @@ body:has(.pg-opening-cover),body:has(.pg-campus-flight){overflow:hidden}
 .pg-finale-caption{position:absolute;bottom:clamp(12px,3vh,28px);left:50%;transform:translateX(-50%);width:min(92vw,560px);background:#101b22eb;color:#f1f6f5;padding:12px 18px;border-radius:10px;text-align:center;display:grid;gap:4px;pointer-events:auto;z-index:4}
 .pg-finale-caption p{font-size:10px;letter-spacing:.14em;color:#a6d9e3}.pg-finale-caption strong{font-size:clamp(15px,2vw,21px);line-height:1.2}.pg-finale-caption span{font-size:12px;color:#dbe7e7}.pg-finale-caption button{justify-self:center;min-height:44px;font-size:12px;color:#e5f4f2;text-decoration:underline;cursor:pointer}
 @media(max-height:520px){.pg-finale-caption{left:12px;bottom:12px;transform:none;width:min(34vw,280px)}.pg-finale-caption span{display:none}.pg-humanoid-enter{height:42dvh}}
+
+.clean-portfolio:has(.pg-intro-overlay)>.folio-nav-wrap,.clean-portfolio:has(.pg-intro-overlay)>#main-content,.clean-portfolio:has(.pg-intro-overlay)>.folio-footer{visibility:hidden}
+body:has(.pg-intro-overlay) .pg-skip-link{visibility:hidden}
+.clean-portfolio .pg-intro-overlay[data-stage="3"]{pointer-events:auto}

@@ -737,7 +737,15 @@ def main() -> int:
                 # The first-visit tour wall time includes reference-dialog
                 # inspection and software-rendered CI. Keep the simulated-time
                 # bound above and the bounded checkpoint waits as correctness gates.\n                # Full-loop safety remains independently checked by slamFullRoute.test.ts.
-                # Research mode remains open after completion for inspection.
+                # The finale must remain until the visitor chooses the robot or Exit.
+                finale = cinematic.locator('.pg-intro-overlay[data-stage="3"]')
+                finale.wait_for(state="visible",timeout=30000)
+                if cinematic.locator(".pg-intro-reveal").count():
+                    failures.append("cinematic [finale] old identity overlay still obscures the humanoid")
+                final_time=finale.get_attribute("data-sim-time")
+                cinematic.wait_for_timeout(3000)
+                if not finale.is_visible() or finale.get_attribute("data-sim-time")!=final_time:
+                    failures.append("cinematic [finale] auto-closed or mapping time continued after route completion")
                 cinematic.get_by_role("button", name="Meet Panagiota — enter portfolio").click(timeout=30000)
                 cinematic.locator(".pg-intro-overlay").wait_for(state="hidden", timeout=30000)
                 cinematic.wait_for_function("() => !document.querySelector('.pg-campus-render')", timeout=30000)

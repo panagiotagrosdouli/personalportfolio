@@ -302,9 +302,10 @@ export function RobotIntro({initialMode="flight"}:{initialMode?:"flight"|"slam"|
         speed:(pressed.has("ArrowUp")||pressed.has("w")?105:0)-(pressed.has("ArrowDown")||pressed.has("s")?75:0),
         turn:(pressed.has("ArrowRight")||pressed.has("d")?2.3:0)-(pressed.has("ArrowLeft")||pressed.has("a")?2.3:0)
       }:doneAtRef.current?{speed:0,turn:0}:undefined;
+      const finishedAutonomously=!explorationRef.current&&!manualRef.current&&!engineeringRef.current&&courtyardRouteComplete(sim);
       let scanned=workerScanned;workerScanned=false;
       if(worker){
-        if(!doneAtRef.current&&workerReady&&!pending&&accumulator+1e-9>=2*SLAM_DT){
+        if(!finishedAutonomously&&!doneAtRef.current&&workerReady&&!pending&&accumulator+1e-9>=2*SLAM_DT){
           pending={steps:Math.min(15,Math.floor((accumulator+1e-9)/SLAM_DT)),command};
           accumulator-=pending.steps*SLAM_DT;
           const request:SlamWorkerRequest={type:"advance",batch:pending};
@@ -313,7 +314,7 @@ export function RobotIntro({initialMode="flight"}:{initialMode?:"flight"|"slam"|
         }
       }else{
         let mainThreadSteps=0;
-        while(!doneAtRef.current&&accumulator+1e-9>=SLAM_DT&&mainThreadSteps<15){
+        while(!finishedAutonomously&&!doneAtRef.current&&accumulator+1e-9>=SLAM_DT&&mainThreadSteps<15){
           scanned=advanceCourtyardSimulation(sim,command)||scanned;
           accumulator-=SLAM_DT;
           mainThreadSteps++;
@@ -440,6 +441,8 @@ export function RobotIntro({initialMode="flight"}:{initialMode?:"flight"|"slam"|
       context.arc(truth.x, truth.y, 7, 0, Math.PI * 2);
       context.stroke();
 
+      // The final scene uses the separate 3D render loop. The mapping engine has finished.
+      if(nextStage===3&&!pending){worker?.terminate();worker=undefined;return;}
       animationFrame = requestAnimationFrame(draw);
     };
 
