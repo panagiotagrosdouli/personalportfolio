@@ -31,13 +31,15 @@ export function stepRotorMotor(
   return state;
 }
 
-export type FlightControls = { forward:number; right:number; climb:number; yaw:number; brake?:boolean };
+export type FlightVector={x:number;y:number;z:number};
+export type FlightControls = { forward:number; right:number; climb:number; yaw:number; brake?:boolean; velocityTarget?:FlightVector; yawTarget?:number; accelerationFeedforward?:FlightVector };
 export type QuadrotorDynamicsState = {
   position:{x:number;y:number;z:number};
   velocity:{x:number;y:number;z:number};
   roll:number; pitch:number; yaw:number;
   rollRate:number; pitchRate:number; yawRate:number;
   throttle:number; accumulator:number;
+  velocityIntegral:FlightVector; accelerationCommand:FlightVector;
   motor:RotorMotorState;
 };
 
@@ -52,11 +54,12 @@ export function createQuadrotorDynamicsState(position={x:0,y:1.8,z:0},yaw=0):Qua
   return {
     position:{...position},velocity:{x:0,y:0,z:0},roll:0,pitch:0,yaw,
     rollRate:0,pitchRate:0,yawRate:0,throttle:0,accumulator:0,motor:createRotorMotorState(),
+    velocityIntegral:{x:0,y:0,z:0},accelerationCommand:{x:0,y:0,z:0},
   };
 }
 
 /**
- * Fixed-step rigid-body approximation for manual piloting. Collective thrust
+ * Fixed-step rigid-body approximation shared by autonomous and manual piloting. Collective thrust
  * follows motor speed squared; attitude uses a damped rate controller, with
  * gravity and linear aerodynamic drag applied in world coordinates.
  */
@@ -79,17 +82,39 @@ export function stepQuadrotorDynamics(state:QuadrotorDynamicsState,controls:Flig
       rollTarget=Math.max(-MAX_ATTITUDE,Math.min(MAX_ATTITUDE,-rightSpeed*brakingGain));
       if(controls.brake)climb=clampControl(-state.velocity.y*.28);
     }
+    let verticalAcceleration: number | undefined;
+    if(controls.velocityTarget){
+      const target=controls.velocityTarget,feed=controls.accelerationFeedforward??{x:0,y:0,z:0};
+      const ex=target.x-state.velocity.x,ey=target.y-state.velocity.y,ez=target.z-state.velocity.z;
+      const integral=state.velocityIntegral;
+      integral.x=Math.max(-2,Math.min(2,integral.x+ex*h));integral.y=Math.max(-1,Math.min(1,integral.y+ey*h));integral.z=Math.max(-2,Math.min(2,integral.z+ez*h));
+      let ax=2.1*ex+.22*integral.x+feed.x,ay=2.8*ey+.35*integral.y+feed.y,az=2.1*ez+.22*integral.z+feed.z;
+      const norm=Math.hypot(ax,az);if(norm>3.5){ax*=3.5/norm;az*=3.5/norm;}ay=Math.max(-3,Math.min(3,ay));
+      // Bound the change of acceleration (jerk) before attitude conversion.
+      const cmd=state.accelerationCommand,dx=ax-cmd.x,dy=ay-cmd.y,dz=az-cmd.z;
+      const step=Math.min(1,10*h/Math.max(1e-9,Math.hypot(dx,dy,dz)));
+      cmd.x+=dx*step;cmd.y+=dy*step;cmd.z+=dz*step;
+      const fx=cmd.x+.32*state.velocity.x,fz=cmd.z+.32*state.velocity.z,fy=Math.max(4,GRAVITY+cmd.y+.32*state.velocity.y);
+      const c=Math.cos(state.yaw),s=Math.sin(state.yaw),localX=c*fx-s*fz,localZ=s*fx+c*fz;
+      rollTarget=Math.max(-MAX_ATTITUDE,Math.min(MAX_ATTITUDE,Math.atan2(localX,fy)));
+      pitchTarget=Math.max(-MAX_ATTITUDE,Math.min(MAX_ATTITUDE,Math.atan2(localZ,Math.hypot(localX,fy))));
+      verticalAcceleration=cmd.y+.32*state.velocity.y;
+    }else{
+      state.velocityIntegral.x=state.velocityIntegral.y=state.velocityIntegral.z=0;
+      state.accelerationCommand.x=state.accelerationCommand.y=state.accelerationCommand.z=0;
+    }
     state.rollRate=Math.max(-2.2,Math.min(2.2,state.rollRate+((rollTarget-state.roll)*15-state.rollRate*5.4)*h));
     state.pitchRate=Math.max(-2.2,Math.min(2.2,state.pitchRate+((pitchTarget-state.pitch)*15-state.pitchRate*5.4)*h));
     state.roll+=state.rollRate*h;
     state.pitch+=state.pitchRate*h;
-    const targetYawRate=yawCommand*1.35;
+    const yawError=controls.yawTarget===undefined?0:Math.atan2(Math.sin(controls.yawTarget-state.yaw),Math.cos(controls.yawTarget-state.yaw));
+    const targetYawRate=controls.yawTarget===undefined?yawCommand*1.35:Math.max(-1.35,Math.min(1.35,2.4*yawError));
     state.yawRate+=(targetYawRate-state.yawRate)*(1-Math.exp(-7*h));
     state.yaw+=state.yawRate*h;
 
     const verticalSupport=Math.max(.55,Math.cos(state.roll)*Math.cos(state.pitch));
     const hoverCommand=Math.sqrt(GRAVITY/(MAX_THRUST_ACCELERATION*verticalSupport));
-    state.throttle=Math.max(0,Math.min(1,hoverCommand+climb*.14));
+    state.throttle=Math.max(0,Math.min(1,verticalAcceleration===undefined?hoverCommand+climb*.14:Math.sqrt(Math.max(0,GRAVITY+verticalAcceleration)/(MAX_THRUST_ACCELERATION*verticalSupport))));
     stepRotorMotor(state.motor,state.throttle,h);
     const rotorFraction=state.motor.angularVelocity/ROTOR_MAX_ANGULAR_SPEED;
     const thrust=MAX_THRUST_ACCELERATION*rotorFraction*rotorFraction;
