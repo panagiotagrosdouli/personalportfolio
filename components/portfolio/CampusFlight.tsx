@@ -18,7 +18,6 @@ import {
 } from "@/lib/icubModel";
 import {createAndroid,animateAndroid} from "@/lib/androidModel";
 import {DYNAMIC_APPROACH_DURATION,portraitClockStep} from "@/lib/humanoidBalance";
-import {wordJawEnvelope} from "@/lib/speechArticulation";
 import {createCinematicRenderer,type CinematicRenderer} from "@/lib/cinematicRender";
 import {MissionControl} from "./MissionControl";
 import {clearView,findSlamEye} from "@/lib/slamCamera";
@@ -1113,7 +1112,7 @@ export function CampusFlight({
     element.dataset.droneReady = "loading";
     element.dataset.icubReady = "loading";
     element.dataset.turtlebotReady = "loading";
-    let pointerX = 0, pointerY = 0;
+    let pointerX = 0;
     let slamPose: Pose | undefined;
     let physicalPose: Pose | undefined;
     let scanPose: Pose | undefined;
@@ -1338,9 +1337,6 @@ export function CampusFlight({
       slamActive = Boolean((event as CustomEvent<{ active: boolean }>).detail?.active);
       if (!slamActive) { physicalPose = undefined; scanPose=undefined; sensorBeams = []; slamPose = undefined; }
     };
-    let spokenWord="",wordAt=-Infinity;
-    const speechWordListener=(event:Event)=>{spokenWord=(event as CustomEvent<{word:string}>).detail?.word??"";wordAt=performance.now();};
-    window.addEventListener("pg-speech-word",speechWordListener);
     const graphicsListener=(event:Event)=>{cinematicRef.current=Boolean((event as CustomEvent<{enabled:boolean}>).detail?.enabled);setCinematic(cinematicRef.current);};
     window.addEventListener("pg-cinematic-graphics",graphicsListener);
     const sceneListener = (event: Event) => {
@@ -1352,7 +1348,6 @@ export function CampusFlight({
     window.addEventListener("pg-intro-stage", sceneListener);
     const onPointerMove = (event: PointerEvent) => {
       pointerX = (event.clientX / window.innerWidth) * 2 - 1;
-      pointerY = (event.clientY / window.innerHeight) * 2 - 1;
       element.dataset.pointerX = pointerX.toFixed(3);
     };
     window.addEventListener("pointermove", onPointerMove, { passive: true });
@@ -1947,15 +1942,14 @@ export function CampusFlight({
       if (humanoid) {
         humanoid.root.visible = portraitActive;
         const elapsed = androidPortraitClock;
-        const chapterAttention = (activeChapter - 2) * 0.08;
+        const chapterAttention = 0;
         const greeting = introScene === 3;
         element.dataset.humanoidGreeting = greeting ? "true" : "false";
         if (humanoid.root.visible) {
           const greetingPhase=!androidGreetingRendered;
-          const speaking=motionAllowed&&typeof window.speechSynthesis!=='undefined'&&window.speechSynthesis.speaking&&!window.speechSynthesis.paused;
-          const greetingComplete=animateAndroid(humanoid, elapsed, motionAllowed ? pointerX*.65+chapterAttention : 0, greeting&&greetingPhase, speaking, motionAllowed,spokenWord&&now-wordAt<1200?wordJawEnvelope(spokenWord,(now-wordAt)/1000):undefined,motionAllowed?pointerY*.6:0);
+          const greetingComplete=animateAndroid(humanoid, elapsed, chapterAttention, greeting&&greetingPhase, false, motionAllowed);
           if(greetingComplete)androidGreetingRendered=true;
-          element.dataset.humanoidBehavior=!motionAllowed?"resting":speaking?"speaking":elapsed<DYNAMIC_APPROACH_DURATION?"approaching":androidGreetingRendered?"attentive":"greeting";
+          element.dataset.humanoidBehavior=!motionAllowed?"resting":elapsed<DYNAMIC_APPROACH_DURATION?"approaching":androidGreetingRendered?"attentive":"greeting";
         }
         if(portraitActive){
           const p=humanoid.root.position;
@@ -1963,7 +1957,7 @@ export function CampusFlight({
           portraitTarget.position.set(p.x,p.y+1.30,p.z);
           portraitFill.position.set(p.x-1.25,p.y+1.55,p.z+1.4);
           portraitRim.position.set(p.x+.15,p.y+1.95,p.z-1.05);
-          portraitKey.intensity=7.2;portraitFill.intensity=2.4;portraitRim.intensity=2.6;
+          portraitKey.intensity=4.8;portraitFill.intensity=3.0;portraitRim.intensity=1.5;
         }
         element.dataset.humanoidLighting=portraitActive?"local-key-fill-rim":"inactive";
         if(portraitActive&&humanoid.root.userData.balanceModel){element.dataset.humanoidBalance=String(humanoid.root.userData.balanceModel);element.dataset.humanoidSupport=String(humanoid.root.userData.support);element.dataset.humanoidZmp=[humanoid.root.userData.zmpX,humanoid.root.userData.zmpZ].map(v=>Number(v).toFixed(4)).join(",");}
@@ -2228,15 +2222,13 @@ export function CampusFlight({
         element.dataset.cameraSubject = "humanoid";
         // Keep the entire figure in view through the final greeting. A restrained
         // dolly preserves the projected click target and space for the bottom caption.
-        const portraitAge=androidPortraitClock;
-        const close=motionAllowed?THREE.MathUtils.smootherstep(portraitAge,DYNAMIC_APPROACH_DURATION,DYNAMIC_APPROACH_DURATION+3.4):0;
         const framing=Math.max(1,1.0/Math.max(.5,camera.aspect));
-        const radius=THREE.MathUtils.lerp(4.5,3.8,close)*framing;
-        cameraGoal.set(humanoid.root.position.x+Math.sin(.55+.16*(1-close))*radius,THREE.MathUtils.lerp(2.05,1.78,close),humanoid.root.position.z+Math.cos(.55+.16*(1-close))*radius);
+        const radius=4.2*framing;
+        cameraGoal.set(1.05+Math.sin(.55)*radius,1.82,4.5+Math.cos(.55)*radius);
         // The SLAM-to-portrait transition is a scene cut, not a dolly through campus walls.
         if(wasSlamView&&cameraClear(cameraGoal)){camera.position.copy(cameraGoal);previousCamera.copy(cameraGoal);}
         else camera.position.lerp(cameraGoal, 1 - Math.exp(-3.1 * dt));
-        cinematicLook.set(humanoid.root.position.x,THREE.MathUtils.lerp(.92,1.02,close),humanoid.root.position.z);
+        cinematicLook.set(humanoid.root.position.x,.98,humanoid.root.position.z);
         element.dataset.humanoidFraming="full-body";
         if(wasSlamView)cinematicTarget.copy(cinematicLook);
         else cinematicTarget.lerp(cinematicLook,1-Math.exp(-3.2*dt));
@@ -2506,7 +2498,6 @@ export function CampusFlight({
       window.removeEventListener("pg-slam-camera",cameraModeListener);
       window.removeEventListener("pg-slam-camera-rotate",cameraRotateListener);
       window.removeEventListener("pg-intro-stage", sceneListener);
-      window.removeEventListener("pg-speech-word",speechWordListener);
       window.removeEventListener("pg-cinematic-graphics",graphicsListener);
       document.removeEventListener("visibilitychange", resume);
       document.removeEventListener("visibilitychange",muteWhenHidden);
