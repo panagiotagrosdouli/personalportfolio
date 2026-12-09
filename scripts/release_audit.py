@@ -1,0 +1,166 @@
+#!/usr/bin/env python3
+"""Production checks on the exact GitHub Pages export, before deployment."""
+from __future__ import annotations
+import json
+import os
+import re
+import subprocess
+import threading
+from functools import partial
+from http.server import ThreadingHTTPServer
+from urllib.parse import urlparse
+from urllib.request import Request, urlopen
+from urllib.error import HTTPError, URLError
+from playwright.sync_api import sync_playwright
+from browser_audit import ROOT, OUT, TARGET, LocalHandler, routes_from_sitemap
+
+CV = OUT / "media" / "Panagiota_Grosdouli_CV.pdf"
+EXCLUDED = ("aegis-vio", "dynnav", "adaptive-multimodal-slam", "predictive-ros2-delivery-robot", "ros2-risk-aware-navigation")
+EXCLUDED_TEXT = ("aegis-vio", "dynnav", "adaptive multi-modal slam")
+BASE = "https://panagiotagrosdouli.github.io/personalportfolio"
+
+def main() -> int:
+    TARGET.mkdir(parents=True, exist_ok=True)
+    CV.parent.mkdir(parents=True, exist_ok=True)
+    failures = []
+    records = []
+    lighthouse = []
+    links = []
+    server = ThreadingHTTPServer(("127.0.0.1", 0), partial(LocalHandler, directory=str(OUT)))
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    origin = f"http://127.0.0.1:{server.server_port}/personalportfolio"
+    routes = routes_from_sitemap()
+    try:
+        # A removed case study must not exist in the actual static export.
+        if set(r for r in routes if r.startswith("/projects/") and r != "/projects/") != {"/projects/diploma-thesis/"}:
+            failures.append("Public sitemap does not contain only the approved thesis case study")
+        for slug in EXCLUDED:
+            if (OUT / "projects" / slug).exists():
+                failures.append(f"Excluded project still exported: {slug}")
+        with sync_playwright() as pw:
+            chromium = pw.chromium.launch(headless=True, args=["--no-sandbox", "--disable-dev-shm-usage"])
+            cv = chromium.new_page(viewport={"width": 794, "height": 1123}, color_scheme="light", reduced_motion="reduce")
+            cv.goto(origin + "/cv/", wait_until="networkidle", timeout=30000)
+            cv.emulate_media(media="print", color_scheme="light", reduced_motion="reduce")
+            cv.pdf(path=str(CV), format="A4", prefer_css_page_size=True, print_background=True, display_header_footer=False, tagged=True)
+            cv.close()
+            chromium.close()
+            # Verify actual emitted PDF, not only the print button.
+            extracted = subprocess.check_output(["pdftotext", str(CV), "-"], text=True)
+            info = subprocess.check_output(["pdfinfo", str(CV)], text=True)
+            count = re.search(r"^Pages:\s+(\d+)", info, re.M)
+            if not count or not 1 <= int(count.group(1)) <= 2:
+                failures.append("CV PDF is not within one or two A4 pages")
+            for phrase in ("Panagiota Grosdouli", "OZZIE Robotics", "Trajectory Prediction", "Integrated"):
+                if phrase.lower() not in extracted.lower():
+                    failures.append(f"CV PDF missing expected text: {phrase}")
+            if any(name in extracted.lower() for name in EXCLUDED_TEXT):
+                failures.append("CV PDF mentions an excluded project")
+            subprocess.run(["pdftoppm", "-png", "-r", "120", str(CV), str(TARGET / "cv-pdf")], check=True)
+
+            # Firefox and WebKit supplement the existing Chromium five-viewport matrix.
+            # WebKit is an engine check, not a claim of testing physical iOS Safari.
+            for engine in ("chromium", "firefox", "webkit"):
+                browser = getattr(pw, engine).launch(headless=True)
+                for route in routes:
+                    for width in (390, 1280):
+                        page = browser.new_page(viewport={"width":width,"height":860}, reduced_motion="reduce")
+                        errors = []
+                        page.on("pageerror", lambda exc: errors.append(str(exc)))
+                        try:
+                            response = page.goto(origin+route, wait_until="domcontentloaded", timeout=30000)
+                            if response is None or response.status != 200:
+                                failures.append(f"{engine} {route}: non-200 page")
+                            page.locator("h1").first.wait_for(state="visible")
+                            if route == "/":
+                                page.wait_for_function("() => document.documentElement.dataset.cinematicIntroReady==='true'", timeout=15000)
+                                if page.locator(".pg-opening-cover,.pg-campus-render,.pg-intro-overlay,.pg-reduced-summary").count():
+                                    failures.append(f"{engine} {width}: unsolicited simulation")
+                                # Explicit reduced-motion choice is accessible by keyboard.
+                                page.locator("#world-replay").focus()
+                                page.keyboard.press("Enter")
+                                page.get_by_role("dialog", name="A journey through robotics").wait_for(state="visible",timeout=15000)
+                                page.keyboard.press("Escape")
+                                page.get_by_role("dialog", name="A journey through robotics").wait_for(state="hidden",timeout=15000)
+                            if route == "/projects/diploma-thesis/" and page.locator("#results table").count() < 7:
+                                failures.append(f"{engine} {width}: thesis results tables missing")
+                            body = page.locator("body").inner_text().lower()
+                            if any(name in body for name in EXCLUDED_TEXT):
+                                failures.append(f"{engine} {route}: excluded project visible")
+                            data = page.evaluate("""() => ({
+                              width:document.documentElement.scrollWidth,
+                              viewport:innerWidth,
+                              lang:document.documentElement.lang,
+                              h1:document.querySelectorAll('h1').length,
+                              canonical:document.querySelector('link[rel=canonical]')?.href,
+                              og:document.querySelector('meta[property="og:image"]')?.content,
+                              description:document.querySelector('meta[name=description]')?.content
+                            })""")
+                            if data["h1"] != 1 or data["width"] > data["viewport"] + 3 or data["lang"] != "en":
+                                failures.append(f"{engine} {route} {width}: heading, language or overflow issue: {data}")
+                            if not data["description"] or not data["canonical"] or not data["og"]:
+                                failures.append(f"{engine} {route} {width}: missing SEO metadata")
+                            if route == "/" and data["og"]:
+                                path=urlparse(data["og"]).path
+                                if path.startswith("/personalportfolio/"):
+                                    path=path[len("/personalportfolio/"):]
+                                image=page.request.get(origin+"/"+path)
+                                if not image.ok or "image/" not in image.headers.get("content-type",""):
+                                    failures.append(f"{engine}: Open Graph image not served as image: {path}")
+                            if route == "/cv/":
+                                pdf = page.request.get(origin+"/media/Panagiota_Grosdouli_CV.pdf")
+                                if not pdf.ok or not pdf.body().startswith(b"%PDF"):
+                                    failures.append(f"{engine}: downloadable PDF not served")
+                            if errors:
+                                failures.append(f"{engine} {route} {width}: JS errors {errors[:2]}")
+                            records.append({"engine":engine,"route":route,"viewport":width,"http":response.status if response else 0,"overflow":max(0,data["width"]-data["viewport"]),"errors":errors})
+                        except Exception as exc:
+                            failures.append(f"{engine} {route} {width}: {exc}")
+                        finally:
+                            page.close()
+                browser.close()
+
+            # Pin a known release. Lighthouse records lab LCP/CLS/TBT and audits;
+            # it does not measure real-user INP, nor certify WCAG compliance.
+            env=dict(os.environ,CHROME_PATH=pw.chromium.executable_path)
+            for preset in ("mobile","desktop"):
+                target=TARGET/f"lighthouse-{preset}.json"
+                args=["npx","--yes","lighthouse@12.8.2",origin+"/","--quiet","--chrome-flags=--headless --no-sandbox --disable-dev-shm-usage","--only-categories=performance,accessibility,best-practices,seo","--output=json",f"--output-path={target}"]
+                if preset=="desktop":
+                    args.append("--preset=desktop")
+                try:
+                    subprocess.run(args,env=env,check=True,timeout=240)
+                    report=json.loads(target.read_text())
+                    if report.get("runtimeError"):
+                        raise RuntimeError(report["runtimeError"])
+                    metrics={key:report["audits"].get(key,{}).get("numericValue") for key in ("largest-contentful-paint","cumulative-layout-shift","total-blocking-time","first-contentful-paint")}
+                    scores={k:v.get("score") for k,v in report["categories"].items()}
+                    if any(value is None for value in metrics.values()):
+                        failures.append(f"Lighthouse {preset}: required lab metric missing")
+                    for key in ("document-title","html-has-lang","image-alt","link-name","button-name"):
+                        result=report["audits"].get(key,{})
+                        if result.get("score") == 0:
+                            failures.append(f"Lighthouse {preset}: failed essential audit {key}")
+                    lighthouse.append({"preset":preset,"scores":scores,"lab_metrics":metrics})
+                except Exception as exc:
+                    failures.append(f"Lighthouse {preset}: {exc}")
+        # A contact URL can be correct even if an external platform blocks
+        # automated clients. Record the status rather than inventing reachability.
+        for url in ("https://github.com/panagiotagrosdouli","https://www.linkedin.com/in/panagiota-g-b468b0201/"):
+            try:
+                with urlopen(Request(url,method="HEAD",headers={"User-Agent":"Mozilla/5.0 PortfolioReleaseAudit"}),timeout=12) as response:
+                    links.append({"url":url,"status":response.status})
+            except HTTPError as exc:
+                links.append({"url":url,"status":exc.code,"note":"External platform response; manual verification may be needed"})
+            except (URLError,TimeoutError) as exc:
+                links.append({"url":url,"status":None,"note":str(exc)})
+        record={"tested_commit":os.environ.get("TESTED_COMMIT","local-unverified"),"cross_browser":records,"lighthouse":lighthouse,"contact_http":links,"pdf_bytes":CV.stat().st_size,"failures":failures,"scope":"Local static export; automated engine checks and Lighthouse lab metrics only."}
+    finally:
+        server.shutdown()
+        server.server_close()
+    (TARGET/"release-audit.json").write_text(json.dumps(record,indent=2))
+    print(json.dumps({"tested_commit":record["tested_commit"],"cross_browser_pages":len(records),"lighthouse":lighthouse,"contact_http":links,"pdf_bytes":record["pdf_bytes"],"failures":failures},indent=2))
+    return 1 if failures else 0
+
+if __name__=="__main__":
+    raise SystemExit(main())

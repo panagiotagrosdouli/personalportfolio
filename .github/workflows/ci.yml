@@ -41,7 +41,7 @@ jobs:
     needs: quality
     # Build and test the exact static artifact that will be deployed.
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 45
     permissions:
       contents: read
     steps:
@@ -69,11 +69,15 @@ jobs:
         with:
           python-version: "3.12"
       - name: Install video frame extractor
-        run: sudo apt-get update && sudo apt-get install --no-install-recommends -y ffmpeg
-      - name: Install Chromium and Playwright
+        run: sudo apt-get update && sudo apt-get install --no-install-recommends -y ffmpeg poppler-utils
+      - name: Install Chromium, Firefox, WebKit and Playwright
         run: |
           python -m pip install --no-input playwright==1.56.0
-          python -m playwright install chromium
+          python -m playwright install --with-deps chromium firefox webkit
+      - name: Production audit and generate downloadable CV
+        env:
+          TESTED_COMMIT: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: python -u scripts/release_audit.py
       - name: Audit routes and capture real browser screenshots
         env:
           TESTED_COMMIT: ${{ github.event.pull_request.head.sha || github.sha }}

@@ -1,7 +1,8 @@
 import type { Metadata } from "next";
+import { canonical } from "@/lib/siteMetadata";
 import { SiteNav } from "@/components/portfolio/SiteNav";
 import { Footer } from "@/components/portfolio/Footer";
-export const metadata: Metadata = { title:"Contact", description:"Contact Panagiota Grosdouli about robotics research, AI engineering and collaboration." };
+export const metadata: Metadata = { alternates:{canonical:canonical("contact")}, title:"Contact", description:"Contact Panagiota Grosdouli about robotics research, AI engineering and collaboration." };
 const channels = [
   {title:"Email",label:"p.g2a15@gmail.com",href:"mailto:p.g2a15@gmail.com",detail:""},
   {title:"LinkedIn",label:"Professional profile",href:"https://www.linkedin.com/in/panagiota-g-b468b0201/",detail:""},

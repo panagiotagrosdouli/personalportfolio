@@ -720,3 +720,6 @@ body:has(.pg-opening-cover),body:has(.pg-campus-flight){overflow:hidden}
 .pg-flight-mission dd{font-size:12px;font-weight:650;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
 .pg-flight-mission small{font-size:10px;line-height:1.4;color:#c5d3d7}
 @media(max-width:600px){.pg-flight-console button,.pg-intro-overlay button{min-height:44px}}
+
+.pg-robot-placeholder{grid-column:1/-1;min-height:clamp(190px,24vw,310px);display:grid;align-content:center;gap:8px;padding:20px;color:var(--clean-muted)}
+.pg-robot-placeholder span{font-size:10px;font-weight:650;letter-spacing:.13em}.pg-robot-placeholder strong{font-size:16px;color:var(--ink)}.pg-robot-placeholder p{font-size:12px;line-height:1.55}

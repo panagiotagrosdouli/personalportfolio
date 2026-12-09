@@ -33,7 +33,7 @@ export default function Image() {
             Electrical &amp; Computer Engineer
           </div>
         </div>
-        <div style={{ height: 1, width: "100%", background: "#d6d3d1" }} />
+        <div style={{ display: "flex", flexDirection: "column", gap: 18, borderTop: "1px solid #d6d3d1", paddingTop: 24 }}><div style={{ fontSize: 28, color: "#064e3b" }}>Robotics · Machine Learning · Computer Vision</div><div style={{ fontSize: 23, color: "#57534e" }}>Integrated MEng · DUTH · 2026</div></div>
       </div>
     ),
     size,

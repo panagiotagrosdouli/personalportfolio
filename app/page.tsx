@@ -4,13 +4,14 @@ import Link from "next/link";
 import { SiteNav } from "@/components/portfolio/SiteNav";
 import { Footer } from "@/components/portfolio/Footer";
 import { ExperienceController } from "@/components/portfolio/ExperienceController";
-import { PortfolioRobot } from "@/components/portfolio/PortfolioRobot";
+import { DeferredPortfolioRobot } from "@/components/portfolio/DeferredPortfolioRobot";
+import { canonical } from "@/lib/siteMetadata";
 import { WorldLaunch } from "@/components/portfolio/WorldLaunch";
 import { projectMap } from "@/data/projects";
 
 export const metadata: Metadata = {
   title: { absolute: "Panagiota Grosdouli | Electrical & Computer Engineer" },
-  alternates:{canonical:"https://panagiotagrosdouli.github.io/personalportfolio/"},
+  alternates:{canonical:canonical()},
   description: "Electrical and Computer Engineer, Integrated MEng 2026. Research and engineering in robotics, machine learning and computer vision.",
 };
 const base = process.env.GITHUB_ACTIONS === "true" ? "/personalportfolio" : "";
@@ -32,7 +33,7 @@ export default function Home() {
             <div className="pg-sensor-strip" aria-label="Engineering fields"><span>Robotics</span><span>AI</span><span>Machine learning</span><span>Computer vision</span></div>
             <div className="clean-actions"><Link className="clean-primary" href="/projects/diploma-thesis">Explore my diploma thesis <span aria-hidden="true">↗</span></Link>
               <Link className="clean-link" href="/cv">View CV ↗</Link>
-              <a className="clean-link print-hide" href={base+"/media/Panagiota_Grosdouli_CV.pdf"} download>Download CV (PDF) ↗</a>
+              {base&&<a className="clean-link print-hide" href={base+"/media/Panagiota_Grosdouli_CV.pdf"} download>Download CV (PDF) ↗</a>}
               
               
               <Link className="clean-link" href="/contact">Contact</Link>
@@ -45,7 +46,7 @@ export default function Home() {
             <picture><source type="image/webp" srcSet={`${base}/profile-480.webp 480w, ${base}/profile-960.webp 960w, ${base}/profile-1448.webp 1448w`} sizes="(max-width: 760px) 90vw, 420px"/><Image src={base + "/profile.png"} alt="Portrait of Panagiota Grosdouli" width={1448} height={1086} loading="eager" sizes="(max-width: 760px) 90vw, 420px" /></picture>
             <figcaption className="pg-portrait-caption"><strong>Panagiota Grosdouli</strong><span>Integrated MEng · DUTH, Greece · 2026</span></figcaption>
           </figure>
-          <div className="pg-robot-slot"><PortfolioRobot /></div>
+          <DeferredPortfolioRobot />
           </div>
         </section>
         <dl className="pg-evidence-strip" aria-label="Academic and engineering record">

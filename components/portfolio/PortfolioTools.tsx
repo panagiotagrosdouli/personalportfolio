@@ -1,9 +1,9 @@
 "use client";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
-import { projectMap } from "@/data/projects";
+import { publicThesisSummary } from "@/data/publicThesisSummary";
 
-const thesis=projectMap["diploma-thesis"];
+const thesis=publicThesisSummary;
 const destinations=[
   {label:"Home",href:"/",keywords:"home panagiota grosdouli overview"},
   {label:"Diploma thesis",href:"/projects/diploma-thesis",keywords:"thesis trajectory prediction methodology experiments models road safety"},

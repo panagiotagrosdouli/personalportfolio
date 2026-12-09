@@ -1,9 +1,10 @@
 import type { Metadata } from "next";
+import { canonical } from "@/lib/siteMetadata";
 import { PrintCvButton } from "@/components/portfolio/PrintCvButton";
 import { Footer } from "@/components/portfolio/Footer";
 import { SiteNav } from "@/components/portfolio/SiteNav";
 
-export const metadata: Metadata = { title: "Curriculum vitae" };
+export const metadata: Metadata = { alternates:{canonical:canonical("cv")}, title: "Curriculum vitae" };
 
 const base=process.env.NEXT_PUBLIC_PORTFOLIO_BASE_PATH??"";
 const accent = "text-[var(--accent)]";
@@ -43,7 +44,7 @@ export default function CVPage() {
             <a href="https://www.linkedin.com/in/panagiota-g-b468b0201" target="_blank" rel="noopener noreferrer" className="print-hide focus-ring mt-2 inline-flex items-center rounded-full border border-[var(--accent)] px-5 py-3 text-xs font-semibold uppercase tracking-[0.16em] text-[var(--accent)] transition hover:bg-[var(--accent)] hover:text-[var(--background)]">
               LinkedIn profile
             </a>
-            <a className="print-hide clean-primary" href={base+"/media/Panagiota_Grosdouli_CV.pdf"} download>Download CV (PDF) ↗</a>
+            {base&&<a className="print-hide clean-primary" href={base+"/media/Panagiota_Grosdouli_CV.pdf"} download>Download CV (PDF) ↗</a>}
             <PrintCvButton />
           </div>
 

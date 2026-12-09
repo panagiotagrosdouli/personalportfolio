@@ -1,10 +1,11 @@
 import type { Metadata } from "next";
+import { canonical } from "@/lib/siteMetadata";
 import Image from "next/image";
 import Link from "next/link";
 import { SiteNav } from "@/components/portfolio/SiteNav";
 import { Footer } from "@/components/portfolio/Footer";
 
-export const metadata: Metadata = { title: "About", description: "Education and professional background of Panagiota Grosdouli." };
+export const metadata: Metadata = { alternates:{canonical:canonical("about")}, title: "About", description: "Education and professional background of Panagiota Grosdouli." };
 const base = process.env.GITHUB_ACTIONS === "true" ? "/personalportfolio" : "";
 
 export default function AboutPage() {
@@ -12,7 +13,7 @@ export default function AboutPage() {
     <div className="clean-wrap clean-projects-body">
       <header className="clean-projects-head"><p className="clean-label pg-edition">03 / ENGINEER &amp; RESEARCHER</p><h1 className="clean-page-title">The person behind the work.</h1><p>Electrical &amp; Computer Engineering · Integrated MEng · 2026</p></header>
       <section className="clean-section pg-about-profile grid gap-8 md:grid-cols-[1fr_2fr]">
-        <Image src={base + "/profile.png"} alt="Panagiota Grosdouli" width={1448} height={1086} sizes="(max-width:760px) 90vw, 340px" className="h-auto w-full rounded-sm" />
+        <Image src={base + "/profile-960.webp"} alt="Panagiota Grosdouli" width={1448} height={1086} sizes="(max-width:760px) 90vw, 340px" className="h-auto w-full rounded-sm" />
         <div>
           <h2 className="font-serif text-3xl font-semibold">Panagiota Grosdouli</h2>
           <p className="mt-4 text-sm leading-7 text-[var(--clean-muted)]">Robotics fascinates me because it connects abstract computation with the physical world. I am drawn to the challenge of helping machines understand their surroundings, reason under uncertainty and act safely. My journey began in 2020 at the Department of Electrical and Computer Engineering of Democritus University of Thrace (DUTH), a public university in Greece with an engineering campus in Xanthi. Through my five-year Integrated MEng programme, I developed a foundation in computational thinking, software and intelligent systems.</p>
