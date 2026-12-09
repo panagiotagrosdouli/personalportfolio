@@ -46,7 +46,7 @@ def main() -> int:
             cv.close()
             chromium.close()
             # Verify actual emitted PDF, not only the print button.
-            extracted = subprocess.check_output(["pdftotext", str(CV), "-"], text=True)
+            extracted = " ".join(subprocess.check_output(["pdftotext", str(CV), "-"], text=True).split())
             info = subprocess.check_output(["pdfinfo", str(CV)], text=True)
             count = re.search(r"^Pages:\s+(\d+)", info, re.M)
             if not count or not 1 <= int(count.group(1)) <= 2:
@@ -154,10 +154,12 @@ def main() -> int:
                 links.append({"url":url,"status":exc.code,"note":"External platform response; manual verification may be needed"})
             except (URLError,TimeoutError) as exc:
                 links.append({"url":url,"status":None,"note":str(exc)})
-        record={"tested_commit":os.environ.get("TESTED_COMMIT","local-unverified"),"cross_browser":records,"lighthouse":lighthouse,"contact_http":links,"pdf_bytes":CV.stat().st_size,"failures":failures,"scope":"Local static export; automated engine checks and Lighthouse lab metrics only."}
+    except Exception as exc:
+        failures.append(f"Release audit aborted: {exc}")
     finally:
         server.shutdown()
         server.server_close()
+    record={"tested_commit":os.environ.get("TESTED_COMMIT","local-unverified"),"cross_browser":records,"lighthouse":lighthouse,"contact_http":links,"pdf_bytes":CV.stat().st_size if CV.exists() else 0,"failures":failures,"scope":"Local static export; automated engine checks and Lighthouse lab metrics only."}
     (TARGET/"release-audit.json").write_text(json.dumps(record,indent=2))
     print(json.dumps({"tested_commit":record["tested_commit"],"cross_browser_pages":len(records),"lighthouse":lighthouse,"contact_http":links,"pdf_bytes":record["pdf_bytes"],"failures":failures},indent=2))
     return 1 if failures else 0

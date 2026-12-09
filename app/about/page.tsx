@@ -22,6 +22,19 @@ export default function AboutPage() {
           <Link href="/cv" className="clean-link mt-5 inline-block">Curriculum vitae ↗</Link>
         </div>
       </section>
+      <section className="clean-section" aria-labelledby="industry-heading">
+        <p className="clean-label">INDUSTRY EXPERIENCE / 2025</p>
+        <h2 id="industry-heading" className="font-serif text-3xl font-semibold">OZZIE Robotics</h2>
+        <p className="mt-2 text-sm text-[var(--clean-muted)]">Robotics and Computer Vision Intern · July–August 2025</p>
+        <p className="mt-4 max-w-3xl text-sm leading-7 text-[var(--clean-muted)]">Computer vision for an autonomous delivery robot, with emphasis on semantic segmentation and scene understanding.</p>
+        <div className="practice-grid mt-6">
+          <article><span aria-hidden="true">01</span><h3>Data preparation</h3><p>Dataset preparation and annotation for supervised semantic segmentation.</p></article>
+          <article><span aria-hidden="true">02</span><h3>Model development</h3><p>Training a YOLO-based semantic segmentation model.</p></article>
+          <article><span aria-hidden="true">03</span><h3>Evaluation</h3><p>Evaluating model outputs for robotic scene understanding.</p></article>
+        </div>
+        <p className="mt-4 text-xs leading-6 text-[var(--clean-muted)]">Public experience summary. Company datasets, proprietary implementation details and confidential performance figures are not disclosed.</p>
+        <Link href="/cv" className="clean-link mt-5 inline-block">View curriculum vitae ↗</Link>
+      </section>
 
     </div><Footer /></main>;
 }

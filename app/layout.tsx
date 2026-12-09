@@ -13,8 +13,8 @@ export const metadata: Metadata = {
   authors: [{ name: "Panagiota Grosdouli" }],
   creator: "Panagiota Grosdouli",
   keywords: ["Panagiota Grosdouli", "robotics", "SLAM", "visual-inertial odometry", "sensor fusion", "risk-aware robotics", "UAV autonomy", "computer vision", "AI for robotics", "autonomous systems"],
-  openGraph: { title: "Panagiota Grosdouli | Electrical & Computer Engineer", description: "Portfolio in machine learning, computer vision, robotic perception, trajectory prediction and autonomous systems.", siteName: "Panagiota Grosdouli", images: [{ url: siteUrl + "/opengraph-image", width: 1200, height: 630, alt: "Panagiota Grosdouli | Electrical & Computer Engineer" }], type: "website" },
-  twitter: { card: "summary_large_image", title: "Panagiota Grosdouli | Electrical & Computer Engineer", description: "Machine learning, computer vision, YOLO semantic segmentation, trajectory forecasting, robotics and autonomous systems.", images: [siteUrl + "/opengraph-image"] },
+  openGraph: { title: "Panagiota Grosdouli | Electrical & Computer Engineer", description: "Portfolio in machine learning, computer vision, robotic perception, trajectory prediction and autonomous systems.", siteName: "Panagiota Grosdouli", images: [{ url: siteUrl + "/media/portfolio-social.png", width: 1200, height: 630, alt: "Panagiota Grosdouli | Electrical & Computer Engineer" }], type: "website" },
+  twitter: { card: "summary_large_image", title: "Panagiota Grosdouli | Electrical & Computer Engineer", description: "Machine learning, computer vision, YOLO semantic segmentation, trajectory forecasting, robotics and autonomous systems.", images: [siteUrl + "/media/portfolio-social.png"] },
   robots: { index: true, follow: true },
 };
 
