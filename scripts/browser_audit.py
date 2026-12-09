@@ -160,7 +160,7 @@ def main() -> int:
                             failures.append(f"{route} [{width}] removed Rosie 600 visualization remains in rendered content")
                         if route == "/research/":
                             headings = page.locator("section.clean-section h2").all_text_contents()
-                            expected = ["Trajectory Prediction of Vulnerable Road Users at Smart Intersections for Road Safety and Autonomous Driving Applications", "Research interests & future directions"]
+                            expected = ["Trajectory Prediction of Vulnerable Road Users at Smart Intersections for Road Safety and Autonomous Driving Applications", "Research interests"]
                             if headings != expected:
                                 failures.append(f"{route} [{width}] research sections differ from the approved research content after removal of Robotics Lab: {headings}")
                             projects = page.locator("section.pg-research-study h2").all_text_contents()
