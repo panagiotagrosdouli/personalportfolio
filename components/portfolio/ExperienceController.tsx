@@ -3,8 +3,15 @@ import {lazy,Suspense,useEffect,useRef,useState} from "react";
 import {SimulationBoundary} from "./SimulationBoundary";
 const RobotIntro=lazy(()=>import("./RobotIntro").then(m=>({default:m.RobotIntro})));
 type Mode="flight"|"slam"|"research";
-/** Simulation modules are requested only after a visitor chooses the experience. */
-export function ExperienceController(){
+const SESSION_KEY="pg-auto-preview-v11";
+let openedInMemory=false;
+function claimAutomaticPreview(){
+ if(window.matchMedia("(prefers-reduced-motion: reduce)").matches||openedInMemory)return false;
+ try{if(sessionStorage.getItem(SESSION_KEY)==="started")return false;sessionStorage.setItem(SESSION_KEY,"started");}catch{/* In-memory fallback. */}
+ openedInMemory=true;return true;
+}
+/** Auto-start only on the homepage, once per tab session; research remains opt-in. */
+export function ExperienceController({autoStart=false}:{autoStart?:boolean}){
  const [request,setRequest]=useState<Mode|null>(null);
  const opener=useRef<HTMLElement|null>(null);
  useEffect(()=>{
@@ -16,18 +23,23 @@ export function ExperienceController(){
   window.addEventListener("pg-replay-intro",flight);
   window.addEventListener("pg-open-slam",slam);
   window.addEventListener("pg-research-simulation",research);
-  const close=()=>{setRequest(null);const target=opener.current;opener.current=null;requestAnimationFrame(()=>target?.isConnected&&target.focus({preventScroll:true}));};
+  const close=()=>{setRequest(null);const target=opener.current;opener.current=null;requestAnimationFrame(()=>{if(target&&target!==document.body&&target.isConnected)target.focus({preventScroll:true});else document.getElementById("main-content")?.focus({preventScroll:true});});};
   window.addEventListener("pg-experience-closed",close);
-  document.documentElement.dataset.cinematicIntroReady="true";
+  const frame=requestAnimationFrame(()=>{
+   if(autoStart&&claimAutomaticPreview()){document.documentElement.dataset.cinematicAutoStarted="true";flight();}
+   document.documentElement.dataset.cinematicIntroReady="true";
+  });
   return()=>{
+   cancelAnimationFrame(frame);
    window.removeEventListener("pg-launch-world",flight);
    window.removeEventListener("pg-replay-intro",flight);
    window.removeEventListener("pg-open-slam",slam);
    window.removeEventListener("pg-research-simulation",research);
    window.removeEventListener("pg-experience-closed",close);
    delete document.documentElement.dataset.cinematicIntroReady;
+   delete document.documentElement.dataset.cinematicAutoStarted;
   };
- },[]);
+ },[autoStart]);
  const close=()=>window.dispatchEvent(new Event("pg-experience-closed"));
  return request?<SimulationBoundary fallback={<div className="pg-opening-cover" role="dialog" aria-modal="true" aria-label="Simulation unavailable"><div className="pg-campus-caption"><strong>The simulation could not load.</strong><p>The professional portfolio remains available.</p></div><button type="button" className="pg-loading-skip" onClick={close}>Return to portfolio</button></div>}><Suspense fallback={<div className="pg-opening-cover" role="dialog" aria-modal="true" aria-label="Preparing simulation" onKeyDown={event=>{if(event.key==="Escape"){event.preventDefault();close();}}}><div className="pg-campus-caption"><strong>Preparing the immersive experience.</strong><p>The professional portfolio is always available.</p></div><button autoFocus type="button" className="pg-loading-skip" onClick={close}>Skip intro ↗</button></div>}><RobotIntro initialMode={request}/></Suspense></SimulationBoundary>:null;
 }

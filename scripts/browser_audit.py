@@ -88,9 +88,11 @@ def activate_companion(page):
     page.locator(".pg-robot-companion").wait_for(state="visible",timeout=20000)
 
 def dismiss_initial_intro(page) -> None:
-    """Verify the professional-first page; dismiss only an explicitly opened experience."""
+    """Dismiss the first-visit experience before checking professional content."""
     page.wait_for_function("() => document.documentElement.dataset.cinematicIntroReady === 'true'", timeout=10000)
-    if page.get_by_role("dialog", name="A journey through robotics").is_visible():
+    if page.locator("html[data-cinematic-auto-started=true]").count():
+        page.locator(".pg-campus-flight .pg-flight-skip:visible, .pg-opening-cover .pg-loading-skip:visible, .pg-intro-top .pg-experience-exit:visible").first.click(timeout=25000)
+    elif page.get_by_role("dialog", name="A journey through robotics").is_visible():
         page.get_by_role("button", name="Continue to portfolio").click()
     elif page.locator(".pg-campus-flight .pg-flight-skip, .pg-opening-cover .pg-loading-skip").count():
         page.locator(".pg-campus-flight .pg-flight-skip, .pg-opening-cover .pg-loading-skip").last.click(timeout=15000)
@@ -371,10 +373,8 @@ def main() -> int:
             try:
                 controls.goto(origin + "/", wait_until="domcontentloaded", timeout=25000)
                 controls.wait_for_function("() => document.documentElement.dataset.cinematicIntroReady === 'true'", timeout=10000)
-                if controls.locator(".pg-opening-cover,.pg-campus-flight,.pg-campus-render,.pg-intro-overlay,.pg-reduced-summary").count():
-                    failures.append("professional mode: fresh homepage opened simulation without consent")
-                controls.get_by_role("heading",name="Panagiota Grosdouli",exact=True).wait_for(state="visible")
-                controls.locator("#world-replay").click(timeout=20000)
+                controls.wait_for_function("() => document.documentElement.dataset.cinematicAutoStarted === 'true'", timeout=10000)
+                # First visit launches the accelerated tour without a click.
                 controls.locator(".pg-campus-flight .pg-flight-skip").wait_for(state="visible", timeout=25000)
                 controls.wait_for_function("() => document.querySelector('.pg-campus-render')?.dataset.simulationTimeScale === '3.5'", timeout=25000)
                 controls.locator(".pg-campus-flight .pg-campus-caption p").wait_for(state="visible", timeout=10000)
@@ -426,7 +426,7 @@ def main() -> int:
                 record_video_dir=str(video_dir),
                 record_video_size={"width": 1280, "height": 720},
             )
-            cinematic_context.add_init_script('try{localStorage.removeItem("pg-cinematic-intro-v2")}catch{}')
+            cinematic_context.add_init_script('try{localStorage.removeItem("pg-cinematic-intro-v2");sessionStorage.setItem("pg-auto-preview-v11","started")}catch{}')
             # Record actual rendered states in the page, independently of slow CI
             # screenshots and Playwright round trips. Each checkpoint is retained.
             cinematic_context.add_init_script("""(() => {
@@ -738,7 +738,7 @@ def main() -> int:
                 # inspection and software-rendered CI. Keep the simulated-time
                 # bound above and the bounded checkpoint waits as correctness gates.\n                # Full-loop safety remains independently checked by slamFullRoute.test.ts.
                 # Research mode remains open after completion for inspection.
-                cinematic.get_by_role("button", name="Continue to portfolio", exact=False).first.click(timeout=30000)
+                cinematic.get_by_role("button", name="Meet Panagiota — enter portfolio").click(timeout=30000)
                 cinematic.locator(".pg-intro-overlay").wait_for(state="hidden", timeout=30000)
                 cinematic.wait_for_function("() => !document.querySelector('.pg-campus-render')", timeout=30000)
                 if not cinematic.get_by_role("heading", name="Panagiota Grosdouli").is_visible():
@@ -871,7 +871,7 @@ def main() -> int:
             """)
             try:
                 fallback.goto(origin + "/", wait_until="domcontentloaded", timeout=25000)
-                fallback.locator("#world-replay").click(timeout=20000)
+                fallback.wait_for_function("() => document.documentElement.dataset.cinematicAutoStarted === 'true'", timeout=15000)
                 fallback.get_by_role("heading", name="Understanding the world").wait_for(state="visible", timeout=25000)
                 fallback.get_by_role("status").filter(has_text="3D rendering is unavailable").wait_for(state="visible",timeout=10000)
                 fallback.locator(".pg-live-map canvas").wait_for(state="visible")

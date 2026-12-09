@@ -9,3 +9,6 @@ The playback clock accepts at most one second of outstanding simulated work; whe
 No local install, tests, production build, real-device measurements or browser audit have been executed for this revision in this session. Next.js local docs unavailable; existing lazy import, worker and Link patterns reused. CI required before production merge.
 
 The release audit now explicitly exercises the research-page reduced-motion simulation entry and the Chromium mobile-width three-seed dashboard, checks the returned rows, and verifies that CSV export becomes available. The backpressure budget has a targeted unit test. The controller restores focus to the actual launcher instead of assuming every entry is on the homepage.
+
+## First-visit flow (owner request)
+The homepage now automatically launches the accelerated preview once per tab session for normal-motion visitors; refresh and research routes do not auto-launch. Reduced-motion visitors retain an opt-in summary. At route completion the engine stops requesting additional steps; the humanoid finale waits for explicit user action rather than timing out. The new centered accessible robot target and persistent exit replace the obstructive identity card; the portfolio guide remains on the homepage. Browser regression checks updated. No new measured duration or production deployment claimed.

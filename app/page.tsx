@@ -40,7 +40,7 @@ export default function Home() {
               <a href="https://github.com/panagiotagrosdouli" target="_blank" rel="noopener noreferrer">GitHub ↗</a>
               <Link href="/contact">Contact ↗</Link>
             </div>
-            <div className="pg-experience-choice"><div><p className="clean-label">OPTIONAL · ROBOTICS SIMULATION</p><p>Simulated campus flight, LiDAR, SLAM and humanoid interaction. Choose accelerated playback or the full mission at 1×.</p></div><WorldLaunch /></div>
+            <div className="pg-experience-choice"><div><p className="clean-label">REPLAY · ROBOTICS SIMULATION</p><p>Simulated campus flight, LiDAR, SLAM and humanoid interaction. Replay the accelerated introduction or explore the full mission at 1×.</p></div><WorldLaunch /></div>
           </div>
           <div className="pg-hero-media">
           
@@ -83,7 +83,7 @@ export default function Home() {
         <section className="clean-section pg-contact-band"><div><p className="clean-label">CONTACT</p><h2>Robotics &amp; computer vision opportunities.</h2><p>Contact me about engineering roles or research collaboration.</p></div><Link href="/contact" className="clean-primary">Get in touch ↗</Link></section>
       </div>
       <Footer />
-      <ExperienceController />
+      <ExperienceController autoStart />
     </main>
   );
 }
