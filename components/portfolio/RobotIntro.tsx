@@ -498,7 +498,12 @@ export function RobotIntro() {
     const utterance = new SpeechSynthesisUtterance(message);
     utterance.lang = "en-US";
     utterance.rate = 0.92;
-    utterance.onend = utterance.onerror = () => {if(session===narrationSession.current)setVoice(false);};
+    utterance.onboundary=event=>{
+      if(session!==narrationSession.current||event.name!=="word")return;
+      const word=message.slice(event.charIndex).match(/^\S+/)?.[0]??"";
+      window.dispatchEvent(new CustomEvent("pg-speech-word",{detail:{word}}));
+    };
+    utterance.onend = utterance.onerror = () => {if(session===narrationSession.current){setVoice(false);window.dispatchEvent(new CustomEvent("pg-speech-word",{detail:{word:""}}));}};
     setVoice(true);
     window.speechSynthesis.speak(utterance);
   };
