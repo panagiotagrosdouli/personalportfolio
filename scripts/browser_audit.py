@@ -270,8 +270,16 @@ def main() -> int:
                         camera_button.click(timeout=30000, no_wait_after=True)
                         page.wait_for_function("(mode) => document.querySelector('.pg-campus-render')?.dataset.slamCamera === mode", arg=mode.lower(), timeout=30000)
                         page.wait_for_function("() => {const d=document.querySelector('.pg-campus-render')?.dataset;return d?.slamLineOfSight==='true'&&d?.slamRobotInFrame==='true'}", timeout=15000)
+                        page.wait_for_function("""() => {
+                            const r=document.querySelector('.pg-campus-render'),m=document.querySelector('.pg-live-map'),s=document.querySelector('.pg-slam-view-window');
+                            if(!r||!m||!s||r.dataset.slamViewport!=='separate')return false;
+                            const a=r.getBoundingClientRect(),b=m.getBoundingClientRect(),c=s.getBoundingClientRect();
+                            return Math.abs(a.left-c.left)<3&&Math.abs(a.top-c.top)<3&&Math.abs(a.width-c.width)<3&&Math.abs(a.height-c.height)<3&&
+                                (a.right<=b.left+1||b.right<=a.left+1||a.bottom<=b.top+1||b.bottom<=a.top+1);
+                        }""", timeout=15000)
                         if camera_button.get_attribute("aria-pressed") != "true":
                             failures.append(f"robotics [{name}] camera mode did not activate: {mode}")
+                    page.wait_for_function("() => Number(document.querySelector('.pg-campus-render')?.dataset.slamHitCount)>0",timeout=15000)
                     if not page.get_by_text("SYNTHETIC 2D SLAM", exact=False).is_visible():
                         failures.append(f"robotics [{name}] SLAM diagnostics are not visible")
                     engineering = page.get_by_role("button", name="Engineering details", exact=True)
@@ -451,7 +459,7 @@ def main() -> int:
                     Number(d.pointCloudSamples) > 0 && Number(d.architectureHits) > 0) save('perception');
                 if (d.storyScene === 'slam' && d.turtlebotReady === 'true' &&
                     d.cameraSubject === 'turtlebot3' && ['0','1','2'].includes(d.storyStage) &&
-                    d.slamPose && visible(document.querySelector('.pg-intro-overlay'))) save('slam');
+                    d.slamPose && d.slamLineOfSight==='true' && d.slamRobotInFrame==='true' && d.slamViewport==='separate' && visible(document.querySelector('.pg-intro-overlay'))) save('slam');
                 const title = document.querySelector('.pg-intro-scan-label');
                 if (d.storyStage === '3' && d.icubReady === 'true' &&
                     d.cameraSubject === 'humanoid' && d.humanoidGreeting === 'true' &&

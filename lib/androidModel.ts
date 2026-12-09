@@ -198,7 +198,7 @@ export function androidApproachPose(time:number,balanced=false){
  };
  return {forward,hipHeight,feet,lift,lateral,left:solve(feet[0],lift[0]),right:solve(feet[1],lift[1]),swing:Math.sin(t/STEP_TIME*Math.PI)*Math.sin(Math.PI*t/ANDROID_APPROACH_DURATION)};
 }
-const clocks=new WeakMap<RobotRig,{last:number;start:number;origin:THREE.Vector3;approach:number;gaze:number;head:number;blinkAt:number;blinkIndex:number}>();
+const clocks=new WeakMap<RobotRig,{last:number;start:number;origin:THREE.Vector3;approach:number;gaze:number;head:number;vertical:number;blinkAt:number;blinkIndex:number}>();
 const blinkIntervals=[3.7,5.1,2.9,4.6,6.2,3.3];
 export function animateAndroid(rig:RobotRig,time:number,attention:number,greeting:boolean,speaking=false,approach=false,jawTarget?:number,verticalAttention=0){
  const old=clocks.get(rig),dt=THREE.MathUtils.clamp(time-(old?.last??time-1/60),0,.1);
@@ -210,14 +210,15 @@ export function animateAndroid(rig:RobotRig,time:number,attention:number,greetin
  const target=THREE.MathUtils.clamp(attention,-1,1);
  const gaze=THREE.MathUtils.lerp(old?.gaze??target,target,1-Math.exp(-14*dt));
  const head=THREE.MathUtils.lerp(old?.head??0,gaze,1-Math.exp(-3.2*dt));
+ const vertical=THREE.MathUtils.lerp(old?.vertical??0,THREE.MathUtils.clamp(verticalAttention,-1,1),1-Math.exp(-4.2*dt));
  let blinkAt=old?.blinkAt??time+1.1,blinkIndex=old?.blinkIndex??0;
  if(time>blinkAt+.24){blinkAt=time+blinkIntervals[blinkIndex%blinkIntervals.length];blinkIndex++;}
- clocks.set(rig,{last:time,start,origin,approach:approachTime,gaze,head,blinkAt,blinkIndex});
+ clocks.set(rig,{last:time,start,origin,approach:approachTime,gaze,head,vertical,blinkAt,blinkIndex});
  const t=Math.max(0,time-start);
  const wave=greeting&&!walking?THREE.MathUtils.smootherstep(t,0,.9)*(1-THREE.MathUtils.smootherstep(t,2.8,3.8)):0;
  const fixation=.012*Math.sin(time*1.6)+.006*Math.sin(time*4.3);
  const eyeTurn=THREE.MathUtils.clamp(.43*gaze-.28*head+fixation,-.20,.20);
- const targets:Record<string,number>={neck_yaw:head*.32,neck_pitch:.015*Math.sin(time*.73)+.01*Math.sin(time*1.2)+THREE.MathUtils.clamp(verticalAttention,-1,1)*.13,left_eye:eyeTurn+.012,right_eye:eyeTurn-.012,
+ const targets:Record<string,number>={neck_yaw:head*.32,neck_pitch:.015*Math.sin(time*.73)+.01*Math.sin(time*1.2)+vertical*.13,left_eye:eyeTurn+.012,right_eye:eyeTurn-.012,
  r_shoulder_pitch:-.12-.72*wave+.012*Math.sin(time*1.1),r_shoulder_roll:.12+.75*wave,r_elbow:-.18-1.12*wave,r_wrist_pitch:.20*Math.sin(t*5.2-.35)*wave,
  l_shoulder_pitch:-.08,l_shoulder_roll:-.10,l_elbow:-.12};
  // Browser speech activity drives an approximate jaw envelope, not phoneme alignment.

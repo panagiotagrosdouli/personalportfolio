@@ -2,7 +2,7 @@
  * illustrative scene scale. Returns are supplied by the caller in the reconstruction frame. */
 export function createAerialVoxelMap(capacity=32000,resolution=.3){
  const limit=Math.max(1,Math.floor(capacity)),size=Math.max(.01,resolution);
- return {positions:new Float32Array(limit*3),counts:new Uint16Array(limit),keys:new Array<string>(limit),indices:new Map<string,number>(),capacity:limit,resolution:size,count:0,cursor:0,returns:0};
+ return {positions:new Float32Array(limit*3),counts:new Uint16Array(limit),keys:new Array<string>(limit),indices:new Map<string,number>(),capacity:limit,resolution:size,count:0,cursor:0,returns:0,evictions:0};
 }
 export type AerialVoxelMap=ReturnType<typeof createAerialVoxelMap>;
 export function insertVoxelReturn(map:AerialVoxelMap,x:number,y:number,z:number){
@@ -16,7 +16,7 @@ export function insertVoxelReturn(map:AerialVoxelMap,x:number,y:number,z:number)
   map.counts[known]=count;return known;
  }
  const slot=map.count<map.capacity?map.count++:map.cursor;
- if(map.keys[slot]!==undefined)map.indices.delete(map.keys[slot]);
+ if(map.keys[slot]!==undefined){map.indices.delete(map.keys[slot]);map.evictions++;}
  map.keys[slot]=key;map.indices.set(key,slot);
  map.positions.set([x,y,z],slot*3);map.counts[slot]=1;
  map.cursor=(slot+1)%map.capacity;
