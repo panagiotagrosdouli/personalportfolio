@@ -31,6 +31,7 @@ import {createRotorAudio,type RotorAudio} from "@/lib/rotorAudio";
 import {createAerialSensors,createAerialEstimator,sampleAerialSensors,advanceAerialEstimator,estimatedReturn,updateAerialVisualVelocity,type AerialSensors,type AerialEstimator} from "@/lib/aerialLocalization";
 
 import { createRangeNoise, campusWind, AERIAL_SENSOR_RANGE, createRotorMotorState, stepRotorMotor, createQuadrotorDynamicsState, stepQuadrotorDynamics, SURVEY_GENTLE_CRUISE, totalTilt } from "@/lib/dronePhysics";
+import {simulationElapsed} from "@/lib/experienceTiming";
 import { SLAM_BEAM_COUNT, walls, lawns, mapToScene, sceneToMap, routeIntersectsFootprint, aerialGroundPrior, createCampusEvidence, recordCampusReturn, type CampusEvidence, type Beam, type Pose } from "@/lib/portfolioSlam";
 
 type RotorPart={node:THREE.Object3D;axis:"y"|"z";direction:number;motor:ReturnType<typeof createRotorMotorState>;blur:THREE.Mesh; blades:THREE.Mesh[]; bladeMaterials:THREE.Material[]};
@@ -50,12 +51,14 @@ function addRotorBlur(pivot:THREE.Object3D,radius:number,axis:"y"|"z"){
 export function CampusFlight({
   enabled,
   intro,
+  timeScale,
   onComplete,
   onSkip,
   onUnavailable,
 }: {
   enabled: boolean;
   intro: boolean;
+  timeScale: number;
   onComplete: (prior?:Float32Array,evidence?:CampusEvidence) => void;
   onSkip: () => void;
   onUnavailable?: () => void;
@@ -64,6 +67,7 @@ export function CampusFlight({
   const finish = useRef(onComplete);
   const unavailableCallback=useRef(onUnavailable);
   const introMode = useRef(intro);
+  const timeScaleRef=useRef(timeScale);
   const skipButton = useRef<HTMLButtonElement>(null);
   const storyMarker = useRef<HTMLSpanElement>(null);
   const storyTitle = useRef<HTMLElement>(null);
@@ -98,6 +102,7 @@ export function CampusFlight({
   useEffect(() => { finish.current = onComplete; }, [onComplete]);
   useEffect(()=>{unavailableCallback.current=onUnavailable;},[onUnavailable]);
   useEffect(() => { introMode.current = intro; }, [intro]);
+  useEffect(() => { timeScaleRef.current = timeScale; }, [timeScale]);
   useEffect(() => { if (intro) skipButton.current?.focus(); }, [intro]);
   useEffect(()=>()=>{audioRef.current?.close();audioRef.current=null;},[]);
 
@@ -1623,7 +1628,7 @@ export function CampusFlight({
       const dt = Math.min(0.20, frameMs / 1000);
       // Automatic survey uses elapsed time with bounded 60 Hz substeps.
       // Keep manual physics and camera damping on their existing short timestep.
-      const surveyDt = dt;
+      const surveyDt = simulationElapsed(dt,pilotRef.current?1:timeScaleRef.current);
       const cameraDt=Math.min(.20,frameMs/1000);
       if (frameMs > 50) slowFrames += 1; else slowFrames = Math.max(0, slowFrames - 1);
       if (!reducedResolution && slowFrames >= 3) {
@@ -1661,7 +1666,7 @@ export function CampusFlight({
           start=now;drone.visible=true;element.dataset.droneReady="true";
         }
         if (start && motionAllowed && !pilotRef.current && !referenceDialog.current?.open) {
-          if (lastFlightFrame) flightElapsed += Math.min(200,Math.max(0, now - lastFlightFrame));
+          if (lastFlightFrame) flightElapsed += simulationElapsed(Math.min(200,Math.max(0, now - lastFlightFrame))/1000,pilotRef.current?1:timeScaleRef.current)*1000;
           lastFlightFrame = now;
         }else lastFlightFrame=0;
         // Continuous, monotonic narrative progress, rather than discrete waypoint jumps.
@@ -1778,6 +1783,7 @@ export function CampusFlight({
         element.dataset.flightTilt=THREE.MathUtils.radToDeg(totalTilt(flightBody.roll,flightBody.pitch)).toFixed(3);
         if(now-lastHud>250){lastHud=now;setFlightHud(`Altitude ${drone.position.y.toFixed(1)} u · Speed ${velocity.length().toFixed(1)} u/s · Yaw ${THREE.MathUtils.radToDeg(drone.rotation.y).toFixed(0)}°`);}
         element.dataset.flightController="four-motor-fixed-step-dynamics";
+        element.dataset.simulationTimeScale=String(pilotRef.current?1:timeScaleRef.current);
         if(aerialEstimate){
           const p=aerialEstimate.position;
           element.dataset.aerialLocalization="synthetic-imu-gnss-barometer";
@@ -1996,10 +2002,10 @@ export function CampusFlight({
       element.dataset.visualTracking=flowFailed?"unavailable":reducedResolution?"adaptive-disabled":flowTracks>0?"tracked":"waiting-for-texture";
       element.dataset.visualTracks=String(flowTracks);
       element.dataset.visualUpdates=String(aerialEstimate?.visualUpdates??0);
-      if (introMode.current && modelReady && aerialEstimate && pointCloud.visible && now - lastScan > (reducedResolution?500:120) && (motionAllowed || pointCount === 0)) {
+      if (introMode.current && modelReady && aerialEstimate && pointCloud.visible && flightBody.simulationTime - lastScan > (reducedResolution ? 0.5 : 0.12) && (motionAllowed || pointCount === 0)) {
         // Raycasting needs current world transforms only when a scan is due.
         scene.updateMatrixWorld(true);
-        lastScan = now;
+        lastScan = flightBody.simulationTime;
         scanNumber++;
         const scanSurfaces=surfaces.filter(surface=>{for(let node:THREE.Object3D|null=surface;node;node=node.parent)if(!node.visible)return false;return true;});
         const activeBeams=reducedResolution?48:beamsPerScan;
@@ -2464,8 +2470,13 @@ export function CampusFlight({
         </>}
       </aside>}
       {intro && (
+        <span className="pg-flight-timescale" aria-label={pilot?"Manual flight at real-time simulation speed":"Autonomous flight simulation speed"}>
+          {pilot?"Manual flight · 1× simulation":timeScale>1?`Cinematic Preview · ${timeScale}× simulation`:"Research Simulation · 1× simulation"}
+        </span>
+      )}
+      {intro && (
         <button ref={skipButton} className="pg-flight-skip" type="button" onClick={onSkip}>
-          Skip intro <span aria-hidden="true">↗</span>
+          {pilot?"Exit simulation":timeScale>1?"Skip preview":"Exit simulation"} <span aria-hidden="true">↗</span>
         </button>
       )}
     </div>
