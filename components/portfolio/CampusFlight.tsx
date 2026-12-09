@@ -18,7 +18,7 @@ import {
 import {createAndroid,animateAndroid} from "@/lib/androidModel";
 import {SURVEY_TARGET_SECONDS,surveyLapLength,timedSurveyCruise} from "@/lib/timedSurvey";
 import {createSurveyGuidance,resetSurveyLeg,surveyGuidance} from "@/lib/flightTrajectory";
-import {createAerialVoxelMap,insertVoxelReturn} from "@/lib/aerialVoxelMap";
+import {createAerialVoxelMap,insertVoxelReturn,buildObservedSurface} from "@/lib/aerialVoxelMap";
 import {grayscaleRGBA,trackImageTranslation,flowVelocity,type GrayFrame} from "@/lib/aerialOpticalFlow";
 import {createRobotMicrotexture} from "@/lib/robotMicrotexture";
 import {createRotorAudio,type RotorAudio} from "@/lib/rotorAudio";
@@ -68,6 +68,8 @@ export function CampusFlight({
   const [flightReady,setFlightReady]=useState(false);
   const [flightHud,setFlightHud]=useState("Ready for takeoff");
   const [sound,setSound]=useState(false);
+  const [surfaceMode,setSurfaceMode]=useState(false);
+  const surfaceModeRef=useRef(false);
   const audioRef=useRef<RotorAudio|null>(null);
   const toggleSound=()=>{
     if(audioRef.current){audioRef.current.close();audioRef.current=null;setSound(false);return;}
@@ -1359,6 +1361,12 @@ export function CampusFlight({
     );
     pointCloud.frustumCulled = false;
     scene.add(pointCloud);
+    const surfaceGeometry=new THREE.BufferGeometry();
+    surfaceGeometry.setAttribute("position",pointGeometry.getAttribute("position"));
+    surfaceGeometry.setAttribute("color",pointGeometry.getAttribute("color"));
+    const surfaceMesh=new THREE.Mesh(surfaceGeometry,new THREE.MeshBasicMaterial({vertexColors:true,transparent:true,opacity:.50,side:THREE.DoubleSide,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-1}));
+    surfaceMesh.visible=false;surfaceMesh.frustumCulled=false;scene.add(surfaceMesh);
+    let lastSurfaceScan=-Infinity;
     // Downward gimbal camera: simulated optics, north-aligned and stabilized.
     // An actual rendered image is the only input to feature correspondence.
     const flowWidth=128,flowHeight=96,flowFocal=flowHeight/(2*Math.tan(40*Math.PI/180));
@@ -1857,6 +1865,7 @@ export function CampusFlight({
 
       pointCloud.visible = introMode.current && (progress>=.12||pilotRef.current);
       beams.visible = introMode.current && (progress>=.43||pilotRef.current);
+      surfaceMesh.visible=pointCloud.visible&&surfaceModeRef.current;
       if (!introMode.current) spinRotors(now, ambientDroneFlying && motionAllowed ? 1 : 0);
 
       origin.set(0, 0.24, 0).applyQuaternion(drone.quaternion).add(drone.position);
@@ -1865,9 +1874,9 @@ export function CampusFlight({
       if(introMode.current&&aerialEstimate&&motionAllowed&&!landed&&!reducedResolution&&!flowFailed&&!referenceDialog.current?.open&&aerialEstimate.position.y>2.2&&flightBody.simulationTime-lastFlowTime>=.25){
         lastFlowTime=flightBody.simulationTime;
         const oldTarget=renderer.getRenderTarget(),oldShadow=renderer.shadowMap.needsUpdate;
-        const droneVisible=drone.visible,cloudVisible=pointCloud.visible,beamVisible=beams.visible;
+        const droneVisible=drone.visible,cloudVisible=pointCloud.visible,beamVisible=beams.visible,surfaceVisible=surfaceMesh.visible;
         try{
-          drone.visible=false;pointCloud.visible=false;beams.visible=false;
+          drone.visible=false;pointCloud.visible=false;beams.visible=false;surfaceMesh.visible=false;
           flowCamera.position.copy(drone.position);flowCamera.lookAt(drone.position.x,drone.position.y-1,drone.position.z);
           renderer.shadowMap.needsUpdate=false;
           renderer.setRenderTarget(flowTarget);renderer.render(scene,flowCamera);
@@ -1890,7 +1899,7 @@ export function CampusFlight({
         }catch{flowFailed=true;previousFlow=undefined;}
         finally{
           renderer.setRenderTarget(oldTarget);renderer.shadowMap.needsUpdate=oldShadow;
-          drone.visible=droneVisible;pointCloud.visible=cloudVisible;beams.visible=beamVisible;
+          drone.visible=droneVisible;pointCloud.visible=cloudVisible;beams.visible=beamVisible;surfaceMesh.visible=surfaceVisible;
         }
       }else if(reducedResolution||!introMode.current||aerialEstimate&&aerialEstimate.position.y<=2.2){previousFlow=undefined;flowTracks=0;}
       element.dataset.visualTracking=flowFailed?"unavailable":reducedResolution?"adaptive-disabled":flowTracks>0?"tracked":"waiting-for-texture";
@@ -1935,6 +1944,12 @@ export function CampusFlight({
         pointGeometry.attributes.position.needsUpdate = true;
         pointGeometry.attributes.color.needsUpdate = true;
         pointGeometry.setDrawRange(0, pointCount);
+        if(surfaceMesh.visible&&scanNumber-lastSurfaceScan>=(reducedResolution?8:4)){
+          lastSurfaceScan=scanNumber;
+          const indices=buildObservedSurface(voxelMap,reducedResolution?8000:24000);
+          surfaceGeometry.setIndex(new THREE.BufferAttribute(indices,1));
+          element.dataset.aerialSurfaceTriangles=String(indices.length/3);
+        }
         element.dataset.pointCloudSamples = String(pointCount);
         element.dataset.aerialRawReturns=String(voxelMap.returns);
         element.dataset.aerialVoxelResolution=String(voxelMap.resolution);
@@ -2281,6 +2296,7 @@ export function CampusFlight({
       {intro && flightReady && <aside className="pg-flight-console" aria-label="Drone flight controls">
         <button type="button" onClick={()=>{flightKeys.current.clear();referenceDialog.current?.showModal();}}>Environment references</button>
         <button type="button" aria-pressed={sound} onClick={toggleSound}>{sound?"Mute rotor audio":"Enable rotor audio"}</button>
+        <button type="button" aria-pressed={surfaceMode} onClick={()=>{surfaceModeRef.current=!surfaceModeRef.current;setSurfaceMode(surfaceModeRef.current);}}>{surfaceMode?"Hide reconstructed surface":"Show reconstructed surface"}</button>
         <button type="button" aria-pressed={pilot&&flightCamera==="campus"} onClick={viewCampus}>ECE buildings A &amp; B · overhead view</button>
         {!pilot ? <button type="button" onClick={takeControl}>Explore campus · Fly the drone</button> : <>
           <strong>MANUAL FLIGHT</strong><span aria-live="off">{flightHud}</span>
