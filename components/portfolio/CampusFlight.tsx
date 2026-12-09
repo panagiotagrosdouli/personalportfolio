@@ -19,6 +19,7 @@ import {createAndroid,animateAndroid} from "@/lib/androidModel";
 import {SURVEY_TARGET_SECONDS,surveyLapLength,timedSurveyCruise} from "@/lib/timedSurvey";
 import {createSurveyGuidance,resetSurveyLeg,surveyGuidance} from "@/lib/flightTrajectory";
 import {createAerialVoxelMap,insertVoxelReturn} from "@/lib/aerialVoxelMap";
+import {createAerialSensors,createAerialEstimator,sampleAerialSensors,advanceAerialEstimator,estimatedReturn,type AerialSensors,type AerialEstimator} from "@/lib/aerialLocalization";
 
 import { createRangeNoise, campusWind, AERIAL_SENSOR_RANGE, createRotorMotorState, stepRotorMotor, ROTOR_MAX_ANGULAR_SPEED, createQuadrotorDynamicsState, stepQuadrotorDynamics } from "@/lib/dronePhysics";
 import { SLAM_BEAM_COUNT, walls, lawns, mapToScene, sceneToMap, routeIntersectsFootprint, aerialGroundPrior, createCampusEvidence, recordCampusReturn, type CampusEvidence, type Beam, type Pose } from "@/lib/portfolioSlam";
@@ -1331,7 +1332,7 @@ export function CampusFlight({
     const maxPoints=voxelMap.capacity;
     const scanChannels=4, beamsPerScan=96;
     let scanNumber=0, missedReturns=0;
-    const measuredPoint=new THREE.Vector3();
+    const measuredPoint=new THREE.Vector3(),localDirection=new THREE.Vector3();
     const rangeNoise=createRangeNoise(2026,.035);
     const pointPositions = voxelMap.positions;
     const pointColors = new Float32Array(maxPoints * 3);
@@ -1410,6 +1411,14 @@ export function CampusFlight({
     let lastHud=0;
     const pilotVelocity=new THREE.Vector3();
     const flightBody=createQuadrotorDynamicsState();
+    let aerialSensors:AerialSensors|undefined,aerialEstimate:AerialEstimator|undefined,lastSensorTime=0;
+    const updateAerialLocalization=()=>{
+      if(!aerialSensors||!aerialEstimate)return;
+      const elapsed=flightBody.simulationTime-lastSensorTime;
+      if(elapsed<1e-6)return;
+      lastSensorTime=flightBody.simulationTime;
+      advanceAerialEstimator(aerialEstimate,sampleAerialSensors(aerialSensors,flightBody,elapsed),elapsed);
+    };
     const initializeDynamics=()=>{
       if(dynamicsInitialized)return;
       dynamicsInitialized=true;
@@ -1417,6 +1426,8 @@ export function CampusFlight({
       flightBody.yaw=drone.rotation.y;flightBody.pitch=drone.rotation.x;flightBody.roll=-drone.rotation.z;
       // Motors spool from rest while the aircraft is constrained by ground contact.
       flightBody.motor.angularVelocity=0;
+      aerialSensors=createAerialSensors(flightBody);aerialEstimate=createAerialEstimator(flightBody);
+      lastSensorTime=flightBody.simulationTime;
     };
     const stopDynamics=()=>{
       flightBody.position={x:drone.position.x,y:drone.position.y,z:drone.position.z};
@@ -1610,6 +1621,7 @@ export function CampusFlight({
               surveyBlocked=obstacles.some(obstacle=>!(oldIndex===1&&obstacle.name==="takeoff-pad-roof")&&intersectsObstacle(pilotBounds,obstacle));
               if(!surveyBlocked){drone.position.copy(pilotCandidate);surveyBlockedTime=0;}
               else {stopDynamics();resetSurveyLeg(guidance,oldIndex);surveyIndex=oldIndex;surveyBlockedTime+=surveyStep;}
+              updateAerialLocalization();
               surveyVelocity.set(flightBody.velocity.x,flightBody.velocity.y,flightBody.velocity.z);
               drone.rotation.set(flightBody.pitch,flightBody.yaw,-flightBody.roll);
               pilotYaw=flightBody.yaw;
@@ -1659,6 +1671,7 @@ export function CampusFlight({
           }
           pilotYaw=flightBody.yaw;
           drone.rotation.set(flightBody.pitch,flightBody.yaw,-flightBody.roll);
+          updateAerialLocalization();
           pilotVelocity.set(flightBody.velocity.x,flightBody.velocity.y,flightBody.velocity.z);
 
         }
@@ -1667,6 +1680,13 @@ export function CampusFlight({
         const velocity=pilotRef.current?pilotVelocity:surveyVelocity;
         if(now-lastHud>250){lastHud=now;setFlightHud(`Altitude ${drone.position.y.toFixed(1)} u · Speed ${velocity.length().toFixed(1)} u/s · Yaw ${THREE.MathUtils.radToDeg(drone.rotation.y).toFixed(0)}°`);}
         element.dataset.flightController="four-motor-fixed-step-dynamics";
+        if(aerialEstimate){
+          const p=aerialEstimate.position;
+          element.dataset.aerialLocalization="synthetic-imu-gnss-barometer";
+          element.dataset.aerialEstimatedPosition=[p.x,p.y,p.z].map(v=>v.toFixed(3)).join(",");
+          element.dataset.aerialPoseError=Math.hypot(p.x-drone.position.x,p.y-drone.position.y,p.z-drone.position.z).toFixed(3);
+          element.dataset.aerialGnssUpdates=String(aerialEstimate.gnssUpdates);
+        }
         const wind=campusWind(flightBody.position,flightBody.simulationTime);
         element.dataset.simulatedWind= Math.hypot(wind.x,wind.y,wind.z).toFixed(3);
         const rotorRamp = THREE.MathUtils.smootherstep(flightElapsed,0,400);
@@ -1820,7 +1840,7 @@ export function CampusFlight({
       if (!introMode.current) spinRotors(now, ambientDroneFlying && motionAllowed ? 1 : 0);
 
       origin.set(0, 0.24, 0).applyQuaternion(drone.quaternion).add(drone.position);
-      if (introMode.current && modelReady && pointCloud.visible && now - lastScan > (reducedResolution?500:120) && (motionAllowed || pointCount === 0)) {
+      if (introMode.current && modelReady && aerialEstimate && pointCloud.visible && now - lastScan > (reducedResolution?500:120) && (motionAllowed || pointCount === 0)) {
         // Raycasting needs current world transforms only when a scan is due.
         scene.updateMatrixWorld(true);
         lastScan = now;
@@ -1831,7 +1851,8 @@ export function CampusFlight({
           // Interleaved downward channels with rotating azimuth, not a certified hardware model.
           const angle = (Math.floor(index/scanChannels)*scanChannels+index%scanChannels)*Math.PI*2/activeBeams + scanNumber*.381966;
           const spread = [0.18,.42,.75,1.15][index%scanChannels];
-          direction.set(Math.cos(angle) * spread, -1, Math.sin(angle) * spread).normalize().applyQuaternion(drone.quaternion);
+          localDirection.set(Math.cos(angle) * spread, -1, Math.sin(angle) * spread).normalize();
+          direction.copy(localDirection).applyQuaternion(drone.quaternion);
           raycaster.set(origin, direction);
           const hits = raycaster.intersectObjects(scanSurfaces, false);
           if (hits[0]) architectureHits += 1;
@@ -1844,8 +1865,11 @@ export function CampusFlight({
           const measuredRange=THREE.MathUtils.clamp(origin.distanceTo(point)+rangeNoise(),.12,AERIAL_SENSOR_RANGE);
           measuredPoint.copy(origin).addScaledVector(direction,measuredRange);
           rayData.set([origin.x,origin.y,origin.z,measuredPoint.x,measuredPoint.y,measuredPoint.z],index*6);
-          recordCampusReturn(campusEvidence,measuredPoint.x,measuredPoint.y,measuredPoint.z);
-          const slot=insertVoxelReturn(voxelMap,measuredPoint.x,measuredPoint.y,measuredPoint.z);
+          // The raycast belongs to the sensor simulator; reconstruction uses
+          // only measured range and the independent navigation estimate.
+          const reconstructed=estimatedReturn(aerialEstimate,{x:0,y:.24,z:0},localDirection,measuredRange);
+          recordCampusReturn(campusEvidence,reconstructed.x,reconstructed.y,reconstructed.z);
+          const slot=insertVoxelReturn(voxelMap,reconstructed.x,reconstructed.y,reconstructed.z);
           if(slot>=0){
             pointColor.setHSL(.55-.43*THREE.MathUtils.clamp(pointPositions[slot*3+1]/18,0,1),.65,.59);
             pointColors.set([pointColor.r,pointColor.g,pointColor.b],slot*3);
@@ -2170,7 +2194,7 @@ export function CampusFlight({
         <span ref={storyMarker}>01 / THE BEGINNING</span>
         <strong ref={storyTitle}>Every journey begins somewhere.</strong>
         <p ref={storyText} aria-live="polite">Mine began at Democritus University of Thrace (DUTH), where I studied Electrical and Computer Engineering at the Kimmeria campus in Xanthi, Greece.</p>
-        <small>ECE buildings A &amp; B only · mapped footprint where available · approximate heights · four-motor simulated flight · finite-range synthetic LiDAR</small>
+        <small>ECE buildings A &amp; B only · mapped footprint where available · approximate heights · four-motor simulated flight · synthetic IMU/GNSS/barometer and LiDAR</small>
       </div>
       {intro && <dialog ref={referenceDialog} aria-labelledby="campus-reference-title" onClose={()=>flightKeys.current.clear()} style={{width:"min(92vw, 900px)",maxHeight:"86dvh",overflow:"auto",background:"#f5f4ef",color:"#222",border:"1px solid #aaa",borderRadius:8,padding:20}}>
         <button type="button" onClick={()=>referenceDialog.current?.close()} style={{float:"right"}}>Return to simulation</button>
