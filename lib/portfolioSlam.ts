@@ -1,9 +1,12 @@
-import {detectRevisit,relativeError,type Keyframe} from "./slamGraph";
+import {detectRevisit,relativeError,relativePose,optimizePoseGraph,applyGraphCorrection,type Keyframe,type ScanGraphConstraint} from "./slamGraph";
+import {refinePointToLine} from "./slamRegistration";
+import {createPoseFilter,simulateGyro,predictPose,updatePose,uncertaintyEllipse} from "./slamFusion";
 // Educational 2-D lidar SLAM: noisy odometry, scan-to-map matching and log-odds occupancy mapping.
 export type Pose={x:number;y:number;a:number};
 export type Segment=readonly [number,number,number,number];
 export type Beam={a:number;r:number;hit:boolean};
-export const W=900,H=500,CELL=10,NX=90,NY=50,RANGE=230;
+export const W=900,H=500,CELL=5,NX=180,NY=100,RANGE=230;
+export const SLAM_BEAM_COUNT=180;
 // Photo-inspired courtyard: north facade, east walkway edge, and a tapered lawn island.
 // The outer boundary is a simulated safety perimeter, not a surveyed campus boundary.
 export const lawn: readonly (readonly [number,number])[] = [[350,145],[690,145],[620,330],[250,330]];
@@ -16,9 +19,21 @@ export const walls:Segment[]=[[40,40,860,40],[860,40,860,460],[860,460,40,460],[
 
 const cross=(ax:number,ay:number,bx:number,by:number)=>ax*by-ay*bx;
 export function ray(p:Pose,a:number):Beam{const dx=Math.cos(p.a+a),dy=Math.sin(p.a+a);let r=RANGE;for(const [x,y,X,Y] of walls){const sx=X-x,sy=Y-y,d=cross(dx,dy,sx,sy);if(Math.abs(d)<1e-8)continue;const t=cross(x-p.x,y-p.y,sx,sy)/d,u=cross(x-p.x,y-p.y,dx,dy)/d;if(t>=0&&u>=0&&u<=1&&t<r)r=t;}return {a,r,hit:r<RANGE};}
-export function scan(p:Pose){return Array.from({length:90},(_,i)=>ray(p,i*Math.PI*2/90));}
+export function scan(p:Pose){return Array.from({length:SLAM_BEAM_COUNT},(_,i)=>ray(p,i*Math.PI*2/SLAM_BEAM_COUNT));}
 export function index(x:number,y:number){const i=Math.floor(x/CELL),j=Math.floor(y/CELL);return i>=0&&i<NX&&j>=0&&j<NY?j*NX+i:-1;}
-export function integrate(map:Float32Array,p:Pose,beams:Beam[]){for(const b of beams){const dx=Math.cos(p.a+b.a),dy=Math.sin(p.a+b.a);let prev=-1;for(let r=0;r<b.r-8;r+=5){const k=index(p.x+r*dx,p.y+r*dy);if(k>=0&&k!==prev){map[k]=Math.max(-4,map[k]-.35);prev=k;}}if(b.hit){const k=index(p.x+b.r*dx,p.y+b.r*dy);if(k>=0)map[k]=Math.min(4,map[k]+.85);}}}
+// One inverse-sensor update per cell per scan: correlated beams must not
+// saturate confidence or erase a return from another beam in the same scan.
+export function integrate(map:Float32Array,p:Pose,beams:Beam[]){
+  const free=new Set<number>(),occupied=new Set<number>();
+  for(const b of beams){
+    const dx=Math.cos(p.a+b.a),dy=Math.sin(p.a+b.a);
+    const end=b.hit?Math.max(0,b.r-4):b.r;
+    for(let r=0;r<end;r+=2.5){const k=index(p.x+r*dx,p.y+r*dy);if(k>=0)free.add(k);}
+    if(b.hit){const k=index(p.x+b.r*dx,p.y+b.r*dy);if(k>=0)occupied.add(k);}
+  }
+  for(const k of free)if(!occupied.has(k))map[k]=Math.max(-4,map[k]-.35);
+  for(const k of occupied)map[k]=Math.min(4,map[k]+.85);
+}
 // Interpolate occupied evidence at grid-cell centres rather than rewarding
 // arbitrary adjacent cells. A conservative odometry prior suppresses drift
 // along long, weakly observable facades.
@@ -34,8 +49,10 @@ function occupiedEvidence(map:Float32Array,x:number,y:number) {
 }
 // Coarse-to-fine correlative scan matching. Only the prior, observed ranges
 // and previously accumulated occupancy evidence are available to the estimator.
-export function match(map:Float32Array,odom:Pose,beams:Beam[]):Pose {
-  const hits=beams.filter(b=>b.hit);
+export function match(map:Float32Array,odom:Pose,beams:Beam[],reference?:Keyframe):Pose {
+  const allHits=beams.filter(b=>b.hit);
+  // Use a bounded angular sample in the expensive registration search.
+  const hits=allHits.filter((_,i)=>i%Math.max(1,Math.ceil(allHits.length/90))===0);
   if(hits.length<6)return {...odom};
   const score=(p:Pose)=>{
     let evidence=0;
@@ -46,16 +63,20 @@ export function match(map:Float32Array,odom:Pose,beams:Beam[]):Pose {
       for(const f of [.35,.65,.85])evidence-=.18*occupiedEvidence(map,p.x+b.r*f*dx,p.y+b.r*f*dy);
     }
     const dx=p.x-odom.x,dy=p.y-odom.y,da=angleResidual(p.a,odom.a);
-    return evidence/hits.length-.012*(dx*dx+dy*dy)-65*da*da;
+    return evidence/hits.length-.018*(dx*dx+dy*dy)-120*da*da;
   };
   let best={...odom},bestScore=score(best);
-  for(const [translation,rotation] of [[4,.04],[2,.02],[1,.01]]){
+  for(const [translation,rotation] of [[4,.04],[2,.02],[1,.01],[.5,.005]]){
     const center={...best};
     for(const da of [-rotation,0,rotation])for(const dx of [-translation,0,translation])for(const dy of [-translation,0,translation]){
       const p={x:center.x+dx,y:center.y+dy,a:center.a+da};
       const value=score(p);
       if(value>bestScore+1e-8){best=p;bestScore=value;}
     }
+  }
+  if(reference){
+    const refined=refinePointToLine(best,beams,reference.pose,reference.beams);
+    if(refined&&score(refined.pose)>bestScore+1e-6)best=refined.pose;
   }
   return best;
 }
@@ -233,13 +254,14 @@ export function aerialGroundPrior(points: ArrayLike<number>, count: number) {
 }
 export function createCourtyardSimulation(seed=2026,rangeSigma=1.2,enableLoopClosure=true,aerialPrior?:Float32Array) {
   const truth:Pose={...route[0],a:-1.2};
+  const filter=createPoseFilter(seed);
   const random=()=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296;};
   const prefixMap=new Float32Array(NX*NY);
   if(aerialPrior?.length===prefixMap.length)for(let i=0;i<prefixMap.length;i++)if(Number.isFinite(aerialPrior[i]))prefixMap[i]=Math.max(-.18,Math.min(0,aerialPrior[i]));
   const map=prefixMap.slice(),beams=noisyScan(truth,random,rangeSigma);
   integrate(map,truth,beams); // known initial pose, not subsequent ground truth
   return {truth,estimate:{...truth},odometry:{...truth},biasedOdometry:{...truth},rawOdometry:{...truth},truthTrail:[{...truth}] as Pose[],rawTrail:[{...truth}] as Pose[],rawSquaredError:0,
-    scanPose:{...truth},map,beams,random,rangeSigma,enableLoopClosure,prefixMap,scanHistory:[{pose:{...truth},beams,scan:0}] as Keyframe[],keyframes:[{pose:{...truth},beams,scan:0}] as Keyframe[],loopClosures:0,lastLoopScan:-60,rpeSquared:0,rpeAngleSquared:0,rpeSamples:0,trail:[{...truth}] as Pose[],
+    scanPose:{...truth},map,beams,random,rangeSigma,enableLoopClosure,prefixMap,filter,graphConstraints:[] as ScanGraphConstraint[],scanHistory:[{pose:{...truth},beams,scan:0}] as Keyframe[],keyframes:[{pose:{...truth},beams,scan:0}] as Keyframe[],loopClosures:0,lastLoopScan:-60,rpeSquared:0,rpeAngleSquared:0,rpeSamples:0,trail:[{...truth}] as Pose[],
     waypoint:1,scans:0,steps:0,time:0,squaredError:0,baselineSquaredError:0,headingSquaredError:0,linearVelocity:0,
     angularVelocity:0,leftWheel:0,rightWheel:0,blockedSteps:0,limited:false,
     scanSupport:0,scanHits:0,observability:0,stalledTicks:0,recoveryTicks:0,recoveryAttempts:0,recoveryTurn:1};
@@ -283,14 +305,16 @@ export function advanceCourtyardSimulation(sim:CourtyardSimulation,command?:Driv
   const distance=moved?requestedDistance:0;
   sim.biasedOdometry=advancePose(sim.biasedOdometry,distance*1.045,yawDelta*1.06);
   sim.rawOdometry=advancePose(sim.rawOdometry,distance*1.012,yawDelta*1.018);
-  sim.odometry=advancePose(sim.odometry,distance*1.012,yawDelta*1.018);
+  sim.odometry=predictPose(sim.filter,sim.odometry,distance*1.012,yawDelta*1.018,simulateGyro(sim.filter,yawDelta,dt),dt);
   const wheels=wheelTravel(distance*SCENE_SCALE,yawDelta,.17,.72);
   sim.leftWheel+=wheels.left;sim.rightWheel+=wheels.right;
   sim.steps++;sim.time=sim.steps*dt;
   if(sim.steps%SLAM_SCAN_TICKS!==0)return false;
   sim.scanPose={...sim.truth};
   sim.beams=noisyScan(sim.scanPose,sim.random,sim.rangeSigma);
-  sim.estimate=match(sim.map,sim.odometry,sim.beams);
+  const matched=match(sim.map,sim.odometry,sim.beams,sim.scanHistory.at(-1));
+  const measured=scanSupport(sim.map,matched,sim.beams);
+  sim.estimate=updatePose(sim.filter,sim.odometry,matched,measured.support,scanObservability(sim.map,matched,sim.beams));
   sim.odometry={...sim.estimate};
   const diagnostic=scanSupport(sim.map,sim.estimate,sim.beams);
   sim.scanSupport=diagnostic.support;sim.scanHits=diagnostic.hits;
@@ -299,19 +323,39 @@ export function advanceCourtyardSimulation(sim:CourtyardSimulation,command?:Driv
   const prev=sim.trail.at(-1),prevTruth=sim.truthTrail.at(-1);
   if(prev&&prevTruth){const e=relativeError(prev,sim.estimate,prevTruth,sim.truth);sim.rpeSquared+=e.translation**2;sim.rpeAngleSquared+=e.rotation**2;sim.rpeSamples++;}
   // Match loop candidates only against poses still inside the correctable window.
-  if(sim.scans%12===0){
+  if(sim.scans%2===0){
     const candidates=sim.keyframes.filter(k=>k.scan>=sim.scanHistory[0].scan);
     const closure=sim.enableLoopClosure&&sim.scans-sim.lastLoopScan>=60?detectRevisit(candidates,sim.estimate,sim.beams,sim.scans+1):undefined;
     if(closure){
-      const anchor=candidates[closure.index].scan,end=sim.scans+1;
-      correctScanHistory(sim.scanHistory,anchor,end,sim.estimate,closure.pose);
-      correctScanHistory(sim.keyframes,anchor,end,sim.estimate,closure.pose);
-      sim.estimate={...closure.pose};sim.odometry={...sim.estimate};
+      const end=sim.scans+1,anchor=candidates[closure.index];
+      const nodes=[...candidates,{pose:{...sim.estimate},beams:sim.beams,scan:end}].map(k=>({...k,pose:{...k.pose}}));
+      const last=nodes[nodes.length-2];
+      if(last)sim.graphConstraints.push({fromScan:last.scan,toScan:end,measurement:relativePose(last.pose,sim.estimate),weight:1});
+      sim.graphConstraints.push({fromScan:anchor.scan,toScan:end,measurement:relativePose(anchor.pose,closure.pose),weight:12});
+      const ids=new Map(nodes.map((k,i)=>[k.scan,i]));
+      const constraints=sim.graphConstraints.filter(e=>ids.has(e.fromScan)&&ids.has(e.toScan)).map(e=>({from:ids.get(e.fromScan)!,to:ids.get(e.toScan)!,measurement:e.measurement,weight:e.weight}));
+      for(let i=1;i<nodes.length;i++)if(!constraints.some(e=>e.from===i-1&&e.to===i))constraints.push({from:i-1,to:i,measurement:relativePose(nodes[i-1].pose,nodes[i].pose),weight:1});
+      const optimized=optimizePoseGraph(nodes.map(k=>k.pose),constraints);
+      applyGraphCorrection(sim.scanHistory,nodes,optimized);
+      applyGraphCorrection(sim.keyframes,nodes,optimized);
+      sim.estimate={...optimized[optimized.length-1]};sim.odometry={...sim.estimate};
+      sim.keyframes.push({pose:{...sim.estimate},beams:sim.beams,scan:end});
       rebuildScanHistory(sim.map,sim.prefixMap,sim.scanHistory);
+      // The visible estimate trail must agree with the corrected scan history.
+      const recent=sim.scanHistory.slice(-sim.trail.length);
+      for(let i=0;i<recent.length;i++)sim.trail[sim.trail.length-recent.length+i]={...recent[i].pose};
       sim.loopClosures++;sim.lastLoopScan=sim.scans;
     }
+  }
+  if(sim.scans%12===0&&sim.keyframes.at(-1)?.scan!==sim.scans+1){
+    const previous=sim.keyframes.at(-1);
+    if(previous)sim.graphConstraints.push({fromScan:previous.scan,toScan:sim.scans+1,measurement:relativePose(previous.pose,sim.estimate),weight:1});
     sim.keyframes.push({pose:{...sim.estimate},beams:sim.beams,scan:sim.scans+1});
-    if(sim.keyframes.length>64)sim.keyframes.splice(1,1);
+  }
+  if(sim.keyframes.length>64){
+    sim.keyframes.splice(1,1);
+    const retained=new Set(sim.keyframes.map(k=>k.scan));
+    sim.graphConstraints=sim.graphConstraints.filter(e=>retained.has(e.fromScan)&&retained.has(e.toScan));
   }
   const frame={pose:{...sim.estimate},beams:sim.beams,scan:sim.scans+1};
   sim.scanHistory.push(frame);
@@ -338,5 +382,5 @@ export function courtyardRouteComplete(sim:CourtyardSimulation){
 // Online ground-truth diagnostics, in the shared initial coordinate frame (no alignment fit).
 export function simulationDiagnostics(sim: CourtyardSimulation) {
   const n=Math.max(1,sim.scans);
-  return { loopClosures:sim.loopClosures,rpeMeters:Math.sqrt(sim.rpeSquared/Math.max(1,sim.rpeSamples))*SCENE_SCALE,rpeDegrees:Math.sqrt(sim.rpeAngleSquared/Math.max(1,sim.rpeSamples))*180/Math.PI,samples:sim.scans, positionRmse:Math.sqrt(sim.squaredError/n)*SCENE_SCALE, rawOdometryRmse:Math.sqrt(sim.rawSquaredError/n)*SCENE_SCALE, baselineRmse:Math.sqrt(sim.baselineSquaredError/n)*SCENE_SCALE, headingRmseDeg:Math.sqrt(sim.headingSquaredError/n)*180/Math.PI };
+  return { uncertaintyMajor:uncertaintyEllipse(sim.filter).major*SCENE_SCALE,loopClosures:sim.loopClosures,rpeMeters:Math.sqrt(sim.rpeSquared/Math.max(1,sim.rpeSamples))*SCENE_SCALE,rpeDegrees:Math.sqrt(sim.rpeAngleSquared/Math.max(1,sim.rpeSamples))*180/Math.PI,samples:sim.scans, positionRmse:Math.sqrt(sim.squaredError/n)*SCENE_SCALE, rawOdometryRmse:Math.sqrt(sim.rawSquaredError/n)*SCENE_SCALE, baselineRmse:Math.sqrt(sim.baselineSquaredError/n)*SCENE_SCALE, headingRmseDeg:Math.sqrt(sim.headingSquaredError/n)*180/Math.PI };
 }

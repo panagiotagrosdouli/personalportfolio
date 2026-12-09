@@ -1,5 +1,5 @@
 import {describe,it,expect} from "vitest";
-import {createCampusEvidence,recordCampusReturn,campusCell,aerialGroundPrior,rebuildScanHistory,simulationDiagnostics,sceneToMap,routeIntersectsFootprint,safeVelocity,occupancyProbability,angleResidual,mapToScene,route,createCourtyardSimulation,advanceCourtyardSimulation,courtyardRouteComplete,SLAM_DT,advancePose,wheelTravel,noisyScan,ray,scan,integrate,match,index,canMove,cameraFrame,scanSupport,scanObservability,NX,NY} from "./portfolioSlam";
+import {createCampusEvidence,recordCampusReturn,campusCell,aerialGroundPrior,rebuildScanHistory,simulationDiagnostics,sceneToMap,routeIntersectsFootprint,safeVelocity,occupancyProbability,angleResidual,mapToScene,route,createCourtyardSimulation,advanceCourtyardSimulation,courtyardRouteComplete,SLAM_DT,advancePose,wheelTravel,noisyScan,ray,scan,integrate,match,index,canMove,cameraFrame,scanSupport,scanObservability,NX,NY,SLAM_BEAM_COUNT,CELL,SCENE_SCALE} from "./portfolioSlam";
 describe("portfolio simulator",()=>{
  it("returns nearest wall intersection",()=>{const b=ray({x:100,y:100,a:Math.PI},0);expect(b.hit).toBe(true);expect(b.r).toBeCloseTo(60);});
  it("updates free space and occupied endpoints",()=>{const map=new Float32Array(NX*NY);integrate(map,{x:100,y:100,a:Math.PI},[{a:0,r:60,hit:true}]);expect(map[index(80,100)]).toBeLessThan(0);expect(map[index(40,100)]).toBeGreaterThan(0);});
@@ -38,11 +38,11 @@ describe("complete autonomous courtyard simulation",()=>{
 
 describe("scan support and recovery",()=>{
  it("distinguishes known occupied endpoints from an empty prior map",()=>{
-  const pose={x:105,y:105,a:0};
+  const pose={x:102.5,y:102.5,a:0};
   const beams=[{a:0,r:50,hit:true},{a:1,r:230,hit:false}];
   const map=new Float32Array(NX*NY);
   expect(scanSupport(map,pose,beams)).toEqual({hits:1,support:0});
-  map[index(155,105)]=4;
+  map[index(152.5,102.5)]=4;
   expect(scanSupport(map,pose,beams)).toEqual({hits:1,support:1});
   expect(scanSupport(map,pose,[])).toEqual({hits:0,support:0});
  });
@@ -127,4 +127,32 @@ describe("aerial-to-ground evidence transfer",()=>{
 it("retains campus returns outside the local SLAM grid and separates height classes",()=>{
  const evidence=createCampusEvidence();recordCampusReturn(evidence,30,0,50);recordCampusReturn(evidence,30,8,50);recordCampusReturn(evidence,500,0,0);
  const k=campusCell(30,50);expect(evidence.ground[k]).toBe(1);expect(evidence.elevated[k]).toBe(1);expect(evidence.ground.reduce((a,b)=>a+b,0)).toBe(1);
+});
+
+
+describe("high-resolution LiDAR regression",()=>{
+ it("uses a 180-beam full-circle scan and a six-centimetre illustrative grid",()=>{
+  const beams=scan({x:100,y:100,a:0});
+  expect(beams).toHaveLength(SLAM_BEAM_COUNT);
+  expect(SLAM_BEAM_COUNT).toBe(180);
+  expect(CELL*SCENE_SCALE).toBeCloseTo(.06);
+ });
+ it("does not multiply evidence when the same beam is repeated in one scan",()=>{
+  const pose={x:100,y:100,a:Math.PI},beam={a:0,r:60,hit:true};
+  const once=new Float32Array(NX*NY),repeated=new Float32Array(NX*NY);
+  integrate(once,pose,[beam]);integrate(repeated,pose,[beam,beam,beam]);
+  expect(Array.from(repeated)).toEqual(Array.from(once));
+ });
+ it("outperforms matched raw odometry on the complete five-seed route",()=>{
+  for(const seed of [1,42,2026,9999,123456]){
+   const sim=createCourtyardSimulation(seed);
+   for(let n=0;n<1500&&!courtyardRouteComplete(sim);n++)advanceCourtyardSimulation(sim);
+   const diagnostics=simulationDiagnostics(sim);
+   expect(courtyardRouteComplete(sim)).toBe(true);
+   expect(sim.blockedSteps).toBe(0);
+   expect(diagnostics.positionRmse).toBeLessThan(.10);
+   expect(diagnostics.loopClosures).toBeGreaterThan(0);
+   expect(diagnostics.positionRmse).toBeLessThan(diagnostics.rawOdometryRmse);
+  }
+ },30000);
 });

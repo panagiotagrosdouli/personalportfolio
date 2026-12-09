@@ -16,10 +16,11 @@ import {
   type RobotRig,
 } from "@/lib/icubModel";
 import {createAndroid,animateAndroid} from "@/lib/androidModel";
-import {SURVEY_TARGET_SECONDS,SURVEY_ACCELERATION,surveyLapLength,timedSurveyCruise,timedSurveySpeed} from "@/lib/timedSurvey";
+import {SURVEY_TARGET_SECONDS,surveyLapLength,timedSurveyCruise} from "@/lib/timedSurvey";
+import {createSurveyGuidance,resetSurveyLeg,surveyGuidance} from "@/lib/flightTrajectory";
 
-import { createRangeNoise, surveyTargetSpeed, limitVelocityStep, AERIAL_SENSOR_RANGE, createRotorMotorState, stepRotorMotor, ROTOR_MAX_ANGULAR_SPEED, createQuadrotorDynamicsState, stepQuadrotorDynamics } from "@/lib/dronePhysics";
-import { walls, lawns, mapToScene, sceneToMap, routeIntersectsFootprint, aerialGroundPrior, createCampusEvidence, recordCampusReturn, type CampusEvidence, type Beam, type Pose } from "@/lib/portfolioSlam";
+import { createRangeNoise, AERIAL_SENSOR_RANGE, createRotorMotorState, stepRotorMotor, ROTOR_MAX_ANGULAR_SPEED, createQuadrotorDynamicsState, stepQuadrotorDynamics } from "@/lib/dronePhysics";
+import { SLAM_BEAM_COUNT, walls, lawns, mapToScene, sceneToMap, routeIntersectsFootprint, aerialGroundPrior, createCampusEvidence, recordCampusReturn, type CampusEvidence, type Beam, type Pose } from "@/lib/portfolioSlam";
 
 type RotorPart={node:THREE.Object3D;axis:"y"|"z";direction:number;motor:ReturnType<typeof createRotorMotorState>;blur:THREE.Mesh};
 
@@ -366,7 +367,7 @@ export function CampusFlight({
       slamLab.add(mesh);
     });
     const slamRayGeometry = new THREE.BufferGeometry();
-    const slamRayData = new Float32Array(90*6);
+    const slamRayData = new Float32Array(SLAM_BEAM_COUNT*6);
     slamRayGeometry.setAttribute("position",new THREE.BufferAttribute(slamRayData,3));
     const slamRays = new THREE.LineSegments(slamRayGeometry,new THREE.LineBasicMaterial({color:0x43c9cf,transparent:true,opacity:0.32}));
     slamRays.frustumCulled = false;
@@ -541,6 +542,8 @@ export function CampusFlight({
     const landscapeObstacles=new Set(obstacles.slice(landscapeObstacleStart));
     const landscapeSurfaces=new Set(surfaces.slice(landscapeSurfaceStart));
     const drone = new THREE.Group();
+    // Yaw, body roll and pitch follow the same order as the physics thrust vector.
+    drone.rotation.order="YZX";
     drone.position.set(0, 0.18, 30);
     drone.visible = false;
     scene.add(drone);
@@ -1307,7 +1310,7 @@ export function CampusFlight({
 
     const campusEvidence=createCampusEvidence();
     const maxPoints = 12000;
-    const scanChannels=4, beamsPerScan=24;
+    const scanChannels=4, beamsPerScan=48;
     let scanNumber=0, pointCursor=0, missedReturns=0;
     const measuredPoint=new THREE.Vector3();
     const rangeNoise=createRangeNoise(2026,.035);
@@ -1357,8 +1360,8 @@ export function CampusFlight({
     let architectureHits = 0;
     let lastScan = 0;
     const hitPoint = new THREE.Vector3();
-    const localVelocity = new THREE.Vector3();
-    const rayData = new Float32Array(24 * 6);
+    
+    const rayData = new Float32Array(beamsPerScan * 6);
     const rayGeometry = new THREE.BufferGeometry();
     rayGeometry.setAttribute("position", new THREE.BufferAttribute(rayData, 3));
     const beams = new THREE.LineSegments(
@@ -1382,12 +1385,23 @@ export function CampusFlight({
 
     let start = 0;
     let flightElapsed = 0;
-    let pilotInitialized=false;
+    let dynamicsInitialized=false;
     let pilotYaw=0;
     let pilotOrbit=0;
     let lastHud=0;
     const pilotVelocity=new THREE.Vector3();
-    const manualFlight=createQuadrotorDynamicsState();
+    const flightBody=createQuadrotorDynamicsState();
+    const initializeDynamics=()=>{
+      if(dynamicsInitialized)return;
+      dynamicsInitialized=true;
+      flightBody.position={x:drone.position.x,y:drone.position.y,z:drone.position.z};
+      flightBody.yaw=drone.rotation.y;flightBody.pitch=drone.rotation.x;flightBody.roll=-drone.rotation.z;
+      flightBody.motor.angularVelocity=ROTOR_MAX_ANGULAR_SPEED*Math.sqrt(1/2.15);
+    };
+    const stopDynamics=()=>{
+      flightBody.position={x:drone.position.x,y:drone.position.y,z:drone.position.z};
+      flightBody.velocity={x:0,y:0,z:0};flightBody.accelerationCommand={x:0,y:0,z:0};flightBody.velocityIntegral={x:0,y:0,z:0};
+    };
     const pilotCandidate=new THREE.Vector3();
     const pilotBounds=new THREE.Box3();
     const sweptDroneBounds=new THREE.Box3();
@@ -1415,20 +1429,11 @@ export function CampusFlight({
       new THREE.Vector3(0, 4, 4),
     ];
     const surveyVelocity = new THREE.Vector3();
-    const surveyPreviousVelocity = new THREE.Vector3();
-    const surveyAcceleration = new THREE.Vector3();
-    const smoothSurveyAcceleration = new THREE.Vector3();
     const smoothOutward = new THREE.Vector3();
-    const desiredAcceleration = new THREE.Vector3();
-    const surveyTiltDemand = new THREE.Vector3();
-    const worldUp = new THREE.Vector3(0,1,0);
-    let surveyYawRate = 0;
     const nextDirection = new THREE.Vector3();
     const cameraHeading = new THREE.Vector3(0,0,1);
     let surveyProgress = 0;
-    const surveyDelta = new THREE.Vector3();
-    const incomingLeg = new THREE.Vector3();
-    const outgoingLeg = new THREE.Vector3();
+    const guidance=createSurveyGuidance();
     let surveyIndex = 1;
     let surveyCruise=7.5;
     let surveyLength=0;
@@ -1488,12 +1493,12 @@ export function CampusFlight({
       if (!ambientStart) ambientStart = now;
       const frameMs = lastRenderFrame ? Math.max(0, now - lastRenderFrame) : 16.7;
       lastRenderFrame = now;
-      // Keep the scripted flight on elapsed time when software rendering is slow.
+      // Cap catch-up to keep a single render frame from jumping across the campus.
       // The survey collision check below covers the full swept drone bounds.
       const dt = Math.min(0.20, frameMs / 1000);
       // Automatic survey uses elapsed time with bounded 60 Hz substeps.
       // Keep manual physics and camera damping on their existing short timestep.
-      const surveyDt = Math.min(1.5, frameMs / 1000);
+      const surveyDt = dt;
       const cameraDt=Math.min(.20,frameMs/1000);
       if (frameMs > 50) slowFrames += 1; else slowFrames = Math.max(0, slowFrames - 1);
       if (!reducedResolution && slowFrames >= 3) {
@@ -1531,7 +1536,7 @@ export function CampusFlight({
           start=now;drone.visible=true;element.dataset.droneReady="true";
         }
         if (start && motionAllowed && !pilotRef.current && !referenceDialog.current?.open) {
-          if (lastFlightFrame) flightElapsed += Math.min(1500,Math.max(0, now - lastFlightFrame));
+          if (lastFlightFrame) flightElapsed += Math.min(200,Math.max(0, now - lastFlightFrame));
           lastFlightFrame = now;
         }else lastFlightFrame=0;
         // Continuous, monotonic narrative progress, rather than discrete waypoint jumps.
@@ -1559,69 +1564,41 @@ export function CampusFlight({
           element.dataset.narrativeChapter=String(chapter+1);
         }
         if(!pilotRef.current){
-          if(previouslyManual){surveyVelocity.copy(pilotVelocity);pilotInitialized=false;previouslyManual=false;}
+          if(previouslyManual){surveyVelocity.copy(pilotVelocity);resetSurveyLeg(guidance,surveyIndex);previouslyManual=false;}
           if(start && motionAllowed && !referenceDialog.current?.open && flightElapsed > 400 && surveyIndex < surveyRoute.length){
             // Subdivide long render frames so steering and swept collision checks
             // use bounded integration steps, even on a constrained renderer.
             const surveySteps=Math.max(1,Math.ceil(surveyDt*60));
             const surveyStep=surveyDt/surveySteps;
             for(let step=0;step<surveySteps&&surveyIndex<surveyRoute.length&&!pilotRef.current;step++){
-              surveyDelta.subVectors(surveyRoute[surveyIndex],drone.position);
-              const distance=surveyDelta.length();
-              const next=surveyRoute[surveyIndex+1];
-              // Round cruise corners, but require a settled stop at lift-off/descent gates.
-              const verticalGate=!next||Math.abs(surveyRoute[surveyIndex].y-surveyRoute[surveyIndex-1].y)>1||Math.abs(next.y-surveyRoute[surveyIndex].y)>1;
-              // A reversal is not a cruise corner: brake before returning.
-              const waypoint=surveyRoute[surveyIndex];
-              const previous=surveyRoute[surveyIndex-1];
-              incomingLeg.subVectors(waypoint,previous).normalize();
-              const sharpTurn=next?incomingLeg.dot(outgoingLeg.subVectors(next,waypoint).normalize())<.35:false;
-              const canBlend=!verticalGate&&!sharpTurn;
-              if((canBlend&&distance<1.6)||(!canBlend&&distance<.35&&surveyVelocity.length()<.75)){
-                surveyIndex++;
-                if(!canBlend){surveyVelocity.set(0,0,0);surveyAcceleration.set(0,0,0);}
+              initializeDynamics();
+              const oldIndex=guidance.index;
+              const control=surveyGuidance(guidance,surveyRoute,flightBody.position,flightBody.velocity,flightBody.yaw,surveyCruise,surveyStep);
+              surveyIndex=guidance.index;
+              if(surveyIndex>=surveyRoute.length)break;
+              stepQuadrotorDynamics(flightBody,{forward:0,right:0,climb:0,yaw:0,...control},surveyStep);
+              if(flightBody.position.y<.18){flightBody.position.y=.18;flightBody.velocity.y=Math.max(0,flightBody.velocity.y);}
+              pilotCandidate.set(flightBody.position.x,flightBody.position.y,flightBody.position.z);
+              if(droneLocalBounds){
+                pilotBounds.copy(droneLocalBounds).translate(drone.position);
+                sweptDroneBounds.copy(droneLocalBounds).translate(pilotCandidate);
               }else{
-                surveyDelta.normalize();
-                // Reach the waypoint acceptance sphere before changing the target.
-                // Acceleration limiting provides the continuous turn into the next leg.
-                if(mappedReady){
-                  let remaining=distance,cornerDistance=Infinity;
-                  for(let j=surveyIndex;j<surveyRoute.length-2;j++){
-                    const leg=surveyRoute[j+1].distanceTo(surveyRoute[j]);
-                    if(leg<5&&cornerDistance===Infinity)cornerDistance=remaining;
-                    remaining+=leg;
-                  }
-                  if(distance<5&&surveyIndex>1&&surveyRoute[surveyIndex].distanceTo(surveyRoute[surveyIndex-1])<5)cornerDistance=0;
-                  if(verticalGate)remaining=distance;
-                  surveyDelta.multiplyScalar(timedSurveySpeed(distance,Math.abs(surveyDelta.y),remaining,surveyCruise,surveyIndex===surveyRoute.length-1,cornerDistance));
-                }else surveyDelta.multiplyScalar(surveyTargetSpeed(distance,canBlend,Math.abs(surveyDelta.y)));
-                surveyPreviousVelocity.copy(surveyVelocity);
-                limitVelocityStep(surveyVelocity,surveyDelta,surveyStep,mappedReady?SURVEY_ACCELERATION:canBlend?3.2:2.5);
-                desiredAcceleration.copy(surveyVelocity).sub(surveyPreviousVelocity).multiplyScalar(1/Math.max(surveyStep,.001));
-                // Low-pass the thrust attitude demand, while preserving the tested
-                // velocity controller and swept collision checks.
-                surveyAcceleration.lerp(desiredAcceleration,1-Math.exp(-5*surveyStep));
-                pilotCandidate.copy(drone.position).addScaledVector(surveyVelocity,surveyStep);
-                if(droneLocalBounds){
-                  pilotBounds.copy(droneLocalBounds).translate(drone.position);
-                  sweptDroneBounds.copy(droneLocalBounds).translate(pilotCandidate);
-                }else{
-                  pilotBounds.setFromCenterAndSize(drone.position,new THREE.Vector3(2,1,2));
-                  sweptDroneBounds.setFromCenterAndSize(pilotCandidate,new THREE.Vector3(2,1,2));
-                }
-                pilotBounds.union(sweptDroneBounds).expandByScalar(.15);
-                // The launch pad is the intentional support surface during vertical lift-off.
-                surveyBlocked=obstacles.some(obstacle=>!(surveyIndex===1&&obstacle.name==="takeoff-pad-roof")&&intersectsObstacle(pilotBounds,obstacle));
-                if(!surveyBlocked){drone.position.copy(pilotCandidate);surveyBlockedTime=0;}
-                else {surveyVelocity.set(0,0,0);surveyAcceleration.set(0,0,0);surveyBlockedTime+=surveyStep;}
-                if(surveyBlockedTime>2){pilotRef.current=true;setPilot(true);setFlightHud("Survey blocked · Manual recovery required");surveyBlockedTime=0;}
+                pilotBounds.setFromCenterAndSize(drone.position,new THREE.Vector3(2,1,2));
+                sweptDroneBounds.setFromCenterAndSize(pilotCandidate,new THREE.Vector3(2,1,2));
               }
+              pilotBounds.union(sweptDroneBounds).expandByScalar(.15);
+              surveyBlocked=obstacles.some(obstacle=>!(oldIndex===1&&obstacle.name==="takeoff-pad-roof")&&intersectsObstacle(pilotBounds,obstacle));
+              if(!surveyBlocked){drone.position.copy(pilotCandidate);surveyBlockedTime=0;}
+              else {stopDynamics();resetSurveyLeg(guidance,oldIndex);surveyIndex=oldIndex;surveyBlockedTime+=surveyStep;}
+              surveyVelocity.set(flightBody.velocity.x,flightBody.velocity.y,flightBody.velocity.z);
+              drone.rotation.set(flightBody.pitch,flightBody.yaw,-flightBody.roll);
+              pilotYaw=flightBody.yaw;
+              if(surveyBlockedTime>2){pilotRef.current=true;setPilot(true);setFlightHud("Survey blocked · Manual recovery required");surveyBlockedTime=0;}
             }
           }
           const descending=mappedReady&&surveyIndex===surveyRoute.length-1;
           if(mappedReady&&surveyIndex>=surveyRoute.length&&!landed){
-            drone.position.copy(surveyRoute[surveyRoute.length-1]);
-            surveyVelocity.set(0,0,0);surveyAcceleration.set(0,0,0);
+            stopDynamics();surveyVelocity.set(0,0,0);
             landed=true;touchdownTime=now;
             element.dataset.surveyActualSeconds=(flightElapsed/1000).toFixed(2);
             surveyProgress=1;progress=1;
@@ -1633,27 +1610,21 @@ export function CampusFlight({
           element.dataset.surveyBlocked=String(surveyBlocked);
         }else if(photoFinished&&modelReady&&!referenceDialog.current?.open){
           previouslyManual=true;
-          if(!pilotInitialized){
-            pilotInitialized=true;pilotYaw=drone.rotation.y;pilotVelocity.copy(surveyVelocity);
-            manualFlight.position.x=drone.position.x;manualFlight.position.y=drone.position.y;manualFlight.position.z=drone.position.z;
-            manualFlight.velocity.x=pilotVelocity.x;manualFlight.velocity.y=pilotVelocity.y;manualFlight.velocity.z=pilotVelocity.z;
-            manualFlight.yaw=pilotYaw;
-            manualFlight.motor.angularVelocity=rotorParts.reduce((sum,part)=>sum+part.motor.angularVelocity,0)/Math.max(1,rotorParts.length);
-          }
+          initializeDynamics();
           const keys=flightKeys.current;
           const forward=Number(keys.has("w")||keys.has("arrowup"))-Number(keys.has("s")||keys.has("arrowdown"));
           const side=Number(keys.has("d"))-Number(keys.has("a"));
           const vertical=Number(keys.has("e"))-Number(keys.has("q"));
-          stepQuadrotorDynamics(manualFlight,{forward,right:side,climb:vertical,yaw:Number(keys.has("arrowleft"))-Number(keys.has("arrowright")),brake:keys.has(" ")},dt);
+          stepQuadrotorDynamics(flightBody,{forward,right:side,climb:vertical,yaw:Number(keys.has("arrowleft"))-Number(keys.has("arrowright")),brake:keys.has(" ")},dt);
           if(droneLocalBounds)pilotBounds.copy(droneLocalBounds).translate(drone.position);
           else pilotBounds.setFromCenterAndSize(drone.position,new THREE.Vector3(2,1,2));
-          manualFlight.position.x=THREE.MathUtils.clamp(manualFlight.position.x,-flightLimit,flightLimit);
-          manualFlight.position.y=THREE.MathUtils.clamp(manualFlight.position.y,.18,28);
-          manualFlight.position.z=THREE.MathUtils.clamp(manualFlight.position.z,-flightLimit,flightLimit);
-          if(Math.abs(manualFlight.position.x)===flightLimit)manualFlight.velocity.x=0;
-          if(manualFlight.position.y===.18||manualFlight.position.y===28)manualFlight.velocity.y=0;
-          if(Math.abs(manualFlight.position.z)===flightLimit)manualFlight.velocity.z=0;
-          pilotCandidate.set(manualFlight.position.x,manualFlight.position.y,manualFlight.position.z);
+          flightBody.position.x=THREE.MathUtils.clamp(flightBody.position.x,-flightLimit,flightLimit);
+          flightBody.position.y=THREE.MathUtils.clamp(flightBody.position.y,.18,28);
+          flightBody.position.z=THREE.MathUtils.clamp(flightBody.position.z,-flightLimit,flightLimit);
+          if(Math.abs(flightBody.position.x)===flightLimit)flightBody.velocity.x=0;
+          if(flightBody.position.y===.18||flightBody.position.y===28)flightBody.velocity.y=0;
+          if(Math.abs(flightBody.position.z)===flightLimit)flightBody.velocity.z=0;
+          pilotCandidate.set(flightBody.position.x,flightBody.position.y,flightBody.position.z);
           if(droneLocalBounds){
             sweptDroneBounds.copy(droneLocalBounds).translate(pilotCandidate);
             pilotBounds.union(sweptDroneBounds).expandByScalar(.35);
@@ -1663,44 +1634,21 @@ export function CampusFlight({
           }
           if(!obstacles.some(obstacle=>intersectsObstacle(pilotBounds,obstacle)))drone.position.copy(pilotCandidate);
           else{
-            manualFlight.position.x=drone.position.x;manualFlight.position.y=drone.position.y;manualFlight.position.z=drone.position.z;
-            manualFlight.velocity.x=0;manualFlight.velocity.y=0;manualFlight.velocity.z=0;
+            flightBody.position.x=drone.position.x;flightBody.position.y=drone.position.y;flightBody.position.z=drone.position.z;
+            flightBody.velocity.x=0;flightBody.velocity.y=0;flightBody.velocity.z=0;
           }
-          pilotYaw=manualFlight.yaw;
-          drone.rotation.set(manualFlight.pitch,manualFlight.yaw,-manualFlight.roll);
-          pilotVelocity.set(manualFlight.velocity.x,manualFlight.velocity.y,manualFlight.velocity.z);
+          pilotYaw=flightBody.yaw;
+          drone.rotation.set(flightBody.pitch,flightBody.yaw,-flightBody.roll);
+          pilotVelocity.set(flightBody.velocity.x,flightBody.velocity.y,flightBody.velocity.z);
 
         }
         if(photoFinished&&modelReady&&(element.dataset.campusGeometry!=="loading"||now-ambientStart>20000)&&!element.dataset.pilotAvailable){element.dataset.pilotAvailable="true";setFlightReady(true);}
         element.dataset.dronePosition = drone.position.toArray().map((value) => value.toFixed(2)).join(",");
         const velocity=pilotRef.current?pilotVelocity:surveyVelocity;
-        if(!pilotRef.current){
-          let targetYawRate=0;
-          if(Math.hypot(velocity.x,velocity.z)>.25){
-            const desiredYaw=Math.atan2(-velocity.x,-velocity.z);
-            const delta=Math.atan2(Math.sin(desiredYaw-drone.rotation.y),Math.cos(desiredYaw-drone.rotation.y));
-            targetYawRate=THREE.MathUtils.clamp(delta*1.6,-.85,.85);
-          }
-          surveyYawRate=THREE.MathUtils.lerp(surveyYawRate,targetYawRate,1-Math.exp(-4*dt));
-          drone.rotation.y+=surveyYawRate*dt;
-        }
         if(now-lastHud>250){lastHud=now;setFlightHud(`Altitude ${drone.position.y.toFixed(1)} u · Speed ${velocity.length().toFixed(1)} u/s · Yaw ${THREE.MathUtils.radToDeg(drone.rotation.y).toFixed(0)}°`);}
-        // Approximate thrust attitude from horizontal acceleration plus drag.
-        // Unlike velocity-only tilt, this banks into turns and pitches back to brake.
-        if(!pilotRef.current){
-          smoothSurveyAcceleration.lerp(surveyAcceleration,1-Math.exp(-3.5*dt));
-          surveyTiltDemand.copy(smoothSurveyAcceleration).addScaledVector(velocity,.22);
-          localVelocity.copy(surveyTiltDemand).applyAxisAngle(worldUp,-drone.rotation.y);
-          const pitch=THREE.MathUtils.clamp(Math.atan2(localVelocity.z,9.81),-.20,.20);
-          const roll=THREE.MathUtils.clamp(-Math.atan2(localVelocity.x,9.81),-.20,.20);
-          drone.rotation.x=THREE.MathUtils.lerp(drone.rotation.x,pitch,1-Math.exp(-4*dt));
-          drone.rotation.z=THREE.MathUtils.lerp(drone.rotation.z,roll,1-Math.exp(-4*dt));
-        }
+        element.dataset.flightController="shared-fixed-step-dynamics";
         const rotorRamp = THREE.MathUtils.smootherstep(flightElapsed,0,400);
-        // The route remains kinematic, but rotor speed responds to vertical
-        // acceleration demand and climb/descent rate instead of teleporting to RPM.
-        const liftDemand=THREE.MathUtils.clamp(.72+velocity.y*.035+(pilotRef.current?0:surveyAcceleration.y*.025),.18,1);
-        const rotorCommand=pilotRef.current?manualFlight.throttle:landed?0:rotorRamp*liftDemand;
+        const rotorCommand=landed?0:dynamicsInitialized?flightBody.throttle:rotorRamp*Math.sqrt(1/2.15);
         spinRotors(now,motionAllowed?rotorCommand:0);
         if (progress >= 0.48 && modelReady) element.dataset.perceptionPosition = drone.position.toArray().map(value => value.toFixed(2)).join(",");
 
@@ -1761,11 +1709,11 @@ export function CampusFlight({
       if (slamRays.visible && scanPose) {
         const p = scanPose;
         const start = mapToScene(p.x,p.y);
-        sensorBeams.slice(0,90).forEach((beam,index) => {
+        sensorBeams.slice(0,SLAM_BEAM_COUNT).forEach((beam,index) => {
           const end = mapToScene(p.x+beam.r*Math.cos(p.a+beam.a),p.y+beam.r*Math.sin(p.a+beam.a));
           slamRayData.set([start.x,0.43,start.z,end.x,0.43,end.z],index*6);
         });
-        slamRayGeometry.setDrawRange(0,Math.min(90,sensorBeams.length)*2);
+        slamRayGeometry.setDrawRange(0,Math.min(SLAM_BEAM_COUNT,sensorBeams.length)*2);
         slamRayGeometry.attributes.position.needsUpdate = true;
       }
       element.dataset.slamGeometry = showSlamLab ? "shared-wall-segments" : "inactive";
@@ -1841,12 +1789,12 @@ export function CampusFlight({
         if (robot.visible) animateTurtlebot3(mobileRig, seconds, moving, slamActive ? wheelAngles : undefined);
       }
 
-      pointCloud.visible = introMode.current && (progress>=.43||pilotRef.current);
+      pointCloud.visible = introMode.current && (progress>=.12||pilotRef.current);
       beams.visible = introMode.current && (progress>=.43||pilotRef.current);
       if (!introMode.current) spinRotors(now, ambientDroneFlying && motionAllowed ? 1 : 0);
 
       origin.set(0, 0.24, 0).applyQuaternion(drone.quaternion).add(drone.position);
-      if (introMode.current && modelReady && pointCloud.visible && now - lastScan > (reducedResolution?1200:180) && (motionAllowed || pointCount === 0)) {
+      if (introMode.current && modelReady && pointCloud.visible && now - lastScan > (reducedResolution?600:150) && (motionAllowed || pointCount === 0)) {
         // Raycasting needs current world transforms only when a scan is due.
         scene.updateMatrixWorld(true);
         lastScan = now;
