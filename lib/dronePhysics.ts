@@ -112,7 +112,11 @@ export function stepQuadrotorDynamics(state:QuadrotorDynamicsState,controls:Flig
     const yawError=controls.yawTarget===undefined?0:Math.atan2(Math.sin(controls.yawTarget-state.yaw),Math.cos(controls.yawTarget-state.yaw));
     const targetYawRate=controls.yawTarget===undefined?yawCommand*1.35:Math.max(-1.35,Math.min(1.35,2.4*yawError));
     const yawAccel=(targetYawRate-state.yawRate)*7;
-    const verticalSupport=Math.max(.55,Math.cos(state.roll)*Math.cos(state.pitch));
+    const environment=controls.environment,wind=environment?.wind??{x:0,y:0,z:0};
+    const groundDistance=environment?.groundHeight===undefined?Infinity:Math.max(0,state.position.y-environment.groundHeight);
+    // Small bounded induced-power correction near a flat supporting surface.
+    const groundEffect=1+.07*Math.exp(-groundDistance/.45);
+    const verticalSupport=Math.max(.55,Math.cos(state.roll)*Math.cos(state.pitch))*groundEffect;
     const hoverCommand=Math.sqrt(GRAVITY/(MAX_THRUST_ACCELERATION*verticalSupport));
     state.throttle=Math.max(0,Math.min(1,verticalAcceleration===undefined?hoverCommand+climb*.14:Math.sqrt(Math.max(0,GRAVITY+verticalAcceleration)/(MAX_THRUST_ACCELERATION*verticalSupport))));
     if(!state.motorsInitialized){
@@ -130,10 +134,6 @@ export function stepQuadrotorDynamics(state:QuadrotorDynamicsState,controls:Flig
     state.roll+=state.rollRate*h;
     state.pitch+=state.pitchRate*h;
     state.yaw+=state.yawRate*h;
-    const environment=controls.environment,wind=environment?.wind??{x:0,y:0,z:0};
-    const groundDistance=environment?.groundHeight===undefined?Infinity:Math.max(0,state.position.y-environment.groundHeight);
-    // Small bounded induced-power correction near a flat supporting surface.
-    const groundEffect=1+.07*Math.exp(-groundDistance/.45);
     const thrust=loads.thrust*groundEffect;
     const sinRoll=Math.sin(state.roll),cosRoll=Math.cos(state.roll);
     const sinPitch=Math.sin(state.pitch),cosPitch=Math.cos(state.pitch);
