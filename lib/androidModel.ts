@@ -9,7 +9,7 @@ import {balanceSample,DYNAMIC_APPROACH_DURATION,portraitClockStep} from "./human
 export function createAndroid():RobotRig{
  const root=new THREE.Group();root.name="PG articulated android";
  const joints=new Map<string,RobotJoint>();
- const shell=new THREE.MeshPhysicalMaterial({color:0xd9dedf,metalness:.27,roughness:.31,clearcoat:.35});
+ const shell=new THREE.MeshPhysicalMaterial({color:0xe9e6dd,metalness:.12,roughness:.42,clearcoat:.23});
  const metal=new THREE.MeshStandardMaterial({color:0x85939b,metalness:.85,roughness:.3});
  const dark=new THREE.MeshStandardMaterial({color:0x222a30,metalness:.25,roughness:.55});
  const rubber=new THREE.MeshStandardMaterial({color:0x151b20,roughness:.9});
@@ -72,49 +72,24 @@ export function createAndroid():RobotRig{
  tube(root,metal,0,1.49,0,.045,.11);
  const yaw=pivot(root,"neck_yaw",0,1.53,0,[0,1,0],-.55,.55);
  const head=pivot(yaw,"neck_pitch",0,0,0,[1,0,0],-.3,.3);
- // Contoured facial shell with separate orbital openings, cheek panels and
- // mechanical chin. Cross-section loft creates a continuous curved skull.
- const skullSections=[[.018,.046,.039,-.005],[.055,.074,.067,-.014],[.115,.092,.084,-.016],[.170,.094,.084,-.020],[.218,.078,.073,-.020],[.247,.043,.045,-.022],[.255,.002,.002,-.022]];
- const vertices:number[]=[],indices:number[]=[],segments=48;
- for(const [y,rx,rz,cz] of skullSections)for(let i=0;i<segments;i++){
-  const t=i/segments*Math.PI*2;vertices.push(rx*Math.sin(t),y,cz+rz*Math.cos(t));
- }
- for(let j=0;j<skullSections.length-1;j++)for(let i=0;i<segments;i++){
-  const a=j*segments+i,b=j*segments+(i+1)%segments,c=b+segments,d=a+segments;
-  indices.push(a,b,d,b,c,d);
- }
- const skull=new THREE.BufferGeometry();skull.setAttribute("position",new THREE.Float32BufferAttribute(vertices,3));skull.setIndex(indices);skull.computeVertexNormals();
- mesh(head,skull,shell,0,0,0,1,1,1);
- const ivory=new THREE.MeshPhysicalMaterial({color:0xe9e9df,roughness:.27,metalness:.08,clearcoat:.4});
- const iris=new THREE.MeshPhysicalMaterial({color:0x426e78,roughness:.24,metalness:.25,clearcoat:.7});
- const pupil=new THREE.MeshStandardMaterial({color:0x090f13,roughness:.12});
- const cornea=new THREE.MeshPhysicalMaterial({color:0xffffff,transparent:true,opacity:.18,roughness:.07,metalness:0,clearcoat:1,depthWrite:false});
- const facePanel=(shape:THREE.Shape,z:number,mat:THREE.Material)=>{
-  const g=new THREE.ExtrudeGeometry(shape,{depth:.012,bevelEnabled:true,bevelSize:.003,bevelThickness:.003,bevelSegments:3,steps:1,curveSegments:16});
-  return mesh(head,g,mat,0,0,z,1,1,1);
- };
- const brow=new THREE.Shape();brow.moveTo(-.077,.158);brow.quadraticCurveTo(-.073,.208,0,.211);brow.quadraticCurveTo(.073,.208,.077,.158);brow.quadraticCurveTo(.040,.178,0,.164);brow.quadraticCurveTo(-.040,.178,-.077,.158);brow.closePath();facePanel(brow,.061,shell);
+ // A clearly non-human, rounded companion face: a single smooth visor,
+ // soft luminous eyes and a small smile, without realistic facial anatomy.
+ const faceShell=new THREE.MeshPhysicalMaterial({color:0xf2eee4,metalness:.08,roughness:.43,clearcoat:.22});
+ const visor=new THREE.MeshPhysicalMaterial({color:0x243b43,metalness:.15,roughness:.32,clearcoat:.35});
+ const glow=new THREE.MeshStandardMaterial({color:0xb8eee0,emissive:0x73cdb7,emissiveIntensity:.42,roughness:.55});
+ rounded(head,faceShell,0,.137,-.009,.238,.267,.218,.087);
+ rounded(head,visor,0,.145,.092,.203,.157,.041,.045);
  for(const side of [-1,1]){
-  const cheek=new THREE.Shape();cheek.moveTo(side*.071,.136);cheek.quadraticCurveTo(side*.081,.094,side*.057,.062);cheek.quadraticCurveTo(side*.038,.047,side*.025,.070);cheek.lineTo(side*.018,.109);cheek.quadraticCurveTo(side*.048,.103,side*.071,.136);cheek.closePath();facePanel(cheek,.063,shell);
-  ell(head,dark,side*.036,.139,.079,.032,.022,.018);
-  ell(head,metal,side*.091,.125,-.006,.017,.041,.041);
-  const ear=mesh(head,ring,metal,side*.107,.125,-.006,.029,.029,.029);ear.rotation.y=Math.PI/2;
-  const earInset=mesh(head,ring,light,side*.110,.125,-.006,.018,.018,.018);earInset.rotation.y=Math.PI/2;
-  const eye=pivot(head,side<0?"left_eye":"right_eye",side*.036,.139,.090,[0,1,0],-.22,.22);
-  ell(eye,ivory,0,0,0,.022,.017,.016);
-  ell(eye,iris,0,0,.014,.010,.010,.004);
-  ell(eye,pupil,0,0,.017,.0048,.0048,.002);
-  const lens=ell(eye,cornea,0,0,.011,.014,.014,.009);lens.castShadow=false;
-  // Upper eyelid follows a separate hinge and covers the optical globe.
-  const lid=pivot(head,side<0?"left_lid":"right_lid",side*.036,.155,.091,[1,0,0],0,.85);
-  const lidGeometry=new THREE.SphereGeometry(1,24,12,0,Math.PI*2,0,Math.PI/2);
-  const lidShell=mesh(lid,lidGeometry,shell,0,-.015,0,.023,.019,.019);lidShell.rotation.x=-1.05;
+  ell(head,faceShell,side*.116,.138,-.008,.018,.042,.044);
+  const eye=pivot(head,side<0?"left_eye":"right_eye",side*.047,.166,.117,[0,1,0],-.22,.22);
+  rounded(eye,glow,0,0,.006,.029,.045,.009,.012);
+  // Retain the joint contract; the visor itself masks the lid during a blink.
+  const lid=pivot(head,side<0?"left_lid":"right_lid",side*.047,.184,.128,[1,0,0],0,.85);
+  rounded(lid,visor,0,.012,0,.035,.023,.008,.006);
  }
- const bridge=new THREE.Shape();bridge.moveTo(-.009,.162);bridge.lineTo(.009,.162);bridge.lineTo(.015,.102);bridge.quadraticCurveTo(0,.087,-.015,.102);bridge.closePath();facePanel(bridge,.083,shell);
- ell(head,dark,0,.056,.084,.032,.010,.008);
- const jaw=pivot(head,"jaw_open",0,.055,.035,[1,0,0],0,.24);
- armor(jaw,0,-.014,.042,.093,.037,.036,.72);
- ell(jaw,dark,0,.003,.054,.029,.003,.005);
+ const smile=new THREE.QuadraticBezierCurve3(new THREE.Vector3(-.031,.127,.121),new THREE.Vector3(0,.098,.125),new THREE.Vector3(.031,.127,.121));
+ mesh(head,new THREE.TubeGeometry(smile,20,.0035,8,false),glow,0,0,0,1,1,1);
+ pivot(head,"jaw_open",0,.055,.035,[1,0,0],0,.24);
  for(const side of [-1,1]){
   const n=side<0?"l":"r";
   const shoulder=pivot(root,n+"_shoulder_pitch",side*.245,1.39,0,[1,0,0],-1.6,.6);
