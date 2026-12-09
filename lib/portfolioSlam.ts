@@ -3,7 +3,7 @@ import {detectRevisit,relativeError,type Keyframe} from "./slamGraph";
 export type Pose={x:number;y:number;a:number};
 export type Segment=readonly [number,number,number,number];
 export type Beam={a:number;r:number;hit:boolean};
-export const W=900,H=500,CELL=10,NX=90,NY=50,RANGE=230;
+export const W=900,H=500,CELL=5,NX=180,NY=100,RANGE=230;
 export const SLAM_BEAM_COUNT=180;
 // Photo-inspired courtyard: north facade, east walkway edge, and a tapered lawn island.
 // The outer boundary is a simulated safety perimeter, not a surveyed campus boundary.
@@ -25,8 +25,8 @@ export function integrate(map:Float32Array,p:Pose,beams:Beam[]){
   const free=new Set<number>(),occupied=new Set<number>();
   for(const b of beams){
     const dx=Math.cos(p.a+b.a),dy=Math.sin(p.a+b.a);
-    const end=b.hit?Math.max(0,b.r-8):b.r;
-    for(let r=0;r<end;r+=5){const k=index(p.x+r*dx,p.y+r*dy);if(k>=0)free.add(k);}
+    const end=b.hit?Math.max(0,b.r-4):b.r;
+    for(let r=0;r<end;r+=2.5){const k=index(p.x+r*dx,p.y+r*dy);if(k>=0)free.add(k);}
     if(b.hit){const k=index(p.x+b.r*dx,p.y+b.r*dy);if(k>=0)occupied.add(k);}
   }
   for(const k of free)if(!occupied.has(k))map[k]=Math.max(-4,map[k]-.35);
@@ -61,7 +61,7 @@ export function match(map:Float32Array,odom:Pose,beams:Beam[]):Pose {
       for(const f of [.35,.65,.85])evidence-=.18*occupiedEvidence(map,p.x+b.r*f*dx,p.y+b.r*f*dy);
     }
     const dx=p.x-odom.x,dy=p.y-odom.y,da=angleResidual(p.a,odom.a);
-    return evidence/hits.length-.012*(dx*dx+dy*dy)-65*da*da;
+    return evidence/hits.length-.018*(dx*dx+dy*dy)-120*da*da;
   };
   let best={...odom},bestScore=score(best);
   for(const [translation,rotation] of [[4,.04],[2,.02],[1,.01],[.5,.005]]){
