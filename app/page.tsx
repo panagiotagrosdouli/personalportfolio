@@ -40,7 +40,7 @@ export default function Home() {
               <a href="https://github.com/panagiotagrosdouli" target="_blank" rel="noopener noreferrer">GitHub ↗</a>
               <Link href="/contact">Contact ↗</Link>
             </div>
-            <div className="pg-experience-choice"><div><p className="clean-label">OPTIONAL · ROBOTICS SIMULATION</p><p>Simulated campus flight, LiDAR, SLAM and humanoid interaction. Choose accelerated playback or the full mission at 1×.</p></div><WorldLaunch /></div>
+            <div className="pg-experience-choice"><div><p className="clean-label">REPLAY · ROBOTICS SIMULATION</p><p>Simulated campus flight, LiDAR, SLAM and humanoid interaction. Replay the accelerated introduction or explore the full mission at 1×.</p></div><WorldLaunch /></div>
           </div>
           <div className="pg-hero-media">
           
@@ -61,6 +61,7 @@ export default function Home() {
           <Link href="/projects/diploma-thesis"><span>02 / DIPLOMA THESIS</span><strong>VRU trajectory prediction</strong><small>Diploma thesis · IMPTC dataset ↗</small></Link>
           <Link href="/about"><span>03 / BACKGROUND</span><strong>Education &amp; experience</strong><small>Professional background ↗</small></Link>
         </nav>
+        <section className="clean-section pg-lab-entry" aria-labelledby="lab-entry-title"><div><p className="clean-label">REPRODUCIBLE SIMULATION</p><h2 id="lab-entry-title">Robotics &amp; AI Research Lab</h2><p>Explore the aerial mission, ground SLAM, deterministic numerical experiments and computer vision demonstrations.</p></div><Link className="clean-primary" href="/research#robotics-lab" prefetch={false}>Open research lab ↗</Link></section>
 
         <section className="clean-section personal-practice" aria-labelledby="practice-heading"><div className="clean-section-title"><h2 id="practice-heading">Technical skills</h2></div><div className="practice-grid"><article><span aria-hidden="true">01</span><h3>Software engineering</h3><p>Python, C/C++, data processing and reproducible development workflows.</p></article><article><span aria-hidden="true">02</span><h3>Machine learning &amp; vision</h3><p>Model development, trajectory forecasting, image segmentation and evaluation.</p></article><article><span aria-hidden="true">03</span><h3>Robotic perception</h3><p>Applying computer vision to scene understanding for autonomous systems.</p></article></div></section>
         <section className="clean-section" aria-labelledby="thesis-heading">
@@ -82,7 +83,7 @@ export default function Home() {
         <section className="clean-section pg-contact-band"><div><p className="clean-label">CONTACT</p><h2>Robotics &amp; computer vision opportunities.</h2><p>Contact me about engineering roles or research collaboration.</p></div><Link href="/contact" className="clean-primary">Get in touch ↗</Link></section>
       </div>
       <Footer />
-      <ExperienceController />
+      <ExperienceController autoStart />
     </main>
   );
 }

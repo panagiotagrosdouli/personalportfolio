@@ -79,6 +79,7 @@ export function CampusFlight({
   const cameraRef=useRef("follow");
   const flightKeys=useRef(new Set<string>());
   const [flightReady,setFlightReady]=useState(false);
+  const [showFlightControls,setShowFlightControls]=useState(false);
   const [flightHud,setFlightHud]=useState("Ready for takeoff");
   const [sound,setSound]=useState(false);
   const [surfaceMode,setSurfaceMode]=useState(false);
@@ -1356,6 +1357,8 @@ export function CampusFlight({
     const campusOverview=new THREE.Vector3();
     const campusFramingBounds=new THREE.Box3();
     const projectedCorner=new THREE.Vector3();
+    const humanoidHitBounds=new THREE.Box3();
+    let lastHumanoidHitUpdate=-Infinity;
     let campusOverviewRadius=0;
     const outwardCamera=new THREE.Vector3();
     const cinematicTarget=new THREE.Vector3(0,1.3,0);
@@ -2335,6 +2338,23 @@ export function CampusFlight({
       element.dataset.frameMs = frameMs.toFixed(1);
       element.dataset.humanoidGreetingComplete=String(portraitActive&&androidGreetingRendered);
       element.dataset.humanoidPortraitClock=androidPortraitClock.toFixed(3);
+      if(portraitActive&&humanoid&&now-lastHumanoidHitUpdate>=80){
+        lastHumanoidHitUpdate=now;
+        camera.updateMatrixWorld(true);
+        humanoidHitBounds.setFromObject(humanoid.root);
+        let left=Infinity,top=Infinity,right=-Infinity,bottom=-Infinity,visible=true;
+        for(const x of [humanoidHitBounds.min.x,humanoidHitBounds.max.x])
+          for(const y of [humanoidHitBounds.min.y,humanoidHitBounds.max.y])
+            for(const z of [humanoidHitBounds.min.z,humanoidHitBounds.max.z]){
+              projectedCorner.set(x,y,z).project(camera);
+              visible=visible&&Number.isFinite(projectedCorner.x)&&Number.isFinite(projectedCorner.y)&&projectedCorner.z>=-1&&projectedCorner.z<=1;
+              const px=(projectedCorner.x+1)*50,py=(1-projectedCorner.y)*50;
+              left=Math.min(left,px);right=Math.max(right,px);top=Math.min(top,py);bottom=Math.max(bottom,py);
+            }
+        const l=Math.max(0,left),t=Math.max(0,top),r=Math.min(100,right),b=Math.min(100,bottom);
+        if(visible&&r-l>1&&b-t>1)element.dataset.humanoidHitRect=[l,t,r-l,b-t].map(v=>v.toFixed(2)).join(",");
+        else delete element.dataset.humanoidHitRect;
+      }else if(!portraitActive){delete element.dataset.humanoidHitRect;lastHumanoidHitUpdate=-Infinity;}
       element.dispatchEvent(new CustomEvent('pg-rendered-frame',{bubbles:true}));
       if(now-lastMetricsUpdate>=1000){
         lastMetricsUpdate=now;
@@ -2422,6 +2442,7 @@ export function CampusFlight({
   return (
     <div
       className={enabled ? (intro ? "pg-campus-flight" : "pg-campus-flight--story") : "pg-campus-flight--idle"}
+      role={intro?"dialog":undefined} aria-modal={intro?true:undefined} aria-label={intro?"Aerial perception simulation":undefined}
       aria-hidden={intro ? "false" : "true"}
     >
       <div className="pg-campus-render" ref={host} />
@@ -2451,7 +2472,8 @@ export function CampusFlight({
         </figure>
         <p><a href="https://www.ee.duth.gr/en/the-department/facilities/" target="_blank" rel="noreferrer">Official ECE facilities and building layouts</a></p>
       </dialog>}
-      {intro && flightReady && <aside className="pg-flight-console" aria-label="Drone flight controls">
+      {intro&&flightReady&&timeScale>1&&!pilot&&<button type="button" className="pg-preview-flight-controls" aria-expanded={showFlightControls} onClick={()=>setShowFlightControls(v=>!v)}>{showFlightControls?"Hide flight controls":"Flight controls"}</button>}
+      {intro && flightReady && (timeScale<=1||pilot||showFlightControls) && <aside className="pg-flight-console" aria-label="Drone flight controls">
         <button type="button" onClick={()=>{flightKeys.current.clear();referenceDialog.current?.showModal();}}>Environment references</button>
         <button type="button" aria-pressed={sound} onClick={toggleSound}>{sound?"Mute rotor audio":"Enable rotor audio"}</button>
         <button type="button" aria-pressed={cinematic} onClick={()=>{cinematicRef.current=!cinematicRef.current;setCinematic(cinematicRef.current);}}>{cinematic?"Balanced graphics":"Enable cinematic graphics"}</button>
@@ -2471,12 +2493,12 @@ export function CampusFlight({
       </aside>}
       {intro && (
         <span className="pg-flight-timescale" aria-label={pilot?"Manual flight at real-time simulation speed":"Autonomous flight simulation speed"}>
-          {pilot?"Manual flight · 1× simulation":timeScale>1?`Cinematic Preview · ${timeScale}× simulation`:"Research Simulation · 1× simulation"}
+          <span className="pg-chapter-kicker">01 / 03 · AERIAL PERCEPTION</span><span>{pilot?"Manual flight · 1× simulation":timeScale>1?`Cinematic preview · ${timeScale}× simulation`:"Research simulation · 1× simulation"}</span>
         </span>
       )}
       {intro && (
         <button ref={skipButton} className="pg-flight-skip" type="button" onClick={onSkip}>
-          {pilot?"Exit simulation":timeScale>1?"Skip preview":"Exit simulation"} <span aria-hidden="true">↗</span>
+          {pilot?"Exit simulation":timeScale>1?"Skip to portfolio":"Exit simulation"} <span aria-hidden="true">↗</span>
         </button>
       )}
     </div>

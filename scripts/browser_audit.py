@@ -88,9 +88,11 @@ def activate_companion(page):
     page.locator(".pg-robot-companion").wait_for(state="visible",timeout=20000)
 
 def dismiss_initial_intro(page) -> None:
-    """Verify the professional-first page; dismiss only an explicitly opened experience."""
+    """Dismiss the first-visit experience before checking professional content."""
     page.wait_for_function("() => document.documentElement.dataset.cinematicIntroReady === 'true'", timeout=10000)
-    if page.get_by_role("dialog", name="A journey through robotics").is_visible():
+    if page.locator("html[data-cinematic-auto-started=true]").count():
+        page.locator(".pg-campus-flight .pg-flight-skip:visible, .pg-opening-cover .pg-loading-skip:visible, .pg-intro-top .pg-experience-exit:visible").first.click(timeout=25000)
+    elif page.get_by_role("dialog", name="A journey through robotics").is_visible():
         page.get_by_role("button", name="Continue to portfolio").click()
     elif page.locator(".pg-campus-flight .pg-flight-skip, .pg-opening-cover .pg-loading-skip").count():
         page.locator(".pg-campus-flight .pg-flight-skip, .pg-opening-cover .pg-loading-skip").last.click(timeout=15000)
@@ -371,10 +373,8 @@ def main() -> int:
             try:
                 controls.goto(origin + "/", wait_until="domcontentloaded", timeout=25000)
                 controls.wait_for_function("() => document.documentElement.dataset.cinematicIntroReady === 'true'", timeout=10000)
-                if controls.locator(".pg-opening-cover,.pg-campus-flight,.pg-campus-render,.pg-intro-overlay,.pg-reduced-summary").count():
-                    failures.append("professional mode: fresh homepage opened simulation without consent")
-                controls.get_by_role("heading",name="Panagiota Grosdouli",exact=True).wait_for(state="visible")
-                controls.locator("#world-replay").click(timeout=20000)
+                controls.wait_for_function("() => document.documentElement.dataset.cinematicAutoStarted === 'true'", timeout=10000)
+                # First visit launches the accelerated tour without a click.
                 controls.locator(".pg-campus-flight .pg-flight-skip").wait_for(state="visible", timeout=25000)
                 controls.wait_for_function("() => document.querySelector('.pg-campus-render')?.dataset.simulationTimeScale === '3.5'", timeout=25000)
                 controls.locator(".pg-campus-flight .pg-campus-caption p").wait_for(state="visible", timeout=10000)
@@ -426,7 +426,7 @@ def main() -> int:
                 record_video_dir=str(video_dir),
                 record_video_size={"width": 1280, "height": 720},
             )
-            cinematic_context.add_init_script('try{localStorage.removeItem("pg-cinematic-intro-v2")}catch{}')
+            cinematic_context.add_init_script('try{localStorage.removeItem("pg-cinematic-intro-v2");sessionStorage.setItem("pg-auto-preview-v11","started")}catch{}')
             # Record actual rendered states in the page, independently of slow CI
             # screenshots and Playwright round trips. Each checkpoint is retained.
             cinematic_context.add_init_script("""(() => {
@@ -501,10 +501,10 @@ def main() -> int:
                 if (d.storyScene === 'slam' && d.turtlebotReady === 'true' &&
                     d.cameraSubject === 'turtlebot3' && ['0','1','2'].includes(d.storyStage) &&
                     d.slamPose && d.slamLineOfSight==='true' && d.slamRobotInFrame==='true' && d.slamViewport==='separate' && visible(document.querySelector('.pg-intro-overlay'))) save('slam');
-                const title = document.querySelector('.pg-intro-scan-label');
+                const title = document.querySelector('.pg-intro-top .pg-chapter-kicker');
                 if (d.storyStage === '3' && d.icubReady === 'true' &&
                     d.cameraSubject === 'humanoid' && d.humanoidGreeting === 'true' &&
-                    visible(title) && title.textContent.trim() === '04 / MEET PANAGIOTA') save('humanoid');
+                    visible(title) && title.textContent.trim() === '03 / 03 · MEET THE HUMANOID') save('humanoid');
               };
               // Capture after actual WebGL frames, not every attribute write.
               // Installed before hydration, including for an explicit first launch.
@@ -737,8 +737,23 @@ def main() -> int:
                 # The first-visit tour wall time includes reference-dialog
                 # inspection and software-rendered CI. Keep the simulated-time
                 # bound above and the bounded checkpoint waits as correctness gates.\n                # Full-loop safety remains independently checked by slamFullRoute.test.ts.
-                # Research mode remains open after completion for inspection.
-                cinematic.get_by_role("button", name="Continue to portfolio", exact=False).first.click(timeout=30000)
+                # The finale must remain until the visitor chooses the robot or Exit.
+                finale = cinematic.locator('.pg-intro-overlay[data-stage="3"]')
+                finale.wait_for(state="visible",timeout=30000)
+                if cinematic.locator(".pg-intro-reveal").count():
+                    failures.append("cinematic [finale] old identity overlay still obscures the humanoid")
+                final_time=finale.get_attribute("data-sim-time")
+                cinematic.wait_for_timeout(3000)
+                if not finale.is_visible() or finale.get_attribute("data-sim-time")!=final_time:
+                    failures.append("cinematic [finale] auto-closed or mapping time continued after route completion")
+                # Actual animated humanoid projection must produce a usable click target.
+                robot_target=cinematic.get_by_role("button",name="Select humanoid to enter portfolio")
+                robot_target.wait_for(state="visible",timeout=30000)
+                rect=robot_target.bounding_box()
+                if not rect or rect["width"]<10 or rect["height"]<10:
+                    failures.append("cinematic [finale] projected humanoid target is invalid")
+                # A moving animated target may never satisfy Playwright stability; use a real pointer click at the current projected center.
+                robot_target.click(timeout=30000, force=True)
                 cinematic.locator(".pg-intro-overlay").wait_for(state="hidden", timeout=30000)
                 cinematic.wait_for_function("() => !document.querySelector('.pg-campus-render')", timeout=30000)
                 if not cinematic.get_by_role("heading", name="Panagiota Grosdouli").is_visible():
@@ -871,7 +886,7 @@ def main() -> int:
             """)
             try:
                 fallback.goto(origin + "/", wait_until="domcontentloaded", timeout=25000)
-                fallback.locator("#world-replay").click(timeout=20000)
+                fallback.wait_for_function("() => document.documentElement.dataset.cinematicAutoStarted === 'true'", timeout=15000)
                 fallback.get_by_role("heading", name="Understanding the world").wait_for(state="visible", timeout=25000)
                 fallback.get_by_role("status").filter(has_text="3D rendering is unavailable").wait_for(state="visible",timeout=10000)
                 fallback.locator(".pg-live-map canvas").wait_for(state="visible")

@@ -6,3 +6,9 @@ export function simulationElapsed(wallElapsedSeconds:number,timeScale:number){
  const scale=Number.isFinite(timeScale)?Math.max(0,timeScale):1;
  return elapsed*scale;
 }
+
+/** Slow the presentation clock under load; never discard previously accepted work. */
+export const MAX_OUTSTANDING_SIM_SECONDS=1;
+export function acceptSimulationDemand(requested:number,queued:number,inFlight:number){
+ return Math.min(Math.max(0,requested),Math.max(0,MAX_OUTSTANDING_SIM_SECONDS-Math.max(0,queued)-Math.max(0,inFlight)));
+}

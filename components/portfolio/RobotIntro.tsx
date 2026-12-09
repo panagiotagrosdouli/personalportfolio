@@ -3,12 +3,10 @@
 import { useEffect, useRef, useState } from "react";
 import { createCourtyardSimulation, advanceCourtyardSimulation, courtyardRouteComplete, SLAM_DT, SCENE_SCALE, simulationDiagnostics, occupancyProbability, route, cameraFrame, campusCell, CAMPUS_GRID_SIZE, mapToScene, type CampusEvidence, W, H, NX, NY } from "@/lib/portfolioSlam";
 import dynamic from "next/dynamic";
-import Link from "next/link";
-import {retrievePortfolioTopic} from "@/lib/portfolioGuide";
 import {planKnownPath,followKnownPath,planFrontier,type Goal,type FrontierPlan} from "@/lib/slamNavigation";
 import {uncertaintyEllipse} from "@/lib/slamFusion";
 import type {SimulationBatch,SlamWorkerRequest,SlamWorkerResponse} from "@/lib/slamWorkerProtocol";
-import {CINEMATIC_PREVIEW_TIME_SCALE,simulationElapsed} from "@/lib/experienceTiming";
+import {CINEMATIC_PREVIEW_TIME_SCALE,simulationElapsed,acceptSimulationDemand} from "@/lib/experienceTiming";
 
 const CampusFlight = dynamic(() => import("./CampusFlight").then(module => module.CampusFlight), { ssr: false });
 
@@ -40,13 +38,11 @@ export function RobotIntro({initialMode="flight"}:{initialMode?:"flight"|"slam"|
   const [run, setRun] = useState(0);
   const [stage, setStage] = useState(0);
   const [voice, setVoice] = useState(false);
-  const [guideQuestion,setGuideQuestion]=useState("");
-  const [guideAnswer,setGuideAnswer]=useState<ReturnType<typeof retrievePortfolioTopic>|undefined>(undefined);
   const narrationSession=useRef(0);
   const [manual, setManual] = useState(false);
   const explorationRef=useRef(false);
   const [exploring,setExploring]=useState(false);
-  const [runtime,setRuntime]=useState({fps:0,uncertainty:0,backend:"main thread",traction:0,torque:0,slip:0,wallTime:0,realTimeFactor:0});
+  const [runtime,setRuntime]=useState({fps:0,uncertainty:0,backend:"main thread",traction:0,torque:0,slip:0,wallTime:0,realTimeFactor:0,debt:0});
   const [engineering, setEngineering] = useState(false);
   const [enhancedGraphics,setEnhancedGraphics]=useState(false);
   const [cameraMode,setCameraMode]=useState("orbit");
@@ -80,6 +76,9 @@ export function RobotIntro({initialMode="flight"}:{initialMode?:"flight"|"slam"|
   const keys = useRef(new Set<string>());
   const manualRef = useRef(false);
   const summaryClose = useRef<HTMLButtonElement>(null);
+  const humanoidTarget=useRef<HTMLButtonElement>(null);
+  const finaleEnter=useRef<HTMLButtonElement>(null);
+  const slamExit=useRef<HTMLButtonElement>(null);
   const summaryReturnFocus = useRef(false);
 
   useEffect(() => { engineeringRef.current = engineering; }, [engineering]);
@@ -106,7 +105,7 @@ export function RobotIntro({initialMode="flight"}:{initialMode?:"flight"|"slam"|
     setEngineering(false);
     setEnhancedGraphics(false);
     window.dispatchEvent(new Event("pg-experience-closed"));
-    requestAnimationFrame(() => document.getElementById("world-replay")?.focus({preventScroll:true}));
+
   };
 
   useEffect(() => {
@@ -252,7 +251,7 @@ export function RobotIntro({initialMode="flight"}:{initialMode?:"flight"|"slam"|
 
 
     const keyDown = (event: KeyboardEvent) => {
-      if (event.defaultPrevented||event.altKey || event.ctrlKey || event.metaKey || (event.target instanceof HTMLElement && event.target.closest("input,textarea,select,[contenteditable=true]"))) return;
+      if (doneAtRef.current||event.defaultPrevented||event.altKey || event.ctrlKey || event.metaKey || (event.target instanceof HTMLElement && event.target.closest("input,textarea,select,[contenteditable=true]"))) return;
       const key=event.key.length===1?event.key.toLowerCase():event.key;
       if (["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "w", "a", "s", "d"].includes(key)) {
         event.preventDefault();
@@ -279,8 +278,11 @@ export function RobotIntro({initialMode="flight"}:{initialMode?:"flight"|"slam"|
       const frameTime=Math.max(0,(now-(lastFrame||now))/1000),elapsed=frameTime;
       if(frameTime>0)fps=fps?fps*.92+.08/frameTime:1/frameTime;
       lastFrame=now;
-      accumulator+=simulationElapsed(elapsed,playbackScaleRef.current);
-      if(worker&&accumulator>1)fallbackWorker();
+      const requested=doneAtRef.current?0:simulationElapsed(elapsed,playbackScaleRef.current);
+      // Backpressure: slow the presentation clock when the engine is behind.
+      // Already accepted steps are never discarded.
+      accumulator+=acceptSimulationDemand(requested,accumulator,(pending?.steps??0)*SLAM_DT);
+      // Slow rendering is not a worker failure. Only actual errors or timeout trigger fallback.
       if(worker&&(!workerReady||pending)&&now-lastWorkerMessage>5000)fallbackWorker();
       const goal=goalRef.current;
       if(goal&&(goal!==plannedGoal||sim.time-lastPlan>=.5)){
@@ -303,9 +305,10 @@ export function RobotIntro({initialMode="flight"}:{initialMode?:"flight"|"slam"|
         speed:(pressed.has("ArrowUp")||pressed.has("w")?105:0)-(pressed.has("ArrowDown")||pressed.has("s")?75:0),
         turn:(pressed.has("ArrowRight")||pressed.has("d")?2.3:0)-(pressed.has("ArrowLeft")||pressed.has("a")?2.3:0)
       }:doneAtRef.current?{speed:0,turn:0}:undefined;
+      const finishedAutonomously=!explorationRef.current&&!manualRef.current&&!engineeringRef.current&&courtyardRouteComplete(sim);
       let scanned=workerScanned;workerScanned=false;
       if(worker){
-        if(workerReady&&!pending&&accumulator+1e-9>=2*SLAM_DT){
+        if(!finishedAutonomously&&!doneAtRef.current&&workerReady&&!pending&&accumulator+1e-9>=2*SLAM_DT){
           pending={steps:Math.min(15,Math.floor((accumulator+1e-9)/SLAM_DT)),command};
           accumulator-=pending.steps*SLAM_DT;
           const request:SlamWorkerRequest={type:"advance",batch:pending};
@@ -314,10 +317,11 @@ export function RobotIntro({initialMode="flight"}:{initialMode?:"flight"|"slam"|
         }
       }else{
         let mainThreadSteps=0;
-        while(accumulator+1e-9>=SLAM_DT&&mainThreadSteps<15){
+        while(!finishedAutonomously&&!doneAtRef.current&&accumulator+1e-9>=SLAM_DT&&mainThreadSteps<15){
           scanned=advanceCourtyardSimulation(sim,command)||scanned;
           accumulator-=SLAM_DT;
           mainThreadSteps++;
+          if(!explorationRef.current&&!manualRef.current&&!engineeringRef.current&&courtyardRouteComplete(sim))break;
         }
       }
       const {truth,estimate,rawOdometry:biasedOdometry,beams,trail}=sim;
@@ -340,13 +344,13 @@ export function RobotIntro({initialMode="flight"}:{initialMode?:"flight"|"slam"|
       const nextStage=(!explorationRef.current&&!manualRef.current&&!engineeringRef.current&&routeDone)||doneAtRef.current?3:sim.scans<8?1:2;
       if(nextStage!==lastStage){
         lastStage=nextStage;
-        if(nextStage===3)doneAtRef.current=now;
+        if(nextStage===3){doneAtRef.current=now;accumulator=0;}
         setStage(nextStage);
       }
       if(sim.time-lastTelemetry>=.25||(nextStage===3&&lastTelemetry<sim.time)){
         lastTelemetry=sim.time;
         const wallTime=Math.max(0,(performance.now()-wallStart)/1000);
-        setRuntime({fps,uncertainty:uncertaintyEllipse(sim.filter).major*SCENE_SCALE,backend:workerReady?"web worker":"main thread",traction:Math.abs(sim.drive.leftTraction)+Math.abs(sim.drive.rightTraction),torque:Math.max(Math.abs(sim.drive.leftTorque),Math.abs(sim.drive.rightTorque)),slip:Math.max(Math.abs(sim.drive.left-sim.drive.contactLeft),Math.abs(sim.drive.right-sim.drive.contactRight))*SCENE_SCALE,wallTime,realTimeFactor:wallTime>0?sim.time/wallTime:0});
+        setRuntime({fps,uncertainty:uncertaintyEllipse(sim.filter).major*SCENE_SCALE,backend:workerReady?"web worker":"main thread",traction:Math.abs(sim.drive.leftTraction)+Math.abs(sim.drive.rightTraction),torque:Math.max(Math.abs(sim.drive.leftTorque),Math.abs(sim.drive.rightTorque)),slip:Math.max(Math.abs(sim.drive.left-sim.drive.contactLeft),Math.abs(sim.drive.right-sim.drive.contactRight))*SCENE_SCALE,wallTime,realTimeFactor:wallTime>0?sim.time/wallTime:0,debt:Math.max(0,accumulator)+(pending?.steps??0)*SLAM_DT});
         if(engineeringRef.current)setGroundPose(mapToScene(sim.estimate.x,sim.estimate.y));
         setStats({scans:sim.scans,cells:observedCells,error:Math.hypot(estimate.x-sim.scanPose.x,estimate.y-sim.scanPose.y),drift:Math.hypot(biasedOdometry.x-truth.x,biasedOdometry.y-truth.y),edges:edgeCount,velocity:sim.linearVelocity,limited:sim.limited,rmse:simulationDiagnostics(sim).positionRmse,baselineRmse:simulationDiagnostics(sim).rawOdometryRmse,headingRmse:simulationDiagnostics(sim).headingRmseDeg,loops:sim.loopClosures,rpe:simulationDiagnostics(sim).rpeMeters,waypoint:Math.min(sim.waypoint-1,route.length-1),simTime:sim.time,blocked:sim.blockedSteps,support:sim.scanSupport,observability:sim.observability,recovery:sim.recoveryAttempts,recovering:sim.recoveryTicks>0,routeComplete:routeDone});
       }
@@ -440,6 +444,8 @@ export function RobotIntro({initialMode="flight"}:{initialMode?:"flight"|"slam"|
       context.arc(truth.x, truth.y, 7, 0, Math.PI * 2);
       context.stroke();
 
+      // The final scene uses the separate 3D render loop. The mapping engine has finished.
+      if(nextStage===3&&!pending){worker?.terminate();worker=undefined;return;}
       animationFrame = requestAnimationFrame(draw);
     };
 
@@ -460,24 +466,21 @@ export function RobotIntro({initialMode="flight"}:{initialMode?:"flight"|"slam"|
     return () => { window.dispatchEvent(new CustomEvent("pg-slam-state", { detail: { active: false } })); };
   }, [active]);
   useEffect(() => { window.dispatchEvent(new CustomEvent("pg-intro-stage", { detail: { stage } })); }, [stage]);
-  useEffect(() => {
-    if (!active || !automatic || stage !== 3) return;
-    let timer:number|undefined;
-    const complete=()=>{
-      if(timer!==undefined)return;
-      if(!graphicsUnavailable&&document.querySelector<HTMLElement>(".pg-campus-render")?.dataset.humanoidGreetingComplete!=="true")return;
-      timer=window.setTimeout(()=>{
-        markIntroductionSeen();setAutomatic(false);setActive(false);setEngineering(false);setVoice(false);
-        window.dispatchEvent(new Event("pg-experience-closed"));
-        keys.current.clear();
-        if("speechSynthesis" in window)window.speechSynthesis.cancel();
-        requestAnimationFrame(()=>document.getElementById("world-replay")?.focus({preventScroll:true}));
-      },2500);
+  useEffect(()=>{if(active)slamExit.current?.focus({preventScroll:true});},[active]);
+  useEffect(()=>{
+    if(!active||stage!==3)return;
+    finaleEnter.current?.focus({preventScroll:true});
+    const sync=()=>{
+      const target=humanoidTarget.current;if(!target)return;
+      const host=document.querySelector<HTMLElement>(".pg-campus-render");
+      const values=host?.dataset.humanoidHitRect?.split(",").map(Number);
+      if(!values||values.length!==4||!values.every(Number.isFinite)||graphicsUnavailable){target.hidden=true;return;}
+      const [x,y,w,h]=values;
+      target.hidden=false;Object.assign(target.style,{left:x+"%",top:y+"%",width:w+"%",height:h+"%"});
     };
-    document.addEventListener("pg-rendered-frame",complete);
-    complete();
-    return()=>{document.removeEventListener("pg-rendered-frame",complete);if(timer!==undefined)window.clearTimeout(timer);};
-  }, [active, automatic, stage, graphicsUnavailable]);
+    document.addEventListener("pg-rendered-frame",sync);sync();
+    return()=>document.removeEventListener("pg-rendered-frame",sync);
+  },[active,stage,graphicsUnavailable]);
   useEffect(() => () => { if ("speechSynthesis" in window) window.speechSynthesis.cancel(); }, []);
   useEffect(() => {
     if (!summary || !summaryReturnFocus.current) return;
@@ -507,13 +510,6 @@ export function RobotIntro({initialMode="flight"}:{initialMode?:"flight"|"slam"|
     if(voice){++narrationSession.current;window.speechSynthesis.cancel();setVoice(false);return;}
     speakGuide(WELCOME);
   };
-  const askAndroid=(question:string)=>{
-    const query=question.trim().slice(0,240);
-    if(!query)return;
-    doneAtRef.current=0;setAutomatic(false);
-    setGuideQuestion(query);setGuideAnswer(retrievePortfolioTopic(query));
-  };
-
   const setManualMode = (enabled: boolean) => {
     explorationRef.current=false;setExploring(false);
     goalRef.current=null;setGoalMode(false);setGoalStatus("");
@@ -545,9 +541,9 @@ export function RobotIntro({initialMode="flight"}:{initialMode?:"flight"|"slam"|
   },[flight,active,summary]);
 
   return <>
-    {flight && <div className="pg-opening-cover" aria-label="Preparing campus flight">
+    {flight && <div className="pg-opening-cover" role="dialog" aria-modal="true" aria-label="Preparing campus flight">
       <div className="pg-campus-caption"><span>01 / THE BEGINNING</span><strong>Every journey begins somewhere.</strong><p>Mine began at Democritus University of Thrace (DUTH), where I studied Electrical and Computer Engineering at the Kimmeria campus in Xanthi.</p><small>Preparing the interactive campus reconstruction…</small></div>
-      <button type="button" className="pg-loading-skip" onClick={finish}>Skip intro ↗</button>
+      <button autoFocus type="button" className="pg-loading-skip" onClick={finish}>Skip to portfolio ↗</button>
     </div>}
     {(flight || active) && <CampusFlight
       key={flightRun}
@@ -567,10 +563,10 @@ export function RobotIntro({initialMode="flight"}:{initialMode?:"flight"|"slam"|
       onSkip={finish}
       onUnavailable={()=>setGraphicsUnavailable(true)}
     />}
-    {active && <div className="pg-intro-overlay" data-stage={stage} data-waypoint={stats.waypoint} data-sim-time={stats.simTime.toFixed(2)} data-wall-time={runtime.wallTime.toFixed(2)} data-real-time-factor={runtime.realTimeFactor.toFixed(2)} data-blocked-steps={stats.blocked} data-route-complete={stats.routeComplete} data-exploration={exploring} data-slam-backend={runtime.backend} data-preview-complete={automatic&&stage===3&&stats.routeComplete} role="dialog" aria-labelledby="beyond-map-title" aria-modal="false">
+    {active && <div className="pg-intro-overlay" data-stage={stage} data-waypoint={stats.waypoint} data-sim-time={stats.simTime.toFixed(2)} data-wall-time={runtime.wallTime.toFixed(2)} data-real-time-factor={runtime.realTimeFactor.toFixed(2)} data-blocked-steps={stats.blocked} data-route-complete={stats.routeComplete} data-exploration={exploring} data-slam-backend={runtime.backend} data-preview-complete={automatic&&stage===3&&stats.routeComplete} role="dialog" aria-labelledby="beyond-map-title" aria-modal="true">
       <div className="pg-intro-top">
-        <h2 id="beyond-map-title">Understanding the world</h2>
-        <button type="button" className="pg-experience-exit" onClick={finish}>{stage===3?"Continue to portfolio ↗":"Exit SLAM · Continue to portfolio"}</button>
+        <div className="pg-chapter-heading"><span className="pg-chapter-kicker">{stage===3?"03 / 03 · MEET THE HUMANOID":"02 / 03 · LOCALIZATION & MAPPING"}</span><h2 id="beyond-map-title">{stage===3?"Welcome to my world":"Understanding the world"}</h2></div>
+        <button ref={slamExit} type="button" className="pg-experience-exit" onClick={finish}>{stage===3?"Continue to portfolio ↗":"Exit SLAM · Continue to portfolio"}</button>
       </div>
       <div className="pg-intro-scene">
         {stage!==3&&<div className="pg-slam-view-window" aria-label={graphicsUnavailable?"3D view unavailable":"Live 3D TurtleBot view"}>{graphicsUnavailable?<p role="status" style={{padding:16,color:"#e2e8f0",lineHeight:1.6}}>3D rendering is unavailable. The 2D SLAM map and navigation remain active.</p>:<span>LIVE 3D · TURTLEBOT / LiDAR</span>}</div>}
@@ -585,28 +581,12 @@ export function RobotIntro({initialMode="flight"}:{initialMode?:"flight"|"slam"|
         }}/></div>
         <div className="pg-intro-scan-label"><i />{phases[stage]}</div>
         {stage!==3&&<p className="pg-slam-view-legend">{graphicsUnavailable?"2D mapping remains available; 3D camera controls do not affect the map.":"Cyan: latest scan rays · amber: measured hits · map: estimated pose and occupancy."}</p>}
-        {stage === 3 && <div className="pg-intro-reveal">
-          <strong>Panagiota Grosdouli</strong>
-          <span>Electrical &amp; Computer Engineer</span>
-          <p className="pg-narration-caption" aria-live="polite">From perception to intelligent motion. Welcome to my world.</p>
-          <p>Integrated MEng · Democritus University of Thrace · 2026</p>
-          <button type="button" onClick={toggleNarration}>{voice ? "Stop narration" : "Listen to the welcome"}</button>
-          <details onToggle={event=>{if(event.currentTarget.open){doneAtRef.current=0;setAutomatic(false);}}} style={{maxWidth:420,width:"100%",margin:"8px auto",textAlign:"left"}}>
-            <summary>Ask the android · portfolio guide</summary>
-            <form onSubmit={event=>{event.preventDefault();askAndroid(guideQuestion);}} style={{display:"flex",gap:6,flexWrap:"wrap",marginTop:8}}>
-              <input aria-label="Ask about Panagiota's portfolio" value={guideQuestion} onChange={event=>setGuideQuestion(event.target.value)} maxLength={240} placeholder="Ask about the thesis, CV or robotics" style={{flex:"1 1 190px",minWidth:0,color:"#17232b",background:"#fff",padding:8,borderRadius:6}}/>
-              <button type="submit">Ask</button>
-            </form>
-            <div style={{display:"flex",gap:6,flexWrap:"wrap",marginTop:6}}>{["Diploma thesis","Education","SLAM","Industry experience"].map(topic=><button type="button" key={topic} onClick={()=>askAndroid(topic)}>{topic}</button>)}</div>
-            <div aria-live="polite">
-              {guideAnswer===null&&<p>No documented match. Try asking about the thesis, CV, education, SLAM, internship or contact.</p>}
-              {guideAnswer&&<><p><strong>{guideAnswer.title}</strong></p><p>{guideAnswer.body}</p><Link href={guideAnswer.href} onClick={finish} style={{textDecoration:"underline"}}>Read source page</Link> <button type="button" onClick={()=>speakGuide(guideAnswer.body)}>Read answer aloud</button></>}
-            </div>
-            <small>Local portfolio lookup, not a generative AI model. Questions stay in your browser.</small>
-          </details>
+        {stage===3&&<div className="pg-humanoid-finale">
+          <button ref={humanoidTarget} hidden type="button" className="pg-humanoid-enter" onClick={finish} aria-label="Select humanoid to enter portfolio"/>
+          <div className="pg-finale-caption"><p>PANAGIOTA GROSDOULI · ELECTRICAL &amp; COMPUTER ENGINEER</p><strong>From perception to intelligent motion.</strong><span>{graphicsUnavailable?"3D rendering is unavailable. You can still enter the portfolio.":"Select the humanoid or continue below."}</span><div className="pg-finale-actions"><button ref={finaleEnter} type="button" className="pg-finale-primary" onClick={finish} aria-label="Meet Panagiota — enter portfolio">Enter portfolio <span aria-hidden="true">↗</span></button><button type="button" className="pg-finale-audio" onClick={toggleNarration}>{voice?"Stop narration":"Listen to welcome"}</button></div></div>
         </div>}
       </div>
-      <div className="pg-intro-bottom">
+      {stage!==3&&<div className="pg-intro-bottom">
         <span>{playbackScale>1?`CINEMATIC PREVIEW · ${playbackScale}× SIMULATION TIME`:"RESEARCH SIMULATION · 1×"} · {stats.simTime.toFixed(1)} sim s · SYNTHETIC 2D SLAM · {aerialPriorCells} aerial prior cells · {stats.scans} scans · {stats.cells} observed cells · {exploring?"frontier exploration":`${stats.waypoint}/${route.length-1} waypoints`}</span>
         <div>
           <button type="button" onClick={() => {  setAutomatic(false); engineeringRef.current = !engineeringRef.current; doneAtRef.current = 0; setEngineering(engineeringRef.current); }} aria-expanded={engineering}>{engineering ? "Hide engineering details" : "Engineering details"}</button>
@@ -616,13 +596,14 @@ export function RobotIntro({initialMode="flight"}:{initialMode?:"flight"|"slam"|
           <button type="button" onClick={() => setManualMode(!manualRef.current)}>{manual ? "Autonomous demo" : "Drive simulation"}</button>
         </div>
       </div>
-      {(goalMode||exploring)&&<p role="status" className="pg-sim-legend">{goalStatus}</p>}
+      }{(goalMode||exploring)&&<p role="status" className="pg-sim-legend">{goalStatus}</p>}
       {engineering && <>
         {campusEvidence&&<details style={{maxWidth:320,margin:"8px auto",color:"inherit"}}><summary>Campus survey · observed returns</summary><canvas ref={campusCanvas} width={CAMPUS_GRID_SIZE} height={CAMPUS_GRID_SIZE} aria-label="Campus aerial returns and local ground robot position" style={{width:"100%",imageRendering:"pixelated"}}/><p>Blue: ground returns · amber: elevated returns · white: estimated UGV position and local mapping area. Dark: unobserved. Simulated coordinates; not a traversability map.</p></details>}
         <div className="pg-telemetry" aria-label="Live simulation diagnostics">
           <div><span>SLAM BACKEND</span><strong>{runtime.backend}</strong></div>
           <div><span>SIM / WALL TIME</span><strong>{stats.simTime.toFixed(1)} / {runtime.wallTime.toFixed(1)} s</strong></div>
           <div><span>REAL-TIME FACTOR</span><strong>{runtime.realTimeFactor.toFixed(2)}×</strong></div>
+          <div title="Accepted simulated seconds not yet acknowledged by the engine"><span>SIMULATION DEBT</span><strong>{runtime.debt.toFixed(2)} s</strong></div>
           <div><span>RENDER FPS</span><strong>{runtime.fps.toFixed(1)}</strong></div>
           <div title="Illustrative covariance, not a calibrated confidence interval"><span>2σ POSITION MAJOR AXIS</span><strong>{runtime.uncertainty.toFixed(3)} m*</strong></div>
           <div><span>MAP OBSERVED</span><strong>{(stats.cells / (NX * NY) * 100).toFixed(1)}%</strong></div>
