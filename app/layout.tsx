@@ -2,12 +2,12 @@ import type { Metadata } from "next";
 import "./globals.css";
 
 
-const siteUrl = process.env.NEXT_PUBLIC_SITE_URL ?? "https://panagiotagrosdouli.github.io/personalportfolio";
+const siteUrl = (process.env.NEXT_PUBLIC_SITE_URL ?? "https://panagiotagrosdouli.github.io/personalportfolio").replace(/\/$/,"");
 
 export const metadata: Metadata = {
   metadataBase: new URL(siteUrl + "/"),
   title: { default: "Panagiota Grosdouli | Electrical & Computer Engineer", template: "%s | Panagiota Grosdouli" },
-  description: "Research and engineering in human-motion prediction, robotic perception, ROS 2 navigation and reliable autonomous systems.",
+  description: "Electrical and Computer Engineer. Diploma thesis on human-motion forecasting, robotics and computer vision industry experience.",
   icons: { icon: (process.env.GITHUB_ACTIONS === "true" ? "/personalportfolio" : "") + "/pg-mark.svg" },
   applicationName: "Panagiota Grosdouli | Electrical & Computer Engineer",
   authors: [{ name: "Panagiota Grosdouli" }],
@@ -24,7 +24,7 @@ const jsonLd = {
   name: "Panagiota Grosdouli",
   email: "mailto:p.g2a15@gmail.com",
   url: siteUrl,
-  sameAs: ["https://github.com/panagiotagrosdouli"],
+  sameAs: ["https://github.com/panagiotagrosdouli","https://www.linkedin.com/in/panagiota-g-b468b0201/"],
   knowsAbout: ["Robotics", "SLAM", "Visual-Inertial Odometry", "Sensor Fusion", "Risk-Aware Navigation", "Computer Vision", "AI for Robotics"],
   alumniOf: { "@type": "CollegeOrUniversity", name: "Democritus University of Thrace" },
 };

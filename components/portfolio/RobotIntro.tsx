@@ -28,10 +28,9 @@ function markIntroductionSeen() {
   }
 }
 
-export function RobotIntro() {
+export function RobotIntro({initialMode="flight"}:{initialMode?:"flight"|"slam"}) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const [active, setActive] = useState(false);
-  const [bootstrapped,setBootstrapped]=useState(false);
   const [automatic, setAutomatic] = useState(false);
   const [flight, setFlight] = useState(false);
   const [flightRun,setFlightRun]=useState(0);
@@ -103,36 +102,6 @@ export function RobotIntro() {
   };
 
   useEffect(() => {
-    let seen=false;
-    try { seen=window.localStorage.getItem(INTRO_STORAGE_KEY)==="done"; } catch { /* storage unavailable */ }
-    // Defer client-only initialization until after the hydration effect.
-    // Cancel the scheduled frame on unmount (including Strict Mode replay).
-    const frame=requestAnimationFrame(()=>{
-      if(!seen){
-        if(window.matchMedia("(prefers-reduced-motion: reduce)").matches){
-          summaryReturnFocus.current=true;
-          setSummary(true);
-        }else{
-          
-          flightPending.current=true;
-          setAutomatic(true);
-          setFlight(true);
-        }
-      }
-      setBootstrapped(true);
-    });
-    return () => {
-      cancelAnimationFrame(frame);
-      delete document.documentElement.dataset.cinematicIntroReady;
-    };
-  }, []);
-
-  useEffect(()=>{
-    if(bootstrapped)document.documentElement.dataset.cinematicIntroReady="true";
-    return ()=>{delete document.documentElement.dataset.cinematicIntroReady;};
-  },[bootstrapped]);
-
-  useEffect(() => {
     const launch = () => {
       explorationRef.current=false;setExploring(false);
       aerialPriorRef.current=undefined;setAerialPriorCells(0);setCampusEvidence(undefined);
@@ -184,12 +153,14 @@ export function RobotIntro() {
     window.addEventListener("pg-open-slam", launchSlam);
     window.addEventListener("pg-launch-world", launch);
     window.addEventListener("pg-replay-intro", launch);
+    const initialFrame=requestAnimationFrame(initialMode==="slam"?launchSlam:launch);
     return () => {
+      cancelAnimationFrame(initialFrame);
       window.removeEventListener("pg-open-slam", launchSlam);
       window.removeEventListener("pg-launch-world", launch);
       window.removeEventListener("pg-replay-intro", launch);
     };
-  }, []);
+  }, [initialMode]);
 
   useEffect(() => {
     if (!active) return;
@@ -537,6 +508,17 @@ export function RobotIntro() {
     explorationRef.current=true;setExploring(true);goalRef.current=null;setGoalMode(false);setGoalStatus("Finding reachable frontiers…");
     keys.current.clear();setStage(0);setRun(value=>value+1);
   };
+
+  useEffect(()=>{
+    if(!flight&&!active&&!summary)return;
+    const dismiss=(event:KeyboardEvent)=>{
+      if(event.key!=="Escape"||document.querySelector("dialog[open]"))return;
+      const button=document.querySelector<HTMLButtonElement>(".pg-campus-flight .pg-flight-skip,.pg-opening-cover .pg-loading-skip,.pg-intro-top button,.pg-reduced-summary button");
+      if(button){event.preventDefault();button.click();}
+    };
+    window.addEventListener("keydown",dismiss);
+    return()=>window.removeEventListener("keydown",dismiss);
+  },[flight,active,summary]);
 
   return <>
     {flight && <div className="pg-opening-cover" aria-label="Preparing campus flight">

@@ -3,13 +3,14 @@ import Image from "next/image";
 import Link from "next/link";
 import { SiteNav } from "@/components/portfolio/SiteNav";
 import { Footer } from "@/components/portfolio/Footer";
-import { RobotIntro } from "@/components/portfolio/RobotIntro";
+import { ExperienceController } from "@/components/portfolio/ExperienceController";
 import { PortfolioRobot } from "@/components/portfolio/PortfolioRobot";
 import { WorldLaunch } from "@/components/portfolio/WorldLaunch";
 import { projectMap } from "@/data/projects";
 
 export const metadata: Metadata = {
-  title: "Panagiota Grosdouli | Electrical & Computer Engineer",
+  title: { absolute: "Panagiota Grosdouli | Electrical & Computer Engineer" },
+  alternates:{canonical:"https://panagiotagrosdouli.github.io/personalportfolio/"},
   description: "Electrical and Computer Engineer, Integrated MEng 2026. Research and engineering in robotics, machine learning and computer vision.",
 };
 const base = process.env.GITHUB_ACTIONS === "true" ? "/personalportfolio" : "";
@@ -20,7 +21,7 @@ export default function Home() {
     <main className="folio clean-portfolio pg-signature-home">
       <SiteNav />
       <div className="clean-wrap">
-        <section className="clean-intro cinematic-hero pg-narrative-hero">
+        <section id="professional-profile" className="clean-intro cinematic-hero pg-narrative-hero">
           <div className="pg-hero-copy">
             <p className="clean-label pg-edition">ROBOTICS / INTELLIGENT SYSTEMS</p>
             <h1>Panagiota Grosdouli</h1>
@@ -31,12 +32,12 @@ export default function Home() {
             <div className="pg-sensor-strip" aria-label="Engineering fields"><span>Robotics</span><span>AI</span><span>Machine learning</span><span>Computer vision</span></div>
             <div className="clean-actions"><Link className="clean-primary" href="/projects/diploma-thesis">Explore my diploma thesis <span aria-hidden="true">↗</span></Link>
               <Link className="clean-link" href="/cv">View CV ↗</Link>
-              <WorldLaunch />
+              <a className="clean-link print-hide" href={base+"/media/Panagiota_Grosdouli_CV.pdf"} download>Download CV (PDF) ↗</a>
               
               
               <Link className="clean-link" href="/contact">Contact</Link>
             </div>
-            <p className="pg-experience-note">Cinematic introduction and replayable interactive lab · synthetic drone flight, LiDAR and SLAM · campus geometry is approximate.</p>
+            <div className="pg-experience-choice"><div><p className="clean-label">PROFESSIONAL MODE · DEFAULT</p><p>Read the thesis, CV and experience without starting 3D.</p></div><div><p className="clean-label">IMMERSIVE MODE · OPTIONAL</p><WorldLaunch /><p>Simulated campus flight, LiDAR, SLAM and humanoid. Approximate campus geometry; not a measured digital twin.</p></div></div>
           </div>
           <div className="pg-hero-media">
           
@@ -78,7 +79,7 @@ export default function Home() {
         <section className="clean-section pg-contact-band"><div><p className="clean-label">Next chapter</p><h2>Building intelligence for the physical world.</h2><p>I welcome conversations about robotics, perception, autonomous systems and scientific collaboration.</p></div><Link href="/contact" className="clean-primary">Get in touch ↗</Link></section>
       </div>
       <Footer />
-      <RobotIntro />
+      <ExperienceController />
     </main>
   );
 }
