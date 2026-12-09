@@ -17,6 +17,7 @@ for(const width of [480,960,1448]){
  const result=await sharp("public/profile.png").resize({width,withoutEnlargement:true}).webp({quality:86}).toFile(file);
  console.log(file,result.size);
 }
+await sharp("public/media/portfolio-social.svg").png().toFile("public/media/portfolio-social.png");
 const root="public/models/turtlebot3/meshes/meshes";
 const exporter=new GLTFExporter();
 const optimized=[];

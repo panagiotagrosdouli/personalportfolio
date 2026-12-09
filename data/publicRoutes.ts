@@ -1,3 +1,3 @@
-// Explicit editorial selection: only documented, approved public case studies.
-export const publicProjectSlugs = ["diploma-thesis","dynnav","predictive-ros2-delivery-robot","ros2-risk-aware-navigation"] as const;
+// Explicit editorial selection: the diploma thesis is the only public research case study.
+export const publicProjectSlugs: readonly string[] = ["diploma-thesis"];
 export const publicRoutes = ["","/about","/creative","/research","/projects",...publicProjectSlugs.map(slug=>"/projects/"+slug),"/cv","/contact"];

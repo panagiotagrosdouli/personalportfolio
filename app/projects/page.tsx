@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { canonical } from "@/lib/siteMetadata";
 import Image from "next/image";
 import Link from "next/link";
 import { SiteNav } from "@/components/portfolio/SiteNav";
@@ -7,7 +8,7 @@ import { Footer } from "@/components/portfolio/Footer";
 import { projectMap } from "@/data/projects";
 
 const thesis = projectMap["diploma-thesis"];
-export const metadata: Metadata = { title: "Projects", description: "Diploma thesis on vulnerable road-user trajectory prediction." };
+export const metadata: Metadata = { alternates:{canonical:canonical("projects")}, title: "Projects", description: "Diploma thesis on vulnerable road-user trajectory prediction." };
 const base = process.env.GITHUB_ACTIONS === "true" ? "/personalportfolio" : "";
 
 export default function ProjectsPage() {

@@ -1,10 +1,11 @@
 import type { Metadata } from "next";
+import { canonical } from "@/lib/siteMetadata";
 import Link from "next/link";
 import { SiteNav } from "@/components/portfolio/SiteNav";
 import { Footer } from "@/components/portfolio/Footer";
 import { projectMap } from "@/data/projects";
 
-export const metadata: Metadata = {
+export const metadata: Metadata = { alternates:{canonical:canonical("research")},
   title: "Research",
   description: "Diploma thesis on vulnerable road-user trajectory prediction.",
 };

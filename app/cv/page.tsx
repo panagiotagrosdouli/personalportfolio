@@ -1,10 +1,12 @@
 import type { Metadata } from "next";
+import { canonical } from "@/lib/siteMetadata";
 import { PrintCvButton } from "@/components/portfolio/PrintCvButton";
 import { Footer } from "@/components/portfolio/Footer";
 import { SiteNav } from "@/components/portfolio/SiteNav";
 
-export const metadata: Metadata = { title: "Curriculum vitae" };
+export const metadata: Metadata = { alternates:{canonical:canonical("cv")}, title: "Curriculum vitae" };
 
+const base=process.env.NEXT_PUBLIC_PORTFOLIO_BASE_PATH??"";
 const accent = "text-[var(--accent)]";
 const link = "text-[var(--accent)] underline-offset-4 transition hover:underline";
 
@@ -39,9 +41,10 @@ export default function CVPage() {
               <p className="mt-2 text-sm text-[var(--muted)]">Robotics · Machine learning · Computer vision</p>
               <p className="mt-3 text-sm"><a className={link} href="mailto:p.g2a15@gmail.com">p.g2a15@gmail.com</a> · <a className={link} href="https://github.com/panagiotagrosdouli">GitHub</a></p>
             </div>
-            <a href="https://www.linkedin.com/in/panagiota-g-b468b0201" target="_blank" rel="noopener noreferrer" className="focus-ring mt-2 inline-flex items-center rounded-full border border-[var(--accent)] px-5 py-3 text-xs font-semibold uppercase tracking-[0.16em] text-[var(--accent)] transition hover:bg-[var(--accent)] hover:text-[var(--background)]">
+            <a href="https://www.linkedin.com/in/panagiota-g-b468b0201" target="_blank" rel="noopener noreferrer" className="print-hide focus-ring mt-2 inline-flex items-center rounded-full border border-[var(--accent)] px-5 py-3 text-xs font-semibold uppercase tracking-[0.16em] text-[var(--accent)] transition hover:bg-[var(--accent)] hover:text-[var(--background)]">
               LinkedIn profile
             </a>
+            {base&&<a className="print-hide clean-primary" href={base+"/media/Panagiota_Grosdouli_CV.pdf"} download>Download CV (PDF) ↗</a>}
             <PrintCvButton />
           </div>
 
@@ -75,7 +78,6 @@ export default function CVPage() {
 
           <Section label="Selected research">
             <div className="pg-cv-record"><h3 className="font-semibold">Trajectory Prediction of Vulnerable Road Users at Smart Intersections for Road Safety and Autonomous Driving Applications</h3><p className="mt-2 text-sm">Deterministic and probabilistic vulnerable road-user trajectory forecasting; experimental methodology and limitations are documented in the portfolio.</p></div>
-            <div className="pg-cv-record mt-5"><h3 className="font-semibold">DynNav · Independent robotics research</h3><p className="mt-2 text-sm">Recoverability-aware navigation and controlled software-simulation evaluation.</p></div>
           </Section>
           <Section label="Technical skills">
             <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">

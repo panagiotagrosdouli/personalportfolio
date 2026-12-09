@@ -200,7 +200,7 @@ export function androidApproachPose(time:number,balanced=false){
 }
 const clocks=new WeakMap<RobotRig,{last:number;start:number;origin:THREE.Vector3;approach:number;gaze:number;head:number;blinkAt:number;blinkIndex:number}>();
 const blinkIntervals=[3.7,5.1,2.9,4.6,6.2,3.3];
-export function animateAndroid(rig:RobotRig,time:number,attention:number,greeting:boolean,speaking=false,approach=false,jawTarget?:number){
+export function animateAndroid(rig:RobotRig,time:number,attention:number,greeting:boolean,speaking=false,approach=false,jawTarget?:number,verticalAttention=0){
  const old=clocks.get(rig),dt=THREE.MathUtils.clamp(time-(old?.last??time-1/60),0,.1);
  const origin=old?.origin??rig.root.position.clone();
  const approachTime=approach?Math.min(ANDROID_APPROACH_DURATION,(old?.approach??0)+dt):ANDROID_APPROACH_DURATION;
@@ -217,8 +217,8 @@ export function animateAndroid(rig:RobotRig,time:number,attention:number,greetin
  const wave=greeting&&!walking?THREE.MathUtils.smootherstep(t,0,.9)*(1-THREE.MathUtils.smootherstep(t,2.8,3.8)):0;
  const fixation=.012*Math.sin(time*1.6)+.006*Math.sin(time*4.3);
  const eyeTurn=THREE.MathUtils.clamp(.43*gaze-.28*head+fixation,-.20,.20);
- const targets:Record<string,number>={neck_yaw:head*.32,neck_pitch:.015*Math.sin(time*.73)+.01*Math.sin(time*1.2),left_eye:eyeTurn+.012,right_eye:eyeTurn-.012,
- r_shoulder_pitch:-.12-.72*wave,r_shoulder_roll:.12+.75*wave,r_elbow:-.18-1.12*wave,r_wrist_pitch:.20*Math.sin(t*5.2-.35)*wave,
+ const targets:Record<string,number>={neck_yaw:head*.32,neck_pitch:.015*Math.sin(time*.73)+.01*Math.sin(time*1.2)+THREE.MathUtils.clamp(verticalAttention,-1,1)*.13,left_eye:eyeTurn+.012,right_eye:eyeTurn-.012,
+ r_shoulder_pitch:-.12-.72*wave+.012*Math.sin(time*1.1),r_shoulder_roll:.12+.75*wave,r_elbow:-.18-1.12*wave,r_wrist_pitch:.20*Math.sin(t*5.2-.35)*wave,
  l_shoulder_pitch:-.08,l_shoulder_roll:-.10,l_elbow:-.12};
  // Browser speech activity drives an approximate jaw envelope, not phoneme alignment.
  const speechEnvelope=speaking?(jawTarget??(.05+.15*Math.pow(Math.sin(time*11.7),2)*(.55+.45*Math.sin(time*3.1)**2))):0;
@@ -239,7 +239,14 @@ export function animateAndroid(rig:RobotRig,time:number,attention:number,greetin
   const finger=name.includes("_finger_")||name.includes("_tip_");
   const relaxed=finger?(.13+.035*(Number.isFinite(digit)?digit:0))*(1-wave)+.025*Math.sin(t*4.7-digit*.4)*wave:0;
   const angle=targets[name]??relaxed;
-  q.setFromAxisAngle(j.axis,THREE.MathUtils.clamp(angle,j.lower,j.upper));if(approach&&/_(hip|knee|ankle|hip_roll|ankle_roll)$/.test(name))j.node.quaternion.copy(q);else j.node.quaternion.slerp(q,1-Math.exp(-(name.endsWith("_lid")?38:name.endsWith("_eye")?20:8)*dt));
+  q.setFromAxisAngle(j.axis,THREE.MathUtils.clamp(angle,j.lower,j.upper));
+  if(approach&&/_(hip|knee|ankle|hip_roll|ankle_roll)$/.test(name))j.node.quaternion.copy(q);
+  else {
+   const fast=name.endsWith("_lid")||name.endsWith("_eye"),rate=fast?12:name==="jaw_open"?4.8:2.8;
+   const angularDistance=j.node.quaternion.angleTo(q);
+   const blend=1-Math.exp(-(name.endsWith("_lid")?38:name.endsWith("_eye")?20:8)*dt);
+   j.node.quaternion.slerp(q,Math.min(blend,angularDistance>1e-8?rate*dt/angularDistance:1));
+  }
  }
  return !walking&&greeting&&t>=3.8;
 }

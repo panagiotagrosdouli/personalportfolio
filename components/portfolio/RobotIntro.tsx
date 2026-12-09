@@ -28,10 +28,9 @@ function markIntroductionSeen() {
   }
 }
 
-export function RobotIntro() {
+export function RobotIntro({initialMode="flight"}:{initialMode?:"flight"|"slam"}) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const [active, setActive] = useState(false);
-  const [bootstrapped,setBootstrapped]=useState(false);
   const [automatic, setAutomatic] = useState(false);
   const [flight, setFlight] = useState(false);
   const [flightRun,setFlightRun]=useState(0);
@@ -47,6 +46,7 @@ export function RobotIntro() {
   const [exploring,setExploring]=useState(false);
   const [runtime,setRuntime]=useState({fps:0,uncertainty:0,backend:"main thread"});
   const [engineering, setEngineering] = useState(false);
+  const [enhancedGraphics,setEnhancedGraphics]=useState(false);
   const [cameraMode,setCameraMode]=useState("orbit");
   const cameraDrag=useRef<{x:number;y:number}|null>(null);
   const engineeringRef = useRef(false);
@@ -99,38 +99,9 @@ export function RobotIntro() {
     doneAtRef.current=0;
     setSummary(false);
     setEngineering(false);
+    setEnhancedGraphics(false);
     requestAnimationFrame(() => document.getElementById("world-replay")?.focus({preventScroll:true}));
   };
-
-  useEffect(() => {
-    let seen=false;
-    try { seen=window.localStorage.getItem(INTRO_STORAGE_KEY)==="done"; } catch { /* storage unavailable */ }
-    // Defer client-only initialization until after the hydration effect.
-    // Cancel the scheduled frame on unmount (including Strict Mode replay).
-    const frame=requestAnimationFrame(()=>{
-      if(!seen){
-        if(window.matchMedia("(prefers-reduced-motion: reduce)").matches){
-          summaryReturnFocus.current=true;
-          setSummary(true);
-        }else{
-          
-          flightPending.current=true;
-          setAutomatic(true);
-          setFlight(true);
-        }
-      }
-      setBootstrapped(true);
-    });
-    return () => {
-      cancelAnimationFrame(frame);
-      delete document.documentElement.dataset.cinematicIntroReady;
-    };
-  }, []);
-
-  useEffect(()=>{
-    if(bootstrapped)document.documentElement.dataset.cinematicIntroReady="true";
-    return ()=>{delete document.documentElement.dataset.cinematicIntroReady;};
-  },[bootstrapped]);
 
   useEffect(() => {
     const launch = () => {
@@ -184,12 +155,14 @@ export function RobotIntro() {
     window.addEventListener("pg-open-slam", launchSlam);
     window.addEventListener("pg-launch-world", launch);
     window.addEventListener("pg-replay-intro", launch);
+    const initialFrame=requestAnimationFrame(initialMode==="slam"?launchSlam:launch);
     return () => {
+      cancelAnimationFrame(initialFrame);
       window.removeEventListener("pg-open-slam", launchSlam);
       window.removeEventListener("pg-launch-world", launch);
       window.removeEventListener("pg-replay-intro", launch);
     };
-  }, []);
+  }, [initialMode]);
 
   useEffect(() => {
     if (!active) return;
@@ -538,6 +511,17 @@ export function RobotIntro() {
     keys.current.clear();setStage(0);setRun(value=>value+1);
   };
 
+  useEffect(()=>{
+    if(!flight&&!active&&!summary)return;
+    const dismiss=(event:KeyboardEvent)=>{
+      if(event.key!=="Escape"||document.querySelector("dialog[open]"))return;
+      const button=document.querySelector<HTMLButtonElement>(".pg-campus-flight .pg-flight-skip,.pg-opening-cover .pg-loading-skip,.pg-intro-top button,.pg-reduced-summary button");
+      if(button){event.preventDefault();button.click();}
+    };
+    window.addEventListener("keydown",dismiss);
+    return()=>window.removeEventListener("keydown",dismiss);
+  },[flight,active,summary]);
+
   return <>
     {flight && <div className="pg-opening-cover" aria-label="Preparing campus flight">
       <div className="pg-campus-caption"><span>01 / THE BEGINNING</span><strong>Every journey begins somewhere.</strong><p>Mine began at Democritus University of Thrace (DUTH), where I studied Electrical and Computer Engineering at the Kimmeria campus in Xanthi.</p><small>Preparing the interactive campus reconstruction…</small></div>
@@ -586,7 +570,7 @@ export function RobotIntro() {
             </form>
             <div style={{display:"flex",gap:6,flexWrap:"wrap",marginTop:6}}>{["Diploma thesis","Education","SLAM","Industry experience"].map(topic=><button type="button" key={topic} onClick={()=>askAndroid(topic)}>{topic}</button>)}</div>
             <div aria-live="polite">
-              {guideAnswer===null&&<p>No documented match. Try asking about the thesis, CV, education, DynNav, SLAM, internship or contact.</p>}
+              {guideAnswer===null&&<p>No documented match. Try asking about the thesis, CV, education, SLAM, internship or contact.</p>}
               {guideAnswer&&<><p><strong>{guideAnswer.title}</strong></p><p>{guideAnswer.body}</p><Link href={guideAnswer.href} onClick={finish} style={{textDecoration:"underline"}}>Read source page</Link> <button type="button" onClick={()=>speakGuide(guideAnswer.body)}>Read answer aloud</button></>}
             </div>
             <small>Local portfolio lookup, not a generative AI model. Questions stay in your browser.</small>
@@ -597,6 +581,7 @@ export function RobotIntro() {
         <span>SYNTHETIC 2D SLAM · {aerialPriorCells} aerial prior cells · {stats.scans} scans · {stats.cells} observed cells · {exploring?"frontier exploration":`${stats.waypoint}/${route.length-1} waypoints`}</span>
         <div>
           <button type="button" onClick={() => {  setAutomatic(false); engineeringRef.current = !engineeringRef.current; doneAtRef.current = 0; setEngineering(engineeringRef.current); }} aria-expanded={engineering}>{engineering ? "Hide engineering details" : "Engineering details"}</button>
+          {(!automatic||engineering)&&<button type="button" aria-pressed={enhancedGraphics} onClick={()=>{const enabled=!enhancedGraphics;setEnhancedGraphics(enabled);window.dispatchEvent(new CustomEvent("pg-cinematic-graphics",{detail:{enabled}}));}}>{enhancedGraphics?"Balanced graphics":"Cinematic graphics"}</button>}
           {!automatic&&<button type="button" aria-pressed={goalMode} onClick={()=>{if(goalMode){goalRef.current=null;setGoalMode(false);setGoalStatus("");}else{setManualMode(true);setGoalMode(true);setGoalStatus("Click a mapped free point");}}}>{goalMode?"Cancel goal":"Set goal"}</button>}
           {(!automatic||engineering)&&<button type="button" aria-pressed={exploring} onClick={startExploration}>{exploring?"Stop exploration":"Explore unknown space"}</button>}
           <button type="button" onClick={() => setManualMode(!manualRef.current)}>{manual ? "Autonomous demo" : "Drive simulation"}</button>

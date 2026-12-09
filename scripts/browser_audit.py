@@ -81,7 +81,7 @@ def assert_scene_clear(page, stage: str, failures: list[str]) -> None:
 
 
 def dismiss_initial_intro(page) -> None:
-    """Dismiss the automatic first-visit experience for independent page checks."""
+    """Verify the professional-first page; dismiss any explicitly opened experience."""
     page.wait_for_function("() => document.documentElement.dataset.cinematicIntroReady === 'true'", timeout=10000)
     if page.get_by_role("dialog", name="A journey through robotics").is_visible():
         page.get_by_role("button", name="Continue to portfolio").click()
@@ -256,6 +256,7 @@ def main() -> int:
                     # The homepage and 3D companion hydrate in separate client bundles.
                     # Wait for the companion's live gaze telemetry before clicking its
                     # replay control so the browser audit cannot race React hydration.
+                    page.locator(".pg-robot-slot").scroll_into_view_if_needed(timeout=20000)
                     page.locator(".pg-robot-companion").scroll_into_view_if_needed(timeout=20000)
                     page.wait_for_function("() => Boolean(document.querySelector('.pg-robot-companion')?.dataset.eyeGaze)", timeout=15000)
                     if not response or response.status != 200:
@@ -268,6 +269,7 @@ def main() -> int:
                         camera_button = page.get_by_role("button", name=mode, exact=True)
                         camera_button.click(timeout=30000, no_wait_after=True)
                         page.wait_for_function("(mode) => document.querySelector('.pg-campus-render')?.dataset.slamCamera === mode", arg=mode.lower(), timeout=30000)
+                        page.wait_for_function("() => {const d=document.querySelector('.pg-campus-render')?.dataset;return d?.slamLineOfSight==='true'&&d?.slamRobotInFrame==='true'}", timeout=15000)
                         if camera_button.get_attribute("aria-pressed") != "true":
                             failures.append(f"robotics [{name}] camera mode did not activate: {mode}")
                     if not page.get_by_text("SYNTHETIC 2D SLAM", exact=False).is_visible():
@@ -300,8 +302,10 @@ def main() -> int:
                         failures.append(f"cinematic [{name}] portfolio handoff hid the professional identity")
                     if page.locator(".pg-campus-flight, .pg-intro-overlay, .pg-live-map").count():
                         failures.append(f"cinematic [{name}] left the campus world or map behind on the professional homepage")
+                    page.locator(".pg-robot-slot").scroll_into_view_if_needed(timeout=20000)
                     page.locator(".pg-robot-companion").scroll_into_view_if_needed(timeout=20000)
                     page.locator(".pg-robot-canvas canvas").wait_for(state="visible", timeout=15000)
+                    page.locator(".pg-robot-slot").scroll_into_view_if_needed(timeout=20000)
                     page.locator(".pg-robot-companion").scroll_into_view_if_needed(timeout=20000)
                     page.wait_for_function("() => Boolean(document.querySelector('.pg-robot-companion')?.dataset.eyeGaze)", timeout=5000)
                     page.mouse.move(20, 430)
@@ -326,6 +330,11 @@ def main() -> int:
             controls.add_init_script('try{if(!sessionStorage.getItem("pg-intro-audit-reset")){localStorage.removeItem("pg-cinematic-intro-v2");sessionStorage.setItem("pg-intro-audit-reset","1")}}catch{}')
             try:
                 controls.goto(origin + "/", wait_until="domcontentloaded", timeout=25000)
+                controls.wait_for_function("() => document.documentElement.dataset.cinematicIntroReady === 'true'", timeout=10000)
+                if controls.locator(".pg-opening-cover,.pg-campus-flight,.pg-campus-render,.pg-intro-overlay,.pg-reduced-summary").count():
+                    failures.append("professional mode: fresh homepage opened simulation without consent")
+                controls.get_by_role("heading",name="Panagiota Grosdouli",exact=True).wait_for(state="visible")
+                controls.locator("#world-replay").click(timeout=20000)
                 controls.locator(".pg-campus-flight .pg-flight-skip").wait_for(state="visible", timeout=25000)
                 controls.locator(".pg-campus-flight .pg-campus-caption p").wait_for(state="visible", timeout=10000)
                 controls.wait_for_function("() => document.querySelector('.pg-campus-render')?.dataset.storyScene === 'takeoff'", timeout=25000)
@@ -469,6 +478,7 @@ def main() -> int:
                 response = cinematic.goto(origin + "/", wait_until="domcontentloaded", timeout=25000)
                 if not response or response.status != 200:
                     failures.append("cinematic [desktop] homepage did not return HTTP 200")
+                cinematic.locator("#world-replay").click(timeout=20000)
                 cinematic.locator(".pg-campus-flight .pg-flight-skip").wait_for(state="visible", timeout=25000)
                 cinematic.locator(".pg-campus-flight .pg-campus-caption p").wait_for(state="visible", timeout=30000)
                 # Independent user-visible checkpoint; do not infer caption from a later scene.
@@ -492,6 +502,10 @@ def main() -> int:
                     failures.append(f"cinematic [photo] verified local photograph did not render: {photo}")
                 cinematic.screenshot(path=str(TARGET / "00-campus-reference.png"), full_page=False)
                 reference.get_by_role("button", name="Return to simulation").click()
+                # Inspect actual simulated telemetry; close it again before capture.
+                cinematic.get_by_role("button", name="Mission control", exact=True).click(timeout=25000)
+                cinematic.get_by_role("region", name="Drone mission control").get_by_text("Rotor 1", exact=True).wait_for(timeout=15000)
+                cinematic.get_by_role("button", name="Hide mission control", exact=True).click(timeout=25000)
                 # Retained checkpoints cannot be missed while a screenshot is encoding.
                 for key, filename in (
                     ("takeoff", "01-duth-takeoff.png"),
@@ -660,6 +674,8 @@ def main() -> int:
                 cinematic.wait_for_function("() => !document.querySelector('.pg-campus-render')", timeout=30000)
                 if not cinematic.get_by_role("heading", name="Panagiota Grosdouli").is_visible():
                     failures.append("cinematic [handoff] professional name was not visible after the experience")
+                cinematic.locator(".pg-robot-slot").scroll_into_view_if_needed(timeout=20000)
+                cinematic.locator(".pg-robot-canvas canvas").wait_for(state="visible", timeout=20000)
                 if not cinematic.locator(".pg-profile-portrait img").is_visible() or not cinematic.locator(".pg-robot-canvas canvas").is_visible():
                     failures.append("cinematic [handoff] authentic portrait or persistent robot was missing")
                 if cinematic.locator(".pg-campus-flight, .pg-live-map, .pg-intro-overlay").count():
@@ -715,6 +731,7 @@ def main() -> int:
                     dismiss_initial_intro(page)
                     page.get_by_role("heading", name="Panagiota Grosdouli").wait_for(state="visible")
                     page.wait_for_function("() => !document.querySelector('.pg-campus-render')", timeout=5000)
+                    page.locator(".pg-robot-slot").scroll_into_view_if_needed(timeout=20000)
                     page.locator(".pg-robot-companion").scroll_into_view_if_needed(timeout=20000)
                     page.locator(".pg-robot-canvas canvas").wait_for(state="visible", timeout=15000)
                     page.locator(".pg-profile-portrait img").wait_for(state="visible")
@@ -724,6 +741,7 @@ def main() -> int:
                         failures.append(f"portfolio [{name}] professional title is missing")
                     if page.locator(".pg-robot-slot").evaluate("el => el.getBoundingClientRect().width") < 90:
                         failures.append(f"portfolio [{name}] interactive robot area is too small")
+                    page.locator(".pg-robot-slot").scroll_into_view_if_needed(timeout=20000)
                     page.locator(".pg-robot-companion").scroll_into_view_if_needed(timeout=20000)
                     page.wait_for_function("() => Boolean(document.querySelector('.pg-robot-companion')?.dataset.eyeGaze)", timeout=5000)
                     page.mouse.move(5, 430)
@@ -747,6 +765,10 @@ def main() -> int:
             reduced = browser.new_page(viewport={"width": 390, "height": 844}, reduced_motion="reduce")
             try:
                 reduced.goto(origin + "/", wait_until="domcontentloaded", timeout=25000)
+                reduced.wait_for_function("() => document.documentElement.dataset.cinematicIntroReady === 'true'", timeout=10000)
+                if reduced.locator(".pg-campus-flight,.pg-reduced-summary").count():
+                    failures.append("professional mode: reduced-motion homepage opened an unsolicited modal")
+                reduced.locator("#world-replay").click()
                 reduced.get_by_role("dialog", name="A journey through robotics").wait_for(state="visible", timeout=8000)
                 if reduced.locator(".pg-campus-render, .pg-campus-flight").count():
                     failures.append("cinematic [reduced-motion] 3D renderer started despite reduced-motion preference")
@@ -774,10 +796,12 @@ def main() -> int:
             """)
             try:
                 fallback.goto(origin + "/", wait_until="domcontentloaded", timeout=25000)
+                fallback.locator("#world-replay").click(timeout=20000)
                 fallback.get_by_role("heading", name="Understanding the world").wait_for(state="visible", timeout=25000)
                 fallback.screenshot(path=str(TARGET / "07-webgl-fallback.png"), full_page=False)
                 fallback.get_by_role("button", name="Continue to portfolio").click()
                 fallback.wait_for_function("() => !document.querySelector('.pg-campus-render')", timeout=5000)
+                fallback.locator(".pg-robot-slot").scroll_into_view_if_needed(timeout=20000)
                 fallback.get_by_text("Interactive 3D is unavailable in this browser.").wait_for(state="visible", timeout=8000)
                 fallback.locator(".pg-android-fallback-label").wait_for(state="visible", timeout=5000)
                 fallback.get_by_role("button", name="Ask about my work ↗").click(timeout=10000)
