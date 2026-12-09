@@ -792,7 +792,7 @@ def main() -> int:
                 if not cinematic.get_by_role("heading", name="Panagiota Grosdouli").is_visible():
                     failures.append("cinematic [handoff] professional name was not visible after the experience")
                 cinematic.locator(".pg-robot-slot").scroll_into_view_if_needed(timeout=20000)
-                # Selecting the actual humanoid must activate PG-01 without a second click.
+                # Selecting the actual humanoid must activate Portfolio guide without a second click.
                 cinematic.locator(".pg-robot-companion").wait_for(state="visible",timeout=30000)
                 cinematic.locator(".pg-robot-canvas canvas").wait_for(state="visible", timeout=30000)
                 if not cinematic.locator(".pg-profile-portrait img").is_visible() or not cinematic.locator(".pg-robot-canvas canvas").is_visible():
@@ -878,10 +878,20 @@ def main() -> int:
                         panel=page.locator("#pg-companion-guide-panel")
                         panel.get_by_role("button",name="Diploma thesis",exact=True).click()
                         if "IMPTC" not in panel.inner_text():
-                            failures.append("PG-01 English thesis topic missing source content")
+                            failures.append("Portfolio guide English thesis topic missing source content")
+                        question=panel.get_by_role("textbox",name="Ask about my work")
+                        question.fill("tell me more")
+                        panel.get_by_role("button",name="Ask",exact=False).click()
+                        if "forecasting future positions" not in panel.inner_text():
+                            failures.append("Portfolio guide did not retain thesis context")
+                        question.fill("show me the scripts")
+                        panel.get_by_role("button",name="Ask",exact=False).click()
+                        if "do not generate or reproduce source code" not in panel.inner_text():
+                            failures.append("Portfolio guide returned an unexpected script response")
+                        panel.get_by_role("button",name="Diploma thesis",exact=True).click()
                         panel.get_by_role("button",name="ΕΛ",exact=True).click()
                         if "Διπλωματική εργασία" not in panel.inner_text():
-                            failures.append("PG-01 Greek localization missing")
+                            failures.append("Portfolio guide Greek localization missing")
                         panel.get_by_role("button",name="EN",exact=True).click()
                         panel.get_by_role("button",name="Close guide",exact=True).click()
                         page.locator(".pg-robot-actions summary").click()
