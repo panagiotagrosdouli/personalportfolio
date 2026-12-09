@@ -8,7 +8,7 @@ import {retrievePortfolioTopic} from "@/lib/portfolioGuide";
 import {planKnownPath,followKnownPath,planFrontier,type Goal,type FrontierPlan} from "@/lib/slamNavigation";
 import {uncertaintyEllipse} from "@/lib/slamFusion";
 import type {SimulationBatch,SlamWorkerRequest,SlamWorkerResponse} from "@/lib/slamWorkerProtocol";
-import {CINEMATIC_PREVIEW_TIME_SCALE,simulationElapsed} from "@/lib/experienceTiming";
+import {CINEMATIC_PREVIEW_TIME_SCALE,simulationElapsed,acceptSimulationDemand} from "@/lib/experienceTiming";
 
 const CampusFlight = dynamic(() => import("./CampusFlight").then(module => module.CampusFlight), { ssr: false });
 
@@ -106,7 +106,7 @@ export function RobotIntro({initialMode="flight"}:{initialMode?:"flight"|"slam"|
     setEngineering(false);
     setEnhancedGraphics(false);
     window.dispatchEvent(new Event("pg-experience-closed"));
-    requestAnimationFrame(() => document.getElementById("world-replay")?.focus({preventScroll:true}));
+
   };
 
   useEffect(() => {
@@ -282,8 +282,7 @@ export function RobotIntro({initialMode="flight"}:{initialMode?:"flight"|"slam"|
       const requested=simulationElapsed(elapsed,playbackScaleRef.current);
       // Backpressure: slow the presentation clock when the engine is behind.
       // Already accepted steps are never discarded.
-      const available=Math.max(0,1-accumulator-(pending?.steps??0)*SLAM_DT);
-      accumulator+=Math.min(requested,available);
+      accumulator+=acceptSimulationDemand(requested,accumulator,(pending?.steps??0)*SLAM_DT);
       // Slow rendering is not a worker failure. Only actual errors or timeout trigger fallback.
       if(worker&&(!workerReady||pending)&&now-lastWorkerMessage>5000)fallbackWorker();
       const goal=goalRef.current;
@@ -475,7 +474,7 @@ export function RobotIntro({initialMode="flight"}:{initialMode?:"flight"|"slam"|
         window.dispatchEvent(new Event("pg-experience-closed"));
         keys.current.clear();
         if("speechSynthesis" in window)window.speechSynthesis.cancel();
-        requestAnimationFrame(()=>document.getElementById("world-replay")?.focus({preventScroll:true}));
+
       },2500);
     };
     document.addEventListener("pg-rendered-frame",complete);

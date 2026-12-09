@@ -1,6 +1,6 @@
 import {describe,it,expect} from "vitest";
 import {createQuadrotorDynamicsState,stepQuadrotorDynamics} from "./dronePhysics";
-import {CINEMATIC_PREVIEW_TIME_SCALE,simulationElapsed} from "./experienceTiming";
+import {CINEMATIC_PREVIEW_TIME_SCALE,simulationElapsed,acceptSimulationDemand} from "./experienceTiming";
 
 describe("cinematic simulation timing",()=>{
  it("uses an explicit preview playback factor without changing physics steps",()=>{
@@ -11,6 +11,11 @@ describe("cinematic simulation timing",()=>{
   expect(preview.simulationTime).toBe(normal.simulationTime);
   expect(preview.position).toEqual(normal.position);
   expect(preview.velocity).toEqual(normal.velocity);
+ });
+ it("bounds newly accepted work without deleting queued and in-flight work",()=>{
+  expect(acceptSimulationDemand(10,.5,.25)).toBeCloseTo(.25);
+  expect(acceptSimulationDemand(.2,1,0)).toBe(0);
+  expect(acceptSimulationDemand(.2,0,0)).toBeCloseTo(.2);
  });
  it("rejects negative and non-finite elapsed times and scales",()=>{
   expect(simulationElapsed(-1,3)).toBe(0);
