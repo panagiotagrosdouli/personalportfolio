@@ -249,6 +249,16 @@ export function animateAndroid(rig:RobotRig,time:number,attention:number,greetin
   if(gesture==="present-right"){targets.r_shoulder_pitch=-.28*e;targets.r_shoulder_roll=.70*e;targets.r_elbow=-.65*e;targets.neck_yaw+=.12*e;}
   if(gesture==="explain"){targets.r_shoulder_pitch=-.35*e;targets.l_shoulder_pitch=-.28*e;targets.r_elbow=-.62*e;targets.l_elbow=-.50*e;targets.r_wrist_pitch=.10*e*Math.sin(gestureTime*4);}
  }
+ // Small asymmetrical idle and speech gestures complement explicit commands.
+ // Keep the gait and wave references authoritative, and all joints bounded.
+ if(!walking&&!greeting){
+  const breath=.012*Math.sin(time*1.9), emphasis=speaking&&gesture==="idle"?(.5+.5*Math.sin(time*2.7))**3:0;
+  targets.l_shoulder_pitch+=breath-.10*emphasis;
+  targets.r_shoulder_pitch+=breath-.15*emphasis;
+  targets.r_elbow-=.16*emphasis;
+  targets.l_elbow-=.09*emphasis;
+  targets.neck_pitch+=.025*emphasis;
+ }
  // Browser speech activity drives an approximate jaw envelope, not phoneme alignment.
  const speechEnvelope=speaking?(jawTarget??(.05+.15*Math.pow(Math.sin(time*11.7),2)*(.55+.45*Math.sin(time*3.1)**2))):0;
  const blinkPhase=time-blinkAt;
