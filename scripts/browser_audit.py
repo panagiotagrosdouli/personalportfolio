@@ -468,6 +468,7 @@ def main() -> int:
                     caption.textContent.includes('Democritus University of Thrace')) save('caption');
                 if (d.campusGeometryError) evidence.campusGeometryError = d.campusGeometryError;
                 if (d.surveyActualSeconds) save("touchdown");
+                if (d.landingHandoffReady==="true" && d.missionPhase==="landed") save("landing-settled");
                 if (d.storyScene === 'takeoff' && d.droneReady === 'true' &&
                     d.environmentReady === 'true' && d.takeoffPosition &&
                     Number(d.rotorCount) === 4 && Number(d.rotorAngle) > 0) save('takeoff');
@@ -630,6 +631,10 @@ def main() -> int:
                     performance["aerial_target_seconds"] = float(touchdown["surveyTargetSeconds"])
                 else:
                     failures.append("cinematic [landing] missing actual timed touchdown evidence")
+                # A rendered touchdown must visibly settle before the ground mission.
+                settled = evidence.get("landing-settled", {})
+                if not settled or float(settled.get("touchdownHoldSeconds", "0")) < .85 or float(settled.get("rotorAngularVelocity", "inf")) > 5:
+                    failures.append("cinematic [landing] missing settled aircraft and rotor rundown before SLAM")
                 # Validate one actual horizontal circuit, independent of waypoint counters.
                 if takeoff.get("groundSurface") not in ("single-dem", "single-flat"):
                     failures.append("cinematic [terrain] expected exactly one visible ground surface")
