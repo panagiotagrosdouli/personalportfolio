@@ -200,7 +200,7 @@ export function androidApproachPose(time:number,balanced=false){
 }
 const clocks=new WeakMap<RobotRig,{last:number;start:number;origin:THREE.Vector3;approach:number;gaze:number;head:number;blinkAt:number;blinkIndex:number}>();
 const blinkIntervals=[3.7,5.1,2.9,4.6,6.2,3.3];
-export function animateAndroid(rig:RobotRig,time:number,attention:number,greeting:boolean,speaking=false,approach=false){
+export function animateAndroid(rig:RobotRig,time:number,attention:number,greeting:boolean,speaking=false,approach=false,jawTarget?:number){
  const old=clocks.get(rig),dt=THREE.MathUtils.clamp(time-(old?.last??time-1/60),0,.1);
  const origin=old?.origin??rig.root.position.clone();
  const approachTime=approach?Math.min(ANDROID_APPROACH_DURATION,(old?.approach??0)+dt):ANDROID_APPROACH_DURATION;
@@ -221,7 +221,7 @@ export function animateAndroid(rig:RobotRig,time:number,attention:number,greetin
  r_shoulder_pitch:-.12-.72*wave,r_shoulder_roll:.12+.75*wave,r_elbow:-.18-1.12*wave,r_wrist_pitch:.20*Math.sin(t*5.2-.35)*wave,
  l_shoulder_pitch:-.08,l_shoulder_roll:-.10,l_elbow:-.12};
  // Browser speech activity drives an approximate jaw envelope, not phoneme alignment.
- const speechEnvelope=speaking?(.05+.15*Math.pow(Math.sin(time*11.7),2)*(.55+.45*Math.sin(time*3.1)**2)):0;
+ const speechEnvelope=speaking?(jawTarget??(.05+.15*Math.pow(Math.sin(time*11.7),2)*(.55+.45*Math.sin(time*3.1)**2))):0;
  const blinkPhase=time-blinkAt;
  const blink=.82*(blinkPhase<0||blinkPhase>.24?0:blinkPhase<.075?THREE.MathUtils.smootherstep(blinkPhase,0,.075):1-THREE.MathUtils.smootherstep(blinkPhase,.075,.24));
  targets.jaw_open=speechEnvelope;targets.left_lid=blink;targets.right_lid=blink;
