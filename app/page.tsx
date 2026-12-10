@@ -37,6 +37,7 @@ export default function Home() {
               {base&&<Link prefetch={false} className="clean-link" href="/cv">View CV ↗</Link>}
               <Link prefetch={false} className="clean-link" href="/projects/diploma-thesis">Diploma thesis ↗</Link>
               <Link prefetch={false} className="clean-link" href="/research">Research methodology ↗</Link>
+              <Link prefetch={false} className="clean-link" href="/research#trajectory-lab">Interactive research lab ↗</Link>
             </div>
             <div className="pg-hero-social" aria-label="Professional contact">
               <a href={publicProfile.contact.linkedin} target="_blank" rel="noopener noreferrer">LinkedIn ↗</a>
