@@ -896,3 +896,9 @@ body:has(.pg-intro-overlay) .pg-skip-link{visibility:hidden}
  .pg-cv .pg-cv-sheet .pg-cv-record{padding:3px 0!important}
  .pg-cv .pg-cv-sheet .pb-10{padding-bottom:8px!important}
 }
+
+/* A short scientific explanation bridges the actual simulation phases. */
+.pg-scientific-bridge{min-width:0;padding:7px 10px;border-left:2px solid #9dd2ce;background:#101b22c7;color:#e3efee;font-size:12px;line-height:1.45;overflow-wrap:anywhere}
+.pg-scientific-bridge p{margin:0}.pg-scientific-bridge strong{font-weight:650;color:#b9e6df;margin-right:5px}.pg-scientific-bridge small{display:block;color:#b9c9cc;font-size:10px;line-height:1.4;margin-top:3px}
+.pg-finale-caption .pg-finale-direction{font-size:12px;line-height:1.45;letter-spacing:0;color:#dbe7e7;margin:2px 0}
+@media(max-width:600px){.pg-scientific-bridge{font-size:11px;padding:5px 8px}.pg-scientific-bridge small{font-size:9px}.pg-finale-caption .pg-finale-direction{font-size:11px}}

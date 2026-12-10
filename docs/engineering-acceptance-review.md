@@ -3,7 +3,7 @@
 Original baseline: fc639633. Review branch: exact narrative and professional/scientific communication. Scope preserves existing approved scene sequence, mechanics and public research scope.
 
 ## Narrative provenance
-748b5ad and dac39598 contain conflicting versions. Latest recorded main wording is preserved verbatim; original owner-approved text remains unverified. A shared five-chapter source drives both rendered flight and accessible transcript. Independent acceptance snapshot checks the complete displayed labels, titles and body in both experiences. Unit tests cover progress thresholds. No text was silently declared owner-approved.
+The owner explicitly selected the older narrative in 748b5ad on 2026-12-10, including the 2025 internship and 2026 MEng completion. All five labels, titles and paragraphs restored verbatim. Shared source also drives the loading cover and accessible transcript. Independent acceptance snapshot checks exact rendered copy. Unit tests cover progress thresholds. Scientific explanations are a separate layer and do not rewrite the personal narrative.
 
 ## Review and acceptance
 | Requirement | Status pending new CI | Changes / evidence |
@@ -15,7 +15,7 @@ Original baseline: fc639633. Review branch: exact narrative and professional/sci
 | UAV dynamics | PARTIAL | Fixed-step 120 Hz model, thrust cone, motor lag, landing and collision gates inspected; existing tests retained; no aircraft identification or hardware validation |
 | Scientific SLAM | PARTIAL | Clarified raw encoder baseline versus exaggerated legacy baseline, scan-time position error, estimated pose and simulated metrics; numerical estimator preserved |
 | Humanoid | PARTIAL | Existing paired optical modules, bounded joint targets, LIPM/IK support tests reviewed; professional final caption; no full-body dynamics or independent rendered realism review |
-| Exact narrative | PARTIAL | One runtime source, rendered exact-text and reduced-motion tests, progress-boundary unit tests; owner approval unavailable |
+| Exact narrative | PARTIAL | One runtime source, rendered exact-text and reduced-motion tests, progress-boundary unit tests; owner selection confirmed; latest rendered CI pending |
 | Professional homepage | PARTIAL | Immediate skip and existing CV links retained; copy emphasizes completed thesis, internship, and clear mission scope; recruiter/device review pending |
 | All-page editorial review | PARTIAL | All eight public route sources and creative work reviewed; factual claims retained; wording clarified; external facts not independently authenticated |
 | Premium UX/accessibility | PARTIAL | Scrollable full transcript, mobile continuation and tests; existing theme and design retained; screenshots and real-device visual review pending |
@@ -29,3 +29,6 @@ No simulated telemetry is claimed as measured hardware data. Raw odometry integr
 The previous release had mobile Lighthouse performance 41/100, desktop 59/100, with mobile simulated blocking time 84,990 ms. Compact-screen and data-saving visitors now explicitly launch the mission from the professional homepage; desktop first-visit automatic playback is preserved. New mobile audit requires direct CV access and no unsolicited renderer. Performance improvement must be measured, not presumed.
 The baseline humanoid portrait occupied 38.83% of the viewport height. A closer, lower frontal camera with collision fallback and actual projected-bounds telemetry is now used; the browser gate requires a fully visible, sufficiently large initial portrait. No rig physics or joint limits changed.
 Baseline CV PDF had a nearly empty second page containing duplicated contact information. All three contact channels are retained in the header and the duplicated contact section is hidden only in print. New one-page PDF acceptance gate required.
+
+## Owner-directed scientific continuity
+Restore the exact historic story, retain the established physical landing gate and frozen completed local-map gate, and explicitly communicate what the drone transfers to the ground robot. The UI distinguishes a nonempty aerial prior from retained aerial observations without a local prior and an independent mapping fallback. The full mapped browser mission now requires a nonempty actual prior and visible handoff explanation after settled landing, followed by a completed local map before humanoid. The final caption expresses research interests as interests, not completed hardware research. The public homepage relates the simulation to safer autonomous navigation. New rendered verification is pending; no claim of perfect physical realism or hardware validation.

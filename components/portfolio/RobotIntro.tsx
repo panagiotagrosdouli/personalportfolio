@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { flightNarrative } from "@/data/flightNarrative";
+import { flightNarrative, missionExplanation } from "@/data/flightNarrative";
 import { createCourtyardSimulation, advanceCourtyardSimulation, courtyardRouteComplete, SLAM_DT, SCENE_SCALE, simulationDiagnostics, occupancyProbability, route, cameraFrame, mapToScene, type CampusEvidence, W, H, NX, NY } from "@/lib/portfolioSlam";
 import dynamic from "next/dynamic";
 import {planKnownPath,followKnownPath,planFrontier,type Goal,type FrontierPlan} from "@/lib/slamNavigation";
@@ -60,6 +60,8 @@ export function RobotIntro({initialMode="flight"}:{initialMode?:"flight"|"slam"|
   const [stats, setStats] = useState({ scans: 0, cells: 0, error: 0, drift: 0, edges: 0, velocity: 0, limited: false, rmse: 0, baselineRmse: 0, headingRmse: 0, loops:0, rpe:0, waypoint: 0, simTime: 0, blocked: 0, support: 0, observability: 0, recovery: 0, recovering: false, routeComplete:false });
   const completing=stage!==3&&stats.routeComplete&&!manual&&!engineering&&!exploring;
   const mappedSurvey=Boolean(campusEvidence?.footprint&&campusEvidence.scanCount>0);
+  const mappingSource=aerialPriorCells>0?"aerial-prior":mappedSurvey?"retained-only":"independent";
+  const mappingExplanation=completing?missionExplanation.complete:mappingSource==="aerial-prior"?missionExplanation.transferred:mappingSource==="retained-only"?missionExplanation.retainedOnly:missionExplanation.independent;
   useEffect(()=>{
     const ctx=campusCanvas.current?.getContext("2d");if(!ctx||!campusEvidence?.footprint||stage===3)return;
     drawCampusSurvey(ctx,campusEvidence,surveyReplayScan(campusEvidence.scanCount,stats.simTime,completing),groundPose);
@@ -527,7 +529,7 @@ export function RobotIntro({initialMode="flight"}:{initialMode?:"flight"|"slam"|
 
   return <>
     {flight && <div className="pg-opening-cover" role="dialog" aria-modal="true" aria-label="Preparing campus flight">
-      <div className="pg-campus-caption"><span>01 / THE BEGINNING</span><strong>Where curiosity became engineering.</strong><p>My journey began at Democritus University of Thrace (DUTH), where I studied Electrical and Computer Engineering in Xanthi.</p><small>Preparing the interactive campus reconstruction…</small></div>
+      <div className="pg-campus-caption"><span>{flightNarrative[0].label}</span><strong>{flightNarrative[0].title}</strong><p>{flightNarrative[0].text}</p><small>Preparing the interactive campus reconstruction…</small></div>
       <button autoFocus type="button" className="pg-loading-skip" onClick={finish}>Skip to portfolio ↗</button>
     </div>}
     {(flight || active) && <CampusFlight
@@ -548,11 +550,12 @@ export function RobotIntro({initialMode="flight"}:{initialMode?:"flight"|"slam"|
       onSkip={finish}
       onUnavailable={()=>setGraphicsUnavailable(true)}
     />}
-    {active && <div className="pg-intro-overlay" data-presentation={automatic&&!engineering?"preview":"research"} data-stage={stage} data-campus-survey={mappedSurvey?"osm-468190902":"unavailable"} data-map-completed={completing} data-waypoint={stats.waypoint} data-sim-time={stats.simTime.toFixed(2)} data-wall-time={runtime.wallTime.toFixed(2)} data-real-time-factor={runtime.realTimeFactor.toFixed(2)} data-blocked-steps={stats.blocked} data-route-complete={stats.routeComplete} data-exploration={exploring} data-slam-backend={runtime.backend} data-preview-complete={automatic&&stage===3&&stats.routeComplete} role="dialog" aria-labelledby="beyond-map-title" aria-modal="true">
+    {active && <div className="pg-intro-overlay" data-presentation={automatic&&!engineering?"preview":"research"} data-stage={stage} data-campus-survey={mappedSurvey?"osm-468190902":"unavailable"} data-mapping-source={mappingSource} data-aerial-prior-cells={aerialPriorCells} data-map-completed={completing} data-waypoint={stats.waypoint} data-sim-time={stats.simTime.toFixed(2)} data-wall-time={runtime.wallTime.toFixed(2)} data-real-time-factor={runtime.realTimeFactor.toFixed(2)} data-blocked-steps={stats.blocked} data-route-complete={stats.routeComplete} data-exploration={exploring} data-slam-backend={runtime.backend} data-preview-complete={automatic&&stage===3&&stats.routeComplete} role="dialog" aria-labelledby="beyond-map-title" aria-modal="true">
       <div className="pg-intro-top">
         <div className="pg-chapter-heading"><span className="pg-chapter-kicker">{stage===3?"03 / 03 · WELCOME":"02 / 03 · LOCALIZATION & MAPPING"}</span><h2 id="beyond-map-title">{stage===3?"Welcome":mappedSurvey?"Mapping the DUTH campus":"Mapping the unseen"}</h2></div>
         {stage!==3&&<button ref={slamExit} type="button" className="pg-experience-exit" onClick={finish}>Exit SLAM · Continue to portfolio</button>}
       </div>
+      {stage!==3&&<div className="pg-scientific-bridge" data-mission-explanation={completing?"complete":mappingSource}><p><strong>{completing?"Mapping result":mappingSource==="aerial-prior"?"Air-to-ground handoff":mappingSource==="retained-only"?"Aerial survey to local mapping":"Independent local mapping"}</strong> {mappingExplanation}</p><small>{missionExplanation.scope}</small></div>}
       <div className={`pg-intro-scene${mappedSurvey&&stage!==3?" pg-campus-mapping-scene":""}`}>
         {stage!==3&&<div className="pg-slam-view-window" aria-label={graphicsUnavailable?"3D view unavailable":"Live 3D TurtleBot view"}>{graphicsUnavailable?<p role="status" style={{padding:16,color:"#e2e8f0",lineHeight:1.6}}>3D rendering is unavailable. The 2D SLAM map and navigation remain active.</p>:<span>LIVE 3D · TURTLEBOT / LiDAR</span>}</div>}
         <div className="pg-mapping-stack">
@@ -569,7 +572,7 @@ export function RobotIntro({initialMode="flight"}:{initialMode?:"flight"|"slam"|
         <div className="pg-intro-scan-label" role="status"><i />{completing?"Local map completed":phases[stage]}</div>
         {stage!==3&&<p className="pg-slam-view-legend">{graphicsUnavailable?"2D mapping remains available. ":""}<span><i className="pg-map-key pg-map-key--unknown"/>Unknown</span><span><i className="pg-map-key pg-map-key--free"/>Observed free</span><span><i className="pg-map-key pg-map-key--occupied"/>Occupied</span><span><i className="pg-map-key pg-map-key--path"/>Estimated path</span><span><i className="pg-map-key pg-map-key--pose"/>Estimated pose</span><span><i className="pg-map-key pg-map-key--hit"/>LiDAR hit</span></p>}
         {stage===3&&<div className="pg-humanoid-finale">
-          <div className="pg-finale-caption"><strong>Panagiota Grosdouli</strong><span>Electrical &amp; Computer Engineer · Integrated MEng, DUTH</span><button ref={finaleEnter} type="button" onClick={finish}>Continue now ↗</button></div>
+          <div className="pg-finale-caption"><strong>Panagiota Grosdouli</strong><span>Electrical &amp; Computer Engineer · Integrated MEng, DUTH</span><p className="pg-finale-direction">{missionExplanation.direction}</p><button ref={finaleEnter} type="button" onClick={finish}>Continue now ↗</button></div>
         </div>}
       </div>
       {stage!==3&&<div className="pg-intro-bottom">
@@ -639,7 +642,7 @@ export function RobotIntro({initialMode="flight"}:{initialMode?:"flight"|"slam"|
         <ol>
           {flightNarrative.map(chapter => <li key={chapter.label} data-narrative-chapter={chapter.label.slice(0,2)}><span className="pg-transcript-label">{chapter.label}</span><strong>{chapter.title}</strong><p>{chapter.text}</p></li>)}
         </ol>
-        <p className="pg-transcript-note">The interactive version illustrates aerial sensing, local SLAM and an articulated humanoid greeting. The sensor observations and robot dynamics are simulated, not hardware measurements.</p>
+        <p className="pg-transcript-note">The mission illustrates a possible aerial-to-ground mapping workflow. {missionExplanation.direction} {missionExplanation.scope}</p>
         <button ref={summaryClose} type="button" onClick={finish}>Continue to portfolio</button>
       </div>
     </div>}

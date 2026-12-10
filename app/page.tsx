@@ -39,7 +39,7 @@ export default function Home() {
               <a href="https://github.com/panagiotagrosdouli" target="_blank" rel="noopener noreferrer">GitHub ↗</a>
               <Link prefetch={false} href="/contact">Contact ↗</Link>
             </div>
-            <div className="pg-experience-choice"><div><p className="clean-label">FROM PERCEPTION TO INTELLIGENT MOTION</p><p>Explore an illustrative DUTH campus mission: a simulated drone surveys the environment, a ground robot maps local space, and an articulated humanoid welcomes you to the portfolio.</p></div><WorldLaunch /></div>
+            <div className="pg-experience-choice"><div><p className="clean-label">FROM PERCEPTION TO INTELLIGENT MOTION</p><p>An illustrative DUTH campus mission connects aerial sensing, uncertain map priors and ground-based localization and mapping — building blocks for safer autonomous navigation.</p></div><WorldLaunch /></div>
           </div>
           <div className="pg-hero-media">
           

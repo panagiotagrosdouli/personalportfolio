@@ -23,33 +23,33 @@ ROOT = Path(__file__).resolve().parents[1]
 OUT = ROOT / "out"
 TARGET = ROOT / "docs" / "screenshots"
 SIZES = {"small-mobile": 320, "mobile": 390, "tablet": 768, "laptop": 1280, "desktop": 1440}
-# Independent acceptance snapshot of dac39598, not a claim of owner approval.
+# Independent acceptance snapshot of owner-selected 748b5ad (2026-12-10).
 # Do not generate this from the runtime data; change only against confirmed copy.
 EXPECTED_FLIGHT_NARRATIVE = [
   {
     "label": "01 / THE BEGINNING",
-    "title": "Where curiosity became engineering.",
-    "text": "My journey began at Democritus University of Thrace (DUTH), where I studied Electrical and Computer Engineering in Xanthi."
+    "title": "Every journey begins somewhere.",
+    "text": "Mine began at Democritus University of Thrace (DUTH), where I studied Electrical and Computer Engineering at the Kimmeria campus in Xanthi, Greece."
   },
   {
     "label": "02 / DISCOVERY",
-    "title": "Teaching machines to perceive.",
-    "text": "Robotics, computer vision and artificial intelligence connect perception with intelligent motion."
+    "title": "Learning to understand the world.",
+    "text": "During my studies, I discovered how mathematics, software and artificial intelligence can help machines perceive and interpret their surroundings."
   },
   {
-    "label": "03 / ENGINEERING IN PRACTICE",
-    "title": "Turning knowledge into action.",
-    "text": "At OZZIE Robotics in 2025, I worked on computer vision for autonomous delivery robots."
+    "label": "03 / FROM THEORY TO PRACTICE",
+    "title": "Taking engineering into industry.",
+    "text": "In 2025, my robotics and computer vision internship at OZZIE Robotics brought academic knowledge into an industrial setting."
   },
   {
-    "label": "04 / RESEARCH",
-    "title": "Understanding motion. Anticipating the future.",
-    "text": "My Integrated MEng diploma thesis explores trajectory prediction for vulnerable road users."
+    "label": "04 / A NEW CHAPTER",
+    "title": "From university to engineering.",
+    "text": "In 2026, I completed my five-year Integrated MEng and diploma thesis on vulnerable road-user trajectory prediction."
   },
   {
-    "label": "05 / THE NEXT CHAPTER",
-    "title": "From perception to intelligent motion.",
-    "text": "The simulated drone returns and lands before the ground robot begins local SLAM."
+    "label": "05 / PERCEPTION INTO ACTION",
+    "title": "The curiosity continues.",
+    "text": "The aerial survey returns to its launch point and lands. A ground robot then begins local mapping with its own LiDAR and odometry."
   }
 ]
 CAPTURE = {
@@ -521,6 +521,11 @@ def main() -> int:
                 if (d.storyScene === 'slam' && d.turtlebotReady === 'true' &&
                     d.cameraSubject === 'turtlebot3' && ['0','1','2'].includes(d.storyStage) &&
                     d.slamPose && d.slamLineOfSight==='true' && d.slamRobotInFrame==='true' && d.slamViewport==='separate' && visible(document.querySelector('.pg-intro-overlay'))) save('slam');
+                const bridge=document.querySelector('.pg-scientific-bridge');
+                if (d.storyScene === 'slam' && visible(bridge) && bridge.dataset.missionExplanation !== 'complete' && !evidence.scientificHandoff) {
+                  const overlay=bridge.closest('.pg-intro-overlay');
+                  evidence.scientificHandoff={source:overlay.dataset.mappingSource,priorCells:Number(overlay.dataset.aerialPriorCells),text:bridge.querySelector('p').textContent,scope:bridge.querySelector('small').textContent,elapsed:(performance.now()-startedAt)/1000};
+                }
                 const survey=document.querySelector(".pg-campus-survey-map canvas");
                 if (d.storyScene==="slam" && visible(survey) && Number(survey.dataset.observedCells)>0 && document.querySelector(".pg-intro-overlay")?.dataset.campusSurvey==="osm-468190902") save("campus-survey");
                 const finishedMap=document.querySelector('.pg-intro-overlay[data-map-completed="true"]');
@@ -564,6 +569,13 @@ def main() -> int:
                     window.__auditScenes.caption ??= {text:el.textContent, source:'visible-opening-caption'};
                     return true;
                 }""", timeout=30000)
+                opening = cinematic.locator(".pg-campus-flight .pg-campus-caption").evaluate("""el => ({
+                    label:el.querySelector(':scope > span').textContent,
+                    title:el.querySelector(':scope > strong').textContent,
+                    text:el.querySelector(':scope > p').textContent
+                })""")
+                if opening != EXPECTED_FLIGHT_NARRATIVE[0]:
+                    failures.append(f"cinematic [opening] exact historical caption mismatch: {opening!r}")
                 cinematic.screenshot(path=str(TARGET / "00-opt-in-introduction.png"), full_page=False)
                 # The authentic photo now lives in a reference dialog, not the animation.
                 cinematic.get_by_role("button", name="Environment references").click(timeout=25000)
@@ -690,6 +702,13 @@ def main() -> int:
                 settled = evidence.get("landing-settled", {})
                 if not settled or float(settled.get("touchdownHoldSeconds", "0")) < .85 or float(settled.get("rotorAngularVelocity", "inf")) > 5:
                     failures.append("cinematic [landing] missing settled aircraft and rotor rundown before SLAM")
+                handoff = evidence.get("scientificHandoff", {})
+                if not handoff or handoff.get("elapsed", -1) <= settled.get("elapsed", float("inf")):
+                    failures.append("cinematic [handoff] visible scientific explanation did not follow settled landing")
+                if handoff.get("source") != "aerial-prior" or handoff.get("priorCells", 0) <= 0:
+                    failures.append(f"cinematic [handoff] mapped flight did not supply a nonempty local prior: {handoff}")
+                if "LiDAR and wheel odometry" not in handoff.get("text", "") or "not hardware-validated research" not in handoff.get("scope", ""):
+                    failures.append("cinematic [handoff] scientific explanation or simulation scope is missing")
                 # Validate one actual horizontal circuit, independent of waypoint counters.
                 if takeoff.get("groundSurface") not in ("single-dem", "single-flat"):
                     failures.append("cinematic [terrain] expected exactly one visible ground surface")
@@ -790,7 +809,7 @@ def main() -> int:
                 if not evidence.get("campus-survey"):
                     failures.append("cinematic [campus] missing visible OSM-referenced retained observations after flight")
                 completed_map=evidence.get("map-complete")
-                if not completed_map or completed_map.get("simTime")!=final.get("simTime"):
+                if not completed_map or completed_map.get("simTime")!=final.get("simTime") or completed_map.get("elapsed",float("inf"))>=final.get("elapsed",-1):
                     failures.append("cinematic [SLAM] final map was not visibly completed with frozen simulated time and cleared rays before humanoid")
                 if final.get("routeComplete") != "true" or final.get("blockedSteps") != "0":
                     failures.append(f"cinematic [preview] full autonomous mapping demonstration did not finish safely: {final}")
