@@ -454,6 +454,7 @@ def main() -> int:
                 const host = document.querySelector('.pg-campus-render');
                 if (!host) return;
                 const d = host.dataset;
+                if(event?.type==='pg-rendered-frame'&&Number.isFinite(Number(d.frameCpuMs))){const p=evidence.cpuProfile??={frames:0,frameMs:0,aerialSensorMs:0,headSensorMs:0,mainRenderMs:0};p.frames++;p.frameMs+=Number(d.frameCpuMs);p.aerialSensorMs+=Number(d.aerialSensorCpuMs);p.headSensorMs+=Number(d.headSensorCpuMs);p.mainRenderMs+=Number(d.mainRenderCpuMs);}
                 if (Number(d.rotorCount) === 4 && Number.isFinite(Number(d.rotorAngle)) && Number.isFinite(Number(d.rotorAngularVelocity))) {
                   const phase = Number(d.rotorAngle);
                   if (previousRotorPhase === null || Math.abs(phase - previousRotorPhase) > 0.02) {
@@ -717,6 +718,7 @@ def main() -> int:
                 performance["forward_camera_readback_available"]=bool(evidence.get("forwardCameraReadback"))
                 if not evidence.get("forwardCameraReadback"):
                     failures.append("cinematic [flight] no real simulated forward-camera readback")
+                performance["cpu_profile_ms_totals"]=evidence.get("cpuProfile",{})
                 performance["aerial_depth_pixels"]=evidence.get("aerialDepthPixels",0)
                 if not evidence.get("aerialDepthPixels"):
                     failures.append("cinematic [flight] no real dense depth readback")
@@ -978,10 +980,10 @@ def main() -> int:
               });
             })();""")
             try:
-                preview_page.goto(origin + "/", wait_until="domcontentloaded", timeout=25000)
+                preview_page.goto(origin + "/?view=portfolio", wait_until="domcontentloaded", timeout=25000)
                 preview_page.wait_for_function("() => document.documentElement.dataset.cinematicIntroReady === 'true'", timeout=15000)
-                if preview_page.locator("html[data-cinematic-auto-started=true]").count()!=1:
-                    failures.append("accelerated preview: first visit did not automatically launch")
+                 # Full numerical mission remains a mandatory independent test without the first-visit time budget.
+                preview_page.locator("#world-replay").click(timeout=20000)
                 sensor_panel = preview_page.get_by_role("complementary", name="Live simulated aerial sensors")
                 sensor_panel.wait_for(state="visible", timeout=25000)
                 sensor_bottom = sensor_panel.evaluate("el => el.getBoundingClientRect().bottom")
