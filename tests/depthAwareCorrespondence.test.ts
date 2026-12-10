@@ -3,6 +3,7 @@ import * as THREE from "three";
 import {depthFeatureShift,trackDepthTranslation} from "../lib/rgbdTranslation";
 import {reconstructDownwardDepth} from "../lib/depthReconstruction";
 import type {GrayFrame} from "../lib/aerialOpticalFlow";
+import {createAerialEstimator,createAerialEvaluation,recordAerialEvaluation,summarizeAerialEvaluation} from "../lib/aerialLocalization";
 describe("stabilized camera metric correspondence",()=>{
  it("agrees with Three.js projection and axial backprojection in the actual camera convention",()=>{
   const width=128,height=96,fov=80,f=height/(2*Math.tan(fov*Math.PI/360));
@@ -36,5 +37,22 @@ describe("stabilized camera metric correspondence",()=>{
   const width=128,height=96,frame={width,height,pixels:new Uint8Array(width*height).fill(100)},depth=new Float32Array(width*height).fill(5);
   expect(trackDepthTranslation(frame,frame,depth,depth,60,{x:.1,y:0,z:0})).toBeUndefined();
   expect(depthFeatureShift(30,30,NaN,width,height,60,{x:0,y:0,z:0})).toBeUndefined();
+ });
+});
+
+describe("localization evaluation only",()=>{
+ it("reports time-weighted Euclidean RMSE without modifying either estimator",()=>{
+  const truth={position:{x:0,y:5,z:0},velocity:{x:0,y:0,z:0},roll:0,pitch:0,yaw:0};
+  const baseline=createAerialEstimator(truth),fused=createAerialEstimator(truth),e=createAerialEvaluation();
+  expect(summarizeAerialEvaluation(e).fusedPositionRmseM).toBeNull();
+  baseline.position.x=2;fused.position.x=1;baseline.velocity.z=4;fused.velocity.z=2;
+  const before=JSON.stringify([baseline,fused]);recordAerialEvaluation(e,baseline,fused,truth,1);
+  expect(JSON.stringify([baseline,fused])).toBe(before);
+  baseline.position.x=4;fused.position.x=2;baseline.velocity.z=8;fused.velocity.z=4;
+  recordAerialEvaluation(e,baseline,fused,truth,3);
+  const out=summarizeAerialEvaluation(e);
+  expect(out.samples).toBe(2);expect(out.seconds).toBe(4);
+  expect(out.baselinePositionRmseM).toBeCloseTo(Math.sqrt(13));expect(out.fusedPositionRmseM).toBeCloseTo(Math.sqrt(13)/2);
+  expect(out.baselineVelocityRmseMps).toBeCloseTo(Math.sqrt(52));expect(out.fusedVelocityRmseMps).toBeCloseTo(Math.sqrt(13));
  });
 });
