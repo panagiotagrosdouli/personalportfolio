@@ -1,7 +1,27 @@
 import {describe,expect,it} from "vitest";
 import * as THREE from "three";
-import {decodeLinearDepth,detectVisitorMarker} from "../lib/simulatedDepth";
+import {decodeLinearDepth,detectVisitorMarker,renderLinearDepthAsync} from "../lib/simulatedDepth";
 describe("linear depth and pixel-domain visitor marker",()=>{
+ it("restores render state before an asynchronous depth read completes",async()=>{
+  const scene=new THREE.Scene(),camera=new THREE.PerspectiveCamera(60,1,1,11);
+  const target=new THREE.WebGLRenderTarget(1,1),material=new THREE.ShaderMaterial({uniforms:{clipNear:{value:0},clipFar:{value:0}}});
+  const originalMaterial=new THREE.MeshBasicMaterial(),background=new THREE.Color("white");
+  scene.overrideMaterial=originalMaterial;scene.background=background;
+  let active:THREE.WebGLRenderTarget|null=null,complete=()=>{};
+  const pending=new Promise<void>(resolve=>{complete=()=>resolve();});
+  const renderer={
+   getRenderTarget:()=>active,setRenderTarget:(next:typeof active)=>{active=next;},
+   getClearColor:(color:THREE.Color)=>color,getClearAlpha:()=>1,setClearColor:()=>{},clear:()=>{},render:()=>{},
+   readRenderTargetPixelsAsync:()=>pending,
+  } as unknown as THREE.WebGLRenderer;
+  const packed=new Uint8Array([0,1,0,255]),output=new Float32Array(1);
+  const depth=renderLinearDepthAsync(renderer,scene,camera,target,material,packed,output);
+  expect(active).toBeNull();expect(scene.overrideMaterial).toBe(originalMaterial);expect(scene.background).toBe(background);
+  camera.near=2;
+  complete();
+  expect(await depth).toBe(output);
+  expect(output[0]).toBe(1);
+ });
  it("reuses a caller-provided typed array without narrowing the backing buffer type",()=>{
   const output:Float32Array=new Float32Array(2);
   expect(decodeLinearDepth(new Uint8Array([0,1,0,255,255,255,0,255]),1,11,output)).toBe(output);
