@@ -1,0 +1,83 @@
+import {followKnownPath,planFrontier,planKnownPath,type FrontierPlan,type Goal} from "./slamNavigation";
+import type {DriveCommand,Pose} from "./portfolioSlam";
+
+export const EXPLORATION_SECONDS=36;
+export const RETURN_SECONDS=30;
+export type ReturnOutcome="returned"|"return-unreachable"|"return-timeout"|"return-stalled";
+export type GroundMissionPhase="explore"|"return"|"hold";
+export type GroundMissionEvidence={phase:GroundMissionPhase;explorationEnd:"budget"|"no-eligible-frontier"|null;returnOutcome:ReturnOutcome|null;frontiersReached:number;frontiersRejected:number;home:Goal;homeErrorUnits:number;elapsedSeconds:number};
+const stop:DriveCommand={speed:0,turn:0};
+const distance=(a:Goal,b:Goal)=>Math.hypot(a.x-b.x,a.y-b.y);
+
+/** Independent mission controller. Consumes the estimated pose, observed map and
+ * bumper counter only. Time limits are simulated seconds, not frame counts.
+ * The recorded initial estimate is the home goal, never a truth pose. */
+export class AutonomousGroundMission {
+  phase:GroundMissionPhase="explore";
+  frontier:FrontierPlan|undefined;
+  returnPath:Goal[]=[];
+  readonly home:Goal;
+  private excluded:Goal[]=[];
+  private lastPlan=-Infinity;
+  private progressTime:number;
+  private progressPose:Goal;
+  private lastContact:number;
+  private returnStart=0;
+  private explorationEnd:GroundMissionEvidence["explorationEnd"]=null;
+  private returnOutcome:ReturnOutcome|null=null;
+  private reached=0;
+  private rejected=0;
+  constructor(readonly startTime:number,pose:Goal,contacts:number){
+    this.home={x:pose.x,y:pose.y};this.progressPose={...this.home};this.progressTime=startTime;this.lastContact=contacts;
+  }
+  get terminal(){return this.phase==="hold";}
+  get activeGoal(){return this.phase==="return"?this.home:this.frontier?.goal;}
+  get activePath(){return this.phase==="return"?this.returnPath:this.frontier?.path??[];}
+  evidence(time:number,pose:Goal):GroundMissionEvidence{
+    return {phase:this.phase,explorationEnd:this.explorationEnd,returnOutcome:this.returnOutcome,frontiersReached:this.reached,frontiersRejected:this.rejected,home:{...this.home},homeErrorUnits:distance(pose,this.home),elapsedSeconds:Math.max(0,time-this.startTime)};
+  }
+  private beginReturn(time:number,pose:Goal,reason:NonNullable<GroundMissionEvidence["explorationEnd"]>){
+    this.phase="return";this.explorationEnd=reason;this.returnStart=time;this.frontier=undefined;this.lastPlan=-Infinity;this.progressTime=time;this.progressPose={...pose};
+  }
+  private hold(reason:ReturnOutcome):DriveCommand{
+    this.phase="hold";this.returnOutcome=reason;this.returnPath=[];return stop;
+  }
+  update(time:number,map:Float32Array,pose:Pose,contacts:number):DriveCommand{
+    if(this.terminal)return stop;
+    const contact=contacts>this.lastContact;this.lastContact=contacts;
+    if(distance(pose,this.progressPose)>=5){this.progressPose={...pose};this.progressTime=time;}
+    const stalled=time-this.progressTime>=6;
+    if(this.phase==="explore"){
+      if(time-this.startTime>=EXPLORATION_SECONDS)this.beginReturn(time,pose,"budget");
+      else{
+        const reached=!!this.frontier&&distance(pose,this.frontier.goal)<8;
+        if(this.frontier&&(reached||contact||stalled)){
+          this.excluded.push(this.frontier.goal);this.frontier=undefined;
+          if(reached)this.reached++;else this.rejected++;
+          this.lastPlan=-Infinity;this.progressTime=time;this.progressPose={...pose};
+        }
+        if(time-this.lastPlan>=1){
+          this.lastPlan=time;
+          if(this.frontier){
+            const path=planKnownPath(map,pose,this.frontier.goal);
+            if(path.length)this.frontier={...this.frontier,path};
+            else{this.excluded.push(this.frontier.goal);this.frontier=undefined;this.rejected++;}
+          }
+          this.frontier??=planFrontier(map,pose,this.excluded);
+          if(!this.frontier)this.beginReturn(time,pose,"no-eligible-frontier");
+        }
+        if(this.phase==="explore")return this.frontier?followKnownPath(pose,this.frontier.path):stop;
+      }
+    }
+    // Return is independently bounded. No path means a visible hold, not a
+    // blind drive towards the origin or a fabricated successful mission.
+    if(distance(pose,this.home)<3)return this.hold("returned");
+    if(time-this.returnStart>=RETURN_SECONDS)return this.hold("return-timeout");
+    if(time-this.progressTime>=6)return this.hold("return-stalled");
+    if(time-this.lastPlan>=1||contact){
+      this.lastPlan=time;this.returnPath=planKnownPath(map,pose,this.home);
+      if(!this.returnPath.length)return this.hold("return-unreachable");
+    }
+    return followKnownPath(pose,this.returnPath);
+  }
+}
