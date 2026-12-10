@@ -31,10 +31,8 @@ export default function ResearchPage() {
           <p className="mt-4 max-w-3xl text-sm leading-7 text-[var(--clean-muted)]">IMPTC dataset · Pedestrians, cyclists, scooters and motorcycles · Context-aware trajectory forecasting.</p>
           <p className="mt-4 max-w-3xl text-sm leading-7 text-[var(--clean-muted)]">{publicThesisSummary.technicalContribution}</p>
           <figure className="pg-research-figure"><Image src={base+"/datasets/imptc/sample_01_overview.jpg"} alt="Smart-intersection dataset sample used in the diploma thesis" width={960} height={540} sizes="(max-width:760px) 90vw, 680px" /><figcaption>IMPTC dataset sample · Research context, not a model prediction or a performance result.</figcaption></figure>
-          <Link className="clean-link mt-5 inline-block" href="/projects/diploma-thesis">Thesis details ↗</Link>
-        </section>
-        <section className="clean-section" aria-labelledby="method-heading">
-          <p className="clean-label">COMPLETED THESIS / METHODOLOGY</p><h2 id="method-heading" className="font-serif text-3xl font-semibold">From observations to a forecast</h2>
+          <div className="mt-8" aria-labelledby="method-heading">
+          <p className="clean-label">COMPLETED THESIS / METHODOLOGY</p><h3 id="method-heading" className="font-serif text-2xl font-semibold">From observations to a forecast</h3>
           <ol className="pg-engineering-sequence pg-thesis-pipeline">
             <li><span>INPUTS</span><strong>Observed motion &amp; context</strong><p>Trajectory history, velocity, distance, signal state and spatial grids.</p></li>
             <li><span>MODELLING</span><strong>Comparative architectures</strong><p>Recurrent, attention-based, graph-based, state-space and probabilistic models.</p></li>
@@ -42,8 +40,10 @@ export default function ResearchPage() {
             <li><span>EVALUATION</span><strong>Forecast quality</strong><p>Average and final displacement error; likelihood for probabilistic forecasts.</p></li>
           </ol>
           <p className="pg-engineering-scope">Conceptual overview of the thesis methodology, not a claim that every model uses identical inputs or produces probabilistic outputs.</p>
+          </div>
+          <div className="mt-8" aria-labelledby="experiments-heading"><p className="clean-label">COMPLETED THESIS / EXPERIMENTAL DESIGN</p><h3 id="experiments-heading" className="font-serif text-2xl font-semibold">What was investigated</h3><ul className="pg-thesis-experiments">{publicThesisSummary.experiments.map(item=><li key={item}>{item}</li>)}</ul><p className="pg-engineering-scope">Detailed experimental results are intentionally not displayed in this public overview.</p></div>
+          <Link className="clean-link mt-5 inline-block" href="/projects/diploma-thesis">Thesis details ↗</Link>
         </section>
-        <section className="clean-section" aria-labelledby="experiments-heading"><p className="clean-label">COMPLETED THESIS / EXPERIMENTAL DESIGN</p><h2 id="experiments-heading" className="font-serif text-3xl font-semibold">What was investigated</h2><ul className="pg-thesis-experiments">{publicThesisSummary.experiments.map(item=><li key={item}>{item}</li>)}</ul><p className="pg-engineering-scope">Detailed experimental results are intentionally not displayed in this public overview.</p></section>
         <section className="clean-section" aria-labelledby="directions-heading"><p className="clean-label">PROPOSED DIRECTIONS</p><h2 id="directions-heading" className="font-serif text-3xl font-semibold">Research interests</h2><p className="mt-4 max-w-3xl text-sm leading-7 text-[var(--clean-muted)]">These are proposed research directions, distinct from my completed diploma thesis and industry experience.</p><div className="practice-grid mt-6"><article><h3>Localization &amp; sensor fusion</h3><p>How can visual, inertial and range observations support robust state estimation under partial observability?</p></article><article><h3>Risk-aware planning</h3><p>How can predictive uncertainty inform safe motion decisions around vulnerable road users?</p></article><article><h3>Cooperative autonomy</h3><p>How can aerial and ground platforms exchange useful mapping information without treating uncertain observations as ground truth?</p></article></div></section>
       </article>
       <Footer />
