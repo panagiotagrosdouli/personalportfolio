@@ -22,7 +22,7 @@ export function createLinearDepthMaterial(){
    gl_FragColor=vec4(floor(code/256.0)/255.0,mod(code,256.0)/255.0,0.0,1.0);
  }`,toneMapped:false,blending:THREE.NoBlending,side:THREE.DoubleSide});
 }
-export function decodeLinearDepth(rgba:Uint8Array,near:number,far:number,output=new Float32Array(rgba.length/4)){
+export function decodeLinearDepth(rgba:Uint8Array,near:number,far:number,output:Float32Array=new Float32Array(rgba.length/4)){
  for(let k=0;k<output.length;k++){
   const code=rgba[k*4]*256+rgba[k*4+1];
   output[k]=code?near+(code-1)/65534*(far-near):NaN;

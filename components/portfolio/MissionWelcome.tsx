@@ -10,6 +10,6 @@ export function MissionWelcome(){
        <circle cx="32" cy="41" r="4" stroke="var(--teal)"/><path d="M27 49h10"/>
      </g>
    </svg>
-   <div><p className="clean-label">PERCEIVE · PREDICT · ACT</p><p className={styles.message}>From aerial perception to ground mapping and autonomous motion.</p><p className={styles.caption}>One cooperative robotics mission. A simulation of the research questions I want to pursue.</p></div>
+   <div><p className="clean-label">PERCEIVE · PREDICT · ACT</p><p className={styles.message}>UAV → UGV → Humanoid</p><p className={styles.caption}>Interactive robotics simulation.</p></div>
  </div>;
 }
