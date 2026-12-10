@@ -210,7 +210,8 @@ export function RobotIntro({initialMode="flight"}:{initialMode?:"flight"|"slam"|
 
     const scenario=scenarioRef.current;
     const robust=cooperativeRef.current||scenario.id==="low-traction";
-    let sim=createCourtyardSimulation(scenario.seed,scenario.rangeSigmaUnits,true,aerialPriorRef.current,scenario.friction,{robust});
+    const pedestrianPolicy=cooperativeRef.current?"uncertainty-cv" as const:undefined;
+    let sim=createCourtyardSimulation(scenario.seed,scenario.rangeSigmaUnits,true,aerialPriorRef.current,scenario.friction,{robust,pedestrianPolicy});
     const map=sim.map;
     const pressed = keys.current;
     const cameraCanvas = document.createElement("canvas");
@@ -253,7 +254,7 @@ export function RobotIntro({initialMode="flight"}:{initialMode?:"flight"|"slam"|
       worker.terminate();worker=undefined;workerReady=false;
       if(pending){accumulator+=pending.steps*SLAM_DT;pending=undefined;}
       // Restore the exact deterministic state for short/normal sessions.
-      const restored=createCourtyardSimulation(scenario.seed,scenario.rangeSigmaUnits,true,aerialPriorRef.current,scenario.friction,{robust});
+      const restored=createCourtyardSimulation(scenario.seed,scenario.rangeSigmaUnits,true,aerialPriorRef.current,scenario.friction,{robust,pedestrianPolicy});
       if(replayable)for(const batch of batches)for(let i=0;i<batch.steps;i++)advanceCourtyardSimulation(restored,batch.command);
       map.set(restored.map);restored.map=map;sim=restored;
       if(!replayable){setGoalStatus("Worker unavailable · mapping restarted on main thread");independent=undefined;autoExploration=undefined;autoMessage="";lastPlan=-Infinity;lastTelemetry=-1;}
@@ -277,7 +278,7 @@ export function RobotIntro({initialMode="flight"}:{initialMode?:"flight"|"slam"|
         };
         worker.onerror=event=>{event.preventDefault();if(worker===sessionWorker)fallbackWorker();};
         worker.onmessageerror=()=>{if(worker===sessionWorker)fallbackWorker();};
-        const request:SlamWorkerRequest={type:"init",prior:aerialPriorRef.current,scenario,robust};
+        const request:SlamWorkerRequest={type:"init",prior:aerialPriorRef.current,scenario,robust,pedestrianPolicy};
         worker.postMessage(request);
       }catch{fallbackWorker();}
     }
@@ -353,7 +354,8 @@ export function RobotIntro({initialMode="flight"}:{initialMode?:"flight"|"slam"|
       if(independent){
         const e=independent.evidence(sim.time,sim.odometry);
         const message=e.phase==="explore"?`Independent exploration · ${independent.frontier?.informationGain??0} nearby unknown cells · ${e.frontiersReached} reached`:e.phase==="return"?"Returning to initial estimated pose through observed free space":`Holding · ${e.returnOutcome} · estimated home error ${(e.homeErrorUnits*SCENE_SCALE).toFixed(2)} m`;
-        if(message!==autoMessage){autoMessage=message;setGoalStatus(message);}
+        const prediction=sim.pedestrian?` · Pedestrian ${sim.pedestrian.action} · ${sim.pedestrian.observations} observations`:"";
+        if(message+prediction!==autoMessage){autoMessage=message+prediction;setGoalStatus(autoMessage);}
       }
       const autonomous=!explorationRef.current&&!manualRef.current&&!engineeringRef.current&&!goal;
       if(autonomous&&!autoExploration&&courtyardRouteComplete(sim))autoExploration=new BoundedExploration(sim.time,sim.odometry,sim.blockedSteps);
@@ -456,6 +458,13 @@ export function RobotIntro({initialMode="flight"}:{initialMode?:"flight"|"slam"|
        const activeGoal=independent?.activeGoal??displayedFrontier?.goal??goal,activePath=independent?.activePath??displayedFrontier?.path??planned;
       if(activeGoal){
         context.save();context.strokeStyle="#f3b77b";context.lineWidth=2;context.setLineDash([5,4]);context.beginPath();context.moveTo(sim.odometry.x,sim.odometry.y);activePath?.forEach(p=>context.lineTo(p.x,p.y));context.stroke();context.setLineDash([]);context.beginPath();context.arc(activeGoal.x,activeGoal.y,9,0,Math.PI*2);context.stroke();context.restore();
+      }
+      // Actual observed target history and its forecast in the estimated map frame.
+      if(sim.pedestrian?.forecast){
+        const f=sim.pedestrian.forecast;context.save();context.strokeStyle="#f2a4c7";context.fillStyle="rgba(242,164,199,.09)";context.lineWidth=1.5;context.setLineDash([4,3]);context.beginPath();
+        f.points.forEach((p,i)=>i?context.lineTo(p.x/SCENE_SCALE,p.y/SCENE_SCALE):context.moveTo(p.x/SCENE_SCALE,p.y/SCENE_SCALE));context.stroke();context.setLineDash([]);
+        f.points.forEach((p,i)=>{if(i%2!==0)return;const r=Math.min(3,f.radii[i])/SCENE_SCALE;context.beginPath();context.arc(p.x/SCENE_SCALE,p.y/SCENE_SCALE,Math.max(3,r),0,Math.PI*2);context.fill();context.stroke();});
+        context.restore();
       }
       // Keep diagnostic trajectories distinct from occupancy probabilities.
       if(engineeringRef.current){
