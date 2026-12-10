@@ -932,3 +932,27 @@ body:has(.pg-intro-overlay) .pg-skip-link{visibility:hidden}
 .pg-map-key--prior{width:9px;height:9px;border-radius:1px;background:#594e73;border:1px solid #b2a1ce}
 .pg-creative-purpose{font-size:13px;line-height:1.55;color:var(--clean-muted);margin:0 0 4px}
 .clean-portfolio .creative-grid .research-card-body{padding:clamp(14px,2vw,22px)}
+
+/* Frozen SLAM evidence in the closing portrait, separate from the gait frame. */
+.pg-finale-map{position:absolute;right:clamp(16px,4vw,48px);top:clamp(12px,3vh,28px);width:min(27vw,250px);margin:0;padding:8px;background:#101b22eb;border:1px solid #6f91968c;border-radius:4px;color:#e3ecec;z-index:2;pointer-events:none}
+.pg-finale-map canvas{width:100%;height:auto;display:block;image-rendering:pixelated}
+.pg-finale-map figcaption{font-size:10px;line-height:1.35;margin-top:5px}
+.pg-finale-caption .pg-finale-decision{font-size:12px;line-height:1.4;color:#f5d399;margin:3px 0}
+@media(max-width:600px){.pg-finale-map{right:10px;top:8px;width:min(34vw,145px);padding:4px}.pg-finale-map figcaption{font-size:9px}.pg-finale-caption .pg-finale-decision{font-size:11px}}
+
+/* Research-first presentation; all immersive content remains opt-in. */
+.pg-research-lead{max-width:65ch;color:var(--clean-muted);font-size:clamp(15px,1.7vw,19px);line-height:1.55;margin-top:12px}
+.pg-research-context{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,.9fr);gap:clamp(16px,3vw,32px);align-items:start;margin-block:24px}
+.pg-research-context figure{margin:0;min-width:0}.pg-research-context .pg-research-figure img{aspect-ratio:16/10;object-fit:contain;background:var(--pg-diagram-bg)}
+.pg-forecast-figure{--pg-diagram-bg:#f5f8fa;--pg-prediction:#94602d}.pg-research-context{--pg-diagram-bg:#f5f8fa}
+[data-theme="dark"] .pg-research-context,[data-theme="dark"] .pg-forecast-figure{--pg-diagram-bg:#14242d;--pg-prediction:#eac18a}
+.pg-forecast-figure svg{width:100%;height:auto;display:block}.pg-forecast-figure figcaption,.pg-research-context figcaption{font-size:11px;line-height:1.5;color:var(--clean-muted);margin-top:7px}.pg-forecast-key{display:inline-flex;align-items:center;margin-right:12px;gap:5px}.pg-forecast-key::before{content:"";width:16px;border-top:2px solid var(--teal)}.pg-forecast-key--future::before{border-top:2px dashed var(--pg-prediction)}
+.pg-metric-definitions{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px;margin:20px 0}.pg-metric-definitions div{border-top:1px solid var(--world-border);padding-top:10px}.pg-metric-definitions dt{font-size:13px;font-weight:650;color:var(--ink)}.pg-metric-definitions dd{font-size:12px;line-height:1.55;color:var(--clean-muted);margin:5px 0 0}
+.pg-finale-map figcaption span{display:block;color:#b8c9cd;margin-top:3px}
+.clean-portfolio.pg-signature-home .pg-hero-copy #world-replay{background:var(--mode-button);color:var(--mode-button-ink);border-color:var(--mode-button)}
+@media(max-width:680px){.pg-research-context{grid-template-columns:1fr}.pg-metric-definitions{grid-template-columns:1fr;gap:8px}.pg-finale-map figcaption span{font-size:8px}}
+
+/* A short first-person research statement, with the factual record immediately below. */
+.pg-personal-thesis{max-width:38ch;color:var(--ink);font-size:clamp(17px,2.1vw,23px);font-weight:550;line-height:1.45;letter-spacing:-.018em;margin:12px 0 8px}
+.pg-finale-caption .pg-finale-vision{font-size:12px;font-weight:550;line-height:1.4;color:#edf2f2;margin:3px 0}
+@media(max-width:600px){.pg-personal-thesis{font-size:18px}.pg-finale-caption .pg-finale-vision{font-size:10px}}

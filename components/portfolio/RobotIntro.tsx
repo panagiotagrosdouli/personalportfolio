@@ -9,6 +9,7 @@ import {uncertaintyEllipse} from "@/lib/slamFusion";
 import type {SimulationBatch,SlamWorkerRequest,SlamWorkerResponse} from "@/lib/slamWorkerProtocol";
 import {CINEMATIC_PREVIEW_TIME_SCALE,simulationElapsed,acceptSimulationDemand,completedMapHoldElapsed,SLAM_COMPLETION_HOLD_SECONDS} from "@/lib/experienceTiming";
 import {drawCampusSurvey,surveyReplayScan} from "@/lib/campusSurvey";
+import {selectHumanoidCorridor,drawHumanoidHandoff,type HumanoidHandoff} from "@/lib/humanoidHandoff";
 
 const CampusFlight = dynamic(() => import("./CampusFlight").then(module => module.CampusFlight), { ssr: false });
 
@@ -38,6 +39,9 @@ export function RobotIntro({initialMode="flight"}:{initialMode?:"flight"|"slam"|
   const [graphicsUnavailable,setGraphicsUnavailable]=useState(false);
   const [run, setRun] = useState(0);
   const [stage, setStage] = useState(0);
+  const [finaleEvidence,setFinaleEvidence]=useState<{map:Float32Array;decision:HumanoidHandoff}|undefined>(undefined);
+  const finaleMap=useRef<HTMLCanvasElement>(null);
+  useEffect(()=>{const ctx=finaleMap.current?.getContext("2d");if(stage===3&&ctx&&finaleEvidence)drawHumanoidHandoff(ctx,finaleEvidence.map,finaleEvidence.decision);},[stage,finaleEvidence]);
   const [manual, setManual] = useState(false);
   const explorationRef=useRef(false);
   const [exploring,setExploring]=useState(false);
@@ -267,7 +271,11 @@ export function RobotIntro({initialMode="flight"}:{initialMode?:"flight"|"slam"|
     document.addEventListener("visibilitychange",visibilityChanged);
 
     let paintedSteps=-1,paintedEngineering=false,paintedGoal:unknown=undefined,paintedStage=-1,paintedComplete=false,completionElapsed=0;
-    const presentFinale=()=>{setStage(3);worker?.terminate();worker=undefined;};
+    const presentFinale=()=>{
+      const frozen=map.slice();
+      setFinaleEvidence({map:frozen,decision:selectHumanoidCorridor(frozen,sim.odometry)});
+      setStage(3);worker?.terminate();worker=undefined;
+    };
     const draw = (now: number) => {
       if (document.hidden) { lastFrame = 0; animationFrame = requestAnimationFrame(draw); return; }
 
@@ -540,6 +548,7 @@ export function RobotIntro({initialMode="flight"}:{initialMode?:"flight"|"slam"|
       enabled={flight || active}
       intro={flight}
       timeScale={automatic?CINEMATIC_PREVIEW_TIME_SCALE:1}
+      finaleDecision={stage===3?finaleEvidence?.decision.status:undefined}
       onComplete={(prior,evidence) => {
         if (!flightPending.current) return;
         setCampusEvidence(evidence);
@@ -553,7 +562,7 @@ export function RobotIntro({initialMode="flight"}:{initialMode?:"flight"|"slam"|
       onSkip={finish}
       onUnavailable={()=>setGraphicsUnavailable(true)}
     />}
-    {active && <div className="pg-intro-overlay" data-presentation={automatic&&!engineering?"preview":"research"} data-stage={stage} data-campus-survey={mappedSurvey?"osm-468190902":"unavailable"} data-mapping-source={mappingSource} data-local-registration={campusEvidence?.localRegistration?.kind??"unavailable"} data-aerial-prior-cells={aerialPriorCells} data-map-completed={completing} data-waypoint={stats.waypoint} data-sim-time={stats.simTime.toFixed(2)} data-wall-time={runtime.wallTime.toFixed(2)} data-real-time-factor={runtime.realTimeFactor.toFixed(2)} data-blocked-steps={stats.blocked} data-route-complete={stats.routeComplete} data-exploration={exploring} data-slam-backend={runtime.backend} data-preview-complete={automatic&&stage===3&&stats.routeComplete} role="dialog" aria-labelledby="beyond-map-title" aria-modal="true">
+    {active && <div className="pg-intro-overlay" data-presentation={automatic&&!engineering?"preview":"research"} data-stage={stage} data-campus-survey={mappedSurvey?"osm-468190902":"unavailable"} data-mapping-source={mappingSource} data-local-registration={campusEvidence?.localRegistration?.kind??"unavailable"} data-aerial-prior-cells={aerialPriorCells} data-map-completed={completing} data-finale-decision={stage===3?finaleEvidence?.decision.status:undefined} data-finale-distance={stage===3?finaleEvidence?.decision.distanceM:undefined} data-finale-clearance={stage===3?finaleEvidence?.decision.clearanceM:undefined} data-finale-known-cells={stage===3?finaleEvidence?.decision.knownCells:undefined} data-waypoint={stats.waypoint} data-sim-time={stats.simTime.toFixed(2)} data-wall-time={runtime.wallTime.toFixed(2)} data-real-time-factor={runtime.realTimeFactor.toFixed(2)} data-blocked-steps={stats.blocked} data-route-complete={stats.routeComplete} data-exploration={exploring} data-slam-backend={runtime.backend} data-preview-complete={automatic&&stage===3&&stats.routeComplete} role="dialog" aria-labelledby="beyond-map-title" aria-modal="true">
       <div className="pg-intro-top">
         <div className="pg-chapter-heading"><span className="pg-chapter-kicker">{stage===3?"03 / 03 · WELCOME":"02 / 03 · LOCALIZATION & MAPPING"}</span><h2 id="beyond-map-title">{stage===3?"Welcome":mappedSurvey?"Mapping the DUTH campus":"Mapping the unseen"}</h2></div>
         {stage!==3&&<button ref={slamExit} type="button" className="pg-experience-exit" onClick={finish}>Exit SLAM · Continue to portfolio</button>}
@@ -575,7 +584,8 @@ export function RobotIntro({initialMode="flight"}:{initialMode?:"flight"|"slam"|
         <div className="pg-intro-scan-label" role="status"><i />{completing?"Local map completed":phases[stage]}</div>
         {stage!==3&&<p className="pg-slam-view-legend">{graphicsUnavailable?"2D mapping remains available. ":""}<span><i className="pg-map-key pg-map-key--unknown"/>Unknown</span>{aerialPriorCells>0&&<span><i className="pg-map-key pg-map-key--prior"/>Weak aerial prior</span>}<span><i className="pg-map-key pg-map-key--free"/>Observed free</span><span><i className="pg-map-key pg-map-key--occupied"/>Occupied</span><span><i className="pg-map-key pg-map-key--path"/>Estimated path</span><span><i className="pg-map-key pg-map-key--pose"/>Estimated pose</span><span><i className="pg-map-key pg-map-key--hit"/>LiDAR hit</span></p>}
         {stage===3&&<div className="pg-humanoid-finale">
-          <div className="pg-finale-caption"><strong>Panagiota Grosdouli</strong><span>Electrical &amp; Computer Engineer · Integrated MEng, DUTH</span><p className="pg-finale-direction">{missionExplanation.direction}</p><button ref={finaleEnter} type="button" onClick={finish}>Continue now ↗</button></div>
+          {finaleEvidence&&<figure className="pg-finale-map" aria-label="Frozen local occupancy map and candidate motion corridor"><canvas ref={finaleMap} width={NX} height={NY} aria-label="Completed local occupancy map"/><figcaption>{finaleEvidence.decision.status==="candidate"?"Selected 0.54 m approach · estimated free corridor":"No observed free corridor · hold"}<span>{stats.scans} ground scans · {stats.cells} observed cells</span><span>{finaleEvidence.decision.status==="candidate"?`${finaleEvidence.decision.knownCells} corridor cells checked`:"Unknown or insufficient free space"}</span></figcaption></figure>}
+          <div className="pg-finale-caption"><strong>Panagiota Grosdouli</strong><span>Electrical &amp; Computer Engineer · Integrated MEng, DUTH</span><p className="pg-finale-decision">{finaleEvidence?.decision.status==="candidate"?"Map → motion: observed free corridor selected. LIPM / inverse kinematics approach.":"Map → decision: no verified free corridor. Stationary greeting."}</p><p className="pg-finale-direction">The frozen map supplies the decision; the humanoid demonstrates the gait in a separate schematic frame.</p><p className="pg-finale-vision">{missionExplanation.direction}</p><button ref={finaleEnter} type="button" onClick={finish}>Continue now ↗</button></div>
         </div>}
       </div>
       {stage!==3&&<div className="pg-intro-bottom">

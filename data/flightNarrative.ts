@@ -46,6 +46,6 @@ export const missionExplanation = {
   retainedOnly: "The aerial survey is retained for comparison. No local prior is available; the ground robot builds its map from its own simulated observations.",
   independent: "No aerial prior is available. The ground robot independently estimates its pose and maps the local environment using simulated sensors.",
   complete: "Local mapping is complete. Perception, localization and mapping are foundations for safer autonomous navigation.",
-  direction: "My interests connect robotic perception, localization and motion prediction with safer autonomous decision-making.",
+  direction: "I want to explore how perception and prediction can inform safer autonomous decisions.",
   scope: "Illustrative simulation: the local geometry and registration are schematic, not hardware-validated research or a survey-grade campus map."
 } as const;

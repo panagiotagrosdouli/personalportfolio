@@ -378,8 +378,13 @@ def main() -> int:
             try:
                 controls.goto(origin + "/", wait_until="domcontentloaded", timeout=25000)
                 controls.wait_for_function("() => document.documentElement.dataset.cinematicIntroReady === 'true'", timeout=10000)
-                controls.wait_for_function("() => document.documentElement.dataset.cinematicAutoStarted === 'true'", timeout=10000)
-                # First visit launches the accelerated tour without a click.
+                controls.get_by_role("heading",name="Panagiota Grosdouli",exact=True).wait_for(state="visible")
+                if controls.locator(".pg-opening-cover,.pg-campus-render,.pg-intro-overlay").count():
+                    failures.append("professional mode: unsolicited first-visit simulation")
+                if not controls.get_by_role("link",name="Download CV (PDF)",exact=False).first.is_visible():
+                    failures.append("professional mode: initial CV action unavailable")
+                controls.locator("#world-replay").click(timeout=20000)
+                # The explicit first launch uses the accelerated tour.
                 controls.locator(".pg-campus-flight .pg-flight-skip").wait_for(state="visible", timeout=25000)
                 controls.wait_for_function("() => document.querySelector('.pg-campus-render')?.dataset.simulationTimeScale === '3'", timeout=25000)
                 controls.locator(".pg-campus-flight .pg-campus-caption p").wait_for(state="visible", timeout=10000)
@@ -535,6 +540,7 @@ def main() -> int:
                 if (d.storyStage === '3' && d.icubReady === 'true' &&
                     d.cameraSubject === 'humanoid' && d.humanoidGreeting === 'true' &&
                     visible(title) && title.textContent.trim() === '03 / 03 · WELCOME') save('humanoid');
+                if(d.storyScene==="humanoid"&&d.humanoidGreetingComplete==="true") save("humanoid-complete");
               };
               // Capture after actual WebGL frames, not every attribute write.
               // Installed before hydration, including for an explicit first launch.
@@ -682,6 +688,15 @@ def main() -> int:
                     failures.append(f"cinematic [humanoid] initial portrait not clearly and fully framed: {height_pct:.1f}%")
                 performance["research_tour_wall_seconds_including_interactions"] = float(elapsed)
                 final = evidence["humanoid"]
+                decision=final.get("finaleDecision")
+                if decision not in ("candidate","hold") or final.get("humanoidMotionDecision")!=decision:
+                    failures.append(f"cinematic [finale] humanoid did not use frozen-map decision: {decision}")
+                if decision=="candidate" and (abs(float(final.get("finaleDistance","0"))-.54)>1e-6 or float(final.get("finaleClearance","0"))<.42 or int(final.get("finaleKnownCells","0"))<=0):
+                    failures.append("cinematic [finale] candidate lacks metric observed-cell support")
+                if decision=="hold" and float(final.get("finaleDistance","0"))!=0:
+                    failures.append("cinematic [finale] hold must not authorize approach")
+                performance["humanoid_map_decision"]=decision
+                performance["humanoid_map_known_cells"]=int(final.get("finaleKnownCells","0"))
                 visibility=evidence.get("slamVisibility",{})
                 performance["slam_rendered_visibility"]=visibility
                 if visibility.get("frames",0)<10:
@@ -827,6 +842,11 @@ def main() -> int:
                 # The welcome must close itself only after a completed approach and wave.
                 cinematic.wait_for_function("() => document.documentElement.dataset.welcomeHandoff === 'greeting-complete'", timeout=45000)
                 cinematic.wait_for_function("() => !document.querySelector('.pg-campus-render,.pg-intro-overlay')", timeout=30000)
+                final_motion=cinematic.evaluate("window.__auditScenes['humanoid-complete'] || {}")
+                displacement=float(final_motion.get("humanoidApproachDisplacementM","-1"))
+                performance["humanoid_actual_approach_m"]=displacement
+                if not final_motion or final_motion.get("humanoidMotionDecision")!=decision or (decision=="candidate" and abs(displacement-.54)>.015) or (decision=="hold" and abs(displacement)>.015):
+                    failures.append(f"cinematic [finale] actual root displacement disagrees with map decision: {decision}, {displacement}")
                 if not cinematic.get_by_role("heading", name="Panagiota Grosdouli").is_visible():
                     failures.append("cinematic [handoff] professional name missing after automatic welcome")
                 if not cinematic.locator(".pg-profile-portrait img").is_visible():
@@ -888,7 +908,9 @@ def main() -> int:
             })();""")
             try:
                 preview_page.goto(origin + "/", wait_until="domcontentloaded", timeout=25000)
-                preview_page.wait_for_function("() => document.documentElement.dataset.cinematicAutoStarted === 'true'", timeout=15000)
+                preview_page.wait_for_function("() => document.documentElement.dataset.cinematicIntroReady === 'true'", timeout=15000)
+                preview_page.get_by_role("heading",name="Panagiota Grosdouli",exact=True).wait_for(state="visible")
+                preview_page.locator("#world-replay").click(timeout=20000)
                 preview_page.wait_for_function("() => document.documentElement.dataset.welcomeHandoff === 'greeting-complete'", timeout=600000)
                 preview_page.wait_for_function("() => !document.querySelector('.pg-campus-render,.pg-intro-overlay')", timeout=30000)
                 preview_evidence = preview_page.evaluate("window.__previewAudit")
@@ -930,12 +952,11 @@ def main() -> int:
                 page.on("pageerror", lambda exc: page_errors.append(str(exc)))
                 try:
                     page.goto(origin + "/", wait_until="domcontentloaded", timeout=25000)
-                    if name == "mobile":
-                        page.wait_for_function("() => document.documentElement.dataset.cinematicIntroReady === 'true'", timeout=10000)
-                        if page.locator(".pg-opening-cover,.pg-campus-flight,.pg-campus-render,.pg-intro-overlay").count():
-                            failures.append("mobile first visit: unexpected automatic WebGL launch")
-                        if not page.get_by_role("link", name="Download CV (PDF)", exact=False).first.is_visible():
-                            failures.append("mobile first visit: CV action is not directly accessible")
+                    page.wait_for_function("() => document.documentElement.dataset.cinematicIntroReady === 'true'", timeout=10000)
+                    if page.locator(".pg-opening-cover,.pg-campus-flight,.pg-campus-render,.pg-intro-overlay").count():
+                        failures.append(f"{name} first visit: unexpected automatic WebGL launch")
+                    if not page.get_by_role("link", name="Download CV (PDF)", exact=False).first.is_visible():
+                        failures.append(f"{name} first visit: CV action is not directly accessible")
                     dismiss_initial_intro(page)
                     page.get_by_role("heading", name="Panagiota Grosdouli").wait_for(state="visible")
                     page.locator(".pg-profile-portrait img").wait_for(state="visible")
@@ -1001,7 +1022,8 @@ def main() -> int:
             """)
             try:
                 fallback.goto(origin + "/", wait_until="domcontentloaded", timeout=25000)
-                fallback.wait_for_function("() => document.documentElement.dataset.cinematicAutoStarted === 'true'", timeout=15000)
+                fallback.wait_for_function("() => document.documentElement.dataset.cinematicIntroReady === 'true'", timeout=15000)
+                fallback.locator("#world-replay").click(timeout=20000)
                 fallback.get_by_role("heading", name="Mapping the unseen").wait_for(state="visible", timeout=25000)
                 fallback.get_by_role("status").filter(has_text="3D rendering is unavailable").wait_for(state="visible",timeout=10000)
                 fallback.locator(".pg-live-map canvas").wait_for(state="visible")
