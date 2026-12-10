@@ -11,12 +11,23 @@ export function minimumJerkProgress(elapsed:number,duration:number){
  const d=Math.max(1e-6,duration),t=clamp(elapsed/d,0,1);
  return {position:t*t*t*(10+t*(-15+6*t)),velocity:30*t*t*(1-t)*(1-t)/d,acceleration:60*t*(1-t)*(1-2*t)/(d*d)};
 }
-export type SurveyGuidance={index:number;legElapsed:number;legOrigin:FlightVector|null;legDuration:number};
+export type SurveyGuidance={index:number;legElapsed:number;legOrigin:FlightVector|null;legDuration:number;yawReference?:number;};
 export function createSurveyGuidance(index=1):SurveyGuidance{return {index,legElapsed:0,legOrigin:null,legDuration:0};}
 export function resetSurveyLeg(state:SurveyGuidance,index=state.index){state.index=index;state.legElapsed=0;state.legOrigin=null;state.legDuration=0;}
 /** Position/velocity reference for a bounded survey. Vertical stages use
  * zero endpoint velocity and acceleration quintics. Cruise steers along
  * a short continuous look-ahead on the rounded polyline. */
+export const SURVEY_YAW_RATE=.85;
+/** Rate-limited shortest-arc heading reference. Hold heading during hover,
+ * rather than chasing small position-error vectors near a waypoint. */
+export function surveyHeading(state:SurveyGuidance,yaw:number,direction:FlightVector,speed:number,dt:number){
+ const current=state.yawReference??yaw;
+ if(!Number.isFinite(current)||!Number.isFinite(dt)||dt<=0)return yaw;
+ const desired=speed>=.6&&Math.hypot(direction.x,direction.z)>1e-6?Math.atan2(-direction.x,-direction.z):current;
+ const error=Math.atan2(Math.sin(desired-current),Math.cos(desired-current));
+ state.yawReference=current+clamp(error,-SURVEY_YAW_RATE*dt,SURVEY_YAW_RATE*dt);
+ return state.yawReference;
+}
 export function surveyGuidance(state:SurveyGuidance,route:readonly FlightVector[],position:FlightVector,velocity:FlightVector,yaw:number,cruise:number,dt:number){
  const zero={x:0,y:0,z:0};
  for(let attempt=0;attempt<2;attempt++){
@@ -41,7 +52,7 @@ export function surveyGuidance(state:SurveyGuidance,route:readonly FlightVector[
    // After the planned descent, command gentle downward contact instead of
    // declaring touchdown while hovering within the waypoint tolerance.
    if(landing&&state.legElapsed>=state.legDuration&&position.y>waypoint.y+.001)desired.y=Math.min(desired.y,-.12);
-   return {velocityTarget:{x:clamp(desired.x,-1.5,1.5),y:clamp(desired.y,-SURVEY_MAX_VERTICAL_SPEED,SURVEY_MAX_VERTICAL_SPEED),z:clamp(desired.z,-1.5,1.5)},accelerationFeedforward:scale(span,q.acceleration),yawTarget:yaw};
+   return {velocityTarget:{x:clamp(desired.x,-1.5,1.5),y:clamp(desired.y,-SURVEY_MAX_VERTICAL_SPEED,SURVEY_MAX_VERTICAL_SPEED),z:clamp(desired.z,-1.5,1.5)},accelerationFeedforward:scale(span,q.acceleration),yawTarget:surveyHeading(state,yaw,zero,0,dt)};
   }
   const along=dot(difference(position,previous),unit(leg)),cross=length(difference(difference(position,previous),scale(unit(leg),along)));
   if((blend&&(distance<1.6||(along>=length(leg)&&cross<2.8)))||(!blend&&distance<.32&&length(velocity)<.65)){resetSurveyLeg(state,i+1);continue;}
@@ -60,7 +71,9 @@ export function surveyGuidance(state:SurveyGuidance,route:readonly FlightVector[
    aim=sum(delta,scale(unit(difference(next,waypoint)),t*Math.min(2.4,SURVEY_CORNER_SPEED*.6)));
   }
   const target=scale(unit(aim),speed);
-  const yawTarget=Math.hypot(target.x,target.z)>.15?Math.atan2(-target.x,-target.z):yaw;
+  // Use the commanded direction only while translating, with continuous
+  // yaw across waypoint boundaries and a deadband around station keeping.
+  const yawTarget=surveyHeading(state,yaw,target,Math.hypot(target.x,target.z),dt);
   return {velocityTarget:target,accelerationFeedforward:zero,yawTarget};
  }
  return {velocityTarget:zero,accelerationFeedforward:zero,yawTarget:yaw};

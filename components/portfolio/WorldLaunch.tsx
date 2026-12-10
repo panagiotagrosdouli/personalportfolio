@@ -9,5 +9,17 @@ export function WorldLaunch(){
   observer.observe(document.documentElement,{attributes:true,attributeFilter:["data-cinematic-intro-ready"]});
   sync();return()=>observer.disconnect();
  },[]);
- return <div className="pg-preview-actions"><button id="world-replay" type="button" disabled={!ready} className="pg-world-launch pg-signature-launch" onClick={()=>window.dispatchEvent(new Event("pg-replay-intro"))}>Accelerated preview · {CINEMATIC_PREVIEW_TIME_SCALE}× <span aria-hidden="true">↗</span></button><button id="world-research" type="button" disabled={!ready} className="pg-world-launch pg-signature-launch" onClick={()=>window.dispatchEvent(new Event("pg-research-simulation"))}>Cinematic experience · 1× <span aria-hidden="true">↗</span></button><button type="button" disabled={!ready} className="pg-world-launch pg-signature-launch" onClick={()=>window.dispatchEvent(new Event("pg-engineering-lab"))}>Engineering mode · 1× <span aria-hidden="true">↗</span></button><button id="world-cooperative" type="button" disabled={!ready} className="pg-world-launch pg-signature-launch" onClick={()=>window.dispatchEvent(new Event("pg-cooperative-mission"))}>Experimental cooperative mission · 1× <span aria-hidden="true">↗</span></button></div>;
+ const modes=[
+  {id:"world-replay",event:"pg-replay-intro",title:"Quick preview",detail:"Accelerated presentation",speed:CINEMATIC_PREVIEW_TIME_SCALE},
+  {id:"world-research",event:"pg-research-simulation",title:"Cinematic experience",detail:"Full visual presentation",speed:1},
+  {id:"world-engineering",event:"pg-engineering-lab",title:"Engineering mode",detail:"Live sensors and algorithm evidence",speed:1},
+  {id:"world-cooperative",event:"pg-cooperative-mission",title:"Cooperative mission",detail:"Experimental UAV → UGV → humanoid",speed:1},
+ ];
+ return <div className="pg-preview-actions pg-mode-picker" role="group" aria-labelledby="robotics-experience-label">
+  <p id="robotics-experience-label" className="clean-label pg-mode-heading">ROBOTICS SIMULATION · CHOOSE EXPERIENCE</p>
+  {modes.map(mode=><button key={mode.id} id={mode.id} type="button" disabled={!ready} className="pg-world-launch pg-signature-launch" onClick={()=>window.dispatchEvent(new Event(mode.event))}>
+   <span className="pg-mode-copy"><strong>{mode.title} · {mode.speed}×</strong><small>{mode.detail}</small></span><span aria-hidden="true">↗</span>
+  </button>)}
+  <p className="pg-mode-note">Playback speed is simulated time, not vehicle speed. All modes use simulated sensors; the cooperative mission can stop or fail.</p>
+ </div>;
 }

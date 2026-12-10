@@ -496,6 +496,13 @@ def main() -> int:
                 const sensorFrame=document.querySelector('canvas[aria-label="Simulated downward-facing camera"]');
                 const forwardSensor=document.querySelector('canvas[aria-label="Simulated body-fixed forward camera"]');
                 if(forwardSensor?.dataset.sensorFrame==='available')evidence.forwardCameraReadback=true;
+                evidence.visualPairsProcessed=Math.max(evidence.visualPairsProcessed??0,Number(d.visualPairsProcessed??0));
+                evidence.visualMatchedPairs=Math.max(evidence.visualMatchedPairs??0,Number(d.visualMatchedPairs??0));
+                evidence.visualUpdates=Math.max(evidence.visualUpdates??0,Number(d.visualUpdates??0));
+                for(const key of ["visualLate","visualInnovationRejected","visualInvalid","rgbdTranslationPairs","rgbdVelocityUpdates"])evidence[key]=Math.max(evidence[key]??0,Number(d[key]??0));
+                if(d.visualLastObservation){const o=JSON.parse(d.visualLastObservation);evidence.visualObservations??=[];if(evidence.visualObservations.at(-1)?.time!==o.time&&evidence.visualObservations.length<256)evidence.visualObservations.push(o);}
+                if(d.aerialLocalizationEvaluation){const evaluation=JSON.parse(d.aerialLocalizationEvaluation);if(evaluation.samples>(evidence.localizationEvaluation?.samples??0))evidence.localizationEvaluation=evaluation;}
+                evidence.depthReconstructionReturns=Math.max(evidence.depthReconstructionReturns??0,Number(d.depthReconstructionReturns??0));
                 const aerialDepth=document.querySelector('canvas[aria-label="Downward dense simulated axial depth"]');
                 if(Number(aerialDepth?.dataset.depthPixels)>0)evidence.aerialDepthPixels=Math.max(evidence.aerialDepthPixels??0,Number(aerialDepth.dataset.depthPixels));
                 const headDepth=document.querySelector('canvas[aria-label="Humanoid simulated axial depth or sparse range fallback"]');
@@ -720,6 +727,20 @@ def main() -> int:
                     failures.append("cinematic [flight] no real simulated forward-camera readback")
                 performance["cpu_profile_ms_totals"]=evidence.get("cpuProfile",{})
                 performance["aerial_depth_pixels"]=evidence.get("aerialDepthPixels",0)
+                performance["visual_pairs_processed"]=evidence.get("visualPairsProcessed",0)
+                performance["visual_matched_pairs"]=evidence.get("visualMatchedPairs",0)
+                performance["visual_fusion_updates"]=evidence.get("visualUpdates",0)
+                performance["aerial_localization_evaluation"]=evidence.get("localizationEvaluation")
+                (TARGET / "cinematic-visual-observations.json").write_text(json.dumps(evidence.get("visualObservations",[]),indent=2))
+                for key in ("visualLate","visualInnovationRejected","visualInvalid","rgbdTranslationPairs","rgbdVelocityUpdates"):
+                    performance[key]=evidence.get(key,0)
+                if not evidence.get("visualUpdates"):
+                    failures.append("cinematic [flight] no accepted image-derived velocity observation in rendered campus benchmark")
+                if not evidence.get("visualMatchedPairs"):
+                    failures.append("cinematic [flight] no consistent optical-flow tracks in the rendered campus benchmark")
+                performance["depth_reconstruction_returns"]=evidence.get("depthReconstructionReturns",0)
+                if evidence.get("aerialDepthPixels") and not evidence.get("depthReconstructionReturns"):
+                    failures.append("cinematic [flight] depth readback produced no reconstructed observations")
                 if not evidence.get("aerialDepthPixels"):
                     failures.append("cinematic [flight] no real dense depth readback")
                 performance["humanoid_map_decision"]=decision
@@ -956,11 +977,14 @@ def main() -> int:
             preview_errors = []
             preview_page.on("pageerror", lambda exc: preview_errors.append(str(exc)))
             preview_page.add_init_script("""(() => {
-              const evidence=window.__previewAudit={chapters:{},order:[],started:0,settled:0,mapping:0,mapComplete:0,humanoid:0,greeting:0,scale:null};
+              const evidence=window.__previewAudit={chapters:{},order:[],started:0,settled:0,mapping:0,mapComplete:0,humanoid:0,greeting:0,scale:null,visualPairsProcessed:0,visualMatchedPairs:0,visualUpdates:0,depthReconstructionReturns:0,visualLate:0,visualInnovationRejected:0,visualInvalid:0,rgbdTranslationPairs:0,rgbdVelocityUpdates:0};
               document.addEventListener('pg-rendered-frame',event=>{
                 const host=event.target;
                 if(!host?.classList?.contains('pg-campus-render'))return;
                 const d=host.dataset,now=performance.now();
+                for(const key of ["visualPairsProcessed","visualMatchedPairs","visualUpdates","depthReconstructionReturns","visualLate","visualInnovationRejected","visualInvalid","rgbdTranslationPairs","rgbdVelocityUpdates"])evidence[key]=Math.max(evidence[key],Number(d[key]??0));
+                if(d.visualLastObservation){const o=JSON.parse(d.visualLastObservation);evidence.visualObservations??=[];if(evidence.visualObservations.at(-1)?.time!==o.time&&evidence.visualObservations.length<256)evidence.visualObservations.push(o);}
+                if(d.aerialLocalizationEvaluation){const evaluation=JSON.parse(d.aerialLocalizationEvaluation);if(evaluation.samples>(evidence.localizationEvaluation?.samples??0))evidence.localizationEvaluation=evaluation;}
                 if(d.narrativeChapter && host.closest('.pg-campus-flight')){
                   if(!evidence.started)evidence.started=now;
                   evidence.scale=d.simulationTimeScale;
@@ -1000,6 +1024,20 @@ def main() -> int:
                 if not 0 < preview_evidence["started"] < preview_evidence["settled"] < preview_evidence["mapping"] < preview_evidence["mapComplete"] < preview_evidence["humanoid"] < preview_evidence["greeting"]:
                     failures.append(f"accelerated preview: incomplete or unordered mission {preview_evidence}")
                 performance["accelerated_preview_wall_seconds"] = (preview_evidence["greeting"] - preview_evidence["started"])/1000
+                performance["accelerated_preview_visual_pairs"] = preview_evidence["visualPairsProcessed"]
+                performance["accelerated_preview_matched_pairs"] = preview_evidence["visualMatchedPairs"]
+                performance["accelerated_preview_visual_fusion_updates"] = preview_evidence["visualUpdates"]
+                performance["accelerated_aerial_localization_evaluation"]=preview_evidence.get("localizationEvaluation")
+                (TARGET / "accelerated-visual-observations.json").write_text(json.dumps(preview_evidence.get("visualObservations",[]),indent=2))
+                for key in ("visualLate","visualInnovationRejected","visualInvalid","rgbdTranslationPairs","rgbdVelocityUpdates"):
+                    performance["accelerated_preview_"+key]=preview_evidence[key]
+                if not preview_evidence["visualUpdates"]:
+                    failures.append("accelerated preview: no accepted image-derived velocity observation")
+                performance["accelerated_preview_depth_returns"] = preview_evidence["depthReconstructionReturns"]
+                if not preview_evidence["visualMatchedPairs"]:
+                    failures.append("accelerated preview: no consistent optical-flow tracks in rendered camera frames")
+                if not preview_evidence["depthReconstructionReturns"]:
+                    failures.append("accelerated preview: no reconstructed depth observations")
                 if not preview_page.get_by_role("heading",name="Panagiota Grosdouli",exact=True).is_visible() or preview_errors:
                     failures.append(f"accelerated preview: professional handoff or JS error {preview_errors[:3]}")
                 (TARGET / "accelerated-preview-checkpoints.json").write_text(json.dumps(preview_evidence, indent=2))
