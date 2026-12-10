@@ -381,7 +381,7 @@ def main() -> int:
                 controls.wait_for_function("() => document.documentElement.dataset.cinematicAutoStarted === 'true'", timeout=10000)
                 # First visit launches the accelerated tour without a click.
                 controls.locator(".pg-campus-flight .pg-flight-skip").wait_for(state="visible", timeout=25000)
-                controls.wait_for_function("() => document.querySelector('.pg-campus-render')?.dataset.simulationTimeScale === '2'", timeout=25000)
+                controls.wait_for_function("() => document.querySelector('.pg-campus-render')?.dataset.simulationTimeScale === '3'", timeout=25000)
                 controls.locator(".pg-campus-flight .pg-campus-caption p").wait_for(state="visible", timeout=10000)
                 controls.wait_for_function("() => document.querySelector('.pg-campus-render')?.dataset.storyScene === 'takeoff'", timeout=25000)
                 controls.locator(".pg-campus-flight .pg-flight-skip").evaluate("el => el.click()")
@@ -853,6 +853,56 @@ def main() -> int:
                     except Exception as exc:
                         failures.append(f"cinematic [video] recording could not be saved: {exc}")
                 cinematic_context.close()
+
+            # Exercise the entire accelerated experience independently of the 1x research audit.
+            preview_page = browser.new_page(viewport={"width": 1280, "height": 800}, reduced_motion="no-preference")
+            preview_errors = []
+            preview_page.on("pageerror", lambda exc: preview_errors.append(str(exc)))
+            preview_page.add_init_script("""(() => {
+              const evidence=window.__previewAudit={chapters:{},order:[],started:0,settled:0,mapping:0,mapComplete:0,humanoid:0,greeting:0,scale:null};
+              document.addEventListener('pg-rendered-frame',event=>{
+                const host=event.target;
+                if(!host?.classList?.contains('pg-campus-render'))return;
+                const d=host.dataset,now=performance.now();
+                if(d.narrativeChapter && host.closest('.pg-campus-flight')){
+                  if(!evidence.started)evidence.started=now;
+                  evidence.scale=d.simulationTimeScale;
+                  const box=host.closest('.pg-campus-flight').querySelector('.pg-campus-caption');
+                  if(box?.getClientRects().length){
+                    const n=d.narrativeChapter;
+                    if(!evidence.chapters[n])evidence.order.push(n);
+                    evidence.chapters[n]={label:box.querySelector(':scope > span').textContent,title:box.querySelector(':scope > strong').textContent,text:box.querySelector(':scope > p').textContent};
+                  }
+                }
+                if(d.landingHandoffReady==='true'&&d.missionPhase==='landed'&&!evidence.settled)evidence.settled=now;
+                const overlay=document.querySelector('.pg-intro-overlay');
+                if(d.storyScene==='slam'&&overlay&&!evidence.mapping)evidence.mapping=now;
+                if(d.storyScene==='slam'&&overlay?.dataset.mapCompleted==='true'&&d.slamRayCount==='0'&&!evidence.mapComplete)evidence.mapComplete=now;
+                if(d.storyScene==='humanoid'&&!evidence.humanoid)evidence.humanoid=now;
+                if(d.storyScene==='humanoid'&&d.humanoidGreetingComplete==='true'&&!evidence.greeting)evidence.greeting=now;
+              });
+            })();""")
+            try:
+                preview_page.goto(origin + "/", wait_until="domcontentloaded", timeout=25000)
+                preview_page.wait_for_function("() => document.documentElement.dataset.cinematicAutoStarted === 'true'", timeout=15000)
+                preview_page.wait_for_function("() => document.documentElement.dataset.welcomeHandoff === 'greeting-complete'", timeout=600000)
+                preview_page.wait_for_function("() => !document.querySelector('.pg-campus-render,.pg-intro-overlay')", timeout=30000)
+                preview_evidence = preview_page.evaluate("window.__previewAudit")
+                if preview_evidence.get("scale") != "3" or preview_evidence.get("order") != ["1","2","3","4","5"]:
+                    failures.append(f"accelerated preview: missing scale or ordered narrative {preview_evidence}")
+                if [preview_evidence["chapters"].get(str(i)) for i in range(1,6)] != EXPECTED_FLIGHT_NARRATIVE:
+                    failures.append("accelerated preview: historical narrative differs")
+                if not 0 < preview_evidence["started"] < preview_evidence["settled"] < preview_evidence["mapping"] < preview_evidence["mapComplete"] < preview_evidence["humanoid"] < preview_evidence["greeting"]:
+                    failures.append(f"accelerated preview: incomplete or unordered mission {preview_evidence}")
+                performance["accelerated_preview_wall_seconds"] = (preview_evidence["greeting"] - preview_evidence["started"])/1000
+                if not preview_page.get_by_role("heading",name="Panagiota Grosdouli",exact=True).is_visible() or preview_errors:
+                    failures.append(f"accelerated preview: professional handoff or JS error {preview_errors[:3]}")
+                (TARGET / "accelerated-preview-checkpoints.json").write_text(json.dumps(preview_evidence, indent=2))
+                preview_page.screenshot(path=str(TARGET / "accelerated-preview-home.png"), full_page=False)
+            except Exception as exc:
+                failures.append(f"accelerated preview: {exc}; evidence: {preview_page.evaluate('window.__previewAudit || {}')}")
+            finally:
+                preview_page.close()
 
             chapters = browser.new_page(viewport={"width": 1440, "height": 900}, reduced_motion="reduce")
             try:

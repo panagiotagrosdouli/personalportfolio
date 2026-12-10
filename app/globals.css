@@ -902,3 +902,21 @@ body:has(.pg-intro-overlay) .pg-skip-link{visibility:hidden}
 .pg-scientific-bridge p{margin:0}.pg-scientific-bridge strong{font-weight:650;color:#b9e6df;margin-right:5px}.pg-scientific-bridge small{display:block;color:#b9c9cc;font-size:10px;line-height:1.4;margin-top:3px}
 .pg-finale-caption .pg-finale-direction{font-size:12px;line-height:1.45;letter-spacing:0;color:#dbe7e7;margin:2px 0}
 @media(max-width:600px){.pg-scientific-bridge{font-size:11px;padding:5px 8px}.pg-scientific-bridge small{font-size:9px}.pg-finale-caption .pg-finale-direction{font-size:11px}}
+
+/* Calm editorial presentation: the research controls remain available on demand. */
+.pg-campus-flight[data-presentation="preview"][data-controls-open="false"] .pg-flight-hud{display:none}
+.pg-campus-flight .pg-flight-story-status{display:flex;flex-wrap:wrap;gap:4px 12px;color:#c5e1dc;font-weight:600;max-width:none}
+.pg-flight-story-status>span+span{color:#b4c8cb;font-weight:450}
+.pg-campus-flight .pg-flight-scope{font-weight:400}
+.pg-engineering-story{padding:clamp(22px,4vw,48px) 0;border-bottom:1px solid var(--world-border)}
+.pg-engineering-story-heading{max-width:70ch;display:grid;gap:8px;margin-bottom:20px}
+.pg-engineering-story-heading h2{font-size:clamp(23px,3vw,34px);line-height:1.15;letter-spacing:-.035em;font-weight:600;color:var(--ink)}
+.pg-engineering-story-heading>p:last-child,.pg-engineering-sequence p,.pg-engineering-scope{font-size:13px;line-height:1.6;color:var(--clean-muted)}
+.pg-engineering-sequence{list-style:none;padding:0;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:16px;margin:0}
+.pg-engineering-sequence li{min-width:0;border-top:2px solid var(--teal);padding-top:12px;display:grid;align-content:start;gap:6px;overflow-wrap:anywhere}
+.pg-engineering-sequence li[data-scope]{border-top:2px dashed var(--world-border)}
+.pg-engineering-sequence li>span{font-size:10px;font-weight:650;letter-spacing:.07em;color:var(--teal)}
+.pg-engineering-sequence strong{font-size:15px;line-height:1.35;color:var(--ink)}
+.pg-engineering-scope{font-size:11px;margin-top:16px}
+@media(max-width:760px){.pg-engineering-sequence{grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}}
+@media(max-width:360px){.pg-engineering-sequence{grid-template-columns:1fr}}

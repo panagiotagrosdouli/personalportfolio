@@ -39,7 +39,7 @@ export default function Home() {
               <a href="https://github.com/panagiotagrosdouli" target="_blank" rel="noopener noreferrer">GitHub ↗</a>
               <Link prefetch={false} href="/contact">Contact ↗</Link>
             </div>
-            <div className="pg-experience-choice"><div><p className="clean-label">FROM PERCEPTION TO INTELLIGENT MOTION</p><p>An illustrative DUTH campus mission connects aerial sensing, uncertain map priors and ground-based localization and mapping — building blocks for safer autonomous navigation.</p></div><WorldLaunch /></div>
+            <div className="pg-experience-choice"><div><p className="clean-label">FROM PERCEPTION TO AUTONOMOUS INTELLIGENCE</p><p>A personal engineering journey at DUTH, told through an illustrative aerial-to-ground robotics mission. Watch the story or explore the full simulation at 1×.</p></div><WorldLaunch /></div>
           </div>
           <div className="pg-hero-media">
           
@@ -54,6 +54,16 @@ export default function Home() {
           <div><dt>Diploma thesis</dt><dd>10/10 <small>VRU trajectory forecasting</small></dd></div>
           <div><dt>Industry</dt><dd>OZZIE Robotics <small>Computer vision · 2025</small></dd></div>
         </dl>
+        <section className="pg-engineering-story" aria-labelledby="engineering-story-title">
+          <div className="pg-engineering-story-heading"><p className="clean-label">RESEARCH DIRECTION</p><h2 id="engineering-story-title">From perception to autonomous intelligence</h2><p>My interest is in how machines perceive their surroundings, understand motion and make safer decisions under uncertainty.</p></div>
+          <ol className="pg-engineering-sequence" aria-label="Engineering concept and research direction">
+            <li><span>01 · SIMULATED</span><strong>Aerial perception</strong><p>Range observations and a tentative local map prior.</p></li>
+            <li><span>02 · SIMULATED</span><strong>Localization &amp; mapping</strong><p>Ground LiDAR, odometry and pose estimation refine local occupancy.</p></li>
+            <li data-scope="thesis"><span>03 · DIPLOMA THESIS</span><strong>Motion prediction</strong><p>Forecasting vulnerable road-user trajectories at smart intersections.</p></li>
+            <li data-scope="future"><span>04 · RESEARCH INTEREST</span><strong>Safe autonomy</strong><p>Risk-aware planning and control informed by uncertain observations.</p></li>
+          </ol>
+          <p className="pg-engineering-scope">The first two stages are an illustrative software simulation; the thesis is separate academic work. The final stage is a future research direction, not a deployed system.</p>
+        </section>
         <section className="clean-section personal-practice" aria-labelledby="practice-heading"><div className="clean-section-title"><h2 id="practice-heading">Technical skills</h2></div><div className="practice-grid"><article><span aria-hidden="true">01</span><h3>Software engineering</h3><p>Python, C/C++, data processing and reproducible development workflows.</p></article><article><span aria-hidden="true">02</span><h3>Machine learning &amp; vision</h3><p>Model development, trajectory forecasting, image segmentation and evaluation.</p></article><article><span aria-hidden="true">03</span><h3>Robotic perception</h3><p>Computer vision for scene understanding; interests in localization, mapping and sensor fusion.</p></article></div></section>
         <section className="clean-section" aria-labelledby="thesis-heading">
           <div className="clean-section-title"><h2 id="thesis-heading">Diploma thesis</h2></div>

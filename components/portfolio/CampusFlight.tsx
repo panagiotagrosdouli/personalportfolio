@@ -74,6 +74,7 @@ export function CampusFlight({
   const storyTitle = useRef<HTMLElement>(null);
   const storyText = useRef<HTMLParagraphElement>(null);
   const liveWaypoint=useRef<HTMLSpanElement>(null),liveLidar=useRef<HTMLSpanElement>(null),liveProgress=useRef<HTMLSpanElement>(null);
+  const liveMissionPhase=useRef<HTMLElement>(null);
   const referenceDialog=useRef<HTMLDialogElement>(null);
   const [pilot,setPilot]=useState(false);
   const pilotRef=useRef(false);
@@ -1841,6 +1842,8 @@ export function CampusFlight({
           element.dataset.touchdownHoldSeconds=touchdownHold.toFixed(3);
           element.dataset.landingHandoffReady=String(settledLanding);
         }
+        const missionPhase=landed?(settledLanding?"Survey complete · Ground mission ready":"Touchdown · Motors slowing"):element.dataset.missionPhase==="landing"?"Returning to land":progress<.08?"Takeoff · Aerial sensing":"Aerial survey · Collecting observations";
+        if(liveMissionPhase.current&&liveMissionPhase.current.textContent!==missionPhase)liveMissionPhase.current.textContent=missionPhase;
         if (progress >= 0.48 && modelReady) element.dataset.perceptionPosition = drone.position.toArray().map(value => value.toFixed(2)).join(",");
 
       } else if(landed){
@@ -2557,7 +2560,7 @@ export function CampusFlight({
         <span ref={storyMarker}>{flightNarrative[0].label}</span>
         <strong ref={storyTitle}>{flightNarrative[0].title}</strong>
         <p ref={storyText} aria-live="polite">{flightNarrative[0].text}</p>
-        <div className="pg-flight-hud" aria-label="Live synthetic flight telemetry"><span>120 Hz dynamics</span><span>Waypoint <b ref={liveWaypoint}>Preparing</b></span><span>LiDAR <b ref={liveLidar}>Awaiting returns</b></span></div><div className="pg-flight-progress" aria-hidden="true"><span ref={liveProgress}/></div><small>{missionExplanation.aerial} · Illustrative campus reconstruction</small>
+        <div className="pg-flight-hud" aria-label="Live synthetic flight telemetry"><span>120 Hz dynamics</span><span>Waypoint <b ref={liveWaypoint}>Preparing</b></span><span>LiDAR <b ref={liveLidar}>Awaiting returns</b></span></div><div className="pg-flight-progress" aria-hidden="true"><span ref={liveProgress}/></div><small className="pg-flight-story-status"><span ref={liveMissionPhase}>Preparing aerial survey</span><span>{timeScale>1&&!pilot?`${timeScale}× playback`:"1× simulation"}</span></small><small className="pg-flight-scope">{missionExplanation.aerial} · Illustrative campus reconstruction</small>
       </div>
       {intro && <dialog ref={referenceDialog} aria-labelledby="campus-reference-title" onClose={()=>flightKeys.current.clear()} style={{width:"min(92vw, 900px)",maxHeight:"86dvh",overflow:"auto",background:"#f5f4ef",color:"#222",border:"1px solid #aaa",borderRadius:8,padding:20}}>
         <button type="button" onClick={()=>referenceDialog.current?.close()} style={{float:"right"}}>Return to simulation</button>
