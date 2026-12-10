@@ -18,9 +18,17 @@ export default function AboutPage() {
           <h2 className="font-serif text-3xl font-semibold">Panagiota Grosdouli</h2>
           <p className="mt-4 text-sm leading-7 text-[var(--clean-muted)]">I studied Electrical and Computer Engineering at Democritus University of Thrace (DUTH) in Xanthi, Greece, from 2020 to 2026. My five-year Integrated MEng gave me a foundation in software engineering, machine learning and intelligent systems.</p>
           <p className="mt-4 text-sm leading-7 text-[var(--clean-muted)]">During my 2025 internship at OZZIE Robotics, I worked on semantic segmentation for an autonomous delivery robot. My 2026 diploma thesis focused on vulnerable road-user trajectory prediction.</p>
-          <h3 className="mt-6 font-semibold">Research interests</h3><p className="mt-4 text-sm leading-7 text-[var(--clean-muted)]">I am especially interested in the connection between sensing, prediction and autonomous behavior, and in understanding how intelligent systems respond when their observations are uncertain.</p><p className="mt-4 text-sm leading-7 text-[var(--clean-muted)]">My work outside engineering has its own space. <Link href="/creative" className="clean-link">Visit Creative ↗</Link></p>
+          <h3 className="mt-6 font-semibold">Research interests</h3><p className="mt-4 text-sm leading-7 text-[var(--clean-muted)]">My research interests connect sensing, motion prediction and autonomous decision-making under uncertainty. I am interested in how these methods can support reliable robotic perception and safer interaction with people.</p><p className="mt-4 text-sm leading-7 text-[var(--clean-muted)]">My work outside engineering has its own space. <Link href="/creative" className="clean-link">Visit Creative ↗</Link></p>
           <Link href="/cv" className="clean-link mt-5 inline-block">Curriculum vitae ↗</Link>
         </div>
+      </section>
+      <section className="clean-section" aria-labelledby="journey-heading">
+        <p className="clean-label">ACADEMIC &amp; PROFESSIONAL JOURNEY</p><h2 id="journey-heading" className="font-serif text-3xl font-semibold">From education to engineering</h2>
+        <ol className="pg-career-timeline">
+          <li><time>2020</time><div><h3>Electrical &amp; Computer Engineering</h3><p>Started studies at Democritus University of Thrace, Xanthi.</p></div></li>
+          <li><time>2025</time><div><h3>Computer vision in industry</h3><p>July–August internship at OZZIE Robotics, working on semantic segmentation for autonomous delivery robots.</p></div></li>
+          <li><time>2026</time><div><h3>Integrated MEng &amp; diploma thesis</h3><p>Completed research on vulnerable road-user trajectory prediction. <Link href="/projects/diploma-thesis" className="clean-link">Explore the thesis ↗</Link></p></div></li>
+        </ol>
       </section>
       <section className="clean-section" aria-labelledby="industry-heading">
         <p className="clean-label">INDUSTRY EXPERIENCE / 2025</p>

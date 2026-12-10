@@ -1,4 +1,5 @@
-export const CINEMATIC_PREVIEW_TIME_SCALE=2;
+// Accelerated presentation only; 1× research mode retains the original clock.
+export const CINEMATIC_PREVIEW_TIME_SCALE=3;
 
 /** Scale simulated elapsed time while leaving each physics integrator's fixed step unchanged. */
 export function simulationElapsed(wallElapsedSeconds:number,timeScale:number){

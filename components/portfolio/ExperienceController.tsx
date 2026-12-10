@@ -6,11 +6,13 @@ type Mode="flight"|"slam"|"research";
 const SESSION_KEY="pg-auto-preview-v11";
 let openedInMemory=false;
 function claimAutomaticPreview(){
- if(window.matchMedia("(prefers-reduced-motion: reduce)").matches||openedInMemory)return false;
+ if(window.matchMedia("(prefers-reduced-motion: reduce), (max-width: 760px)").matches||openedInMemory)return false;
+ const connection=(navigator as Navigator & {connection?:{saveData?:boolean}}).connection;
+ if(connection?.saveData)return false;
  try{if(sessionStorage.getItem(SESSION_KEY)==="started")return false;sessionStorage.setItem(SESSION_KEY,"started");}catch{/* In-memory fallback. */}
  openedInMemory=true;return true;
 }
-/** Auto-start only on the homepage, once per tab session; research remains opt-in. */
+/** Desktop first visit only; compact screens and data-saving visitors choose when to launch. */
 export function ExperienceController({autoStart=false}:{autoStart?:boolean}){
  const [request,setRequest]=useState<Mode|null>(null);
  const opener=useRef<HTMLElement|null>(null);

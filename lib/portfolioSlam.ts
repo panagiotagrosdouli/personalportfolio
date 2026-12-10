@@ -257,7 +257,7 @@ export function correctScanHistory(history:Keyframe[],anchorScan:number,endScan:
 // Campus-scale observed-return raster in the same simulated metre frame.
 export const CAMPUS_GRID_SIZE=256,CAMPUS_GRID_RESOLUTION=1;
 export type CampusFootprint={way:468190902;version?:number;points:ReadonlyArray<readonly [number,number]>};
-export type CampusEvidence={ground:Uint8Array;elevated:Uint8Array;firstGroundScan:Uint16Array;firstElevatedScan:Uint16Array;scanCount:number;footprint?:CampusFootprint};
+export type CampusEvidence={ground:Uint8Array;elevated:Uint8Array;firstGroundScan:Uint16Array;firstElevatedScan:Uint16Array;scanCount:number;footprint?:CampusFootprint;localRegistration?:{x:number;z:number;kind:"launch-area-schematic"}};
 export function campusCell(x:number,z:number){
   const i=Math.floor(x/CAMPUS_GRID_RESOLUTION+CAMPUS_GRID_SIZE/2);
   const j=Math.floor(z/CAMPUS_GRID_RESOLUTION+CAMPUS_GRID_SIZE/2);
@@ -273,6 +273,20 @@ export function recordCampusReturn(evidence:CampusEvidence,x:number,y:number,z:n
 }
 export function createCampusEvidence():CampusEvidence{
   return {ground:new Uint8Array(CAMPUS_GRID_SIZE**2),elevated:new Uint8Array(CAMPUS_GRID_SIZE**2),firstGroundScan:new Uint16Array(CAMPUS_GRID_SIZE**2),firstElevatedScan:new Uint16Array(CAMPUS_GRID_SIZE**2),scanCount:0};
+}
+/** Persist only reconstructed ground returns in a declared local registration.
+ * The launch-area patch is translated into a schematic local model, not a surveyed courtyard.
+ * A near-ground return is weak evidence, never a traversability guarantee; duplicates do not accumulate. */
+export function accumulateRegisteredGroundReturn(prior:Float32Array,x:number,y:number,z:number,registration:{x:number;z:number}):boolean{
+  if(prior.length!==NX*NY||![x,y,z,registration.x,registration.z].every(Number.isFinite)||Math.abs(y)>.18)return false;
+  const p=sceneToMap(x-registration.x,z-registration.z);
+  // Translation from a distant scene origin can put an exact cell boundary
+  // a few floating-point ULPs below its intended coordinate. Snap only
+  // numerical roundoff, not physically distinct sensor measurements.
+  const stable=(v:number)=>{const boundary=Math.round(v/CELL)*CELL;return Math.abs(v-boundary)<=1e-9?boundary:v;};
+  const k=index(stable(p.x),stable(p.y));
+  if(k<0||prior[k]!==0)return false;
+  prior[k]=-.18;return true;
 }
 export function aerialGroundPrior(points: ArrayLike<number>, count: number) {
   const prior=new Float32Array(NX*NY);

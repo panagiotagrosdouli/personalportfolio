@@ -50,9 +50,9 @@ def main() -> int:
             extracted = " ".join(subprocess.check_output(["pdftotext", str(CV), "-"], text=True).split())
             info = subprocess.check_output(["pdfinfo", str(CV)], text=True)
             count = re.search(r"^Pages:\s+(\d+)", info, re.M)
-            if not count or not 1 <= int(count.group(1)) <= 2:
-                failures.append("CV PDF is not within one or two A4 pages")
-            for phrase in ("Panagiota Grosdouli", "OZZIE Robotics", "Trajectory Prediction", "Integrated"):
+            if not count or int(count.group(1)) != 1:
+                failures.append("CV PDF must be exactly one A4 page")
+            for phrase in ("Panagiota Grosdouli", "OZZIE Robotics", "Trajectory Prediction", "Integrated", "p.g2a15@gmail.com", "github.com/panagiotagrosdouli", "LinkedIn"):
                 if phrase.lower() not in extracted.lower():
                     failures.append(f"CV PDF missing expected text: {phrase}")
             if any(name in extracted.lower() for name in EXCLUDED_TEXT):

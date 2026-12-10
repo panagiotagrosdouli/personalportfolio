@@ -23,6 +23,35 @@ ROOT = Path(__file__).resolve().parents[1]
 OUT = ROOT / "out"
 TARGET = ROOT / "docs" / "screenshots"
 SIZES = {"small-mobile": 320, "mobile": 390, "tablet": 768, "laptop": 1280, "desktop": 1440}
+# Independent acceptance snapshot of owner-selected 748b5ad (2026-12-10).
+# Do not generate this from the runtime data; change only against confirmed copy.
+EXPECTED_FLIGHT_NARRATIVE = [
+  {
+    "label": "01 / THE BEGINNING",
+    "title": "Every journey begins somewhere.",
+    "text": "Mine began at Democritus University of Thrace (DUTH), where I studied Electrical and Computer Engineering at the Kimmeria campus in Xanthi, Greece."
+  },
+  {
+    "label": "02 / DISCOVERY",
+    "title": "Learning to understand the world.",
+    "text": "During my studies, I discovered how mathematics, software and artificial intelligence can help machines perceive and interpret their surroundings."
+  },
+  {
+    "label": "03 / FROM THEORY TO PRACTICE",
+    "title": "Taking engineering into industry.",
+    "text": "In 2025, my robotics and computer vision internship at OZZIE Robotics brought academic knowledge into an industrial setting."
+  },
+  {
+    "label": "04 / A NEW CHAPTER",
+    "title": "From university to engineering.",
+    "text": "In 2026, I completed my five-year Integrated MEng and diploma thesis on vulnerable road-user trajectory prediction."
+  },
+  {
+    "label": "05 / PERCEPTION INTO ACTION",
+    "title": "The curiosity continues.",
+    "text": "The aerial survey returns to its launch point and lands. A ground robot then begins local mapping with its own LiDAR and odometry."
+  }
+]
 CAPTURE = {
     "/": "home",
     "/projects/": "projects",
@@ -352,7 +381,7 @@ def main() -> int:
                 controls.wait_for_function("() => document.documentElement.dataset.cinematicAutoStarted === 'true'", timeout=10000)
                 # First visit launches the accelerated tour without a click.
                 controls.locator(".pg-campus-flight .pg-flight-skip").wait_for(state="visible", timeout=25000)
-                controls.wait_for_function("() => document.querySelector('.pg-campus-render')?.dataset.simulationTimeScale === '2'", timeout=25000)
+                controls.wait_for_function("() => document.querySelector('.pg-campus-render')?.dataset.simulationTimeScale === '3'", timeout=25000)
                 controls.locator(".pg-campus-flight .pg-campus-caption p").wait_for(state="visible", timeout=10000)
                 controls.wait_for_function("() => document.querySelector('.pg-campus-render')?.dataset.storyScene === 'takeoff'", timeout=25000)
                 controls.locator(".pg-campus-flight .pg-flight-skip").evaluate("el => el.click()")
@@ -406,7 +435,7 @@ def main() -> int:
             # Record actual rendered states in the page, independently of slow CI
             # screenshots and Playwright round trips. Each checkpoint is retained.
             cinematic_context.add_init_script("""(() => {
-              const evidence = window.__auditScenes = {rotorSamples:[], flightSamples:[], slamVisibility:{frames:0,occluded:0,clipped:0,overlap:0,examples:[]}};
+              const evidence = window.__auditScenes = {narrativeChapters:{}, narrativeOrder:[], rotorSamples:[], flightSamples:[], slamVisibility:{frames:0,occluded:0,clipped:0,overlap:0,examples:[]}};
               let previousFlightTimestamp = null;
               let startedAt;
               let previousRotorPhase = null;
@@ -464,6 +493,20 @@ def main() -> int:
                   evidence.photo = {src: image.currentSrc, width: image.naturalWidth, height: image.naturalHeight, elapsed:(performance.now()-startedAt)/1000};
                 }
                 const caption = host.closest('.pg-campus-flight')?.querySelector('.pg-campus-caption p');
+                const chapterBox = caption?.closest('.pg-campus-caption');
+                const chapterLabel = chapterBox?.querySelector(':scope > span');
+                const chapterTitle = chapterBox?.querySelector(':scope > strong');
+                const chapterNumber = d.narrativeChapter;
+                if (event?.type === 'pg-rendered-frame' && chapterNumber &&
+                    visible(chapterLabel) && visible(chapterTitle) && visible(caption)) {
+                  const rendered = {label:chapterLabel.textContent, title:chapterTitle.textContent, text:caption.textContent};
+                  if (!evidence.narrativeChapters[chapterNumber]) {
+                    evidence.narrativeChapters[chapterNumber] = [];
+                    evidence.narrativeOrder.push(chapterNumber);
+                  }
+                  const versions = evidence.narrativeChapters[chapterNumber];
+                  if (!versions.some(v => JSON.stringify(v) === JSON.stringify(rendered))) versions.push(rendered);
+                }
                 if (d.storyScene === 'takeoff' && visible(skip) && visible(caption) &&
                     caption.textContent.includes('Democritus University of Thrace')) save('caption');
                 if (d.campusGeometryError) evidence.campusGeometryError = d.campusGeometryError;
@@ -478,6 +521,11 @@ def main() -> int:
                 if (d.storyScene === 'slam' && d.turtlebotReady === 'true' &&
                     d.cameraSubject === 'turtlebot3' && ['0','1','2'].includes(d.storyStage) &&
                     d.slamPose && d.slamLineOfSight==='true' && d.slamRobotInFrame==='true' && d.slamViewport==='separate' && visible(document.querySelector('.pg-intro-overlay'))) save('slam');
+                const bridge=document.querySelector('.pg-scientific-bridge');
+                if (d.storyScene === 'slam' && visible(bridge) && bridge.dataset.missionExplanation !== 'complete' && !evidence.scientificHandoff) {
+                  const overlay=bridge.closest('.pg-intro-overlay');
+                  evidence.scientificHandoff={source:overlay.dataset.mappingSource,priorCells:Number(overlay.dataset.aerialPriorCells),registration:overlay.dataset.localRegistration,text:bridge.querySelector('p').textContent,scope:bridge.querySelector('small').textContent,elapsed:(performance.now()-startedAt)/1000};
+                }
                 const survey=document.querySelector(".pg-campus-survey-map canvas");
                 if (d.storyScene==="slam" && visible(survey) && Number(survey.dataset.observedCells)>0 && document.querySelector(".pg-intro-overlay")?.dataset.campusSurvey==="osm-468190902") save("campus-survey");
                 const finishedMap=document.querySelector('.pg-intro-overlay[data-map-completed="true"]');
@@ -521,6 +569,13 @@ def main() -> int:
                     window.__auditScenes.caption ??= {text:el.textContent, source:'visible-opening-caption'};
                     return true;
                 }""", timeout=30000)
+                opening = cinematic.locator(".pg-campus-flight .pg-campus-caption").evaluate("""el => ({
+                    label:el.querySelector(':scope > span').textContent,
+                    title:el.querySelector(':scope > strong').textContent,
+                    text:el.querySelector(':scope > p').textContent
+                })""")
+                if opening != EXPECTED_FLIGHT_NARRATIVE[0]:
+                    failures.append(f"cinematic [opening] exact historical caption mismatch: {opening!r}")
                 cinematic.screenshot(path=str(TARGET / "00-opt-in-introduction.png"), full_page=False)
                 # The authentic photo now lives in a reference dialog, not the animation.
                 cinematic.get_by_role("button", name="Environment references").click(timeout=25000)
@@ -580,6 +635,13 @@ def main() -> int:
                 (TARGET / "cinematic-checkpoints.json").write_text(json.dumps(evidence, indent=2), encoding="utf-8")
                 if "caption" not in evidence:
                     failures.append("cinematic [scene 1] DUTH introduction caption is missing")
+                expected_order = [str(i) for i in range(1, len(EXPECTED_FLIGHT_NARRATIVE) + 1)]
+                if evidence.get("narrativeOrder") != expected_order:
+                    failures.append(f"cinematic [narrative] expected all five ordered chapters: {evidence.get('narrativeOrder')}")
+                for chapter, expected in zip(expected_order, EXPECTED_FLIGHT_NARRATIVE):
+                    actual = evidence.get("narrativeChapters", {}).get(chapter, [])
+                    if actual != [expected]:
+                        failures.append(f"cinematic [narrative {chapter}] exact rendered text differs or is missing: {actual!r}; expected {expected!r}")
                 takeoff_position = evidence["takeoff"]["takeoffPosition"]
                 flight_position = evidence["perception"]["perceptionPosition"]
                 takeoff=evidence["takeoff"]
@@ -591,6 +653,8 @@ def main() -> int:
                     failures.append(f"cinematic [terrain] retained DEM did not load before takeoff: {terrain_state}")
                 if terrain_state not in ("eudem25m-regional-local-flat", "unavailable"):
                     failures.append(f"cinematic [terrain] unresolved terrain state at takeoff: {terrain_state}")
+                if takeoff.get("droneDetail")!="survey-payload-and-landing-runners":
+                    failures.append("cinematic [airframe] survey payload detail missing")
                 if takeoff.get("droneModel")!="engineered-quadcopter":
                     failures.append(f"cinematic [rotors] engineered quadcopter did not initialize: {takeoff.get('droneModel')}")
                 if takeoff.get("rotorAxes")!="zzzz" or takeoff.get("rotorDirections") not in ("+--+","-++-"):
@@ -611,6 +675,11 @@ def main() -> int:
                 if takeoff_position == flight_position:
                     failures.append(f"cinematic [aerial] drone did not move from takeoff: {takeoff_position} -> {flight_position}")
                 elapsed = evidence["humanoid"]["elapsed"]
+                portrait = evidence["humanoid"]
+                height_pct = float(portrait.get("humanoidFrameHeightPct", "0"))
+                performance["humanoid_initial_frame_height_pct"] = height_pct
+                if portrait.get("humanoidFullyInFrame") != "true" or not 42 <= height_pct <= 88:
+                    failures.append(f"cinematic [humanoid] initial portrait not clearly and fully framed: {height_pct:.1f}%")
                 performance["research_tour_wall_seconds_including_interactions"] = float(elapsed)
                 final = evidence["humanoid"]
                 visibility=evidence.get("slamVisibility",{})
@@ -635,6 +704,15 @@ def main() -> int:
                 settled = evidence.get("landing-settled", {})
                 if not settled or float(settled.get("touchdownHoldSeconds", "0")) < .85 or float(settled.get("rotorAngularVelocity", "inf")) > 5:
                     failures.append("cinematic [landing] missing settled aircraft and rotor rundown before SLAM")
+                handoff = evidence.get("scientificHandoff", {})
+                if not handoff or handoff.get("elapsed", -1) <= settled.get("elapsed", float("inf")):
+                    failures.append("cinematic [handoff] visible scientific explanation did not follow settled landing")
+                if handoff.get("source") != "aerial-prior" or handoff.get("priorCells", 0) <= 0 or handoff.get("registration") != "launch-area-schematic":
+                    failures.append(f"cinematic [handoff] mapped flight did not supply a nonempty local prior: {handoff}")
+                if handoff.get("priorCells") != int(settled.get("retainedLocalPriorCells", "0")):
+                    failures.append(f"cinematic [handoff] transferred prior count differs from retained aerial observations: {handoff}")
+                if "LiDAR and wheel odometry" not in handoff.get("text", "") or "not hardware-validated research" not in handoff.get("scope", ""):
+                    failures.append("cinematic [handoff] scientific explanation or simulation scope is missing")
                 # Validate one actual horizontal circuit, independent of waypoint counters.
                 if takeoff.get("groundSurface") not in ("single-dem", "single-flat"):
                     failures.append("cinematic [terrain] expected exactly one visible ground surface")
@@ -735,7 +813,7 @@ def main() -> int:
                 if not evidence.get("campus-survey"):
                     failures.append("cinematic [campus] missing visible OSM-referenced retained observations after flight")
                 completed_map=evidence.get("map-complete")
-                if not completed_map or completed_map.get("simTime")!=final.get("simTime"):
+                if not completed_map or completed_map.get("simTime")!=final.get("simTime") or completed_map.get("elapsed",float("inf"))>=final.get("elapsed",-1):
                     failures.append("cinematic [SLAM] final map was not visibly completed with frozen simulated time and cleared rays before humanoid")
                 if final.get("routeComplete") != "true" or final.get("blockedSteps") != "0":
                     failures.append(f"cinematic [preview] full autonomous mapping demonstration did not finish safely: {final}")
@@ -780,6 +858,56 @@ def main() -> int:
                         failures.append(f"cinematic [video] recording could not be saved: {exc}")
                 cinematic_context.close()
 
+            # Exercise the entire accelerated experience independently of the 1x research audit.
+            preview_page = browser.new_page(viewport={"width": 1280, "height": 800}, reduced_motion="no-preference")
+            preview_errors = []
+            preview_page.on("pageerror", lambda exc: preview_errors.append(str(exc)))
+            preview_page.add_init_script("""(() => {
+              const evidence=window.__previewAudit={chapters:{},order:[],started:0,settled:0,mapping:0,mapComplete:0,humanoid:0,greeting:0,scale:null};
+              document.addEventListener('pg-rendered-frame',event=>{
+                const host=event.target;
+                if(!host?.classList?.contains('pg-campus-render'))return;
+                const d=host.dataset,now=performance.now();
+                if(d.narrativeChapter && host.closest('.pg-campus-flight')){
+                  if(!evidence.started)evidence.started=now;
+                  evidence.scale=d.simulationTimeScale;
+                  const box=host.closest('.pg-campus-flight').querySelector('.pg-campus-caption');
+                  if(box?.getClientRects().length){
+                    const n=d.narrativeChapter;
+                    if(!evidence.chapters[n])evidence.order.push(n);
+                    evidence.chapters[n]={label:box.querySelector(':scope > span').textContent,title:box.querySelector(':scope > strong').textContent,text:box.querySelector(':scope > p').textContent};
+                  }
+                }
+                if(d.landingHandoffReady==='true'&&d.missionPhase==='landed'&&!evidence.settled)evidence.settled=now;
+                const overlay=document.querySelector('.pg-intro-overlay');
+                if(d.storyScene==='slam'&&overlay&&!evidence.mapping)evidence.mapping=now;
+                if(d.storyScene==='slam'&&overlay?.dataset.mapCompleted==='true'&&d.slamRayCount==='0'&&!evidence.mapComplete)evidence.mapComplete=now;
+                if(d.storyScene==='humanoid'&&!evidence.humanoid)evidence.humanoid=now;
+                if(d.storyScene==='humanoid'&&d.humanoidGreetingComplete==='true'&&!evidence.greeting)evidence.greeting=now;
+              });
+            })();""")
+            try:
+                preview_page.goto(origin + "/", wait_until="domcontentloaded", timeout=25000)
+                preview_page.wait_for_function("() => document.documentElement.dataset.cinematicAutoStarted === 'true'", timeout=15000)
+                preview_page.wait_for_function("() => document.documentElement.dataset.welcomeHandoff === 'greeting-complete'", timeout=600000)
+                preview_page.wait_for_function("() => !document.querySelector('.pg-campus-render,.pg-intro-overlay')", timeout=30000)
+                preview_evidence = preview_page.evaluate("window.__previewAudit")
+                if preview_evidence.get("scale") != "3" or preview_evidence.get("order") != ["1","2","3","4","5"]:
+                    failures.append(f"accelerated preview: missing scale or ordered narrative {preview_evidence}")
+                if [preview_evidence["chapters"].get(str(i)) for i in range(1,6)] != EXPECTED_FLIGHT_NARRATIVE:
+                    failures.append("accelerated preview: historical narrative differs")
+                if not 0 < preview_evidence["started"] < preview_evidence["settled"] < preview_evidence["mapping"] < preview_evidence["mapComplete"] < preview_evidence["humanoid"] < preview_evidence["greeting"]:
+                    failures.append(f"accelerated preview: incomplete or unordered mission {preview_evidence}")
+                performance["accelerated_preview_wall_seconds"] = (preview_evidence["greeting"] - preview_evidence["started"])/1000
+                if not preview_page.get_by_role("heading",name="Panagiota Grosdouli",exact=True).is_visible() or preview_errors:
+                    failures.append(f"accelerated preview: professional handoff or JS error {preview_errors[:3]}")
+                (TARGET / "accelerated-preview-checkpoints.json").write_text(json.dumps(preview_evidence, indent=2))
+                preview_page.screenshot(path=str(TARGET / "accelerated-preview-home.png"), full_page=False)
+            except Exception as exc:
+                failures.append(f"accelerated preview: {exc}; evidence: {preview_page.evaluate('window.__previewAudit || {}')}")
+            finally:
+                preview_page.close()
+
             chapters = browser.new_page(viewport={"width": 1440, "height": 900}, reduced_motion="reduce")
             try:
                 chapters.goto(origin + "/", wait_until="domcontentloaded", timeout=25000)
@@ -802,6 +930,12 @@ def main() -> int:
                 page.on("pageerror", lambda exc: page_errors.append(str(exc)))
                 try:
                     page.goto(origin + "/", wait_until="domcontentloaded", timeout=25000)
+                    if name == "mobile":
+                        page.wait_for_function("() => document.documentElement.dataset.cinematicIntroReady === 'true'", timeout=10000)
+                        if page.locator(".pg-opening-cover,.pg-campus-flight,.pg-campus-render,.pg-intro-overlay").count():
+                            failures.append("mobile first visit: unexpected automatic WebGL launch")
+                        if not page.get_by_role("link", name="Download CV (PDF)", exact=False).first.is_visible():
+                            failures.append("mobile first visit: CV action is not directly accessible")
                     dismiss_initial_intro(page)
                     page.get_by_role("heading", name="Panagiota Grosdouli").wait_for(state="visible")
                     page.locator(".pg-profile-portrait img").wait_for(state="visible")
@@ -829,6 +963,20 @@ def main() -> int:
                 reduced.get_by_role("dialog", name="A journey through robotics").wait_for(state="visible", timeout=8000)
                 if reduced.locator(".pg-campus-render, .pg-campus-flight").count():
                     failures.append("cinematic [reduced-motion] 3D renderer started despite reduced-motion preference")
+                transcript = reduced.locator(".pg-reduced-summary li").evaluate_all("""items => items.map(item => ({
+                    label:item.querySelector('.pg-transcript-label').textContent,
+                    title:item.querySelector('strong').textContent,
+                    text:item.querySelector('p').textContent
+                }))""")
+                if transcript != EXPECTED_FLIGHT_NARRATIVE:
+                    failures.append(f"cinematic [reduced-motion] exact transcript mismatch: {transcript!r}")
+                transcript_panel = reduced.locator(".pg-reduced-summary > div")
+                if not transcript_panel.evaluate("el => el.scrollWidth <= el.clientWidth + 3"):
+                    failures.append("cinematic [reduced-motion] transcript horizontally overflows")
+                reduced.get_by_role("button", name="Continue to portfolio").scroll_into_view_if_needed()
+                if not reduced.get_by_role("button", name="Continue to portfolio").is_visible():
+                    failures.append("cinematic [reduced-motion] continuation is not visible")
+                transcript_panel.evaluate("el => {el.scrollTop=0}")
                 reduced.screenshot(path=str(TARGET / "06-reduced-motion-introduction.png"), full_page=False)
                 reduced.get_by_role("button", name="Continue to portfolio").click()
                 reduced.get_by_role("dialog", name="A journey through robotics").wait_for(state="hidden")

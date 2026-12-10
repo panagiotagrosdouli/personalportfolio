@@ -1,5 +1,5 @@
 import {describe,it,expect} from "vitest";
-import {createCampusEvidence,recordCampusReturn,campusCell,aerialGroundPrior,rebuildScanHistory,simulationDiagnostics,sceneToMap,routeIntersectsFootprint,safeVelocity,occupancyProbability,angleResidual,mapToScene,route,createCourtyardSimulation,advanceCourtyardSimulation,courtyardRouteComplete,SLAM_DT,advancePose,wheelTravel,noisyScan,ray,scan,integrate,match,index,canMove,cameraFrame,scanSupport,scanObservability,NX,NY,SLAM_BEAM_COUNT,CELL,SCENE_SCALE,RANGE} from "./portfolioSlam";
+import {accumulateRegisteredGroundReturn,createCampusEvidence,recordCampusReturn,campusCell,aerialGroundPrior,rebuildScanHistory,simulationDiagnostics,sceneToMap,routeIntersectsFootprint,safeVelocity,occupancyProbability,angleResidual,mapToScene,route,createCourtyardSimulation,advanceCourtyardSimulation,courtyardRouteComplete,SLAM_DT,advancePose,wheelTravel,noisyScan,ray,scan,integrate,match,index,canMove,cameraFrame,scanSupport,scanObservability,NX,NY,SLAM_BEAM_COUNT,CELL,SCENE_SCALE,RANGE,W} from "./portfolioSlam";
 describe("portfolio simulator",()=>{
  it("returns nearest wall intersection",()=>{const b=ray({x:100,y:100,a:Math.PI},0);expect(b.hit).toBe(true);expect(b.r).toBeCloseTo(60);});
  it("updates free space and occupied endpoints",()=>{const map=new Float32Array(NX*NY);integrate(map,{x:100,y:100,a:Math.PI},[{a:0,r:60,hit:true}]);expect(map[index(80,100)]).toBeLessThan(0);expect(map[index(40,100)]).toBeGreaterThan(0);});
@@ -159,3 +159,30 @@ describe("high-resolution LiDAR regression",()=>{
 
 import {surveyReplayScan,visibleSurveyCell} from "./campusSurvey";
 it("replays only retained simulated campus observations in acquisition order",()=>{const e=createCampusEvidence(),k=campusCell(12,30);recordCampusReturn(e,12,0,30,3);recordCampusReturn(e,12,5,30,8);recordCampusReturn(e,12,0,30,10);expect(e.firstGroundScan[k]).toBe(3);expect(e.firstElevatedScan[k]).toBe(8);expect(visibleSurveyCell(e,k,2)).toBe("unknown");expect(visibleSurveyCell(e,k,3)).toBe("ground");expect(visibleSurveyCell(e,k,8)).toBe("elevated");expect(surveyReplayScan(e.scanCount,2)).toBe(5);expect(surveyReplayScan(e.scanCount,0,true)).toBe(10);});
+
+it("retains measured local prior independently of the display voxel cache and uses only registered near-ground returns",()=>{
+ const registration={x:30,z:65},p=mapToScene(105,105),prior=new Float32Array(NX*NY);
+ expect(accumulateRegisteredGroundReturn(prior,registration.x+p.x,.08,registration.z+p.z,registration)).toBe(true);
+ expect(accumulateRegisteredGroundReturn(prior,registration.x+p.x,.08,registration.z+p.z,registration)).toBe(false);
+ expect(accumulateRegisteredGroundReturn(prior,registration.x+p.x,4,registration.z+p.z,registration)).toBe(false);
+ expect(accumulateRegisteredGroundReturn(prior,0,0,0,registration)).toBe(false);
+ expect(accumulateRegisteredGroundReturn(prior,NaN,0,0,registration)).toBe(false);
+ expect(Array.from(prior).filter(v=>v!==0)).toHaveLength(1);
+ expect(prior[index(105,105)]).toBeCloseTo(-.18);
+ const s=createCourtyardSimulation(2026,1.2,true,prior);expect(s.prefixMap[index(105,105)]).toBeCloseTo(-.18);
+});
+
+it("keeps registered cell boundaries stable without rounding distinct returns or accepting outside cells",()=>{
+ for(const registration of [{x:30,z:65},{x:-65,z:-30},{x:0,z:0}]){
+  const prior=new Float32Array(NX*NY);
+  const put=(x:number,y:number)=>{const p=mapToScene(x,y);return accumulateRegisteredGroundReturn(prior,registration.x+p.x,0,registration.z+p.z,registration);};
+  expect(put(105,105)).toBe(true);
+  expect(put(104.999,105)).toBe(true);
+  expect(put(105.001,105)).toBe(false);
+  expect(put(W,105)).toBe(false);
+  expect(put(-.001,105)).toBe(false);
+  expect(prior[index(105,105)]).toBeCloseTo(-.18);
+  expect(prior[index(104.999,105)]).toBeCloseTo(-.18);
+  expect(prior.filter(v=>v!==0)).toHaveLength(2);
+ }
+});

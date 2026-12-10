@@ -4,16 +4,18 @@ import {CINEMATIC_PREVIEW_TIME_SCALE,simulationElapsed,acceptSimulationDemand,bo
 
 describe("cinematic simulation timing",()=>{
  it("uses an explicit preview playback factor without changing physics steps",()=>{
-  expect(CINEMATIC_PREVIEW_TIME_SCALE).toBe(2);
+  expect(CINEMATIC_PREVIEW_TIME_SCALE).toBe(3);
   const normal=createQuadrotorDynamicsState(),preview=createQuadrotorDynamicsState();
   for(let i=0;i<42;i++)stepQuadrotorDynamics(normal,{forward:0,right:0,climb:0,yaw:0},1/60);
-  for(let i=0;i<21;i++)stepQuadrotorDynamics(preview,{forward:0,right:0,climb:0,yaw:0},simulationElapsed(1/60,CINEMATIC_PREVIEW_TIME_SCALE));
+  for(let i=0;i<14;i++)stepQuadrotorDynamics(preview,{forward:0,right:0,climb:0,yaw:0},simulationElapsed(1/60,CINEMATIC_PREVIEW_TIME_SCALE));
   expect(preview.simulationTime).toBe(normal.simulationTime);
   expect(preview.position).toEqual(normal.position);
   expect(preview.velocity).toEqual(normal.velocity);
  });
  it("limits accelerated survey displacement on a slow rendering frame without changing ordinary cadence",()=>{
   expect(boundedSurveyElapsed(1/60,2)).toBeCloseTo(1/30);
+  expect(boundedSurveyElapsed(1/60,CINEMATIC_PREVIEW_TIME_SCALE)).toBeCloseTo(1/20);
+  expect(boundedSurveyElapsed(.2,CINEMATIC_PREVIEW_TIME_SCALE)).toBe(.2);
   expect(boundedSurveyElapsed(.2,2)).toBe(.2);
   expect(boundedSurveyElapsed(.8,2)).toBe(.2);
   expect(boundedSurveyElapsed(.05,1)).toBeCloseTo(.05);

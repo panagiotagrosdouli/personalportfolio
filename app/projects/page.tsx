@@ -18,6 +18,7 @@ export default function ProjectsPage() {
         <header className="clean-projects-head">
           
           <p className="clean-label pg-edition">SELECTED WORK</p><h1 className="clean-page-title">Projects</h1>
+          <p className="mt-4 max-w-3xl text-sm leading-7 text-[var(--clean-muted)]">Completed academic work. The interactive campus mission on the homepage is an illustrative engineering simulation, not an additional research case study.</p>
           
         </header>
         <section className="clean-section" aria-label="Diploma thesis">
@@ -28,7 +29,7 @@ export default function ProjectsPage() {
             <div className="clean-thesis-copy">
               <p className="clean-label">Diploma thesis · 2026</p>
               <h2 className="thesis-card-title">{thesis.title}</h2>
-              <p>IMPTC dataset · Pedestrians, cyclists, scooters and motorcycles.</p>
+              <p>IMPTC dataset · Pedestrians, cyclists, scooters and motorcycles.</p><div className="pg-evidence-tags"><span>Trajectory forecasting</span><span>Context-aware models</span><span>Probabilistic prediction</span></div>
               <span className="clean-link">Thesis overview ↗</span>
             </div>
           </Link>

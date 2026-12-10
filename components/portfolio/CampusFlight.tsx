@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { flightNarrative, flightNarrativeIndex, missionExplanation } from "@/data/flightNarrative";
 import Image from "next/image";
 import MappedEceView from "./MappedEceView";
 import { campusFrameDistance, findClearCameraAltitude } from "@/lib/campusFraming";
@@ -32,7 +33,7 @@ import {createAerialSensors,createAerialEstimator,sampleAerialSensors,advanceAer
 
 import { createRangeNoise, campusWind, AERIAL_SENSOR_RANGE, createRotorMotorState, stepRotorMotor, createQuadrotorDynamicsState, stepQuadrotorDynamics, SURVEY_GENTLE_CRUISE, totalTilt } from "@/lib/dronePhysics";
 import {boundedSurveyElapsed,landingHoldElapsed,landingHandoffReady} from "@/lib/experienceTiming";
-import { SLAM_BEAM_COUNT, walls, lawns, mapToScene, sceneToMap, routeIntersectsFootprint, aerialGroundPrior, createCampusEvidence, recordCampusReturn, type CampusEvidence, type Beam, type Pose } from "@/lib/portfolioSlam";
+import { SLAM_BEAM_COUNT, walls, lawns, mapToScene, sceneToMap, routeIntersectsFootprint, accumulateRegisteredGroundReturn, NX, NY, createCampusEvidence, recordCampusReturn, type CampusEvidence, type Beam, type Pose } from "@/lib/portfolioSlam";
 
 type RotorPart={node:THREE.Object3D;axis:"y"|"z";direction:number;motor:ReturnType<typeof createRotorMotorState>;blur:THREE.Mesh; blades:THREE.Mesh[]; bladeMaterials:THREE.Material[]};
 
@@ -73,6 +74,7 @@ export function CampusFlight({
   const storyTitle = useRef<HTMLElement>(null);
   const storyText = useRef<HTMLParagraphElement>(null);
   const liveWaypoint=useRef<HTMLSpanElement>(null),liveLidar=useRef<HTMLSpanElement>(null),liveProgress=useRef<HTMLSpanElement>(null);
+  const liveMissionPhase=useRef<HTMLElement>(null);
   const referenceDialog=useRef<HTMLDialogElement>(null);
   const [pilot,setPilot]=useState(false);
   const pilotRef=useRef(false);
@@ -830,11 +832,11 @@ export function CampusFlight({
         const facadeGroup=new THREE.Group();
         facadeGroup.name="ECE reference-inspired architectural elevations";
         scene.add(facadeGroup);distantCampusGroups.push(facadeGroup);
-        const glazing=new THREE.MeshStandardMaterial({color:0x738b96,metalness:.22,roughness:.34,envMapIntensity:.85});
+        const glazing=new THREE.MeshStandardMaterial({color:0x667f8b,metalness:.18,roughness:.28,envMapIntensity:1.05});
         const recessMat=material(0x353c3e,.05,.79);
         const frameMat=material(0x55595a,.45,.48);
-        const slabMat=material(0xf0eee5,0,.82);
-        const plinthMat=material(0xaaa79e,0,.91);
+        const slabMat=material(0xe4e1d8,0,.82);
+        const plinthMat=material(0x9c9b91,0,.91);
         const columnMat=material(0xb45437,.08,.68);
         const panels: {width:number;height:number;depth:number;x:number;y:number;z:number;angle:number;mat:THREE.Material}[]=[];
         const addPanel=(width:number,height:number,depth:number,x:number,y:number,z:number,angle:number,mat:THREE.Material)=>panels.push({width,height,depth,x,y,z,angle,mat});
@@ -1063,6 +1065,7 @@ export function CampusFlight({
           new THREE.Vector3(launchX,altitude,lapSouth),
           new THREE.Vector3(launchX,.18,lapSouth));
         drone.position.copy(surveyRoute[0]);
+        campusEvidence.localRegistration={x:launchX,z:lapSouth,kind:"launch-area-schematic"};
         // Illustrative low shrubs in a limited strip outside the east facade.
         // Keep them inside the perimeter flight path, away from access roads,
         // and label the planting as illustrative rather than surveyed.
@@ -1220,8 +1223,8 @@ export function CampusFlight({
     const buildDrone = () => {
       const rig = new THREE.Group();
       const paintMaps=createRobotMicrotexture("paint"),carbonMaps=createRobotMicrotexture("carbon",103);
-      const shell = new THREE.MeshPhysicalMaterial({color:0xd9dfdf,metalness:.28,roughness:.78,clearcoat:.45,clearcoatRoughness:.23,...paintMaps,bumpScale:.0015});
-      const carbon = new THREE.MeshPhysicalMaterial({color:0x202a30,metalness:.35,roughness:.92,clearcoat:.22,clearcoatRoughness:.33,...carbonMaps,bumpScale:.0025});
+      const shell = new THREE.MeshPhysicalMaterial({color:0xe2e4df,metalness:.20,roughness:.44,clearcoat:.38,clearcoatRoughness:.27,...paintMaps,bumpScale:.0015});
+      const carbon = new THREE.MeshPhysicalMaterial({color:0x293238,metalness:.24,roughness:.66,clearcoat:.18,clearcoatRoughness:.38,...carbonMaps,bumpScale:.0025});
       const metal = new THREE.MeshStandardMaterial({color:0x7d8a91,metalness:.72,roughness:.32});
       const teal = new THREE.MeshStandardMaterial({color:0x168f94,metalness:.42,roughness:.34});
       const led = new THREE.MeshStandardMaterial({color:0x31c8cf,emissive:0x149ca3,emissiveIntensity:.65,roughness:.4});
@@ -1239,9 +1242,15 @@ export function CampusFlight({
       hull.rotateX(-Math.PI/2);
       mesh(hull,shell,0,.12,0);
       mesh(new THREE.BoxGeometry(.37,.105,.48),carbon,0,.09,0);
-      mesh(new THREE.BoxGeometry(.21,.045,.24),teal,0,.29,.02);
-      mesh(new THREE.BoxGeometry(.23,.025,.025),led,0,.19,-.36);
+      // Compact survey payload housing, optical head and landing runners.
+      // Visual housing is illustrative; the simulated ray pattern remains authoritative.
+      mesh(new THREE.BoxGeometry(.21,.035,.24),carbon,0,.29,.02);
+      const surveyHead=mesh(new THREE.CylinderGeometry(.062,.066,.034,24),metal,0,.324,.02);surveyHead.name="survey-sensor-housing";
+      mesh(new THREE.CylinderGeometry(.065,.065,.016,24),lens,0,.338,.02);
+      mesh(new THREE.BoxGeometry(.18,.012,.02),led,0,.19,-.36);
       mesh(new THREE.BoxGeometry(.18,.13,.14),carbon,0,.105,-.34);
+      for(const x of [-.145,.145])mesh(new THREE.BoxGeometry(.045,.022,.49),carbon,x,.012,0);
+      for(const x of [-.12,.12])mesh(new THREE.BoxGeometry(.022,.025,.18),metal,x,.245,.01);
       const cameraLens=mesh(new THREE.CylinderGeometry(.052,.065,.045,20),lens,0,.105,-.43);
       cameraLens.rotation.x=Math.PI/2;
       for(const x of [-.145,.145])for(const z of [-.19,.19]){
@@ -1281,7 +1290,7 @@ export function CampusFlight({
       // Construct immediately, but do not expose the aircraft until the site
       // and its launch coordinate have been selected together.
       drone.visible=false;modelReady=true;
-      element.dataset.droneReady="false";element.dataset.droneModel="engineered-quadcopter";
+      element.dataset.droneReady="false";element.dataset.droneModel="engineered-quadcopter";element.dataset.droneDetail="survey-payload-and-landing-runners";
     };
     buildDrone();
 
@@ -1391,6 +1400,7 @@ export function CampusFlight({
     const robotQuaternion = new THREE.Quaternion();
 
     const campusEvidence=createCampusEvidence();
+    const retainedLocalPrior=new Float32Array(NX*NY);let retainedLocalCells=0;
     const voxelMap=createAerialVoxelMap(32000,.3);
     const maxPoints=voxelMap.capacity;
     const scanChannels=4, beamsPerScan=96;
@@ -1605,13 +1615,7 @@ export function CampusFlight({
     let touchdownHold=0,settledLanding=false;
     let landed=false;
     let lastStoryChapter=-1;
-    const originalFlightStory=[
-      {at:0,label:"01 / THE BEGINNING",title:"Where curiosity became engineering.",text:"My journey began at Democritus University of Thrace (DUTH), where I studied Electrical and Computer Engineering in Xanthi."},
-      {at:.20,label:"02 / DISCOVERY",title:"Teaching machines to perceive.",text:"Robotics, computer vision and artificial intelligence connect perception with intelligent motion."},
-      {at:.43,label:"03 / ENGINEERING IN PRACTICE",title:"Turning knowledge into action.",text:"At OZZIE Robotics in 2025, I worked on computer vision for autonomous delivery robots."},
-      {at:.65,label:"04 / RESEARCH",title:"Understanding motion. Anticipating the future.",text:"My Integrated MEng diploma thesis explores trajectory prediction for vulnerable road users."},
-      {at:.85,label:"05 / THE NEXT CHAPTER",title:"From perception to intelligent motion.",text:"The simulated drone returns and lands before the ground robot begins local SLAM."}
-    ];
+
     let lastHudUpdate=-Infinity,lastStoryScale=-1;
     const motionPreference = window.matchMedia("(prefers-reduced-motion: reduce)");
     let motionAllowed = !motionPreference.matches;
@@ -1713,8 +1717,8 @@ export function CampusFlight({
         element.dataset.cameraSubject = "drone";
         if (drone.visible && progress < 0.48 && !element.dataset.takeoffPosition) element.dataset.takeoffPosition = drone.position.toArray().map(value => value.toFixed(2)).join(",");
         const scale=pilotRef.current?1:timeScaleRef.current;
-        const flightStory=originalFlightStory;
-        const chapter=flightStory.reduce((current,item,i)=>progress>=item.at?i:current,0);
+        const flightStory=flightNarrative;
+        const chapter=flightNarrativeIndex(progress);
         if(chapter!==lastStoryChapter||lastStoryScale!==scale){
           lastStoryScale=scale;
           lastStoryChapter=chapter;
@@ -1846,6 +1850,8 @@ export function CampusFlight({
           element.dataset.touchdownHoldSeconds=touchdownHold.toFixed(3);
           element.dataset.landingHandoffReady=String(settledLanding);
         }
+        const missionPhase=landed?(settledLanding?"Survey complete · Ground mission ready":"Touchdown · Motors slowing"):element.dataset.missionPhase==="landing"?"Returning to land":progress<.08?"Takeoff · Aerial sensing":"Aerial survey · Collecting observations";
+        if(liveMissionPhase.current&&liveMissionPhase.current.textContent!==missionPhase)liveMissionPhase.current.textContent=missionPhase;
         if (progress >= 0.48 && modelReady) element.dataset.perceptionPosition = drone.position.toArray().map(value => value.toFixed(2)).join(",");
 
       } else if(landed){
@@ -1937,9 +1943,9 @@ export function CampusFlight({
       grass.opacity = 1;
       grass.depthWrite = true;
       const cloudMaterial = pointCloud.material as THREE.PointsMaterial;
-      cloudMaterial.opacity = 0.05 + perceptionReveal * 0.45;
+      cloudMaterial.opacity = 0.05 + perceptionReveal * 0.62;
       const beamMaterial = beams.material as THREE.LineBasicMaterial;
-      beamMaterial.opacity = 0.025 + perceptionReveal * 0.18;
+      beamMaterial.opacity = 0.02 + perceptionReveal * 0.14;
 
       const portraitActive=!introMode.current&&slamActive&&introScene===3&&Boolean(humanoid);
       for(const light of [portraitKey,portraitFill,portraitRim])light.visible=portraitActive;
@@ -2053,7 +2059,7 @@ export function CampusFlight({
       element.dataset.visualTracking=flowFailed?"unavailable":reducedResolution?"adaptive-disabled":flowTracks>0?"tracked":"waiting-for-texture";
       element.dataset.visualTracks=String(flowTracks);
       element.dataset.visualUpdates=String(aerialEstimate?.visualUpdates??0);
-      if (introMode.current && modelReady && aerialEstimate && pointCloud.visible && flightBody.simulationTime - lastScan > (reducedResolution ? 0.5 : 0.12) && (motionAllowed || pointCount === 0)) {
+      if (introMode.current && modelReady && aerialEstimate && !landed && (pointCloud.visible || (mappedReady && flightBody.simulationTime>0 && drone.position.y>.45)) && flightBody.simulationTime - lastScan > (reducedResolution ? 0.5 : 0.12) && (motionAllowed || pointCount === 0)) {
         // Raycasting needs current world transforms only when a scan is due.
         scene.updateMatrixWorld(true);
         lastScan = flightBody.simulationTime;
@@ -2083,6 +2089,7 @@ export function CampusFlight({
           // only measured range and the independent navigation estimate.
           const reconstructed=estimatedReturn(aerialEstimate,{x:0,y:.24,z:0},localDirection,measuredRange);
           recordCampusReturn(campusEvidence,reconstructed.x,reconstructed.y,reconstructed.z,scanNumber);
+          if(campusEvidence.localRegistration&&accumulateRegisteredGroundReturn(retainedLocalPrior,reconstructed.x,reconstructed.y,reconstructed.z,campusEvidence.localRegistration))retainedLocalCells++;
           const slot=insertVoxelReturn(voxelMap,reconstructed.x,reconstructed.y,reconstructed.z);
           if(slot>=0){
             pointColor.setHSL(.55-.43*THREE.MathUtils.clamp(pointPositions[slot*3+1]/18,0,1),.65,.59);
@@ -2105,6 +2112,7 @@ export function CampusFlight({
         element.dataset.architectureHits = String(architectureHits);
         element.dataset.lidarMissedReturns=String(missedReturns);
         element.dataset.lidarScanCount=String(scanNumber);
+        element.dataset.retainedLocalPriorCells=String(retainedLocalCells);
         rayGeometry.setDrawRange(0,activeBeams*2);
         rayGeometry.attributes.position.needsUpdate = true;
       }
@@ -2203,9 +2211,13 @@ export function CampusFlight({
           outwardCamera.copy(smoothOutward);
           // Stable exterior view: no chase-heading reversal or camera orbit
           // after takeoff. Smoothly approach a fixed offset from the aircraft.
-          cameraGoal.x=THREE.MathUtils.lerp(cameraGoal.x,drone.position.x+outwardCamera.x*5.2*aspectAllowance,blend);
-          cameraGoal.z=THREE.MathUtils.lerp(cameraGoal.z,drone.position.z+outwardCamera.z*5.2*aspectAllowance,blend);
-          cameraGoal.y=THREE.MathUtils.lerp(cameraGoal.y,drone.position.y+1.6,blend);
+          // Restrained variation over the perimeter circuit: survey close-up,
+          // then a slightly wider context view. No discontinuous camera cuts.
+          const contextBlend=Math.sin(Math.PI*THREE.MathUtils.smoothstep(progress,.18,.84))**2;
+          const exteriorDistance=(5.2+.65*contextBlend)*aspectAllowance;
+          cameraGoal.x=THREE.MathUtils.lerp(cameraGoal.x,drone.position.x+outwardCamera.x*exteriorDistance,blend);
+          cameraGoal.z=THREE.MathUtils.lerp(cameraGoal.z,drone.position.z+outwardCamera.z*exteriorDistance,blend);
+          cameraGoal.y=THREE.MathUtils.lerp(cameraGoal.y,drone.position.y+1.6+.32*contextBlend,blend);
           // Keep the aircraft above the bottom caption; the campus remains context,
           // never the optical target of the automatic tracking camera.
         }
@@ -2235,9 +2247,14 @@ export function CampusFlight({
         element.dataset.cameraSubject = "humanoid";
         // Keep the entire figure in view through the final greeting. A restrained
         // dolly preserves the projected click target and space for the bottom caption.
-        const framing=Math.max(1,1.0/Math.max(.5,camera.aspect));
-        const radius=4.2*framing;
-        cameraGoal.set(1.05+Math.sin(.55)*radius,1.82,4.5+Math.cos(.55)*radius);
+        const framing=Math.max(1,.70/Math.max(.40,camera.aspect));
+        const radius=3.15*framing;
+        cameraGoal.set(1.05+Math.sin(.55)*radius,1.48,4.5+Math.cos(.55)*radius);
+        // Prefer a closer frontal engineering portrait, but retain the established safe eye if obstructed.
+        if(!cameraClear(cameraGoal)){
+          const fallbackRadius=4.2*Math.max(1,1.0/Math.max(.5,camera.aspect));
+          cameraGoal.set(1.05+Math.sin(.55)*fallbackRadius,1.82,4.5+Math.cos(.55)*fallbackRadius);
+        }
         // The SLAM-to-portrait transition is a scene cut, not a dolly through campus walls.
         if(wasSlamView&&cameraClear(cameraGoal)){camera.position.copy(cameraGoal);previousCamera.copy(cameraGoal);}
         else camera.position.lerp(cameraGoal, 1 - Math.exp(-3.1 * dt));
@@ -2457,9 +2474,11 @@ export function CampusFlight({
               left=Math.min(left,px);right=Math.max(right,px);top=Math.min(top,py);bottom=Math.max(bottom,py);
             }
         const l=Math.max(0,left),t=Math.max(0,top),r=Math.min(100,right),b=Math.min(100,bottom);
+        element.dataset.humanoidFullyInFrame=String(visible&&left>=0&&top>=0&&right<=100&&bottom<=100);
+        element.dataset.humanoidFrameHeightPct=visible?(bottom-top).toFixed(2):"0";
         if(visible&&r-l>1&&b-t>1)element.dataset.humanoidHitRect=[l,t,r-l,b-t].map(v=>v.toFixed(2)).join(",");
         else delete element.dataset.humanoidHitRect;
-      }else if(!portraitActive){delete element.dataset.humanoidHitRect;lastHumanoidHitUpdate=-Infinity;}
+      }else if(!portraitActive){delete element.dataset.humanoidHitRect;delete element.dataset.humanoidFullyInFrame;delete element.dataset.humanoidFrameHeightPct;lastHumanoidHitUpdate=-Infinity;}
       element.dispatchEvent(new CustomEvent('pg-rendered-frame',{bubbles:true}));
       if(now-lastMetricsUpdate>=1000){
         lastMetricsUpdate=now;
@@ -2472,7 +2491,7 @@ export function CampusFlight({
         element.dataset.gpuGeometries=String(renderer.info.memory.geometries);
         element.dataset.gpuTextures=String(renderer.info.memory.textures);
       }
-      if (introMode.current && !pilotRef.current && surveyIndex >= surveyRoute.length && !completed && (!mappedReady||(landed&&settledLanding))) { completed = true; finish.current(landed?aerialGroundPrior(pointPositions,pointCount):undefined,landed?campusEvidence:undefined); }
+      if (introMode.current && !pilotRef.current && surveyIndex >= surveyRoute.length && !completed && (!mappedReady||(landed&&settledLanding))) { completed = true; finish.current(landed?retainedLocalPrior.slice():undefined,landed?campusEvidence:undefined); }
       if (document.visibilityState === "visible" && (motionAllowed || !modelReady)) frame = requestAnimationFrame(draw);
     };
 
@@ -2552,10 +2571,10 @@ export function CampusFlight({
     >
       <div className="pg-campus-render" ref={host} />
       <div className="pg-campus-caption">
-        <span ref={storyMarker}>01 / THE BEGINNING</span>
-        <strong ref={storyTitle}>Where curiosity became engineering.</strong>
-        <p ref={storyText} aria-live="polite">My journey began at Democritus University of Thrace (DUTH), where I studied Electrical and Computer Engineering in Xanthi.</p>
-        <div className="pg-flight-hud" aria-label="Live synthetic flight telemetry"><span>120 Hz dynamics</span><span>Waypoint <b ref={liveWaypoint}>Preparing</b></span><span>LiDAR <b ref={liveLidar}>Awaiting returns</b></span></div><div className="pg-flight-progress" aria-hidden="true"><span ref={liveProgress}/></div><small>Illustrative campus reconstruction · synthetic sensor data</small>
+        <span ref={storyMarker}>{flightNarrative[0].label}</span>
+        <strong ref={storyTitle}>{flightNarrative[0].title}</strong>
+        <p ref={storyText} aria-live="polite">{flightNarrative[0].text}</p>
+        <div className="pg-flight-hud" aria-label="Live synthetic flight telemetry"><span>120 Hz dynamics</span><span>Waypoint <b ref={liveWaypoint}>Preparing</b></span><span>LiDAR <b ref={liveLidar}>Awaiting returns</b></span></div><div className="pg-flight-progress" aria-hidden="true"><span ref={liveProgress}/></div><small className="pg-flight-story-status"><span ref={liveMissionPhase}>Preparing aerial survey</span><span>{timeScale>1&&!pilot?`${timeScale}× playback`:"1× simulation"}</span></small><small className="pg-flight-scope">{missionExplanation.aerial} · Illustrative campus reconstruction</small>
       </div>
       {intro && <dialog ref={referenceDialog} aria-labelledby="campus-reference-title" onClose={()=>flightKeys.current.clear()} style={{width:"min(92vw, 900px)",maxHeight:"86dvh",overflow:"auto",background:"#f5f4ef",color:"#222",border:"1px solid #aaa",borderRadius:8,padding:20}}>
         <button type="button" onClick={()=>referenceDialog.current?.close()} style={{float:"right"}}>Return to simulation</button>

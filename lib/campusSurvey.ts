@@ -30,8 +30,13 @@ export function drawCampusSurvey(ctx:CanvasRenderingContext2D,evidence:CampusEvi
   observed++;ctx.fillStyle=kind==="elevated"?"#efc68f":"#539eaa";ctx.fillRect(sx(x),sz(z),Math.max(1,scale),Math.max(1,scale));
  }
  if(points?.length){ctx.save();ctx.strokeStyle="#e1e9e9";ctx.lineWidth=1.5;ctx.setLineDash([5,4]);ctx.beginPath();points.forEach(([x,z],i)=>i?ctx.lineTo(sx(x),sz(z)):ctx.moveTo(sx(x),sz(z)));ctx.closePath();ctx.stroke();ctx.restore();}
- ctx.strokeStyle="#b9f1ee";ctx.lineWidth=2;ctx.strokeRect(sx(-5.4),sz(-3),10.8*scale,6*scale);
- ctx.fillStyle="#b9f1ee";ctx.beginPath();ctx.arc(sx(groundPose.x),sz(groundPose.z),3,0,Math.PI*2);ctx.fill();
+ const registration=evidence.localRegistration;
+ if(registration){
+  ctx.strokeStyle="#b9f1ee";ctx.lineWidth=2;ctx.strokeRect(sx(registration.x-5.4),sz(registration.z-3),10.8*scale,6*scale);
+  // Marker is the local model's estimated pose projected into the declared schematic registration, not a geographic fix.
+  ctx.fillStyle="#b9f1ee";ctx.beginPath();ctx.arc(sx(registration.x+groundPose.x),sz(registration.z+groundPose.z),3,0,Math.PI*2);ctx.fill();
+ }
+ ctx.canvas.dataset.registration=registration?.kind??"unavailable";
  ctx.fillStyle="#e1e9e9";ctx.font="13px sans-serif";ctx.textAlign="center";ctx.fillText("N",w-22,17);ctx.beginPath();ctx.moveTo(w-22,24);ctx.lineTo(w-28,37);ctx.lineTo(w-16,37);ctx.closePath();ctx.fill();
  ctx.strokeStyle="#e1e9e9";ctx.beginPath();ctx.moveTo(20,h-18);ctx.lineTo(20+10*scale,h-18);ctx.stroke();ctx.fillText("10 m",20+5*scale,h-24);
  ctx.canvas.dataset.observedCells=String(observed);ctx.canvas.dataset.replayScan=String(scan);

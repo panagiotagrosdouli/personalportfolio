@@ -20,7 +20,18 @@ for attempt in range(8):
         page=read("/")
         if b"Panagiota Grosdouli" not in page:
             raise ValueError("Live homepage does not contain the profile")
-        print(f"Verified public deployment {sha}: homepage, release marker and PDF.")
+        for path, expected in (
+            ("/about/", b"Democritus University of Thrace"),
+            ("/research/", b"Research interests"),
+            ("/projects/", b"Diploma thesis"),
+            ("/projects/diploma-thesis/", b"Trajectory Prediction"),
+            ("/creative/", b"EYLO AI"),
+            ("/cv/", b"Panagiota Grosdouli"),
+            ("/contact/", b"Contact"),
+        ):
+            if expected not in read(path):
+                raise ValueError(f"Live route missing expected content: {path}")
+        print(f"Verified public deployment {sha}: all eight public routes, release marker and PDF.")
         break
     except Exception as exc:
         last_error=exc

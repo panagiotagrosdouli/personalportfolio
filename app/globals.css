@@ -879,3 +879,56 @@ body:has(.pg-intro-overlay) .pg-skip-link{visibility:hidden}
  @keyframes pg-mission-reveal{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
  html[data-welcome-handoff="greeting-complete"] .pg-signature-home:not(:has(.pg-intro-overlay,.pg-campus-flight))>#main-content{animation:pg-mission-reveal .55s ease-out both}
 }
+
+/* Keep the complete transcript scrollable on phones and at browser zoom. */
+.pg-reduced-summary{display:flex;align-items:safe center;justify-content:center;overflow-y:auto;overscroll-behavior:contain;padding:max(16px,env(safe-area-inset-top)) 16px max(16px,env(safe-area-inset-bottom))}
+.pg-reduced-summary>div{flex:none;width:min(720px,100%);max-height:100%;overflow:auto;overscroll-behavior:contain}
+.pg-reduced-summary li{padding-block:3px;overflow-wrap:anywhere}
+.pg-reduced-summary li strong,.pg-reduced-summary li p,.pg-transcript-label{display:block}
+.pg-transcript-label{font-size:10px;letter-spacing:.08em;color:#a8cfca;margin-bottom:3px}
+.pg-transcript-note{font-size:12px;line-height:1.55;color:#c5d6d3;margin-bottom:12px}
+.pg-reduced-summary button{min-height:44px}
+
+/* A concise printable CV: all contact channels already appear in the header. */
+@media print{
+ .pg-cv .pg-cv-sheet section{padding:7px 0!important}
+ .pg-cv .pg-cv-sheet section h2{margin-bottom:4px}
+ .pg-cv .pg-cv-sheet .pg-cv-record{padding:3px 0!important}
+ .pg-cv .pg-cv-sheet .pb-10{padding-bottom:8px!important}
+}
+
+/* A short scientific explanation bridges the actual simulation phases. */
+.pg-scientific-bridge{min-width:0;padding:7px 10px;border-left:2px solid #9dd2ce;background:#101b22c7;color:#e3efee;font-size:12px;line-height:1.45;overflow-wrap:anywhere}
+.pg-scientific-bridge p{margin:0}.pg-scientific-bridge strong{font-weight:650;color:#b9e6df;margin-right:5px}.pg-scientific-bridge small{display:block;color:#b9c9cc;font-size:10px;line-height:1.4;margin-top:3px}
+.pg-finale-caption .pg-finale-direction{font-size:12px;line-height:1.45;letter-spacing:0;color:#dbe7e7;margin:2px 0}
+@media(max-width:600px){.pg-scientific-bridge{font-size:11px;padding:5px 8px}.pg-scientific-bridge small{font-size:9px}.pg-finale-caption .pg-finale-direction{font-size:11px}}
+
+/* Calm editorial presentation: the research controls remain available on demand. */
+.pg-campus-flight[data-presentation="preview"][data-controls-open="false"] .pg-flight-hud{display:none}
+.pg-campus-flight .pg-flight-story-status{display:flex;flex-wrap:wrap;gap:4px 12px;color:#c5e1dc;font-weight:600;max-width:none}
+.pg-flight-story-status>span+span{color:#b4c8cb;font-weight:450}
+.pg-campus-flight .pg-flight-scope{font-weight:400}
+.pg-engineering-story{padding:clamp(22px,4vw,48px) 0;border-bottom:1px solid var(--world-border)}
+.pg-engineering-story-heading{max-width:70ch;display:grid;gap:8px;margin-bottom:20px}
+.pg-engineering-story-heading h2{font-size:clamp(23px,3vw,34px);line-height:1.15;letter-spacing:-.035em;font-weight:600;color:var(--ink)}
+.pg-engineering-story-heading>p:last-child,.pg-engineering-sequence p,.pg-engineering-scope{font-size:13px;line-height:1.6;color:var(--clean-muted)}
+.pg-engineering-sequence{list-style:none;padding:0;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:16px;margin:0}
+.pg-engineering-sequence li{min-width:0;border-top:2px solid var(--teal);padding-top:12px;display:grid;align-content:start;gap:6px;overflow-wrap:anywhere}
+.pg-engineering-sequence li[data-scope]{border-top:2px dashed var(--world-border)}
+.pg-engineering-sequence li>span{font-size:10px;font-weight:650;letter-spacing:.07em;color:var(--teal)}
+.pg-engineering-sequence strong{font-size:15px;line-height:1.35;color:var(--ink)}
+.pg-engineering-scope{font-size:11px;margin-top:16px}
+@media(max-width:760px){.pg-engineering-sequence{grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}}
+@media(max-width:360px){.pg-engineering-sequence{grid-template-columns:1fr}}
+
+/* Evidence-led editorial detail pages, using the existing neutral palette. */
+.pg-career-timeline{list-style:none;padding:0;margin:24px 0 0;border-top:1px solid var(--world-border)}
+.pg-career-timeline li{display:grid;grid-template-columns:minmax(64px,.25fr) minmax(0,1fr);gap:20px;padding:20px 0;border-bottom:1px solid var(--world-border)}
+.pg-career-timeline time{font-size:clamp(22px,3vw,34px);line-height:1;color:var(--teal);font-variant-numeric:tabular-nums;font-weight:550}
+.pg-career-timeline h3{font-size:16px;font-weight:650;margin-bottom:6px}.pg-career-timeline p{font-size:14px;line-height:1.6;color:var(--clean-muted)}
+.pg-research-figure{max-width:720px}.pg-research-figure img{width:100%;height:auto;border-radius:4px}.pg-thesis-pipeline{margin-block:24px}.pg-thesis-experiments{list-style:none;padding:0;margin:20px 0;display:grid;gap:0;max-width:76ch}.pg-thesis-experiments li{border-top:1px solid var(--world-border);padding:11px 0;color:var(--clean-muted);font-size:14px;line-height:1.55}.pg-contact-next{margin:32px 0;display:grid;gap:12px}.pg-contact-next .clean-actions{flex-wrap:wrap}
+
+/* Visually separate uncertain aerial information from LiDAR-confirmed occupancy. */
+.pg-map-key--prior{width:9px;height:9px;border-radius:1px;background:#594e73;border:1px solid #b2a1ce}
+.pg-creative-purpose{font-size:13px;line-height:1.55;color:var(--clean-muted);margin:0 0 4px}
+.clean-portfolio .creative-grid .research-card-body{padding:clamp(14px,2vw,22px)}
