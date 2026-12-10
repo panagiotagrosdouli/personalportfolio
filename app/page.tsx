@@ -27,19 +27,20 @@ export default function Home() {
             <h1>Panagiota Grosdouli</h1>
             <p className="clean-lead">Electrical &amp; Computer Engineer</p>
             <p className="pg-hero-degree">Integrated MEng · Democritus University of Thrace · 2026</p>
-            <p className="research-intro">Research in vulnerable road-user trajectory forecasting and industry experience in computer vision for autonomous delivery robots.</p>
+            <p className="research-intro">My work connects machine perception and motion forecasting: a diploma thesis on vulnerable road-user trajectories and industry experience in computer vision for autonomous delivery robots.</p>
             <div className="pg-sensor-strip" aria-label="Engineering fields"><span>Robotics</span><span>Computer vision</span><span>Machine learning</span><span>Autonomous systems</span></div>
             <div className="clean-actions pg-professional-actions" aria-label="Professional links">
               {base?<a className="clean-primary print-hide" href={base+"/media/Panagiota_Grosdouli_CV.pdf"} download>Download CV (PDF) ↗</a>:<Link prefetch={false} className="clean-primary" href="/cv">View CV ↗</Link>}
               {base&&<Link prefetch={false} className="clean-link" href="/cv">View CV ↗</Link>}
               <Link prefetch={false} className="clean-link" href="/projects/diploma-thesis">Diploma thesis ↗</Link>
+              <Link prefetch={false} className="clean-link" href="/research">Research methodology ↗</Link>
             </div>
             <div className="pg-hero-social" aria-label="Professional contact">
               <a href="https://www.linkedin.com/in/panagiota-g-b468b0201/" target="_blank" rel="noopener noreferrer">LinkedIn ↗</a>
               <a href="https://github.com/panagiotagrosdouli" target="_blank" rel="noopener noreferrer">GitHub ↗</a>
               <Link prefetch={false} href="/contact">Contact ↗</Link>
             </div>
-            <div className="pg-experience-choice"><div><p className="clean-label">FROM PERCEPTION TO AUTONOMOUS INTELLIGENCE</p><p>A personal engineering journey at DUTH, told through an illustrative aerial-to-ground robotics mission. Watch the story or explore the full simulation at 1×.</p></div><WorldLaunch /></div>
+            <div className="pg-experience-choice"><div><p className="clean-label">FROM PERCEPTION TO AUTONOMOUS INTELLIGENCE</p><p>Explore an interactive robotics mission at DUTH: aerial sensing, ground mapping and a map-conditioned humanoid approach. The story is optional; the full engineering simulation runs at 1×.</p></div><WorldLaunch /></div>
           </div>
           <div className="pg-hero-media">
           
@@ -59,10 +60,10 @@ export default function Home() {
           <ol className="pg-engineering-sequence" aria-label="Engineering concept and research direction">
             <li><span>01 · SIMULATED</span><strong>Aerial perception</strong><p>Range observations and a tentative local map prior.</p></li>
             <li><span>02 · SIMULATED</span><strong>Localization &amp; mapping</strong><p>Ground LiDAR, odometry and pose estimation refine local occupancy.</p></li>
-            <li data-scope="thesis"><span>03 · DIPLOMA THESIS</span><strong>Motion prediction</strong><p>Forecasting vulnerable road-user trajectories at smart intersections.</p></li>
-            <li data-scope="future"><span>04 · RESEARCH INTEREST</span><strong>Safe autonomy</strong><p>Risk-aware planning and control informed by uncertain observations. The finale illustrates a map-conditioned approach decision.</p></li>
+            <li><span>03 · SIMULATED</span><strong>Motion decision &amp; control</strong><p>Observed-free corridor assessment, reduced-order humanoid gait and bounded joint control.</p></li>
+            <li data-scope="thesis"><span>04 · DIPLOMA THESIS</span><strong>Motion prediction</strong><p>Forecasting vulnerable road-user trajectories at smart intersections.</p></li>
           </ol>
-          <p className="pg-engineering-scope">The first two stages are an illustrative software simulation; the thesis is separate academic work. The final stage is a future research direction, not a deployed system.</p>
+          <p className="pg-engineering-scope">The first three stages form an illustrative robotics simulation. The diploma thesis is separate completed academic work. Together they motivate my research interests in uncertainty-aware autonomous decision-making.</p>
         </section>
         <section className="clean-section personal-practice" aria-labelledby="practice-heading"><div className="clean-section-title"><h2 id="practice-heading">Technical skills</h2></div><div className="practice-grid"><article><span aria-hidden="true">01</span><h3>Software engineering</h3><p>Python, C/C++, data processing and reproducible development workflows.</p></article><article><span aria-hidden="true">02</span><h3>Machine learning &amp; vision</h3><p>Model development, trajectory forecasting, image segmentation and evaluation.</p></article><article><span aria-hidden="true">03</span><h3>Robotic perception</h3><p>Computer vision for scene understanding; interests in localization, mapping and sensor fusion.</p></article></div></section>
         <section className="clean-section" aria-labelledby="thesis-heading">
@@ -84,7 +85,7 @@ export default function Home() {
         <section className="clean-section pg-contact-band"><div><p className="clean-label">CONTACT</p><h2>Engineering &amp; research opportunities</h2><p>I welcome enquiries about robotics, computer vision, machine learning and research collaboration.</p></div><Link prefetch={false} href="/contact" className="clean-primary">Get in touch ↗</Link></section>
       </div>
       <Footer />
-      <ExperienceController autoStart />
+      <ExperienceController />
     </main>
   );
 }

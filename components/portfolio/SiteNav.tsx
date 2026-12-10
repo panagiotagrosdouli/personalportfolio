@@ -31,8 +31,8 @@ const links = [
   { label: "Research", href: "/research" },
   { label: "Projects", href: "/projects" },
   { label: "About", href: "/about" },
-  { label: "Creative", href: "/creative" },
   { label: "CV", href: "/cv" },
+  { label: "Creative", href: "/creative" },
 ];
 
 export function SiteNav({ theme }: { theme?: "light" | "dark" }) {

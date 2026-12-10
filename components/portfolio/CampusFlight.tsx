@@ -1616,6 +1616,7 @@ export function CampusFlight({
     let completed = false;
     let androidPortraitStart=-1,androidPortraitClock=0;
     let androidGreetingRendered=false;
+    let androidApproachOrigin:THREE.Vector3|undefined;
     let touchdownHold=0,settledLanding=false;
     let landed=false;
     let lastStoryChapter=-1;
@@ -1956,7 +1957,7 @@ export function CampusFlight({
       if(portraitActive){
         if(androidPortraitStart<0){androidPortraitStart=now;androidPortraitClock=0;}
         else if(motionAllowed)androidPortraitClock+=portraitClockStep(frameMs/1000);
-      }else{androidPortraitStart=-1;androidPortraitClock=0;androidGreetingRendered=false;}
+      }else{androidPortraitStart=-1;androidPortraitClock=0;androidGreetingRendered=false;androidApproachOrigin=undefined;}
       if (humanoid) {
         humanoid.root.visible = portraitActive;
         const elapsed = androidPortraitClock;
@@ -1965,10 +1966,12 @@ export function CampusFlight({
         element.dataset.humanoidGreeting = greeting ? "true" : "false";
         if (humanoid.root.visible) {
           const greetingPhase=!androidGreetingRendered;
+          androidApproachOrigin??=humanoid.root.position.clone();
           const approachAuthorized=motionAllowed&&finaleDecisionRef.current==="candidate";
           const greetingComplete=animateAndroid(humanoid, elapsed, chapterAttention, greeting&&greetingPhase, false, approachAuthorized);
           if(greetingComplete)androidGreetingRendered=true;
           element.dataset.humanoidMotionDecision=approachAuthorized?"candidate":"hold";
+          element.dataset.humanoidApproachDisplacementM=Math.hypot(humanoid.root.position.x-androidApproachOrigin.x,humanoid.root.position.z-androidApproachOrigin.z).toFixed(4);
           element.dataset.humanoidBehavior=!motionAllowed?"resting":approachAuthorized&&elapsed<DYNAMIC_APPROACH_DURATION?"approaching":androidGreetingRendered?"attentive":"greeting";
         }
         if(portraitActive){
