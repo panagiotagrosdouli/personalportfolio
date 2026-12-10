@@ -42,6 +42,7 @@ import {RegisteredAerialMap} from "@/lib/registeredAerialMap";
 import {createAerialVoxelMap,insertVoxelReturn,buildObservedSurface} from "@/lib/aerialVoxelMap";
 import {grayscaleRGBA,flowVelocity,previewCameraChannel,predictedImageShift,type GrayFrame,type FlowResult} from "@/lib/aerialOpticalFlow";
 import {DOWNWARD_SENSOR_VERTICAL_FOV_DEG,focalPixelsFromVerticalFov} from "@/lib/aerialCameraGeometry";
+import {isCurrentVisionReply} from "@/lib/visionReplyGate";
 import type {AerialVisionRequest,AerialVisionResponse} from "@/lib/aerialVision.worker";
 import {createRobotMicrotexture} from "@/lib/robotMicrotexture";
 import {createRotorAudio,type RotorAudio} from "@/lib/rotorAudio";
@@ -1635,7 +1636,7 @@ export function CampusFlight({
        visionWorker.onmessage=(event:MessageEvent<AerialVisionResponse>)=>{
         const result=event.data,pending=visionPending;
         // A cleared or replaced frame pair must not release a newer request.
-        if(!pending||result.id!==pending.id||disposed)return;
+        if(!isCurrentVisionReply(pending,result.id)||disposed)return;
         visionBusy=false;visionPending=undefined;
         if(!result.failed){visionPairs++;if(result.flow)visionMatchedPairs++;element.dataset.visualPairsProcessed=String(visionPairs);element.dataset.visualMatchedPairs=String(visionMatchedPairs);}
         if(result.failed){visionUnavailable=true;visionWorker?.terminate();visionWorker=undefined;clearVision();return;}
