@@ -36,27 +36,30 @@ export function normalizedSquaredError(error:readonly number[],covariance:number
  const x=solveLinear(covariance,[...error]);if(!x)return;
  const v=x.reduce((n,q,i)=>n+q*error[i],0);return Number.isFinite(v)&&v>=0?v:undefined;
 }
-export function predictPose(filter:PoseFilter,pose:Pose,distance:number,wheelTurn:number,gyroTurn:number,dt:number):Pose{
- const wheelVar=(.0004+.025*Math.abs(wheelTurn))**2,gyroVar=(.025*dt)**2+.0002**2;
+export function predictPose(filter:PoseFilter,pose:Pose,distance:number,wheelTurn:number,gyroTurn:number,dt:number,adaptive?:{translationSigma:number;angularSigma:number}):Pose{
+ const wheelVar=(.0004+.025*Math.abs(wheelTurn))**2+(adaptive?.angularSigma??0)**2,gyroVar=(.025*dt)**2+.0002**2;
  const turn=(wheelTurn*gyroVar+gyroTurn*wheelVar)/(wheelVar+gyroVar);
  const motion=poseMotion(pose,distance,turn),f=motion.jacobian;
  // Process floor accounts for unmodeled wheel slip and correlation in the synthetic world.
- const translationVar=(.35+.02*Math.abs(distance))**2,angleVar=wheelVar*gyroVar/(wheelVar+gyroVar)+.0007**2;
+ const translationVar=adaptive?adaptive.translationSigma**2:(.35+.02*Math.abs(distance))**2,angleVar=wheelVar*gyroVar/(wheelVar+gyroVar)+.0007**2+(adaptive?.angularSigma??0)**2;
  filter.covariance=add(multiply(multiply(f,filter.covariance),transpose(f)),diagonal(translationVar,translationVar,angleVar));
  return motion.pose;
 }
 /** Scan matching supplies a pose observation, not ground truth. R increases
  * in poorly observed scenes. This is an illustrative covariance model. */
-export function updatePose(filter:PoseFilter,prior:Pose,measurement:Pose,support:number,observability:number):Pose{
+export function updatePose(filter:PoseFilter,prior:Pose,measurement:Pose,support:number,observability:number,robust=false):Pose{
  filter.lastInnovationNis=undefined;
  if(support<.04)return {...prior};
- const sigma=.35+1.4*(1-support)+.7*(1-observability);
- const sigmaAngle=.003+.005*(1-support);
+ const sigma=(robust?2:.35)+1.4*(1-support)+.7*(1-observability);
+ const sigmaAngle=(robust?.02:.003)+.005*(1-support);
  const r=diagonal(sigma*sigma,sigma*sigma,sigmaAngle*sigmaAngle),p=filter.covariance,s=add(p,r);
  const columns=identity().map(col=>solveLinear(s,col));if(columns.some(c=>!c))return {...prior};
  const inv=transpose(columns as number[][]),k=multiply(p,inv);
  const innovation=[measurement.x-prior.x,measurement.y-prior.y,wrap(measurement.a-prior.a)];
  filter.lastInnovationNis=normalizedSquaredError(innovation,s);
+ // Nominal chi-square(3) 99% threshold is a heuristic gate here: scan-to-map
+ // measurements are correlated with the prior; no calibration claim is made.
+ if(robust&&(filter.lastInnovationNis===undefined||filter.lastInnovationNis>11.345))return {...prior};
  const correction=k.map(row=>row.reduce((sum,v,j)=>sum+v*innovation[j],0));
  const ik=identity().map((row,i)=>row.map((v,j)=>v-k[i][j]));
  filter.covariance=add(multiply(multiply(ik,p),transpose(ik)),multiply(multiply(k,r),transpose(k)));
