@@ -18,7 +18,7 @@ import {HUMANOID_SENSOR_EVENT,type HumanoidSensorFrame} from "@/lib/humanoidPerc
 import {copySensorImage} from "@/lib/cooperativeMission";
 import {planHumanoidRoute,drawHumanoidRoute,type HumanoidRoutePlan} from "@/lib/humanoidRoute";
 import {MISSION_STAGE_EVENT,type StageEvidence} from "@/lib/missionJournal";
-import {cooperativeAuthorization,cooperativeEvidence} from "@/lib/cooperativeSupervisor";
+import {cooperativeAerialAccepted,cooperativeAuthorization,cooperativeEvidence} from "@/lib/cooperativeSupervisor";
 import {drawDepthImage} from "@/lib/simulatedDepth";
 import {drawAerialRangeRaster} from "@/lib/aerialRangeDisplay";
 
@@ -608,7 +608,9 @@ export function RobotIntro({initialMode="flight"}:{initialMode?:"flight"|"slam"|
       onComplete={(prior,evidence) => {
         if (!flightPending.current) return;
         const registered=!!evidence?.localRegistration&&!!prior?.some(v=>v!==0),landed=!!evidence?.landingExecuted&&evidence.landing?.status==="candidate";
-        const stageEvidence:StageEvidence={robot:"uav",transition:"aerial-handoff",simulationSeconds:null,outcome:landed&&registered?"accepted":"unverified",reason:landed&&registered?undefined:"No contact-verified selected landing and registered prior",evidence:{scans:evidence?.scanCount??0,registered,landingExecuted:landed,landingEndpointErrorM:evidence?.landingEndpointErrorM??null}};
+        const priorCount=prior?.reduce((n,v)=>n+Number(v!==0),0)??0;
+        const accepted=cooperative?cooperativeAerialAccepted(evidence,priorCount):landed&&registered;
+        const stageEvidence:StageEvidence={robot:"uav",transition:"aerial-handoff",simulationSeconds:null,outcome:accepted?"accepted":"unverified",reason:accepted?undefined:"No complete authorized aerial inspection and contact-verified registered handoff",evidence:{scans:evidence?.scanCount??0,registered,landingExecuted:landed,landingEndpointErrorM:evidence?.landingEndpointErrorM??null,inspectionGoals:evidence?.exploration?.completedGoals??0,returned:evidence?.exploration?.returned??false,priorCells:priorCount,excludedPriorCells:evidence?.aerialTransfer?.excludedPriorCells??0}};
         window.dispatchEvent(new CustomEvent(MISSION_STAGE_EVENT,{detail:stageEvidence}));
         setCampusEvidence(evidence);aerialEvidenceRef.current=evidence;
         if(initialMode==="engineering"||cooperative){engineeringRef.current=true;setEngineering(true);}
@@ -628,7 +630,7 @@ export function RobotIntro({initialMode="flight"}:{initialMode?:"flight"|"slam"|
         <div className="pg-chapter-heading"><span className="pg-chapter-kicker">{stage===3?"03 / 03 · WELCOME":"02 / 03 · LOCALIZATION & MAPPING"}</span><h2 id="beyond-map-title">{stage===3?"From map to motion":mappedSurvey?"Mapping the DUTH campus":"Mapping the unseen"}</h2></div>
         {stage!==3&&<button ref={slamExit} type="button" className="pg-experience-exit" onClick={finish}>Exit SLAM · Continue to portfolio</button>}
       </div>
-      {stage!==3&&<div className="pg-scientific-bridge" data-cooperative={cooperative} data-mission-explanation={completing?"complete":mappingSource}><p><strong>{completing?"Mapping result":mappingSource==="aerial-prior"?"Air-to-ground handoff":mappingSource==="retained-only"?"Aerial survey to local mapping":"Independent local mapping"}</strong> {cooperative?`Experimental mission · aerial handoff ${campusEvidence?.landing?.status??"unavailable"} · independent ground navigation.`:mappingExplanation}</p><small>{missionExplanation.scope}</small></div>}
+      {stage!==3&&<div className="pg-scientific-bridge" data-cooperative={cooperative} data-mission-explanation={completing?"complete":mappingSource}><p><strong>{completing?"Mapping result":mappingSource==="aerial-prior"?"Air-to-ground handoff":mappingSource==="retained-only"?"Aerial survey to local mapping":"Independent local mapping"}</strong> {cooperative?`Experimental mission · ${campusEvidence?.exploration?.completedGoals??0} inspection goals reached · aerial handoff ${cooperativeAerialAccepted(campusEvidence,aerialPriorCells)?"authorized":"unverified"} · independent ground navigation.`:mappingExplanation}</p><small>{missionExplanation.scope}</small></div>}
       <div className={`pg-intro-scene${mappedSurvey&&stage!==3?" pg-campus-mapping-scene":""}`}>
         {stage!==3&&<div className="pg-slam-view-window" aria-label={graphicsUnavailable?"3D view unavailable":"Live 3D TurtleBot view"}>{graphicsUnavailable?<p role="status" style={{padding:16,color:"#e2e8f0",lineHeight:1.6}}>3D rendering is unavailable. The 2D SLAM map and navigation remain active.</p>:<span>LIVE 3D · TURTLEBOT / LiDAR</span>}</div>}
         <div className="pg-mapping-stack">
