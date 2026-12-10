@@ -8,8 +8,8 @@ type PreviewScheduler={
  clearTimer:(handle:number)=>void;
 };
 export function schedulePreviewAfterPaint(scheduler:PreviewScheduler,onReady:()=>void){
- let first:number|undefined,second:number|undefined,timer:number|undefined,cancelled=false;
- first=scheduler.requestFrame(()=>{
+ let second:number|undefined,timer:number|undefined,cancelled=false;
+ const first=scheduler.requestFrame(()=>{
   if(cancelled)return;
   second=scheduler.requestFrame(()=>{
    if(cancelled)return;
@@ -18,7 +18,7 @@ export function schedulePreviewAfterPaint(scheduler:PreviewScheduler,onReady:()=
  });
  return ()=>{
   cancelled=true;
-  if(first!==undefined)scheduler.cancelFrame(first);
+  scheduler.cancelFrame(first);
   if(second!==undefined)scheduler.cancelFrame(second);
   if(timer!==undefined)scheduler.clearTimer(timer);
  };
