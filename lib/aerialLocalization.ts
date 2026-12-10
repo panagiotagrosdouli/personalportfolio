@@ -92,3 +92,45 @@ export function updateAerialVisualVelocity(s:AerialEstimator,velocity:{x:number;
  }
  s.visualUpdates++;return true;
 }
+
+type TimedAerialState={time:number;state:AerialEstimator;measurement?:AerialMeasurement;dt:number};
+export type AerialLagHistory={entries:TimedAerialState[];lastVisualTime:number};
+const cloneAerialEstimator=(s:AerialEstimator):AerialEstimator=>({...s,position:{...s.position},velocity:{...s.velocity},attitude:{...s.attitude},covariance:s.covariance.map(row=>[...row])});
+export function createAerialLagHistory(s:AerialEstimator,time:number):AerialLagHistory{
+ return {entries:[{time,state:cloneAerialEstimator(s),dt:0}],lastVisualTime:-Infinity};
+}
+/** Record the already sampled sensor observation, not a resampled truth state.
+ * Keep at most three simulated seconds and 512 entries. */
+export function advanceAerialLagHistory(history:AerialLagHistory,s:AerialEstimator,m:AerialMeasurement,dt:number,time:number){
+ advanceAerialEstimator(s,m,dt);
+ if(!Number.isFinite(time)||time<=history.entries[history.entries.length-1].time)return;
+ history.entries.push({time,state:cloneAerialEstimator(s),measurement:m,dt});
+ while(history.entries.length>1&&(history.entries.length>512||time-history.entries[0].time>3))history.entries.shift();
+}
+/** The image-pair velocity is an interval average, approximated at the midpoint.
+ * Correct the retained filter state nearest that time and replay the recorded
+ * IMU/GNSS/barometer measurements. No delayed observation is applied directly
+ * to the current velocity; no future or out-of-order correction is accepted.
+ * This is fixed-lag replay of the reduced-order filter, not full VIO. */
+export function fuseAerialIntervalVelocity(history:AerialLagHistory,s:AerialEstimator,velocity:{x:number;z:number},variance:number,start:number,end:number):"accepted"|"outside-history"|"innovation-rejected"|"invalid"{
+ if(![start,end,velocity.x,velocity.z,variance].every(Number.isFinite)||end<=start||end-start>2||variance<=0)return "invalid";
+ const midpoint=(start+end)/2,entries=history.entries,latest=entries[entries.length-1];
+ if(start<entries[0].time||end>latest.time+1e-6||latest.time-end>1.2||midpoint<=history.lastVisualTime)return "outside-history";
+ let index=0;
+ for(let i=1;i<entries.length;i++)if(Math.abs(entries[i].time-midpoint)<Math.abs(entries[index].time-midpoint))index=i;
+ if(Math.abs(entries[index].time-midpoint)>.1||entries[index].time<=history.lastVisualTime)return "outside-history";
+ const corrected=cloneAerialEstimator(entries[index].state);
+ // Model discrepancy for the interval average and timestamp quantization.
+ // A floor of 0.5 m/s^2 is a declared conservative modeling assumption.
+ const intervalVariance=variance+(.5*(end-start)/2)**2+(.5*Math.abs(entries[index].time-midpoint))**2;
+ if(!updateAerialVisualVelocity(corrected,velocity,intervalVariance))return "innovation-rejected";
+ entries[index].state=cloneAerialEstimator(corrected);
+ for(let i=index+1;i<entries.length;i++){
+  const entry=entries[i];
+  if(entry.measurement)advanceAerialEstimator(corrected,entry.measurement,entry.dt);
+  entry.state=cloneAerialEstimator(corrected);
+ }
+ Object.assign(s,corrected);
+ history.lastVisualTime=entries[index].time;
+ return "accepted";
+}
