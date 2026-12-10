@@ -34,6 +34,7 @@ import {clearView,findSlamEye} from "@/lib/slamCamera";
 import {rotorExposure} from "@/lib/rotorExposure";
 import {SURVEY_TARGET_SECONDS,surveyLapLength,timedSurveyCruise} from "@/lib/timedSurvey";
 import {createSurveyGuidance,resetSurveyLeg,surveyGuidance} from "@/lib/flightTrajectory";
+import {reconstructDownwardDepth} from "@/lib/depthReconstruction";
 import {createAerialVoxelMap,insertVoxelReturn,buildObservedSurface} from "@/lib/aerialVoxelMap";
 import {grayscaleRGBA,flowVelocity,type GrayFrame,type FlowResult} from "@/lib/aerialOpticalFlow";
 import type {AerialVisionRequest,AerialVisionResponse} from "@/lib/aerialVision.worker";
@@ -1497,7 +1498,7 @@ export function CampusFlight({
     const headRanges=new Float32Array(24),headHits:THREE.Intersection[]=[],headDirection=new THREE.Vector3();
     let lastHeadFrame=-Infinity,headSensorFailed=false;
     let previousFlow:{frame:GrayFrame;time:number;height:number}|undefined,lastFlowTime=-Infinity,flowFailed=false,flowTracks=0;
-    let visionWorker:Worker|undefined,visionUnavailable=false,visionSequence=0,visionLastTime=-Infinity,visionAccepted=false;
+    let visionWorker:Worker|undefined,visionUnavailable=false,visionSequence=0,visionLastTime=-Infinity,visionAccepted=false,visionBusy=false;
     let visionPending:{id:number;frame:GrayFrame;time:number;height:number;elapsed:number}|undefined;
     const clearVision=()=>{previousFlow=undefined;visionPending=undefined;flowTracks=0;visionLastTime=-Infinity;visionAccepted=false;const c=flowEvidenceCanvas.current;c?.getContext("2d")?.clearRect(0,0,c.width,c.height);if(flowEvidenceLabel.current)flowEvidenceLabel.current.textContent=visionUnavailable?"Vision worker unavailable":"Awaiting valid image pair";};
     const drawVision=(frame:GrayFrame,flow:FlowResult|undefined)=>{
@@ -1608,7 +1609,7 @@ export function CampusFlight({
     try{
       if(introMode.current){visionWorker=new Worker(new URL("../../lib/aerialVision.worker.ts",import.meta.url));
        visionWorker.onmessage=(event:MessageEvent<AerialVisionResponse>)=>{
-        const result=event.data,pending=visionPending;if(!pending||result.id!==pending.id||disposed)return;visionPending=undefined;
+        visionBusy=false;const result=event.data,pending=visionPending;if(!pending||result.id!==pending.id||disposed)return;visionPending=undefined;
         if(result.failed){visionUnavailable=true;visionWorker?.terminate();visionWorker=undefined;clearVision();return;}
         const age=flightBody.simulationTime-pending.time;if(!Number.isFinite(age)||age<0||age>1.2||landed||!aerialEstimate||document.hidden||referenceDialog.current?.open)return;
         const flow=result.flow;flowTracks=flow?.tracks??0;visionLastTime=pending.time;visionAccepted=false;
@@ -1617,7 +1618,7 @@ export function CampusFlight({
         drawVision(pending.frame,flow);element.dataset.visualComputeMs=result.computeMs.toFixed(2);
         if(flowEvidenceLabel.current)flowEvidenceLabel.current.textContent=flow?`${flow.tracks} consistent tracks · Δ ${flow.dx.toFixed(1)}, ${flow.dy.toFixed(1)} px · ${visionAccepted?"fused":"not fused"}`:"No consistent image tracks";
        };
-       visionWorker.onerror=()=>{visionUnavailable=true;visionWorker?.terminate();visionWorker=undefined;clearVision();};
+       visionWorker.onerror=()=>{visionBusy=false;visionUnavailable=true;visionWorker?.terminate();visionWorker=undefined;clearVision();};
       }
     }catch{visionUnavailable=true;}
     const updateAerialLocalization=()=>{
@@ -2193,11 +2194,11 @@ export function CampusFlight({
           renderer.readRenderTargetPixels(flowTarget,0,0,flowWidth,flowHeight,flowPixels);
           const sensorContext=sensorCamera.current?.getContext("2d");if(sensorContext){copySensorImage(sensorContext,flowPixels,flowWidth,flowHeight);if(sensorState.current)sensorState.current.textContent=reducedResolution?"Downward camera · sampled":"Simulated downward camera · live";}
           const current=visionWorker?{frame:grayscaleRGBA(flowPixels,flowWidth,flowHeight),time:lastFlowTime,height:aerialEstimate.position.y}:undefined;
-          if(previousFlow&&current&&visionWorker&&!visionPending){
+          if(previousFlow&&current&&visionWorker&&!visionBusy){
             const elapsed=current.time-previousFlow.time,height=(current.height+previousFlow.height)/2;
             if(elapsed>=.2&&elapsed<=(reducedResolution?2:acceleratedPreview?1.35:.65)&&Math.abs(current.height-previousFlow.height)<.045*height&&Math.abs(aerialEstimate.velocity.y)<.45){
               const predictedX=-aerialEstimate.velocity.x*elapsed*flowFocal/height,predictedY=aerialEstimate.velocity.z*elapsed*flowFocal/height,id=++visionSequence;
-              visionPending={id,frame:current.frame,time:current.time,height,elapsed};
+              visionPending={id,frame:current.frame,time:current.time,height,elapsed};visionBusy=true;
               const request:AerialVisionRequest={id,previous:previousFlow.frame,current:current.frame,predictedX,predictedY};
               visionWorker.postMessage(request);
             }
@@ -2208,6 +2209,13 @@ export function CampusFlight({
             try{
               renderLinearDepth(renderer,scene,flowCamera,flowTarget,depthMaterial,depthPacked,depthPixels);
               const ctx=aerialDepth.current?.getContext("2d");if(ctx)drawDepthImage(ctx,depthPixels,flowWidth,flowHeight,80);
+              const observed=reconstructDownwardDepth(depthPixels,flowWidth,flowHeight,flowCamera.fov,aerialEstimate.position,p=>{
+                const slot=insertVoxelReturn(voxelMap,p.x,p.y,p.z);if(slot<0)return;
+                pointColor.setHSL(.55-.43*THREE.MathUtils.clamp(pointPositions[slot*3+1]/18,0,1),.65,.59);pointColors.set([pointColor.r,pointColor.g,pointColor.b],slot*3);
+                if(campusEvidence.localRegistration&&accumulateRegisteredGroundReturn(retainedLocalPrior,p.x,p.y,p.z,campusEvidence.localRegistration)){retainedLocalCells++;campusEvidence.depthPriorCells=(campusEvidence.depthPriorCells??0)+1;}
+              },8);
+              if(observed){campusEvidence.depthReconstructionReturns=(campusEvidence.depthReconstructionReturns??0)+observed;campusEvidence.depthReconstructionFrames=(campusEvidence.depthReconstructionFrames??0)+1;pointCount=voxelMap.count;pointGeometry.attributes.position.needsUpdate=true;pointGeometry.attributes.color.needsUpdate=true;pointGeometry.setDrawRange(0,pointCount);}
+              element.dataset.depthReconstructionReturns=String(campusEvidence.depthReconstructionReturns??0);
               const registration=campusEvidence.localRegistration;
               if(registration){
                 landingSurvey??=new LandingSurvey(registration);
@@ -2228,7 +2236,7 @@ export function CampusFlight({
               const ctx=forwardSensor.current?.getContext("2d");if(ctx){copySensorImage(ctx,flowPixels,flowWidth,flowHeight);if(forwardState.current)forwardState.current.textContent=`Body-fixed RGB · t=${lastFlowTime.toFixed(1)} s`;}
             }catch{forwardFailed=true;if(forwardState.current)forwardState.current.textContent="Front camera unavailable";}
           }
-        }catch{flowFailed=true;clearVision();}
+        }catch{flowFailed=true;visionWorker?.terminate();visionWorker=undefined;visionBusy=false;clearVision();}
         finally{
           renderer.setRenderTarget(oldTarget);renderer.setViewport(oldViewport);renderer.setScissor(oldScissor);renderer.setScissorTest(oldScissorTest);renderer.autoClear=oldAutoClear;renderer.shadowMap.needsUpdate=oldShadow;
           drone.visible=droneVisible;pointCloud.visible=cloudVisible;beams.visible=beamVisible;surfaceMesh.visible=surfaceVisible;
@@ -2241,7 +2249,7 @@ export function CampusFlight({
       element.dataset.visualTracking=flowFailed||visionUnavailable?"unavailable":flowTracks>0?"tracked":visionPending?"processing":"waiting-for-texture";
       element.dataset.visualFused=String(visionAccepted);
       element.dataset.visualTracks=String(flowTracks);
-      element.dataset.visualUpdates=String(aerialEstimate?.visualUpdates??0);
+      element.dataset.visualUpdates=String(aerialEstimate?.visualUpdates??0);campusEvidence.visualUpdates=aerialEstimate?.visualUpdates??0;
       if (introMode.current && modelReady && aerialEstimate && !landed && (pointCloud.visible || (mappedReady && flightBody.simulationTime>0 && drone.position.y>.45)) && flightBody.simulationTime - lastScan > (reducedResolution ? 0.5 : 0.12) && (motionAllowed || pointCount === 0)) {
         // Raycasting needs current world transforms only when a scan is due.
         scene.updateMatrixWorld(true);
@@ -2830,7 +2838,7 @@ export function CampusFlight({
       aria-hidden={intro ? "false" : "true"}
     >
       <div className="pg-campus-render" ref={host} />
-      {intro&&<aside className={missionStyles.sensorPanel} tabIndex={0} aria-label="Live simulated aerial sensors; scroll to inspect all channels"><div className={missionStyles.scrollHint}>Live sensors · scroll ↓</div><figure><canvas ref={missionMap} width={220} height={180} aria-label="Planned campus route, estimated drone position and reconstructed range observations"/><figcaption><strong>LIVE SURVEY MAP</strong>Dashed: planned · teal: estimated · dotted amber: truth · points: returns</figcaption></figure><figure><div className={missionStyles.dualCamera}><div><canvas ref={sensorCamera} className={missionStyles.camera} width={128} height={96} data-sensor-frame="unavailable" aria-label="Simulated downward-facing camera"/><div className={missionStyles.cameraCaption}><strong>ROBOT VISION</strong><span ref={sensorState}>Camera awaiting altitude</span></div></div><div><canvas ref={forwardSensor} className={missionStyles.camera} width={128} height={96} data-sensor-frame="unavailable" aria-label="Simulated body-fixed forward camera"/><div className={missionStyles.cameraCaption}><strong>FORWARD RGB</strong><span ref={forwardState}>Awaiting altitude</span></div></div></div><canvas ref={flowEvidenceCanvas} width={128} height={96} style={{maxHeight:48,objectFit:"contain"}} aria-label="Actual matched grayscale feature tracks"/><figcaption><strong>IMAGE CORRESPONDENCE</strong><span ref={flowEvidenceLabel}>Awaiting valid image pair</span></figcaption><canvas ref={aerialDepth} width={128} height={96} style={{maxHeight:48,objectFit:"contain"}} aria-label="Downward dense simulated axial depth"/><figcaption><strong>AXIAL DEPTH · 128 × 96</strong></figcaption><canvas ref={rangeCanvas} width={128} height={24} className={missionStyles.range} aria-label="Measured LiDAR ranges in four interleaved acquisition channels"/><figcaption><strong>LiDAR RANGE · NEAR BRIGHT / MISS DARK</strong><span ref={rangeState}>Awaiting scan</span></figcaption><figcaption><span ref={navigationState}>Awaiting navigation estimate</span></figcaption></figure></aside>}
+      {intro&&<aside className={missionStyles.sensorPanel} tabIndex={0} aria-label="Live simulated aerial sensors; scroll to inspect all channels"><div className={missionStyles.scrollHint}>Live sensors · scroll ↓</div><figure><canvas ref={missionMap} width={220} height={180} aria-label="Planned campus route, estimated drone position and reconstructed range observations"/><figcaption><strong>LIVE SURVEY MAP</strong>Dashed: planned · teal: estimated · dotted amber: truth · points: range / depth returns</figcaption></figure><figure><div className={missionStyles.dualCamera}><div><canvas ref={sensorCamera} className={missionStyles.camera} width={128} height={96} data-sensor-frame="unavailable" aria-label="Simulated downward-facing camera"/><div className={missionStyles.cameraCaption}><strong>ROBOT VISION</strong><span ref={sensorState}>Camera awaiting altitude</span></div></div><div><canvas ref={forwardSensor} className={missionStyles.camera} width={128} height={96} data-sensor-frame="unavailable" aria-label="Simulated body-fixed forward camera"/><div className={missionStyles.cameraCaption}><strong>FORWARD RGB</strong><span ref={forwardState}>Awaiting altitude</span></div></div></div><canvas ref={flowEvidenceCanvas} width={128} height={96} style={{maxHeight:48,objectFit:"contain"}} aria-label="Actual matched grayscale feature tracks"/><figcaption><strong>IMAGE CORRESPONDENCE</strong><span ref={flowEvidenceLabel}>Awaiting valid image pair</span></figcaption><canvas ref={aerialDepth} width={128} height={96} style={{maxHeight:48,objectFit:"contain"}} aria-label="Downward dense simulated axial depth"/><figcaption><strong>AXIAL DEPTH · 128 × 96</strong></figcaption><canvas ref={rangeCanvas} width={128} height={24} className={missionStyles.range} aria-label="Measured LiDAR ranges in four interleaved acquisition channels"/><figcaption><strong>LiDAR RANGE · NEAR BRIGHT / MISS DARK</strong><span ref={rangeState}>Awaiting scan</span></figcaption><figcaption><span ref={navigationState}>Awaiting navigation estimate</span></figcaption></figure></aside>}
       <div className="pg-campus-caption">
         <span ref={storyMarker}>{flightNarrative[0].label}</span>
         <strong ref={storyTitle}>{flightNarrative[0].title}</strong>
