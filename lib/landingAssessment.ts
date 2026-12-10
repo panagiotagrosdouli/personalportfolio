@@ -9,6 +9,7 @@ export class LandingSurvey{
  private minimum=new Float32Array(SIDE*SIDE).fill(Infinity);
  private maximum=new Float32Array(SIDE*SIDE).fill(-Infinity);
  private lastDepthScanTime: number | undefined;
+ private lastRangeScanTime: number | undefined;
  private observedAt=new Float64Array(SIDE*SIDE).fill(-Infinity);
  constructor(readonly origin:{x:number;z:number}){}
  observe(x:number,y:number,z:number,time?:number){
@@ -35,15 +36,27 @@ export class LandingSurvey{
   }
   if(observed)this.lastDepthScanTime=time;
  }
+ /** Targets are in the estimated map. Only reconstructed returns renew cells. */
+ footprintCenters(target:{x:number;z:number},uncertaintyM:number){
+  if(![target.x,target.z,uncertaintyM].every(Number.isFinite)||uncertaintyM<0||uncertaintyM>.65)return [];
+  const radius=1.5+uncertaintyM+CELL/Math.sqrt(2),r=Math.ceil(radius/CELL),points:{x:number;z:number}[]=[];
+  for(let dy=-r;dy<=r;dy++)for(let dx=-r;dx<=r;dx++)if(Math.hypot(dx,dy)*CELL<=radius)points.push({x:target.x+dx*CELL,z:target.z+dy*CELL});
+  return points;
+ }
+ observeRangeFrame(points:readonly {x:number;y:number;z:number}[],time:number){
+  if(!Number.isFinite(time)||time<0||this.lastRangeScanTime!==undefined&&time<=this.lastRangeScanTime)return;
+  let observed=false;for(const p of points)if(this.observe(p.x,p.y,p.z,time))observed=true;
+  if(observed)this.lastRangeScanTime=time;
+ }
  assess(uncertaintyM:number,freshness?:{now:number;maxAge:number},target?:{x:number;z:number}):LandingAssessment{
-  const scanTime=this.lastDepthScanTime??0;
+  const latest=Math.max(this.lastDepthScanTime??-Infinity,this.lastRangeScanTime??-Infinity),scanTime=Number.isFinite(latest)?latest:0;
   const hold=(reason:"insufficient-observations"|"stale-observations"|"uncertainty"|"no-eligible-patch",tested=0):LandingAssessment=>({status:"hold",reason,tested,scanTime});
   if(!Number.isFinite(uncertaintyM)||uncertaintyM<0||uncertaintyM>.65)return hold("uncertainty");
   if(!this.count.some(n=>n>0))return hold("insufficient-observations");
   if(freshness){
    const {now,maxAge}=freshness;
    const age=now-scanTime;
-   if(this.lastDepthScanTime===undefined||!Number.isFinite(age)||!Number.isFinite(maxAge)||age<0||maxAge<0||age>maxAge)return hold("stale-observations");
+   if(!Number.isFinite(latest)||!Number.isFinite(age)||!Number.isFinite(maxAge)||age<0||maxAge<0||age>maxAge)return hold("stale-observations");
   }
   const radius=1.5+uncertaintyM+CELL/Math.sqrt(2),r=Math.ceil(radius/CELL);
   let best:LandingCandidate|undefined,tested=0,stale=false;
@@ -68,4 +81,9 @@ export class LandingSurvey{
   }
   return best?{status:"candidate",candidate:best,tested,scanTime}:hold(stale?"stale-observations":"no-eligible-patch",tested);
  }
+}
+
+/** Physical touchdown evidence before any presentation-only velocity reset. */
+export function touchdownEligible(position:{x:number;y:number;z:number},velocity:{x:number;y:number;z:number},tilt:number,normalForce:number,target:{x:number;z:number}){
+ return [position.x,position.y,position.z,velocity.x,velocity.y,velocity.z,tilt,normalForce,target.x,target.z].every(Number.isFinite)&&Math.abs(position.y-.18)<=.003&&Math.hypot(position.x-target.x,position.z-target.z)<=.10&&Math.hypot(velocity.x,velocity.y,velocity.z)<=.25&&Math.abs(tilt)<=7*Math.PI/180&&normalForce>0;
 }

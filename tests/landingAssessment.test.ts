@@ -1,5 +1,5 @@
 import {describe,expect,it} from "vitest";
-import {LandingSurvey} from "../lib/landingAssessment";
+import {LandingSurvey,touchdownEligible} from "../lib/landingAssessment";
 function plane(s:LandingSurvey,gradient=0,time?:number){for(let z=-6;z<=6;z+=.5)for(let x=-6;x<=6;x+=.5)s.observe(x,gradient*x,z,time);}
 describe("landing patch from reconstructed observations",()=>{
  it("selects a flat fully observed patch, accounting for uncertainty",()=>{
@@ -37,4 +37,19 @@ describe("landing patch from reconstructed observations",()=>{
   const a=new LandingSurvey({x:0,z:0});plane(a);for(let z=-4;z<=4;z+=.5)for(let x=-4;x<=4;x+=.5)a.observe(x,.8,z);
   expect(a.assess(.1).status).toBe("hold");
  });
+});
+
+it("requires real renewed cells across the entire selected footprint",()=>{
+ const s=new LandingSurvey({x:0,z:0}),target={x:0,z:0};const cells=s.footprintCenters(target,.1);
+ s.observeRangeFrame(cells.map(p=>({...p,y:0})),1);expect(s.assess(.1,{now:1,maxAge:2},target).status).toBe("candidate");
+ s.observeRangeFrame(cells.slice(0,1).map(p=>({...p,y:0})),4);expect(s.assess(.1,{now:4,maxAge:2},target).status).toBe("hold");
+ s.observeRangeFrame(cells.map(p=>({...p,y:0})),5);expect(s.assess(.1,{now:5,maxAge:2},target).status).toBe("candidate");
+});
+it("rejects hovering, moving, tilted and non-contact touchdown",()=>{
+ const p={x:0,y:.18,z:0},v={x:0,y:0,z:0},goal={x:0,z:0};
+ expect(touchdownEligible(p,v,0,1,goal)).toBe(true);
+ expect(touchdownEligible({...p,y:.25},v,0,1,goal)).toBe(false);
+ expect(touchdownEligible(p,{...v,x:.3},0,1,goal)).toBe(false);
+ expect(touchdownEligible(p,v,.2,1,goal)).toBe(false);
+ expect(touchdownEligible(p,v,0,0,goal)).toBe(false);
 });

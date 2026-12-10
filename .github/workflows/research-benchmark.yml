@@ -1,0 +1,27 @@
+name: Extended research benchmark
+on:
+  workflow_dispatch:
+jobs:
+  numerical:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        world: [courtyard, rectangular-island, two-islands]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci --legacy-peer-deps
+      - name: Compile independent numerical modules
+        run: npx tsc --strict --skipLibCheck --target es2022 --module commonjs --outDir /tmp/pg-numerical lib/phaseThreeBenchmark.ts
+      - name: Run frozen seeds
+        run: node scripts/phase-three-benchmark.mjs /tmp/pg-numerical research-evidence ${{ matrix.world }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: phase-iii-${{ matrix.world }}
+          path: research-evidence/

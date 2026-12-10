@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import {markerPixels,axialBackprojection} from "./markerPixels";
 /** Linear axial depth, quantized to 16 bits over the camera clip range.
  * Zero is reserved for background/no return. Static meshes and instancing
  * are supported; transparent surfaces are treated as opaque range returns. */
@@ -40,12 +41,13 @@ export function renderLinearDepth(renderer:THREE.WebGLRenderer,scene:THREE.Scene
   return decodeLinearDepth(packed,camera.near,camera.far,output);
  }finally{scene.overrideMaterial=oldMaterial;scene.background=background;renderer.setClearColor(clearColor,alpha);renderer.setRenderTarget(oldTarget);}
 }
+const depthBuffers=new WeakMap<CanvasRenderingContext2D,ImageData>();
 export function drawDepthImage(ctx:CanvasRenderingContext2D,depth:Float32Array,width:number,height:number,displayRange:number){
- const image=ctx.createImageData(width,height);let hits=0;
+ let image=depthBuffers.get(ctx);if(!image||image.width!==width||image.height!==height){image=ctx.createImageData(width,height);depthBuffers.set(ctx,image);}const data=image.data;let hits=0;
  for(let y=0;y<height;y++)for(let x=0;x<width;x++){
   const d=depth[(height-y-1)*width+x],i=(y*width+x)*4;
-  if(Number.isFinite(d)&&d>0){const value=Math.round(255*Math.max(0,1-d/displayRange));image.data.set([Math.round(value*.55),value,Math.min(255,value+28),255],i);hits++;}
-  else image.data.set([14,25,32,255],i);
+  if(Number.isFinite(d)&&d>0){const value=Math.round(255*Math.max(0,1-d/displayRange));data[i]=Math.round(value*.55);data[i+1]=value;data[i+2]=Math.min(255,value+28);data[i+3]=255;hits++;}
+  else {data[i]=14;data[i+1]=25;data[i+2]=32;data[i+3]=255;}
  }
  ctx.putImageData(image,0,0);ctx.canvas.dataset.depthPixels=String(hits);return hits;
 }
@@ -53,34 +55,9 @@ export function drawDepthImage(ctx:CanvasRenderingContext2D,depth:Float32Array,w
  * This intentionally recognizes a magenta marker on a simulated avatar,
  * not general human appearance or the real visitor's webcam. */
 export function detectVisitorMarker(rgba:Uint8Array,depth:Float32Array,width:number,height:number,camera:THREE.PerspectiveCamera,maxRange=8){
- if(!Number.isInteger(width)||!Number.isInteger(height)||width<1||height<1||rgba.length!==width*height*4||depth.length!==width*height)return;
- // Disconnected color speckles must not accumulate into a fictitious target.
- // A depth-consistent connected component supplies each candidate.
- const mask=new Uint8Array(depth.length);
- for(let k=0;k<depth.length;k++){
-  const i=k*4,z=depth[k],r=rgba[i],g=rgba[i+1],b=rgba[i+2];
-  if(r>170&&b>170&&g<85&&r-g>100&&b-g>100&&Number.isFinite(z)&&z>=camera.near&&z<=maxRange)mask[k]=1;
- }
- let best:number[]=[],second=0;
- for(let k=0;k<mask.length;k++){
-  if(!mask[k])continue;
-  const component=[k];mask[k]=0;
-  for(let i=0;i<component.length;i++){
-   const p=component[i],x=p%width;
-   const neighbors=[x>0?p-1:-1,x+1<width?p+1:-1,p-width,p+width];
-   for(const q of neighbors)if(q>=0&&q<mask.length&&mask[q]&&Math.abs(depth[q]-depth[p])<.20){mask[q]=0;component.push(q);}
-  }
-  if(component.length>best.length){second=best.length;best=component;}else second=Math.max(second,component.length);
- }
- // Similar-sized competing components are ambiguous. A single fiducial is assumed.
- if(best.length<4||second>=4&&second>=best.length*.75)return;
- const samples=best.map(k=>({x:k%width,y:Math.floor(k/width),z:depth[k]}));
- const zs=samples.map(p=>p.z).sort((a,b)=>a-b),median=zs[Math.floor(zs.length/2)];
- const inliers=samples.filter(p=>Math.abs(p.z-median)<.20);
- if(inliers.length<4)return;
- const x=inliers.reduce((n,p)=>n+p.x+.5,0)/inliers.length,y=inliers.reduce((n,p)=>n+p.y+.5,0)/inliers.length;
- const tan=Math.tan(THREE.MathUtils.degToRad(camera.fov)/2);
- const local=new THREE.Vector3((2*x/width-1)*tan*camera.aspect*median,(2*y/height-1)*tan*median,-median);
+ const selected=markerPixels(rgba,depth,width,height,camera.near,maxRange);if(!selected)return;
+ const p=axialBackprojection(selected.x,selected.y,selected.depth,width,height,camera.fov,camera.aspect),local=new THREE.Vector3(p.x,p.y,p.z);
  const range=local.length();if(range>maxRange)return;
- return {position:local.clone().applyQuaternion(camera.quaternion).add(camera.position),range,bearing:Math.atan2(local.x,median),pixels:inliers.length};
+ camera.updateWorldMatrix(true,false);
+ return {position:local.clone().applyMatrix4(camera.matrixWorld),range,bearing:Math.atan2(local.x,selected.depth),pixels:selected.pixels};
 }

@@ -3,19 +3,27 @@ import type {GroundMissionEvidence} from "./autonomousGroundMission";
 import type {HumanoidRoutePlan} from "./humanoidRoute";
 export type CooperativeEvidence={
  version:1; aerial:"accepted"|"unavailable-or-unverified";priorCells:number;
- ground:GroundMissionEvidence["returnOutcome"];groundScans:number;groundTime:number;
- humanoid:"hold"|"planned"|"executed";reason:string;routePoints:{x:number;y:number}[];
+ ground:GroundMissionEvidence["returnOutcome"];groundScans:number;groundTime:number;groundUncertaintyM?:number|null;
+ humanoid:"hold"|"planned"|"executed"|"execution-unverified";reason:string;routePoints:{x:number;y:number}[];
  steps:number;plannedDistanceM:number;plannedDuration:number;
- execution?:{elapsed:number;endpointErrorM:number;steps:number};
+ execution?:{elapsed:number;endpointErrorM:number;steps:number;samples?:number;maxAnkleErrorM?:number;maxStanceErrorM?:number;observedStepIndices?:number};
 };
 export const HUMANOID_ROUTE_RESULT="pg-humanoid-route-result";
-export function cooperativeAuthorization(aerial:CampusEvidence|undefined,priorCells:number,ground:GroundMissionEvidence|undefined,scans:number){
+export function cooperativeAuthorization(aerial:CampusEvidence|undefined,priorCells:number,ground:GroundMissionEvidence|undefined,scans:number,uncertaintyM=Infinity){
  if(!aerial||aerial.landing?.status!=="candidate"||!aerial.landingExecuted||!aerial.localRegistration||priorCells<=0)return {allowed:false,reason:"No verified selected landing and registered aerial prior"};
  if(ground?.returnOutcome!=="returned")return {allowed:false,reason:"Ground return not confirmed by the estimator"};
+ if(!Number.isFinite(ground.homeErrorUnits)||ground.homeErrorUnits>=3)return {allowed:false,reason:"Settled estimated home error exceeds tolerance"};
+ if(!Number.isFinite(uncertaintyM)||uncertaintyM<0||uncertaintyM>.25)return {allowed:false,reason:"Ground pose uncertainty exceeds handoff limit"};
  if(scans<12)return {allowed:false,reason:"Insufficient ground scan history"};
  return {allowed:true,reason:"Observed-free route still requires IK and swept-footprint validation"};
 }
-export function cooperativeEvidence(aerial:CampusEvidence|undefined,priorCells:number,ground:GroundMissionEvidence|undefined,scans:number,time:number,plan:HumanoidRoutePlan|undefined):CooperativeEvidence{
- const auth=cooperativeAuthorization(aerial,priorCells,ground,scans);
- return {version:1,aerial:aerial?.landing?.status==="candidate"&&aerial.landingExecuted&&aerial.localRegistration&&priorCells>0?"accepted":"unavailable-or-unverified",priorCells,ground:ground?.returnOutcome??null,groundScans:scans,groundTime:time,humanoid:auth.allowed&&plan?"planned":"hold",reason:auth.allowed?(plan?"Swept observed-free route and joint limits checked":"No validated humanoid reference"):auth.reason,routePoints:auth.allowed&&plan?plan.points.map(p=>({...p})):[],steps:auth.allowed&&plan?plan.steps.length:0,plannedDistanceM:auth.allowed&&plan?plan.distanceM:0,plannedDuration:auth.allowed&&plan?plan.duration:0};
+export function cooperativeEvidence(aerial:CampusEvidence|undefined,priorCells:number,ground:GroundMissionEvidence|undefined,scans:number,time:number,plan:HumanoidRoutePlan|undefined,uncertaintyM=Infinity):CooperativeEvidence{
+ const auth=cooperativeAuthorization(aerial,priorCells,ground,scans,uncertaintyM);
+ return {version:1,aerial:aerial?.landing?.status==="candidate"&&aerial.landingExecuted&&aerial.localRegistration&&priorCells>0?"accepted":"unavailable-or-unverified",priorCells,ground:ground?.returnOutcome??null,groundScans:scans,groundTime:time,groundUncertaintyM:Number.isFinite(uncertaintyM)?uncertaintyM:null,humanoid:auth.allowed&&plan?"planned":"hold",reason:auth.allowed?(plan?"Swept observed-free route and joint limits checked":"No validated humanoid reference"):auth.reason,routePoints:auth.allowed&&plan?plan.points.map(p=>({...p})):[],steps:auth.allowed&&plan?plan.steps.length:0,plannedDistanceM:auth.allowed&&plan?plan.distanceM:0,plannedDuration:auth.allowed&&plan?plan.duration:0};
+}
+
+/** Only sampled reference execution, not a physical contact-force proof. */
+export function routeExecutionAccepted(plan:CooperativeEvidence,execution:NonNullable<CooperativeEvidence["execution"]>){
+ const ankle=execution.maxAnkleErrorM,stance=execution.maxStanceErrorM;
+ return plan.humanoid==="planned"&&plan.steps>0&&execution.steps===plan.steps&&Number.isFinite(execution.elapsed)&&execution.elapsed>=plan.plannedDuration&&execution.endpointErrorM>=0&&execution.endpointErrorM<=.025&&typeof ankle==="number"&&ankle>=0&&ankle<=.01&&typeof stance==="number"&&stance>=0&&stance<=.01&&(execution.samples??0)>plan.steps&&(execution.observedStepIndices??0)>=plan.steps+1;
 }

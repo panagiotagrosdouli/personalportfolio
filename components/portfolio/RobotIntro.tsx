@@ -208,7 +208,8 @@ export function RobotIntro({initialMode="flight"}:{initialMode?:"flight"|"slam"|
     if (!element || !context) return;
 
     const scenario=scenarioRef.current;
-    let sim=createCourtyardSimulation(scenario.seed,scenario.rangeSigmaUnits,true,aerialPriorRef.current,scenario.friction);
+    const robust=cooperativeRef.current||scenario.id==="low-traction";
+    let sim=createCourtyardSimulation(scenario.seed,scenario.rangeSigmaUnits,true,aerialPriorRef.current,scenario.friction,{robust});
     const map=sim.map;
     const pressed = keys.current;
     const cameraCanvas = document.createElement("canvas");
@@ -251,7 +252,7 @@ export function RobotIntro({initialMode="flight"}:{initialMode?:"flight"|"slam"|
       worker.terminate();worker=undefined;workerReady=false;
       if(pending){accumulator+=pending.steps*SLAM_DT;pending=undefined;}
       // Restore the exact deterministic state for short/normal sessions.
-      const restored=createCourtyardSimulation(scenario.seed,scenario.rangeSigmaUnits,true,aerialPriorRef.current,scenario.friction);
+      const restored=createCourtyardSimulation(scenario.seed,scenario.rangeSigmaUnits,true,aerialPriorRef.current,scenario.friction,{robust});
       if(replayable)for(const batch of batches)for(let i=0;i<batch.steps;i++)advanceCourtyardSimulation(restored,batch.command);
       map.set(restored.map);restored.map=map;sim=restored;
       if(!replayable){setGoalStatus("Worker unavailable · mapping restarted on main thread");independent=undefined;autoExploration=undefined;autoMessage="";lastPlan=-Infinity;lastTelemetry=-1;}
@@ -275,7 +276,7 @@ export function RobotIntro({initialMode="flight"}:{initialMode?:"flight"|"slam"|
         };
         worker.onerror=event=>{event.preventDefault();if(worker===sessionWorker)fallbackWorker();};
         worker.onmessageerror=()=>{if(worker===sessionWorker)fallbackWorker();};
-        const request:SlamWorkerRequest={type:"init",prior:aerialPriorRef.current,scenario};
+        const request:SlamWorkerRequest={type:"init",prior:aerialPriorRef.current,scenario,robust};
         worker.postMessage(request);
       }catch{fallbackWorker();}
     }
@@ -309,10 +310,11 @@ export function RobotIntro({initialMode="flight"}:{initialMode?:"flight"|"slam"|
       const frozen=map.slice(),priorCells=aerialPriorRef.current?.reduce((n,v)=>n+Number(v!==0),0)??0;
       const isCooperative=cooperativeRef.current&&Boolean(independent?.terminal);
       const ground=isCooperative?independent?.evidence(sim.time,sim.odometry):undefined;
-      const auth=cooperativeAuthorization(aerialEvidenceRef.current,priorCells,ground,sim.scans);
-      const candidate=selectHumanoidCorridor(frozen,sim.odometry);
+      const groundUncertainty=uncertaintyEllipse(sim.filter).major*SCENE_SCALE;
+       const auth=cooperativeAuthorization(aerialEvidenceRef.current,priorCells,ground,sim.scans,groundUncertainty);
+      const candidate:HumanoidHandoff=isCooperative&&!auth.allowed?{status:"hold",distanceM:0,clearanceM:.42,knownCells:0}:selectHumanoidCorridor(frozen,sim.odometry,isCooperative?groundUncertainty:0);
       const routePlan=isCooperative&&auth.allowed?planHumanoidRoute(frozen,candidate):undefined;
-      const coop=isCooperative?cooperativeEvidence(aerialEvidenceRef.current,priorCells,ground,sim.scans,sim.time,routePlan):undefined;
+      const coop=isCooperative?cooperativeEvidence(aerialEvidenceRef.current,priorCells,ground,sim.scans,sim.time,routePlan,groundUncertainty):undefined;
       const decision:HumanoidHandoff=isCooperative&&!routePlan?{status:"hold",distanceM:0,clearanceM:.42,knownCells:0}:candidate;
       setFinaleEvidence({map:frozen,decision,route:routePlan,reason:coop?.reason});
       if(autoExploration?.reason||ground?.explorationEnd){
@@ -685,7 +687,7 @@ export function RobotIntro({initialMode="flight"}:{initialMode?:"flight"|"slam"|
           <div><span>RECOVERY ATTEMPTS</span><strong>{stats.recovery}{stats.recovering ? " · TURNING" : ""}</strong></div>
           <div><span>SIMULATION TIME</span><strong>{stats.simTime.toFixed(1)} s</strong></div>
         </div>
-        <p className="pg-sim-legend">Map and pose marker: SLAM estimate · white outline: simulated ground truth · amber: uncorrected odometry baseline. * Metres use the illustrative rendering scale (1 u = 0.012 m), not surveyed distances. Forces and torques use an illustrative 3 kg differential-drive model, not measured TurtleBot specifications. RMSE is sampled at scan updates in the known initial frame. The raw-odometry baseline integrates the same measured wheel-encoder increments without SLAM or gyroscope corrections; it is not the separately exaggerated legacy baseline. Dashed white and amber paths indicate simulated truth and uncorrected odometry. Wheel odometry and a separately simulated gyroscope feed an EKF; coarse-to-fine matching is refined with robust point-to-line ICP when map support improves. Loop constraints use bounded nonlinear SE(2) graph optimization with retained scan replay. Violet ellipse: modeled 2σ position uncertainty (not calibrated against hardware). Online RMSE is not retrospectively aligned. RPE uses adjacent scan poses. Camera imagery is synthetic. The 3D TurtleBot shows simulated ground truth; the map marker shows the estimated pose. Cyan 3D rays show noisy LiDAR measurements in the shared courtyard geometry, inspired by a campus photograph; dimensions are illustrative.</p>
+        <p className="pg-sim-legend">Map and pose marker: SLAM estimate · white outline: simulated ground truth · amber: uncorrected odometry baseline. * Metres use the illustrative rendering scale (1 u = 0.012 m), not surveyed distances. Forces and torques use an illustrative 3 kg differential-drive model, not measured TurtleBot specifications. RMSE is sampled at scan updates in the known initial frame. The raw-odometry baseline integrates the same measured wheel-encoder increments without SLAM or gyroscope corrections; it is not the separately exaggerated legacy baseline. Dashed white and amber paths indicate simulated truth and uncorrected odometry. Wheel odometry and a separately simulated gyroscope feed an EKF; the experimental cooperative and low-traction modes additionally use a noisy scalar ground-speed sensor and observation-driven command damping (not pixel optical flow); coarse-to-fine matching is refined with robust point-to-line ICP when map support improves. Loop constraints use bounded nonlinear SE(2) graph optimization with retained scan replay. Violet ellipse: modeled 2σ position uncertainty (not calibrated against hardware). Online RMSE is not retrospectively aligned. RPE uses adjacent scan poses. Camera imagery is synthetic. The 3D TurtleBot shows simulated ground truth; the map marker shows the estimated pose. Cyan 3D rays show noisy LiDAR measurements in the shared courtyard geometry, inspired by a campus photograph; dimensions are illustrative.</p>
       </>}
       {stage!==3 && !completing && (!automatic||engineering) && <div className="pg-camera-panel" aria-label="SLAM camera controls">
         <span>CAMERA VIEW</span>

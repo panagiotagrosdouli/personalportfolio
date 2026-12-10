@@ -7,6 +7,7 @@ export function snapshotSimulation(sim:CourtyardSimulation,scanned:boolean){
   beams:sim.beams,trail:sim.trail,truthTrail:sim.truthTrail,rawTrail:sim.rawTrail,filter:sim.filter,
   scans:sim.scans,steps:sim.steps,time:sim.time,truthTravelMeters:sim.truthTravelMeters,onlineEstimateTravelMeters:sim.onlineEstimateTravelMeters,waypoint:sim.waypoint,linearVelocity:sim.linearVelocity,angularVelocity:sim.angularVelocity,
   leftWheel:sim.leftWheel,rightWheel:sim.rightWheel,drive:sim.drive,blockedSteps:sim.blockedSteps,limited:sim.limited,loopClosures:sim.loopClosures,
+  monitor:sim.monitor,nisSum:sim.nisSum,nisSamples:sim.nisSamples,neesSum:sim.neesSum,neesSamples:sim.neesSamples,
   scanSupport:sim.scanSupport,scanHits:sim.scanHits,observability:sim.observability,recoveryAttempts:sim.recoveryAttempts,recoveryTicks:sim.recoveryTicks,
   squaredError:sim.squaredError,rawSquaredError:sim.rawSquaredError,baselineSquaredError:sim.baselineSquaredError,headingSquaredError:sim.headingSquaredError,
   rpeSquared:sim.rpeSquared,rpeAngleSquared:sim.rpeAngleSquared,rpeSamples:sim.rpeSamples,
@@ -14,5 +15,5 @@ export function snapshotSimulation(sim:CourtyardSimulation,scanned:boolean){
  };
 }
 export type SimulationBatch={steps:number;command?:DriveCommand};
-export type SlamWorkerRequest={type:"init";prior?:Float32Array;scenario?:GroundScenario}|{type:"advance";batch:SimulationBatch};
+export type SlamWorkerRequest={type:"init";prior?:Float32Array;scenario?:GroundScenario;robust?:boolean}|{type:"advance";batch:SimulationBatch};
 export type SlamWorkerResponse={type:"ready"}|{type:"state";scanned:boolean;snapshot:ReturnType<typeof snapshotSimulation>};

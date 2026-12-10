@@ -3,6 +3,7 @@ import { useState } from "react";
 import { forecastExample, SCENARIOS, FORECAST_DT, type Scenario } from "@/lib/trajectoryDemo";
 import styles from "./TrajectoryLab.module.css";
 import {comparePredictionDecisions} from "@/lib/predictionDecision";
+import {PredictionStudy} from "./PredictionStudy";
 
 const labels: Record<Scenario, string> = { straight: "Straight motion", turn: "Turning", brake: "Braking" };
 export function TrajectoryLab() {
@@ -58,6 +59,7 @@ export function TrajectoryLab() {
       <div><dt>Final assumed σ</dt><dd>{result.sigma.at(-1)?.toFixed(2)} <small>m</small></dd></div>
     </dl>
     <section aria-labelledby="prediction-decision-title"><h4 id="prediction-decision-title">Prediction-informed crossing decision</h4><p className={styles.note}>Three policies use the same observed positions. A synthetic robot follows a crossing line or holds its initial position if predicted clearance is insufficient. The uncertainty-aware variant inflates a 0.6 m combined exclusion radius by 2σ; this is a heuristic, not a calibrated collision probability or real-world safety guarantee. Reference clearance is evaluated after the decision at 0.25 s samples; conflicts between samples are not excluded.</p><div className="pg-experiment-scroll" role="region" aria-label="Prediction decision comparison" tabIndex={0}><table className="pg-experiment-table"><thead><tr>{["Policy","Decision","Margin (m)","Executed clearance (m)","Sampled conflict","ADE (m)"].map(h=><th key={h} scope="col">{h}</th>)}</tr></thead><tbody>{decisions.rows.map(r=><tr key={r.policy}><th scope="row">{r.policy}</th><td>{r.decision}</td><td>{r.minimumMargin.toFixed(3)}</td><td>{r.executedClearance.toFixed(3)}</td><td>{r.executedConflict?"Yes":"No"}</td><td>{r.ade.toFixed(3)}</td></tr>)}</tbody></table></div><button type="button" className="pg-guide-button" onClick={exportDecisions}>Export decision comparison CSV</button></section>
+    <PredictionStudy />
     <p className={styles.note}>Sample interval: 0.25 s. ADE and FDE compare the baseline against the generated reference. Uncertainty is an assumed isotropic velocity standard deviation propagated linearly in time; changing it does not change the point forecast or its errors. Not a calibrated confidence region.</p>
   </div>;
 }
