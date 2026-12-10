@@ -363,7 +363,8 @@ export function advanceCourtyardSimulation(sim:CourtyardSimulation,command?:Driv
   const requested=speed;
   if(sim.monitor){const limited=boundedGroundCommand(sim.monitor,speed,turn,dt);speed=limited.speed;turn=limited.turn;}
   speed=safeVelocity(sim.beams,speed,sim.monitor?SAFE_BRAKING_UNITS:440);
-  if(!command && sim.waypoint<route.length){
+  if(sim.monitor&&sim.monitor.missing>=12){speed=0;turn=0;sim.recoveryTicks=0;sim.stalledTicks=0;}
+  else if(!command && sim.waypoint<route.length){
     sim.stalledTicks=requested>20&&Math.abs(speed)<5?sim.stalledTicks+1:0;
     if(sim.stalledTicks>=90&&sim.recoveryTicks===0){
       sim.recoveryTicks=60;sim.recoveryAttempts++;sim.stalledTicks=0;

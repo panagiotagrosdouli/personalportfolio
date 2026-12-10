@@ -23,6 +23,7 @@ describe("experimental ground robustness",()=>{
   const sim=createCourtyardSimulation(901,1.2,true,undefined,.15,{robust:true,speedDropout:1});
   for(let i=0;i<180;i++)advanceCourtyardSimulation(sim);
   expect(sim.monitor?.observations).toBe(0);expect(sim.monitor?.previousCommand).toBe(0);
+  expect(sim.recoveryTicks).toBe(0);expect(Math.abs(sim.angularVelocity)).toBeLessThan(.05);
   expect(Number.isFinite(sim.estimate.x)).toBe(true);
  });
 });

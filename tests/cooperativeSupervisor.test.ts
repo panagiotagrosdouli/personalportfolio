@@ -1,9 +1,17 @@
 import {describe,expect,it} from "vitest";
-import {cooperativeAuthorization,cooperativeEvidence} from "../lib/cooperativeSupervisor";
+import {cooperativeAuthorization,cooperativeEvidence,routeExecutionAccepted,type CooperativeEvidence} from "../lib/cooperativeSupervisor";
 import {createCampusEvidence} from "../lib/portfolioSlam";
 import type {GroundMissionEvidence} from "../lib/autonomousGroundMission";
 const ground:GroundMissionEvidence={phase:"hold",returnOutcome:"returned",explorationEnd:"budget",frontiersReached:1,frontiersRejected:0,home:{x:1,y:2},homeErrorUnits:1,elapsedSeconds:40};
 describe("guarded cooperative handoff",()=>{
+ it("rejects incomplete or invalid physical execution observations",()=>{
+  const plan:CooperativeEvidence={version:1,aerial:"accepted",priorCells:12,ground:"returned",groundScans:50,groundTime:40,humanoid:"planned",reason:"test",routePoints:[],steps:4,plannedDistanceM:1,plannedDuration:4};
+  const measured={elapsed:4,endpointErrorM:.001,steps:4,samples:100,maxAnkleErrorM:.002,maxStanceErrorM:.003,observedStepIndices:5};
+  expect(routeExecutionAccepted(plan,measured)).toBe(true);
+  expect(routeExecutionAccepted(plan,{...measured,observedStepIndices:4})).toBe(false);
+  expect(routeExecutionAccepted(plan,{...measured,maxAnkleErrorM:-1})).toBe(false);
+  expect(routeExecutionAccepted(plan,{...measured,maxStanceErrorM:.02})).toBe(false);
+ });
  it("requires selected landing, registered prior and successful estimated return",()=>{
   const aerial=createCampusEvidence();expect(cooperativeAuthorization(aerial,2,ground,50,.1).allowed).toBe(false);
   aerial.localRegistration={x:0,z:0,kind:"launch-area-schematic"};

@@ -113,7 +113,7 @@ def dismiss_initial_intro(page) -> None:
     """Dismiss the first-visit experience before checking professional content."""
     page.wait_for_function("() => document.documentElement.dataset.cinematicIntroReady === 'true'", timeout=10000)
     if page.locator("html[data-cinematic-auto-started=true]").count():
-        page.locator(".pg-campus-flight .pg-flight-skip:visible, .pg-opening-cover .pg-loading-skip:visible, .pg-intro-top .pg-experience-exit:visible").first.click(timeout=25000)
+        page.locator(".pg-campus-flight .pg-flight-skip:visible, .pg-opening-cover .pg-loading-skip:visible, .pg-intro-top .pg-experience-exit:visible, [data-preview-dismiss=true]:visible").first.click(timeout=25000)
     elif page.get_by_role("dialog", name="A journey through robotics").is_visible():
         page.get_by_role("button", name="Continue to portfolio").click()
     elif page.locator(".pg-campus-flight .pg-flight-skip, .pg-opening-cover .pg-loading-skip").count():

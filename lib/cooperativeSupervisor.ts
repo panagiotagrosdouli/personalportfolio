@@ -24,5 +24,6 @@ export function cooperativeEvidence(aerial:CampusEvidence|undefined,priorCells:n
 
 /** Only sampled reference execution, not a physical contact-force proof. */
 export function routeExecutionAccepted(plan:CooperativeEvidence,execution:NonNullable<CooperativeEvidence["execution"]>){
- return plan.humanoid==="planned"&&execution.steps===plan.steps&&execution.elapsed>=plan.plannedDuration&&execution.endpointErrorM>=0&&execution.endpointErrorM<=.025&&Number.isFinite(execution.maxAnkleErrorM)&&execution.maxAnkleErrorM!<=.01&&Number.isFinite(execution.maxStanceErrorM)&&execution.maxStanceErrorM!<=.01&&(execution.samples??0)>plan.steps&&(execution.observedStepIndices??0)>=plan.steps;
+ const ankle=execution.maxAnkleErrorM,stance=execution.maxStanceErrorM;
+ return plan.humanoid==="planned"&&plan.steps>0&&execution.steps===plan.steps&&Number.isFinite(execution.elapsed)&&execution.elapsed>=plan.plannedDuration&&execution.endpointErrorM>=0&&execution.endpointErrorM<=.025&&typeof ankle==="number"&&ankle>=0&&ankle<=.01&&typeof stance==="number"&&stance>=0&&stance<=.01&&(execution.samples??0)>plan.steps&&(execution.observedStepIndices??0)>=plan.steps+1;
 }
