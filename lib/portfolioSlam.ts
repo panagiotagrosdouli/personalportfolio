@@ -337,6 +337,7 @@ export function stepGroundDrive(drive:ReturnType<typeof createGroundDrive>,speed
 export type GroundExperimentOptions={robust?:boolean;pedestrianPolicy?:StudyPolicy;world?:GroundWorld;dropout?:number;initialOffset?:Pose;speedDropout?:number;initialReference?:ReferenceGrid;mappedProcessNoise?:boolean;correlationAware?:boolean};
 export function createCourtyardSimulation(seed=2026,rangeSigma=1.2,enableLoopClosure=true,aerialPrior?:Float32Array,friction=DEFAULT_FRICTION,options:GroundExperimentOptions={}) {
   const truth:Pose={...route[0],a:-1.2};
+  const pedestrian=options.pedestrianPolicy?createGroundPedestrian(seed):undefined;
   const filter=createPoseFilter(seed),encoder=createWheelEncoder(),drive=createGroundDrive(friction),monitor=options.robust?createMotionMonitor(seed):undefined;
   const offset=options.initialOffset??{x:0,y:0,a:0},assumed={x:route[0].x+offset.x,y:route[0].y+offset.y,a:-1.2+offset.a};
   const random=()=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296;};
@@ -347,7 +348,7 @@ export function createCourtyardSimulation(seed=2026,rangeSigma=1.2,enableLoopClo
   const initial=initialization?.status==="accepted"?initialization.pose:assumed;
   if(initialization?.status==="accepted")filter.covariance=[[25,0,0],[0,25,0],[0,0,.0025]]; // illustrative initialization uncertainty, not calibrated
   if(initialization?.status!=="hold")integrate(map,initial,beams); // do not contaminate map after rejected localization
-  return {truth,options,monitor,initialization,pedestrian:options.pedestrianPolicy?createGroundPedestrian(seed):undefined,estimate:{...initial},odometry:{...initial},biasedOdometry:{...initial},rawOdometry:{...initial},truthTrail:[{...truth}] as Pose[],rawTrail:[{...initial}] as Pose[],rawSquaredError:0,
+  return {truth,options,monitor,initialization,pedestrian,estimate:{...initial},odometry:{...initial},biasedOdometry:{...initial},rawOdometry:{...initial},truthTrail:[{...truth}] as Pose[],rawTrail:[{...initial}] as Pose[],rawSquaredError:0,
     scanPose:{...truth},map,beams,random,rangeSigma,enableLoopClosure,prefixMap,filter,encoder,drive,graphConstraints:[] as ScanGraphConstraint[],scanHistory:[{pose:{...initial},beams,scan:0}] as Keyframe[],keyframes:[{pose:{...initial},beams,scan:0}] as Keyframe[],loopClosures:0,lastLoopScan:-60,rpeSquared:0,rpeAngleSquared:0,rpeSamples:0,trail:[{...initial}] as Pose[],
     waypoint:1,scans:0,steps:0,time:0,truthTravelMeters:0,onlineEstimateTravelMeters:0,squaredError:0,baselineSquaredError:0,headingSquaredError:0,nisSum:0,nisSamples:0,neesSum:0,neesSamples:0,linearVelocity:0,
     angularVelocity:0,leftWheel:0,rightWheel:0,blockedSteps:0,limited:false,
