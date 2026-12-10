@@ -6,6 +6,7 @@ import {createJournal,recordStage,closeJournal,MISSION_STAGE_EVENT,type MissionJ
 import {MissionJournalPanel} from "./MissionJournalPanel";
 import {AUTO_PREVIEW_BUDGET_MS} from "@/lib/experienceTiming";
 import {schedulePreviewAfterPaint} from "@/lib/previewStartup";
+import {AutomaticPreviewLoadGuard} from "@/lib/automaticPreviewLoadGuard";
 const RobotIntro=lazy(()=>import("./RobotIntro").then(m=>({default:m.RobotIntro})));
 import {HUMANOID_ROUTE_RESULT,routeExecutionAccepted,type CooperativeEvidence} from "@/lib/cooperativeSupervisor";
 import type {MissionResult} from "@/lib/missionResult";
@@ -103,15 +104,16 @@ export function ExperienceController({autoStart=false}:{autoStart?:boolean}){
   if(!request||!automatic.current)return;
   const interrupt=(reason:"time-budget"|"slow-renderer")=>{if(!automatic.current)return;automatic.current=false;document.documentElement.dataset.previewBudgetOutcome="partial-"+reason;append({robot:"mission",transition:"preview-interrupted",simulationSeconds:null,outcome:"partial",reason});setBudgetFallback(reason);};
   const timer=window.setTimeout(()=>interrupt("time-budget"),AUTO_PREVIEW_BUDGET_MS);
-  let slowSince:number|undefined,slowCount=0;
+  const loadGuard=new AutomaticPreviewLoadGuard();
+  const resetLoad=()=>loadGuard.reset();
   const observe=(event:Event)=>{
    if(!automatic.current||document.visibilityState!=="visible"||!(event.target instanceof HTMLElement))return;
    const d=event.target.dataset,ms=Number(d.frameMs);
-   if(d.renderQuality==="adaptive-essential"&&Number.isFinite(ms)&&ms>250){slowSince??=performance.now();slowCount++;if(slowCount>=8&&performance.now()-slowSince>=8000)interrupt("slow-renderer");}
-   else{slowSince=undefined;slowCount=0;}
+   if(loadGuard.observe(performance.now(),ms,d.renderQuality,document.visibilityState==="visible"))interrupt("slow-renderer");
   };
   document.addEventListener("pg-rendered-frame",observe);
-  return()=>{window.clearTimeout(timer);document.removeEventListener("pg-rendered-frame",observe);};
+  document.addEventListener("visibilitychange",resetLoad);
+  return()=>{window.clearTimeout(timer);document.removeEventListener("pg-rendered-frame",observe);document.removeEventListener("visibilitychange",resetLoad);};
  },[request,append]);
  const close=()=>window.dispatchEvent(new CustomEvent("pg-experience-closed",{detail:{reason:budgetFallback??"skip"}}));
  const retry=()=>{archive(budgetFallback??"restart");if(request)begin(request);planned.current=undefined;setResult(null);automatic.current=false;setMountReady(true);setBudgetFallback(null);};
