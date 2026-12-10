@@ -9,12 +9,12 @@ import {balanceSample,DYNAMIC_APPROACH_DURATION,portraitClockStep} from "./human
 export function createAndroid():RobotRig{
  const root=new THREE.Group();root.name="PG articulated android";
  const joints=new Map<string,RobotJoint>();
- const shell=new THREE.MeshPhysicalMaterial({color:0xe9e6dd,metalness:.12,roughness:.42,clearcoat:.23});
- const metal=new THREE.MeshStandardMaterial({color:0x85939b,metalness:.85,roughness:.3});
+ const shell=new THREE.MeshPhysicalMaterial({color:0xe1e4e0,metalness:.22,roughness:.36,clearcoat:.30,clearcoatRoughness:.24});
+ const metal=new THREE.MeshStandardMaterial({color:0x7d8b91,metalness:.72,roughness:.32});
  const dark=new THREE.MeshStandardMaterial({color:0x222a30,metalness:.25,roughness:.55});
  const rubber=new THREE.MeshStandardMaterial({color:0x151b20,roughness:.9});
  const optic=new THREE.MeshPhysicalMaterial({color:0x172b33,metalness:.5,roughness:.13,clearcoat:1});
- const light=new THREE.MeshStandardMaterial({color:0x65d4d7,emissive:0x259caa,emissiveIntensity:.8,roughness:.3});
+ const light=new THREE.MeshStandardMaterial({color:0x8bc4c1,emissive:0x347e82,emissiveIntensity:.23,roughness:.4});
  const sphere=new THREE.SphereGeometry(1,24,16), cylinder=new THREE.CylinderGeometry(1,1,1,20), ring=new THREE.TorusGeometry(1,.12,8,24);
  const mesh=(p:THREE.Object3D,g:THREE.BufferGeometry,m:THREE.Material,x:number,y:number,z:number,sx:number,sy:number,sz:number)=>{
   const o=new THREE.Mesh(g,m);o.position.set(x,y,z);o.scale.set(sx,sy,sz);o.castShadow=true;o.receiveShadow=true;p.add(o);return o;
@@ -74,7 +74,7 @@ export function createAndroid():RobotRig{
  const head=pivot(yaw,"neck_pitch",0,0,0,[1,0,0],-.3,.3);
  // A clearly non-human optical sensor head: a smoked visor, paired
  // optical modules and restrained indicators instead of a cartoon face.
- const faceShell=new THREE.MeshPhysicalMaterial({color:0xf2eee4,metalness:.08,roughness:.43,clearcoat:.22});
+ const faceShell=new THREE.MeshPhysicalMaterial({color:0xe1e4e0,metalness:.17,roughness:.36,clearcoat:.28});
  const visor=new THREE.MeshPhysicalMaterial({color:0x243239,metalness:.28,roughness:.27,clearcoat:.35});
  const glow=new THREE.MeshStandardMaterial({color:0xa8d7ce,emissive:0x6bb4a8,emissiveIntensity:.19,roughness:.48});
  rounded(head,faceShell,0,.137,-.009,.238,.267,.218,.087);
@@ -82,7 +82,8 @@ export function createAndroid():RobotRig{
  for(const side of [-1,1]){
   ell(head,faceShell,side*.116,.138,-.008,.018,.042,.044);
   const eye=pivot(head,side<0?"left_eye":"right_eye",side*.047,.166,.117,[0,1,0],-.22,.22);
-  const lens=ell(eye,optic,0,0,.003,.018,.018,.009);lens.name="optical-lens";
+  const bezel=mesh(eye,ring,metal,0,0,.002,.023,.023,.010);bezel.name="optical-bezel";
+  const lens=ell(eye,optic,0,0,.004,.018,.018,.009);lens.name="optical-lens";
   const indicator=rounded(eye,glow,0,-.024,.008,.024,.004,.004,.001);indicator.name="sensor-indicator";
   // Retain the joint contract; the visor itself masks the lid during a blink.
   const lid=pivot(head,side<0?"left_lid":"right_lid",side*.047,.184,.128,[1,0,0],0,.85);
@@ -90,6 +91,7 @@ export function createAndroid():RobotRig{
  }
  // No anthropomorphic mouth: retain the jaw pivot for rig compatibility.
  root.userData.faceDesign="paired-optical-sensors";
+ root.userData.materialDesign="neutral-industrial-shell";
  pivot(head,"jaw_open",0,.055,.035,[1,0,0],0,.24);
  for(const side of [-1,1]){
   const n=side<0?"l":"r";

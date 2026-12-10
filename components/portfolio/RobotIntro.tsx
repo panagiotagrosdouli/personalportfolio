@@ -364,9 +364,12 @@ export function RobotIntro({initialMode="flight"}:{initialMode?:"flight"|"slam"|
         const pixels=occupancyPixels.data;
         for(let k=0;k<map.length;k++){
           const value=map[k],probability=occupancyProbability(value),strength=Math.abs(value)<.2?0:Math.abs(probability-.5)*2;
-          // Distinguish genuinely unobserved, free and occupied cells. No ground-truth walls.
+          // The weak aerial prior must not be visually confused with confirmed free space.
+          const priorOnly=Boolean(aerialPriorRef.current?.[k])&&Math.abs(value-(aerialPriorRef.current?.[k]??0))<1e-5;
           const rgb=value>0?[220,230,224]:[39,82,86],i=k*4;
-          pixels[i]=12+(rgb[0]-12)*strength;pixels[i+1]=23+(rgb[1]-23)*strength;pixels[i+2]=31+(rgb[2]-31)*strength;pixels[i+3]=255;
+          pixels[i]=priorOnly?89:12+(rgb[0]-12)*strength;
+          pixels[i+1]=priorOnly?78:23+(rgb[1]-23)*strength;
+          pixels[i+2]=priorOnly?115:31+(rgb[2]-31)*strength;pixels[i+3]=255;
         }
         occupancyContext.putImageData(occupancyPixels,0,0);mapDirty=false;
       }
@@ -570,7 +573,7 @@ export function RobotIntro({initialMode="flight"}:{initialMode?:"flight"|"slam"|
           setGoalStatus("Planning from observed map…");
         }}/></div></div>
         <div className="pg-intro-scan-label" role="status"><i />{completing?"Local map completed":phases[stage]}</div>
-        {stage!==3&&<p className="pg-slam-view-legend">{graphicsUnavailable?"2D mapping remains available. ":""}<span><i className="pg-map-key pg-map-key--unknown"/>Unknown</span><span><i className="pg-map-key pg-map-key--free"/>Observed free</span><span><i className="pg-map-key pg-map-key--occupied"/>Occupied</span><span><i className="pg-map-key pg-map-key--path"/>Estimated path</span><span><i className="pg-map-key pg-map-key--pose"/>Estimated pose</span><span><i className="pg-map-key pg-map-key--hit"/>LiDAR hit</span></p>}
+        {stage!==3&&<p className="pg-slam-view-legend">{graphicsUnavailable?"2D mapping remains available. ":""}<span><i className="pg-map-key pg-map-key--unknown"/>Unknown</span>{aerialPriorCells>0&&<span><i className="pg-map-key pg-map-key--prior"/>Weak aerial prior</span>}<span><i className="pg-map-key pg-map-key--free"/>Observed free</span><span><i className="pg-map-key pg-map-key--occupied"/>Occupied</span><span><i className="pg-map-key pg-map-key--path"/>Estimated path</span><span><i className="pg-map-key pg-map-key--pose"/>Estimated pose</span><span><i className="pg-map-key pg-map-key--hit"/>LiDAR hit</span></p>}
         {stage===3&&<div className="pg-humanoid-finale">
           <div className="pg-finale-caption"><strong>Panagiota Grosdouli</strong><span>Electrical &amp; Computer Engineer · Integrated MEng, DUTH</span><p className="pg-finale-direction">{missionExplanation.direction}</p><button ref={finaleEnter} type="button" onClick={finish}>Continue now ↗</button></div>
         </div>}

@@ -653,6 +653,8 @@ def main() -> int:
                     failures.append(f"cinematic [terrain] retained DEM did not load before takeoff: {terrain_state}")
                 if terrain_state not in ("eudem25m-regional-local-flat", "unavailable"):
                     failures.append(f"cinematic [terrain] unresolved terrain state at takeoff: {terrain_state}")
+                if takeoff.get("droneDetail")!="survey-payload-and-landing-runners":
+                    failures.append("cinematic [airframe] survey payload detail missing")
                 if takeoff.get("droneModel")!="engineered-quadcopter":
                     failures.append(f"cinematic [rotors] engineered quadcopter did not initialize: {takeoff.get('droneModel')}")
                 if takeoff.get("rotorAxes")!="zzzz" or takeoff.get("rotorDirections") not in ("+--+","-++-"):

@@ -832,11 +832,11 @@ export function CampusFlight({
         const facadeGroup=new THREE.Group();
         facadeGroup.name="ECE reference-inspired architectural elevations";
         scene.add(facadeGroup);distantCampusGroups.push(facadeGroup);
-        const glazing=new THREE.MeshStandardMaterial({color:0x738b96,metalness:.22,roughness:.34,envMapIntensity:.85});
+        const glazing=new THREE.MeshStandardMaterial({color:0x667f8b,metalness:.18,roughness:.28,envMapIntensity:1.05});
         const recessMat=material(0x353c3e,.05,.79);
         const frameMat=material(0x55595a,.45,.48);
-        const slabMat=material(0xf0eee5,0,.82);
-        const plinthMat=material(0xaaa79e,0,.91);
+        const slabMat=material(0xe4e1d8,0,.82);
+        const plinthMat=material(0x9c9b91,0,.91);
         const columnMat=material(0xb45437,.08,.68);
         const panels: {width:number;height:number;depth:number;x:number;y:number;z:number;angle:number;mat:THREE.Material}[]=[];
         const addPanel=(width:number,height:number,depth:number,x:number,y:number,z:number,angle:number,mat:THREE.Material)=>panels.push({width,height,depth,x,y,z,angle,mat});
@@ -1223,8 +1223,8 @@ export function CampusFlight({
     const buildDrone = () => {
       const rig = new THREE.Group();
       const paintMaps=createRobotMicrotexture("paint"),carbonMaps=createRobotMicrotexture("carbon",103);
-      const shell = new THREE.MeshPhysicalMaterial({color:0xd9dfdf,metalness:.28,roughness:.78,clearcoat:.45,clearcoatRoughness:.23,...paintMaps,bumpScale:.0015});
-      const carbon = new THREE.MeshPhysicalMaterial({color:0x202a30,metalness:.35,roughness:.92,clearcoat:.22,clearcoatRoughness:.33,...carbonMaps,bumpScale:.0025});
+      const shell = new THREE.MeshPhysicalMaterial({color:0xe2e4df,metalness:.20,roughness:.44,clearcoat:.38,clearcoatRoughness:.27,...paintMaps,bumpScale:.0015});
+      const carbon = new THREE.MeshPhysicalMaterial({color:0x293238,metalness:.24,roughness:.66,clearcoat:.18,clearcoatRoughness:.38,...carbonMaps,bumpScale:.0025});
       const metal = new THREE.MeshStandardMaterial({color:0x7d8a91,metalness:.72,roughness:.32});
       const teal = new THREE.MeshStandardMaterial({color:0x168f94,metalness:.42,roughness:.34});
       const led = new THREE.MeshStandardMaterial({color:0x31c8cf,emissive:0x149ca3,emissiveIntensity:.65,roughness:.4});
@@ -1242,9 +1242,15 @@ export function CampusFlight({
       hull.rotateX(-Math.PI/2);
       mesh(hull,shell,0,.12,0);
       mesh(new THREE.BoxGeometry(.37,.105,.48),carbon,0,.09,0);
-      mesh(new THREE.BoxGeometry(.21,.045,.24),teal,0,.29,.02);
-      mesh(new THREE.BoxGeometry(.23,.025,.025),led,0,.19,-.36);
+      // Compact survey payload housing, optical head and landing runners.
+      // Visual housing is illustrative; the simulated ray pattern remains authoritative.
+      mesh(new THREE.BoxGeometry(.21,.035,.24),carbon,0,.29,.02);
+      const surveyHead=mesh(new THREE.CylinderGeometry(.062,.066,.034,24),metal,0,.324,.02);surveyHead.name="survey-sensor-housing";
+      mesh(new THREE.CylinderGeometry(.065,.065,.016,24),lens,0,.338,.02);
+      mesh(new THREE.BoxGeometry(.18,.012,.02),led,0,.19,-.36);
       mesh(new THREE.BoxGeometry(.18,.13,.14),carbon,0,.105,-.34);
+      for(const x of [-.145,.145])mesh(new THREE.BoxGeometry(.045,.022,.49),carbon,x,.012,0);
+      for(const x of [-.12,.12])mesh(new THREE.BoxGeometry(.022,.025,.18),metal,x,.245,.01);
       const cameraLens=mesh(new THREE.CylinderGeometry(.052,.065,.045,20),lens,0,.105,-.43);
       cameraLens.rotation.x=Math.PI/2;
       for(const x of [-.145,.145])for(const z of [-.19,.19]){
@@ -1284,7 +1290,7 @@ export function CampusFlight({
       // Construct immediately, but do not expose the aircraft until the site
       // and its launch coordinate have been selected together.
       drone.visible=false;modelReady=true;
-      element.dataset.droneReady="false";element.dataset.droneModel="engineered-quadcopter";
+      element.dataset.droneReady="false";element.dataset.droneModel="engineered-quadcopter";element.dataset.droneDetail="survey-payload-and-landing-runners";
     };
     buildDrone();
 
@@ -1937,9 +1943,9 @@ export function CampusFlight({
       grass.opacity = 1;
       grass.depthWrite = true;
       const cloudMaterial = pointCloud.material as THREE.PointsMaterial;
-      cloudMaterial.opacity = 0.05 + perceptionReveal * 0.45;
+      cloudMaterial.opacity = 0.05 + perceptionReveal * 0.62;
       const beamMaterial = beams.material as THREE.LineBasicMaterial;
-      beamMaterial.opacity = 0.025 + perceptionReveal * 0.18;
+      beamMaterial.opacity = 0.02 + perceptionReveal * 0.14;
 
       const portraitActive=!introMode.current&&slamActive&&introScene===3&&Boolean(humanoid);
       for(const light of [portraitKey,portraitFill,portraitRim])light.visible=portraitActive;
@@ -2205,9 +2211,13 @@ export function CampusFlight({
           outwardCamera.copy(smoothOutward);
           // Stable exterior view: no chase-heading reversal or camera orbit
           // after takeoff. Smoothly approach a fixed offset from the aircraft.
-          cameraGoal.x=THREE.MathUtils.lerp(cameraGoal.x,drone.position.x+outwardCamera.x*5.2*aspectAllowance,blend);
-          cameraGoal.z=THREE.MathUtils.lerp(cameraGoal.z,drone.position.z+outwardCamera.z*5.2*aspectAllowance,blend);
-          cameraGoal.y=THREE.MathUtils.lerp(cameraGoal.y,drone.position.y+1.6,blend);
+          // Restrained variation over the perimeter circuit: survey close-up,
+          // then a slightly wider context view. No discontinuous camera cuts.
+          const contextBlend=Math.sin(Math.PI*THREE.MathUtils.smoothstep(progress,.18,.84))**2;
+          const exteriorDistance=(5.2+.65*contextBlend)*aspectAllowance;
+          cameraGoal.x=THREE.MathUtils.lerp(cameraGoal.x,drone.position.x+outwardCamera.x*exteriorDistance,blend);
+          cameraGoal.z=THREE.MathUtils.lerp(cameraGoal.z,drone.position.z+outwardCamera.z*exteriorDistance,blend);
+          cameraGoal.y=THREE.MathUtils.lerp(cameraGoal.y,drone.position.y+1.6+.32*contextBlend,blend);
           // Keep the aircraft above the bottom caption; the campus remains context,
           // never the optical target of the automatic tracking camera.
         }
