@@ -1,0 +1,11 @@
+import {createRequire} from "node:module";
+import {mkdirSync,writeFileSync} from "node:fs";
+import {resolve,join} from "node:path";
+const require=createRequire(import.meta.url),[compiled,out,revision]=process.argv.slice(2);
+if(!compiled||!out||!revision)throw Error("Usage: node scripts/ground-pedestrian-study.mjs COMPILED_DIR OUTPUT_DIR TESTED_COMMIT");
+const {runGroundPedestrianStudy}=require(resolve(compiled,"groundPedestrianStudy.js")),rows=runGroundPedestrianStudy(),keys=Object.keys(rows[0]);
+const quote=v=>'"'+String(v??"").replaceAll('"','""')+'"';
+mkdirSync(out,{recursive:true});
+writeFileSync(join(out,"ground-pedestrian-study.json"),JSON.stringify({schema:"pg-ground-pedestrian-study/1",tested_commit:revision,scope:"Synthetic courtyard, fixed 15 s route control, three held-out seeds and five policies. Truth used for measurement generation, collision physics and evaluation only. Not a thesis-trained model or hardware study.",rows},null,2)+"\n");
+writeFileSync(join(out,"ground-pedestrian-study.csv"),[keys.map(quote).join(","),...rows.map(r=>keys.map(k=>quote(r[k])).join(","))].join("\n")+"\n");
+console.log(JSON.stringify({groundPedestrianStudy:rows},null,2));

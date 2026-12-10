@@ -9,15 +9,34 @@ const dot=(a:FlightVector,b:FlightVector)=>a.x*b.x+a.y*b.y+a.z*b.z;
 const clamp=(v:number,lo:number,hi:number)=>Math.max(lo,Math.min(hi,v));
 export function minimumJerkProgress(elapsed:number,duration:number){
  const d=Math.max(1e-6,duration),t=clamp(elapsed/d,0,1);
+ if(t===0||t===1)return {position:t,velocity:0,acceleration:0};
  return {position:t*t*t*(10+t*(-15+6*t)),velocity:30*t*t*(1-t)*(1-t)/d,acceleration:60*t*(1-t)*(1-2*t)/(d*d)};
 }
-export type SurveyGuidance={index:number;legElapsed:number;legOrigin:FlightVector|null;legDuration:number};
+/** Minimum duration of a rest-to-rest quintic reference under analytic
+ * peak speed, acceleration and jerk bounds. These constrain the reference,
+ * not the sampled physical acceleration of the closed-loop aircraft. */
+export function minimumJerkDuration(distance:number,maxSpeed:number,maxAcceleration:number,maxJerk:number){
+ if(![distance,maxSpeed,maxAcceleration,maxJerk].every(Number.isFinite)||distance<0||maxSpeed<=0||maxAcceleration<=0||maxJerk<=0)return Infinity;
+ return Math.max(2,1.875*distance/maxSpeed,Math.sqrt(5.78*distance/maxAcceleration),Math.cbrt(60*distance/maxJerk));
+}
+export type SurveyGuidance={index:number;legElapsed:number;legOrigin:FlightVector|null;legDuration:number;yawReference?:number;};
 export function createSurveyGuidance(index=1):SurveyGuidance{return {index,legElapsed:0,legOrigin:null,legDuration:0};}
 export function resetSurveyLeg(state:SurveyGuidance,index=state.index){state.index=index;state.legElapsed=0;state.legOrigin=null;state.legDuration=0;}
 /** Position/velocity reference for a bounded survey. Vertical stages use
  * zero endpoint velocity and acceleration quintics. Cruise steers along
  * a short continuous look-ahead on the rounded polyline. */
-export function surveyGuidance(state:SurveyGuidance,route:readonly FlightVector[],position:FlightVector,velocity:FlightVector,yaw:number,cruise:number,dt:number){
+export const SURVEY_YAW_RATE=.85;
+/** Rate-limited shortest-arc heading reference. Hold heading during hover,
+ * rather than chasing small position-error vectors near a waypoint. */
+export function surveyHeading(state:SurveyGuidance,yaw:number,direction:FlightVector,speed:number,dt:number){
+ const current=state.yawReference??yaw;
+ if(!Number.isFinite(current)||!Number.isFinite(dt)||dt<=0)return yaw;
+ const desired=speed>=.6&&Math.hypot(direction.x,direction.z)>1e-6?Math.atan2(-direction.x,-direction.z):current;
+ const error=Math.atan2(Math.sin(desired-current),Math.cos(desired-current));
+ state.yawReference=current+clamp(error,-SURVEY_YAW_RATE*dt,SURVEY_YAW_RATE*dt);
+ return state.yawReference;
+}
+export function surveyGuidance(state:SurveyGuidance,route:readonly FlightVector[],position:FlightVector,velocity:FlightVector,yaw:number,cruise:number,dt:number,pointToPoint=false){
  const zero={x:0,y:0,z:0};
  for(let attempt=0;attempt<2;attempt++){
   if(state.index>=route.length)return {velocityTarget:zero,accelerationFeedforward:zero,yawTarget:yaw};
@@ -27,10 +46,10 @@ export function surveyGuidance(state:SurveyGuidance,route:readonly FlightVector[
   const gate=!next||Math.abs(leg.y)>1||Math.abs(next.y-waypoint.y)>1;
   const reversal=next&&dot(unit(leg),unit(difference(next,waypoint)))<.35;
   const blend=!gate&&!reversal;
-  if(vertical){
+  if(vertical||pointToPoint){
    if(!state.legOrigin){state.legOrigin={...position};const d=length(difference(waypoint,state.legOrigin));
-    const maxSpeed=i===route.length-1?SURVEY_LANDING_SPEED:SURVEY_MAX_VERTICAL_SPEED;
-    state.legDuration=Math.max(2,1.875*d/maxSpeed,Math.sqrt(5.78*d/2.5),Math.cbrt(60*d/8));
+    const maxSpeed=pointToPoint?Math.min(2,Math.max(.5,cruise)):i===route.length-1?SURVEY_LANDING_SPEED:SURVEY_MAX_VERTICAL_SPEED;
+    state.legDuration=minimumJerkDuration(d,maxSpeed,pointToPoint?1.5:2.5,pointToPoint?4:8);
    }
    state.legElapsed+=dt;
    const landing=i===route.length-1;
@@ -41,7 +60,8 @@ export function surveyGuidance(state:SurveyGuidance,route:readonly FlightVector[
    // After the planned descent, command gentle downward contact instead of
    // declaring touchdown while hovering within the waypoint tolerance.
    if(landing&&state.legElapsed>=state.legDuration&&position.y>waypoint.y+.001)desired.y=Math.min(desired.y,-.12);
-   return {velocityTarget:{x:clamp(desired.x,-1.5,1.5),y:clamp(desired.y,-SURVEY_MAX_VERTICAL_SPEED,SURVEY_MAX_VERTICAL_SPEED),z:clamp(desired.z,-1.5,1.5)},accelerationFeedforward:scale(span,q.acceleration),yawTarget:yaw};
+   if(pointToPoint){const cap=Math.min(2,Math.max(.5,cruise)),horizontal=Math.hypot(desired.x,desired.z),k=Math.min(1,cap/Math.max(1e-9,horizontal));const target={x:k*desired.x,y:clamp(desired.y,-.5,.5),z:k*desired.z};return {velocityTarget:target,accelerationFeedforward:scale(span,q.acceleration),yawTarget:surveyHeading(state,yaw,target,Math.hypot(target.x,target.z),dt)};}
+   return {velocityTarget:{x:clamp(desired.x,-1.5,1.5),y:clamp(desired.y,-SURVEY_MAX_VERTICAL_SPEED,SURVEY_MAX_VERTICAL_SPEED),z:clamp(desired.z,-1.5,1.5)},accelerationFeedforward:scale(span,q.acceleration),yawTarget:surveyHeading(state,yaw,zero,0,dt)};
   }
   const along=dot(difference(position,previous),unit(leg)),cross=length(difference(difference(position,previous),scale(unit(leg),along)));
   if((blend&&(distance<1.6||(along>=length(leg)&&cross<2.8)))||(!blend&&distance<.32&&length(velocity)<.65)){resetSurveyLeg(state,i+1);continue;}
@@ -60,7 +80,9 @@ export function surveyGuidance(state:SurveyGuidance,route:readonly FlightVector[
    aim=sum(delta,scale(unit(difference(next,waypoint)),t*Math.min(2.4,SURVEY_CORNER_SPEED*.6)));
   }
   const target=scale(unit(aim),speed);
-  const yawTarget=Math.hypot(target.x,target.z)>.15?Math.atan2(-target.x,-target.z):yaw;
+  // Use the commanded direction only while translating, with continuous
+  // yaw across waypoint boundaries and a deadband around station keeping.
+  const yawTarget=surveyHeading(state,yaw,target,Math.hypot(target.x,target.z),dt);
   return {velocityTarget:target,accelerationFeedforward:zero,yawTarget};
  }
  return {velocityTarget:zero,accelerationFeedforward:zero,yawTarget:yaw};

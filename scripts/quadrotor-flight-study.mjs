@@ -1,0 +1,15 @@
+import {createRequire} from "node:module";
+import {mkdirSync,writeFileSync} from "node:fs";
+import {resolve,join} from "node:path";
+const require=createRequire(import.meta.url);
+const [compiled,out,revision]=process.argv.slice(2);
+if(!compiled||!out||!revision)throw Error("Usage: node scripts/quadrotor-flight-study.mjs COMPILED_DIR OUTPUT_DIR TESTED_COMMIT");
+const {runFlightStudy}=require(resolve(compiled,"flightStudy.js"));
+const rows=runFlightStudy();
+const keys=Object.keys(rows[0]);
+const cell=v=>v==null?"":typeof v==="object"?JSON.stringify(v):String(v);
+const quote=v=>'"'+cell(v).replaceAll('"','""')+'"';
+mkdirSync(out,{recursive:true});
+writeFileSync(join(out,"quadrotor-flight-study.json"),JSON.stringify({schema:"quadrotor-flight-study/1",tested_commit:revision,scope:"Numerical synthetic model only; three routes, three deterministic wind multipliers, two heading-reference policies; no graphics or hardware validation.",runtime:process.version,rows},null,2)+"\n");
+writeFileSync(join(out,"quadrotor-flight-study.csv"),[keys.map(quote).join(","),...rows.map(r=>keys.map(k=>quote(r[k])).join(","))].join("\n")+"\n");
+console.log("Recorded",rows.length,"numerical flight cases.");

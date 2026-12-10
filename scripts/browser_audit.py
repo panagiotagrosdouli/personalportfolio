@@ -496,11 +496,19 @@ def main() -> int:
                 const sensorFrame=document.querySelector('canvas[aria-label="Simulated downward-facing camera"]');
                 const forwardSensor=document.querySelector('canvas[aria-label="Simulated body-fixed forward camera"]');
                 if(forwardSensor?.dataset.sensorFrame==='available')evidence.forwardCameraReadback=true;
+                evidence.visualPairsProcessed=Math.max(evidence.visualPairsProcessed??0,Number(d.visualPairsProcessed??0));
+                evidence.visualMatchedPairs=Math.max(evidence.visualMatchedPairs??0,Number(d.visualMatchedPairs??0));
+                evidence.visualUpdates=Math.max(evidence.visualUpdates??0,Number(d.visualUpdates??0));
+                for(const key of ["visualLate","visualInnovationRejected","visualInvalid","rgbdTranslationPairs","rgbdVelocityUpdates"])evidence[key]=Math.max(evidence[key]??0,Number(d[key]??0));
+                if(d.visualLastObservation){const o=JSON.parse(d.visualLastObservation);evidence.visualObservations??=[];if(evidence.visualObservations.at(-1)?.time!==o.time&&evidence.visualObservations.length<256)evidence.visualObservations.push(o);}
+                if(d.aerialLocalizationEvaluation){const evaluation=JSON.parse(d.aerialLocalizationEvaluation);if(evaluation.samples>(evidence.localizationEvaluation?.samples??0))evidence.localizationEvaluation=evaluation;}
+                evidence.depthReconstructionReturns=Math.max(evidence.depthReconstructionReturns??0,Number(d.depthReconstructionReturns??0));
                 const aerialDepth=document.querySelector('canvas[aria-label="Downward dense simulated axial depth"]');
                 if(Number(aerialDepth?.dataset.depthPixels)>0)evidence.aerialDepthPixels=Math.max(evidence.aerialDepthPixels??0,Number(aerialDepth.dataset.depthPixels));
                 const headDepth=document.querySelector('canvas[aria-label="Humanoid simulated axial depth or sparse range fallback"]');
                 if(Number(headDepth?.dataset.depthPixels)>0)evidence.headDepthPixels=Math.max(evidence.headDepthPixels??0,Number(headDepth.dataset.depthPixels));
                 if(Number(d.humanoidMarkerPixels)>0)evidence.visitorMarkerPixels=Math.max(evidence.visitorMarkerPixels??0,Number(d.humanoidMarkerPixels));
+                if(d.humanoidMarkerTrack){const m=JSON.parse(d.humanoidMarkerTrack);evidence.markerTrackFrames??=[];const previous=evidence.markerTrackFrames.at(-1);if(evidence.markerTrackFrames.length<256&&(!previous||previous.observedFrames!==m.observedFrames||previous.rejectedFrames!==m.rejectedFrames||previous.state!==m.state))evidence.markerTrackFrames.push(m);}
                 if(sensorFrame?.dataset.sensorFrame==='available')evidence.sensorCameraReadback=true;
                 const rangeRaster=document.querySelector('canvas[aria-label="Measured LiDAR ranges in four interleaved acquisition channels"]');
                 if(visible(rangeRaster)&&Number(rangeRaster.dataset.validReturns)>0)evidence.aerialRangeReadback=true;
@@ -720,6 +728,20 @@ def main() -> int:
                     failures.append("cinematic [flight] no real simulated forward-camera readback")
                 performance["cpu_profile_ms_totals"]=evidence.get("cpuProfile",{})
                 performance["aerial_depth_pixels"]=evidence.get("aerialDepthPixels",0)
+                performance["visual_pairs_processed"]=evidence.get("visualPairsProcessed",0)
+                performance["visual_matched_pairs"]=evidence.get("visualMatchedPairs",0)
+                performance["visual_fusion_updates"]=evidence.get("visualUpdates",0)
+                performance["aerial_localization_evaluation"]=evidence.get("localizationEvaluation")
+                (TARGET / "cinematic-visual-observations.json").write_text(json.dumps(evidence.get("visualObservations",[]),indent=2))
+                for key in ("visualLate","visualInnovationRejected","visualInvalid","rgbdTranslationPairs","rgbdVelocityUpdates"):
+                    performance[key]=evidence.get(key,0)
+                if not evidence.get("visualUpdates"):
+                    failures.append("cinematic [flight] no accepted image-derived velocity observation in rendered campus benchmark")
+                if not evidence.get("visualMatchedPairs"):
+                    failures.append("cinematic [flight] no consistent optical-flow tracks in the rendered campus benchmark")
+                performance["depth_reconstruction_returns"]=evidence.get("depthReconstructionReturns",0)
+                if evidence.get("aerialDepthPixels") and not evidence.get("depthReconstructionReturns"):
+                    failures.append("cinematic [flight] depth readback produced no reconstructed observations")
                 if not evidence.get("aerialDepthPixels"):
                     failures.append("cinematic [flight] no real dense depth readback")
                 performance["humanoid_map_decision"]=decision
@@ -905,6 +927,11 @@ def main() -> int:
                 cinematic.screenshot(path=str(TARGET / "05-professional-homepage.png"), full_page=False)
                 performance["humanoid_depth_pixels"]=evidence.get("headDepthPixels",0)
                 performance["humanoid_visitor_marker_pixels"]=evidence.get("visitorMarkerPixels",0)
+                marker_frames=evidence.get("markerTrackFrames",[])
+                (TARGET / "humanoid-marker-tracking.json").write_text(json.dumps(marker_frames,indent=2))
+                performance["humanoid_marker_observations"]=max((m["observedFrames"] for m in marker_frames),default=0)
+                if performance["humanoid_marker_observations"] < 2 or not any(m.get("prediction") for m in marker_frames):
+                    failures.append("cinematic [humanoid] no repeated RGB-D marker observations with bounded prediction")
                 if not evidence.get("headDepthPixels"):
                     failures.append("cinematic [humanoid] no real dense depth readback")
                 if not evidence.get("aerialRangeReadback") or not evidence.get("humanoidSensorReadback"):
@@ -956,11 +983,14 @@ def main() -> int:
             preview_errors = []
             preview_page.on("pageerror", lambda exc: preview_errors.append(str(exc)))
             preview_page.add_init_script("""(() => {
-              const evidence=window.__previewAudit={chapters:{},order:[],started:0,settled:0,mapping:0,mapComplete:0,humanoid:0,greeting:0,scale:null};
+              const evidence=window.__previewAudit={chapters:{},order:[],started:0,settled:0,mapping:0,mapComplete:0,humanoid:0,greeting:0,scale:null,visualPairsProcessed:0,visualMatchedPairs:0,visualUpdates:0,depthReconstructionReturns:0,visualLate:0,visualInnovationRejected:0,visualInvalid:0,rgbdTranslationPairs:0,rgbdVelocityUpdates:0};
               document.addEventListener('pg-rendered-frame',event=>{
                 const host=event.target;
                 if(!host?.classList?.contains('pg-campus-render'))return;
                 const d=host.dataset,now=performance.now();
+                for(const key of ["visualPairsProcessed","visualMatchedPairs","visualUpdates","depthReconstructionReturns","visualLate","visualInnovationRejected","visualInvalid","rgbdTranslationPairs","rgbdVelocityUpdates"])evidence[key]=Math.max(evidence[key],Number(d[key]??0));
+                if(d.visualLastObservation){const o=JSON.parse(d.visualLastObservation);evidence.visualObservations??=[];if(evidence.visualObservations.at(-1)?.time!==o.time&&evidence.visualObservations.length<256)evidence.visualObservations.push(o);}
+                if(d.aerialLocalizationEvaluation){const evaluation=JSON.parse(d.aerialLocalizationEvaluation);if(evaluation.samples>(evidence.localizationEvaluation?.samples??0))evidence.localizationEvaluation=evaluation;}
                 if(d.narrativeChapter && host.closest('.pg-campus-flight')){
                   if(!evidence.started)evidence.started=now;
                   evidence.scale=d.simulationTimeScale;
@@ -1000,6 +1030,20 @@ def main() -> int:
                 if not 0 < preview_evidence["started"] < preview_evidence["settled"] < preview_evidence["mapping"] < preview_evidence["mapComplete"] < preview_evidence["humanoid"] < preview_evidence["greeting"]:
                     failures.append(f"accelerated preview: incomplete or unordered mission {preview_evidence}")
                 performance["accelerated_preview_wall_seconds"] = (preview_evidence["greeting"] - preview_evidence["started"])/1000
+                performance["accelerated_preview_visual_pairs"] = preview_evidence["visualPairsProcessed"]
+                performance["accelerated_preview_matched_pairs"] = preview_evidence["visualMatchedPairs"]
+                performance["accelerated_preview_visual_fusion_updates"] = preview_evidence["visualUpdates"]
+                performance["accelerated_aerial_localization_evaluation"]=preview_evidence.get("localizationEvaluation")
+                (TARGET / "accelerated-visual-observations.json").write_text(json.dumps(preview_evidence.get("visualObservations",[]),indent=2))
+                for key in ("visualLate","visualInnovationRejected","visualInvalid","rgbdTranslationPairs","rgbdVelocityUpdates"):
+                    performance["accelerated_preview_"+key]=preview_evidence[key]
+                if not preview_evidence["visualUpdates"]:
+                    failures.append("accelerated preview: no accepted image-derived velocity observation")
+                performance["accelerated_preview_depth_returns"] = preview_evidence["depthReconstructionReturns"]
+                if not preview_evidence["visualMatchedPairs"]:
+                    failures.append("accelerated preview: no consistent optical-flow tracks in rendered camera frames")
+                if not preview_evidence["depthReconstructionReturns"]:
+                    failures.append("accelerated preview: no reconstructed depth observations")
                 if not preview_page.get_by_role("heading",name="Panagiota Grosdouli",exact=True).is_visible() or preview_errors:
                     failures.append(f"accelerated preview: professional handoff or JS error {preview_errors[:3]}")
                 (TARGET / "accelerated-preview-checkpoints.json").write_text(json.dumps(preview_evidence, indent=2))
@@ -1008,6 +1052,49 @@ def main() -> int:
                 failures.append(f"accelerated preview: {exc}; evidence: {preview_page.evaluate('window.__previewAudit || {}')}")
             finally:
                 preview_page.close()
+
+            # Independent cooperative exploration gate: a planned target alone
+            # is insufficient. Require a reached observed inspection goal.
+            cooperative_page = browser.new_page(viewport={"width":1280,"height":800}, reduced_motion="no-preference")
+            cooperative_errors = []
+            cooperative_page.on("pageerror", lambda exc: cooperative_errors.append(str(exc)))
+            cooperative_page.add_init_script("""(() => {
+              const evidence=window.__cooperativeExplorationAudit={states:[],completed:0,selected:0,observedColumns:0,depthReturns:0,rangeScans:0,last:{}};
+              document.addEventListener('pg-rendered-frame',event=>{
+                const host=event.target;
+                if(!host?.classList?.contains('pg-campus-render'))return;
+                const d=host.dataset,state=d.aerialExplorationState;
+                if(state&&evidence.states.at(-1)!==state)evidence.states.push(state);
+                evidence.completed=Math.max(evidence.completed,Number(d.aerialExplorationCompletedGoals??0));
+                evidence.selected=Math.max(evidence.selected,Number(d.aerialExplorationGoals??0));
+                evidence.observedColumns=Math.max(evidence.observedColumns,Number(d.aerialExplorationObservedColumns??0));
+                evidence.depthReturns=Math.max(evidence.depthReturns,Number(d.depthReconstructionReturns??0));
+                evidence.rangeScans=Math.max(evidence.rangeScans,Number(d.lidarScanCount??0));
+                evidence.last={state,reason:d.aerialExplorationReason,pose:d.dronePosition,simulationScale:d.simulationTimeScale,flightProgress:d.flightProgress};
+              });
+            })();""")
+            try:
+                cooperative_page.goto(origin + "/?view=portfolio",wait_until="domcontentloaded",timeout=25000)
+                cooperative_page.wait_for_function("() => document.documentElement.dataset.cinematicIntroReady === 'true'",timeout=15000)
+                cooperative_page.locator("#world-cooperative").click(timeout=20000)
+                cooperative_page.wait_for_function("() => window.__cooperativeExplorationAudit.completed > 0",timeout=180000)
+                evidence=cooperative_page.evaluate("window.__cooperativeExplorationAudit")
+                if not evidence["observedColumns"] or not evidence["rangeScans"] or not evidence["depthReturns"] or "inspect" not in evidence["states"] or evidence["last"].get("simulationScale")!="1":
+                    failures.append(f"cooperative exploration: missing actual observations or inspection evidence {evidence}")
+                if cooperative_errors:
+                    failures.append(f"cooperative exploration: JS errors {cooperative_errors[:3]}")
+            except Exception as exc:
+                failures.append(f"cooperative exploration: no rendered reached inspection goal: {exc}")
+            finally:
+                evidence=cooperative_page.evaluate("window.__cooperativeExplorationAudit || {}")
+                (TARGET / "cooperative-exploration-checkpoints.json").write_text(json.dumps(evidence,indent=2))
+                performance["cooperative_inspection_goals_reached"]=evidence.get("completed",0)
+                performance["cooperative_observed_columns"]=evidence.get("observedColumns",0)
+                try:
+                    cooperative_page.screenshot(path=str(TARGET / "cooperative-exploration.png"),full_page=False,timeout=15000)
+                except Exception as exc:
+                    failures.append(f"cooperative exploration screenshot: {exc}")
+                cooperative_page.close()
 
             chapters = browser.new_page(viewport={"width": 1440, "height": 900}, reduced_motion="reduce")
             try:

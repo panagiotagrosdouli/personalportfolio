@@ -5,7 +5,8 @@ import { drawMissionMinimap, copySensorImage, humanoidMapCommand } from "@/lib/c
 import {LandingSurvey,touchdownEligible} from "@/lib/landingAssessment";
 import {createLinearDepthMaterial,renderLinearDepth,renderLinearDepthAsync,drawDepthImage,detectVisitorMarker} from "@/lib/simulatedDepth";
 import {drawAerialRangeRaster} from "@/lib/aerialRangeDisplay";
-import {mountHumanoidCamera,VirtualVisitorTracker,HUMANOID_SENSOR_EVENT,type HumanoidSensorFrame} from "@/lib/humanoidPerception";
+import {mountHumanoidCamera,virtualCameraAttention,HUMANOID_SENSOR_EVENT,type HumanoidSensorFrame} from "@/lib/humanoidPerception";
+import {MarkerMotionTracker} from "@/lib/markerMotionTracking";
 import type { HumanoidHandoff } from "@/lib/humanoidHandoff";
 import missionStyles from "./MissionSensorPanel.module.css";
 import { flightNarrative, flightNarrativeIndex, missionExplanation } from "@/data/flightNarrative";
@@ -34,11 +35,16 @@ import {clearView,findSlamEye} from "@/lib/slamCamera";
 import {rotorExposure} from "@/lib/rotorExposure";
 import {SURVEY_TARGET_SECONDS,surveyLapLength,timedSurveyCruise} from "@/lib/timedSurvey";
 import {createSurveyGuidance,resetSurveyLeg,surveyGuidance} from "@/lib/flightTrajectory";
+import {createFlightDiagnostics,sampleFlight,summarizeFlight} from "@/lib/flightDiagnostics";
+import {reconstructDownwardDepth} from "@/lib/depthReconstruction";
+import {ObservedAerialExploration,type ExplorationDecision} from "@/lib/observedAerialExploration";
+import {RegisteredAerialMap} from "@/lib/registeredAerialMap";
 import {createAerialVoxelMap,insertVoxelReturn,buildObservedSurface} from "@/lib/aerialVoxelMap";
-import {grayscaleRGBA,trackImageTranslation,flowVelocity,type GrayFrame} from "@/lib/aerialOpticalFlow";
+import {grayscaleRGBA,flowVelocity,previewCameraChannel,predictedImageShift,type GrayFrame,type FlowResult} from "@/lib/aerialOpticalFlow";
+import type {AerialVisionRequest,AerialVisionResponse} from "@/lib/aerialVision.worker";
 import {createRobotMicrotexture} from "@/lib/robotMicrotexture";
 import {createRotorAudio,type RotorAudio} from "@/lib/rotorAudio";
-import {createAerialSensors,createAerialEstimator,sampleAerialSensors,advanceAerialEstimator,estimatedReturn,updateAerialVisualVelocity,type AerialSensors,type AerialEstimator} from "@/lib/aerialLocalization";
+import {createAerialSensors,createAerialEstimator,sampleAerialSensors,advanceAerialLagHistory,createAerialLagHistory,fuseAerialIntervalVelocity,estimatedReturn,advanceAerialEstimator,createAerialEvaluation,recordAerialEvaluation,summarizeAerialEvaluation,type AerialSensors,type AerialEstimator,type AerialLagHistory} from "@/lib/aerialLocalization";
 
 import { createRangeNoise, campusWind, AERIAL_SENSOR_RANGE, createRotorMotorState, stepRotorMotor, createQuadrotorDynamicsState, stepQuadrotorDynamics, SURVEY_GENTLE_CRUISE, totalTilt, MODEL_BATTERY_WH } from "@/lib/dronePhysics";
 import {boundedSurveyElapsed,landingHoldElapsed,landingHandoffReady} from "@/lib/experienceTiming";
@@ -83,6 +89,7 @@ export function CampusFlight({
 }) {
   const host = useRef<HTMLDivElement>(null);
   const missionMap=useRef<HTMLCanvasElement>(null),sensorCamera=useRef<HTMLCanvasElement>(null),sensorState=useRef<HTMLSpanElement>(null);
+  const flowEvidenceCanvas=useRef<HTMLCanvasElement>(null),flowEvidenceLabel=useRef<HTMLSpanElement>(null);
   const forwardSensor=useRef<HTMLCanvasElement>(null),forwardState=useRef<HTMLSpanElement>(null),aerialDepth=useRef<HTMLCanvasElement>(null);
   const rangeCanvas=useRef<HTMLCanvasElement>(null),rangeState=useRef<HTMLSpanElement>(null),navigationState=useRef<HTMLSpanElement>(null);
   const finish = useRef(onComplete);
@@ -1098,6 +1105,14 @@ export function CampusFlight({
           ...lap,
           new THREE.Vector3(launchX,altitude,lapSouth),
           new THREE.Vector3(launchX,.18,lapSouth));
+        if(cooperativeRef.current){
+          // Only the launch hover and landing placeholder are prescribed. Each
+          // intervening inspection goal comes from the estimated observed map.
+          surveyRoute.splice(2,surveyRoute.length-2,new THREE.Vector3(launchX,.18,lapSouth));
+          aerialExploration=new ObservedAerialExploration({x:launchX,y:altitude,z:lapSouth});
+          registeredAerialMap=new RegisteredAerialMap({x:launchX,z:lapSouth});
+          campusEvidence.exploration={state:"takeoff",reason:"awaiting-observations",observedColumns:0,selectedGoals:0,completedGoals:0,returned:false};
+        }
         drone.position.copy(surveyRoute[0]);
         campusEvidence.localRegistration={x:launchX,z:lapSouth,kind:"launch-area-schematic"};
         // Illustrative low shrubs in a limited strip outside the east facade.
@@ -1434,6 +1449,9 @@ export function CampusFlight({
     const robotQuaternion = new THREE.Quaternion();
 
     const campusEvidence=createCampusEvidence();
+    let registeredAerialMap:RegisteredAerialMap|undefined;
+    let aerialExploration:ObservedAerialExploration|undefined,explorationDecision:ExplorationDecision|undefined,explorationTarget:THREE.Vector3|undefined;
+    let explorationLastPlan=-Infinity,explorationLastCheck=-Infinity,explorationSafe=true,explorationHoldSince:number|undefined,explorationHoldPose:{x:number;y:number;z:number}|undefined;
     let landingSurvey:LandingSurvey|undefined,landingCommitted=false,lastLandingAssessmentScan=-Infinity;
     let selectedLanding:{x:number;z:number}|undefined;
     let lastLandingRange=-Infinity,landingContactVerified=false;
@@ -1476,8 +1494,10 @@ export function CampusFlight({
     const flowCamera=new THREE.PerspectiveCamera(80,flowWidth/flowHeight,.12,80);
     const forwardCamera=new THREE.PerspectiveCamera(68,flowWidth/flowHeight,.12,80),forwardOffset=new THREE.Vector3();
     let lastForwardFrame=-Infinity,forwardFailed=false,lastSensorWall=-Infinity,previewReadPending=false;
+    let previewRgbSinceAux=0,lastPreviewAux:"depth"|"forward"="forward";
     flowCamera.up.set(0,0,-1);
     const flowTarget=new THREE.WebGLRenderTarget(flowWidth,flowHeight,{depthBuffer:true});
+    const flowDepthTarget=new THREE.WebGLRenderTarget(flowWidth,flowHeight,{depthBuffer:true});
     const flowPixels=new Uint8Array(flowWidth*flowHeight*4);
     const depthMaterial=createLinearDepthMaterial(),depthPacked=new Uint8Array(flowPixels.length),depthPixels=new Float32Array(flowWidth*flowHeight);
     let lastDepthFrame=-Infinity,depthFailed=false;
@@ -1496,7 +1516,18 @@ export function CampusFlight({
     const headRaycaster=new THREE.Raycaster();headRaycaster.far=8;
     const headRanges=new Float32Array(24),headHits:THREE.Intersection[]=[],headDirection=new THREE.Vector3();
     let lastHeadFrame=-Infinity,headSensorFailed=false;
-    let previousFlow:{frame:GrayFrame;time:number;height:number}|undefined,lastFlowTime=-Infinity,flowFailed=false,flowTracks=0;
+    type VisionFrame={frame:GrayFrame;time:number;height:number;pose:{x:number;y:number;z:number};evaluationTruth:{x:number;y:number;z:number};depth?:Float32Array;depthAnchor?:boolean};
+    let previousFlow:VisionFrame|undefined,lastFlowTime=-Infinity,flowFailed=false,flowTracks=0;
+    let visionWorker:Worker|undefined,visionUnavailable=false,visionSequence=0,visionLastTime=-Infinity,visionAccepted=false,visionBusy=false,visionPairs=0,visionMatchedPairs=0,rgbdTranslationPairs=0,rgbdVelocityUpdates=0;
+    let visionPending:{id:number;frame:GrayFrame;time:number;height:number;elapsed:number;expected:{x:number;z:number};evaluationTruthVelocity:{x:number;z:number};pairedDepth:boolean}|undefined;
+    const clearVision=()=>{previousFlow=undefined;visionPending=undefined;flowTracks=0;visionLastTime=-Infinity;visionAccepted=false;const c=flowEvidenceCanvas.current;c?.getContext("2d")?.clearRect(0,0,c.width,c.height);if(flowEvidenceLabel.current)flowEvidenceLabel.current.textContent=visionUnavailable?"Vision worker unavailable":"Awaiting valid image pair";};
+    const drawVision=(frame:GrayFrame,flow:FlowResult|undefined)=>{
+      const ctx=flowEvidenceCanvas.current?.getContext("2d");if(!ctx)return;
+      const img=ctx.createImageData(frame.width,frame.height);
+      for(let y=0;y<frame.height;y++)for(let x=0;x<frame.width;x++){const i=(y*frame.width+x)*4,v=frame.pixels[(frame.height-1-y)*frame.width+x];img.data[i]=img.data[i+1]=img.data[i+2]=v;img.data[i+3]=255;}
+      ctx.putImageData(img,0,0);ctx.strokeStyle="#62ffe0";ctx.fillStyle="#62ffe0";ctx.lineWidth=1;
+      for(const f of flow?.features??[]){const x=f.x+f.dx+.5,y=frame.height-f.y-f.dy-.5;ctx.beginPath();ctx.moveTo(f.x+.5,frame.height-f.y-.5);ctx.lineTo(x,y);ctx.stroke();ctx.fillRect(x-1,y-1,2,2);}
+    };
 
     const raycaster = new THREE.Raycaster();
     raycaster.far = AERIAL_SENSOR_RANGE;
@@ -1591,14 +1622,48 @@ export function CampusFlight({
     let pilotOrbit=0;
     let lastHud=0;
     const pilotVelocity=new THREE.Vector3();
-    const flightBody=createQuadrotorDynamicsState();
-    let aerialSensors:AerialSensors|undefined,aerialEstimate:AerialEstimator|undefined,lastSensorTime=0;
+    const flightBody=createQuadrotorDynamicsState(),flightDiagnostics=createFlightDiagnostics();
+    let aerialSensors:AerialSensors|undefined,aerialEstimate:AerialEstimator|undefined,aerialHistory:AerialLagHistory|undefined,lastSensorTime=0;
+    let visionLate=0,visionInnovationRejected=0,visionInvalid=0;
+    let aerialBaseline:AerialEstimator|undefined;const aerialEvaluation=createAerialEvaluation();
+    // One in-flight image pair at a time. No queue of stale frames, no scene
+    // coordinates in the tracker, and no main-thread patch-search fallback.
+    try{
+      if(introMode.current){visionWorker=new Worker(new URL("../../lib/aerialVision.worker.ts",import.meta.url));
+       visionWorker.onmessage=(event:MessageEvent<AerialVisionResponse>)=>{
+        visionBusy=false;const result=event.data,pending=visionPending;
+        if(!result.failed&&!disposed){visionPairs++;if(result.flow)visionMatchedPairs++;element.dataset.visualPairsProcessed=String(visionPairs);element.dataset.visualMatchedPairs=String(visionMatchedPairs);}
+        if(!pending||result.id!==pending.id||disposed)return;visionPending=undefined;
+        if(result.failed){visionUnavailable=true;visionWorker?.terminate();visionWorker=undefined;clearVision();return;}
+        const age=flightBody.simulationTime-pending.time;if(!Number.isFinite(age)||age<0||landed||!aerialEstimate||!aerialHistory||document.hidden||referenceDialog.current?.open)return;
+        if(age>1.2){if(result.flow){visionLate++;element.dataset.visualLate=String(visionLate);}return;}
+        const flow=result.flow;flowTracks=flow?.tracks??0;visionLastTime=pending.time;visionAccepted=false;
+        // A delayed velocity observation is not applied as if it were current.
+        if(result.translation){rgbdTranslationPairs++;element.dataset.rgbdTranslationPairs=String(rgbdTranslationPairs);}
+        if(flow){
+         const translation=result.translation;
+         const observation=translation?{x:translation.delta.x/pending.elapsed,z:translation.delta.z/pending.elapsed}:pending.pairedDepth?undefined:flowVelocity(flow,pending.height,flowFocal,pending.elapsed);
+         const variance=translation?Math.max(.16,(translation.medianDepthM/flowFocal+translation.rmsResidualM)**2/pending.elapsed**2):Math.max(.16,(pending.height/(flowFocal*pending.elapsed))**2*(1+flow.spread**2));
+         const outcome=observation?fuseAerialIntervalVelocity(aerialHistory,aerialEstimate,observation,variance,pending.time-pending.elapsed,pending.time):"invalid";
+         element.dataset.visualLastObservation=JSON.stringify({time:pending.time,elapsed:pending.elapsed,tracks:flow.tracks,pairedDepth:pending.pairedDepth,metric:!!translation,dx:flow.dx,dy:flow.dy,observation:observation??null,estimatedIntervalVelocity:pending.expected,truthIntervalVelocityEvaluationOnly:pending.evaluationTruthVelocity,velocityErrorMps:observation?Math.hypot(observation.x-pending.evaluationTruthVelocity.x,observation.z-pending.evaluationTruthVelocity.z):null,variance,outcome});
+         visionAccepted=outcome==="accepted";if(outcome==="outside-history")visionLate++;else if(outcome==="innovation-rejected")visionInnovationRejected++;else if(outcome==="invalid")visionInvalid++;
+         element.dataset.visualLate=String(visionLate);element.dataset.visualInnovationRejected=String(visionInnovationRejected);element.dataset.visualInvalid=String(visionInvalid);
+         if(visionAccepted&&translation){rgbdVelocityUpdates++;element.dataset.rgbdVelocityUpdates=String(rgbdVelocityUpdates);}
+        }
+        drawVision(pending.frame,flow);element.dataset.visualComputeMs=result.computeMs.toFixed(2);
+        if(flowEvidenceLabel.current)flowEvidenceLabel.current.textContent=flow?`${flow.tracks} tracks · ${result.translation?`RGB-D Δ ${Math.hypot(result.translation.delta.x,result.translation.delta.y,result.translation.delta.z).toFixed(2)} m`:`Δ ${flow.dx.toFixed(1)}, ${flow.dy.toFixed(1)} px`} · ${visionAccepted?"fused":"not fused"}`:"No consistent image tracks";
+       };
+       visionWorker.onerror=()=>{visionBusy=false;visionUnavailable=true;visionWorker?.terminate();visionWorker=undefined;clearVision();};
+      }
+    }catch{visionUnavailable=true;}
     const updateAerialLocalization=()=>{
-      if(!aerialSensors||!aerialEstimate)return;
+      if(!aerialSensors||!aerialEstimate||!aerialHistory)return;
       const elapsed=flightBody.simulationTime-lastSensorTime;
       if(elapsed<1e-6)return;
       lastSensorTime=flightBody.simulationTime;
-      advanceAerialEstimator(aerialEstimate,sampleAerialSensors(aerialSensors,flightBody,elapsed),elapsed);
+      const measurement=sampleAerialSensors(aerialSensors,flightBody,elapsed);
+      advanceAerialLagHistory(aerialHistory,aerialEstimate,measurement,elapsed,lastSensorTime);
+      if(aerialBaseline){advanceAerialEstimator(aerialBaseline,measurement,elapsed);recordAerialEvaluation(aerialEvaluation,aerialBaseline,aerialEstimate,flightBody,elapsed);}
     };
     const initializeDynamics=()=>{
       if(dynamicsInitialized)return;
@@ -1607,7 +1672,7 @@ export function CampusFlight({
       flightBody.yaw=drone.rotation.y;flightBody.pitch=drone.rotation.x;flightBody.roll=-drone.rotation.z;
       // Motors spool from rest while the aircraft is constrained by ground contact.
       flightBody.motor.angularVelocity=0;
-      aerialSensors=createAerialSensors(flightBody);aerialEstimate=createAerialEstimator(flightBody);
+      aerialSensors=createAerialSensors(flightBody);aerialEstimate=createAerialEstimator(flightBody);aerialBaseline=createAerialEstimator(flightBody);aerialHistory=createAerialLagHistory(aerialEstimate,flightBody.simulationTime);
       lastSensorTime=flightBody.simulationTime;
     };
     const stopDynamics=()=>{
@@ -1672,7 +1737,7 @@ export function CampusFlight({
     let graphicsLost=false;
     let completed = false;
     let androidPortraitStart=-1,androidPortraitClock=0;
-    let androidGreetingRendered=false,visitorTracker=new VirtualVisitorTracker();
+    let androidGreetingRendered=false,visitorTracker=new MarkerMotionTracker(),visitorOriginYaw=0;
     let androidApproachOrigin:THREE.Vector3|undefined,routeReportSent=false;
     let routeSamples=0,maxAnkleError=0,maxStanceError=0,routeExecutionVerified=false;
     const sampledSteps=new Set<number>(),ankleWorld=new THREE.Vector3();
@@ -1708,7 +1773,7 @@ export function CampusFlight({
     motionPreference.addEventListener("change", motionChange);
     const queuePreviewRead=(read:Promise<unknown>,publish:()=>void,fail:()=>void)=>{
       previewReadPending=true;
-      const active=()=>!disposed&&!graphicsLost&&introMode.current&&!landed&&Boolean(aerialEstimate&&aerialEstimate.position.y>2.2);
+      const active=()=>!disposed&&!graphicsLost&&!document.hidden&&!referenceDialog.current?.open&&motionAllowed&&introMode.current&&!landed&&Boolean(aerialEstimate&&aerialEstimate.position.y>2.2);
       void read.then(()=>{if(active())publish();}).catch(()=>{if(active())fail();})
         .finally(()=>{previewReadPending=false;});
     };
@@ -1757,7 +1822,8 @@ export function CampusFlight({
         if (!start && photoFinished && modelReady && (element.dataset.campusGeometry!=="loading" || now-ambientStart>20000) && (element.dataset.environmentReady !== "loading" || now - ambientStart > 4000) && (element.dataset.terrainGeometry!=="loading"||now-ambientStart>20000)) {
           if(element.dataset.campusGeometry==="loading"){element.dataset.campusGeometry="illustrative-fallback";element.dataset.campusGeometryError="Footprint request timed out before takeoff";}
           if(element.dataset.terrainGeometry==="loading")element.dataset.terrainGeometry="unavailable";
-          surveyLength=surveyLapLength(surveyRoute);surveyCruise=Math.min(SURVEY_GENTLE_CRUISE,timedSurveyCruise(surveyLength));
+          if(cooperativeRef.current&&!aerialExploration){element.dataset.aerialExplorationState="hold";element.dataset.aerialExplorationReason="unregistered-launch";pilotRef.current=true;setPilot(true);setRecoveryNotice("No registered launch area. Automatic exploration is not authorized.");}
+          surveyLength=surveyLapLength(surveyRoute);surveyCruise=cooperativeRef.current?2:Math.min(SURVEY_GENTLE_CRUISE,timedSurveyCruise(surveyLength));
           element.dataset.surveyLengthM=surveyLength.toFixed(2);element.dataset.surveyTargetSeconds=String(Math.max(SURVEY_TARGET_SECONDS,Math.ceil(surveyLength/(surveyCruise*.8)+14)));
           element.dataset.surveyCruiseMps=surveyCruise.toFixed(2);
           start=now;drone.visible=true;element.dataset.droneReady="true";
@@ -1806,7 +1872,7 @@ export function CampusFlight({
           if(liveProgress.current)liveProgress.current.style.width=(100*progress).toFixed(1)+"%";
         }
         if(!pilotRef.current){
-          if(previouslyManual){surveyVelocity.copy(pilotVelocity);resetSurveyLeg(guidance,surveyIndex);previouslyManual=false;}
+          if(previouslyManual){surveyVelocity.copy(pilotVelocity);resetSurveyLeg(guidance,surveyIndex);guidance.yawReference=flightBody.yaw;explorationHoldSince=undefined;explorationHoldPose=undefined;explorationLastCheck=-Infinity;explorationLastPlan=-Infinity;previouslyManual=false;}
           if(start && motionAllowed && !referenceDialog.current?.open && flightElapsed > 400 && surveyIndex < surveyRoute.length){
             // Subdivide long render frames so steering and swept collision checks
             // use bounded integration steps, even on a constrained renderer.
@@ -1814,7 +1880,57 @@ export function CampusFlight({
             const surveyStep=surveyDt/surveySteps;
             for(let step=0;step<surveySteps&&surveyIndex<surveyRoute.length&&!pilotRef.current;step++){
               initializeDynamics();
-              if(cooperativeRef.current&&!landingCommitted&&guidance.index===surveyRoute.length-1){
+              let holdControl:ReturnType<typeof surveyGuidance>|undefined;
+              const holdExploration=(reason:string)=>{
+                explorationHoldSince??=flightBody.simulationTime;
+                explorationHoldPose??=aerialEstimate?{...aerialEstimate.position}:undefined;
+                const p=aerialEstimate?.position,h=explorationHoldPose;
+                const axis=(v:number)=>Math.max(-.4,Math.min(.4,v));
+                holdControl={velocityTarget:p&&h?{x:axis(h.x-p.x),y:axis(h.y-p.y),z:axis(h.z-p.z)}:{x:0,y:0,z:0},accelerationFeedforward:{x:0,y:0,z:0},yawTarget:guidance.yawReference??flightBody.yaw};
+                element.dataset.aerialExplorationState="hold";element.dataset.aerialExplorationReason=reason;
+                if(campusEvidence.exploration){campusEvidence.exploration.state="hold";campusEvidence.exploration.reason=reason;}
+                if(flightBody.simulationTime-(explorationHoldSince??flightBody.simulationTime)>=6){
+                  pilotRef.current=true;setPilot(true);setRecoveryNotice("Exploration hold: "+reason+". No automatic route authorized. Fly manually or exit.");
+                }
+              };
+              if(cooperativeRef.current&&!landingCommitted&&(!aerialExploration||!aerialEstimate)){holdExploration("unregistered-or-unlocalized");}
+              if(cooperativeRef.current&&!landingCommitted&&aerialExploration&&aerialEstimate){
+                const time=flightBody.simulationTime,uncertaintyM=2*Math.sqrt(Math.max(aerialEstimate.covariance[0][0],aerialEstimate.covariance[2][0]));
+                if(guidance.index===surveyRoute.length-1){
+                  explorationTarget=undefined;
+                  if(time-explorationLastPlan>=.5||!explorationDecision){
+                    explorationLastPlan=time;
+                    explorationDecision=aerialExploration.plan({pose:aerialEstimate.position,uncertaintyM,time,energyWh:flightBody.energyUsedWh});
+                    element.dataset.aerialExplorationState=explorationDecision.kind;
+                    element.dataset.aerialExplorationObservedColumns=String(explorationDecision.knownCells);
+                    element.dataset.aerialExplorationReason="reason" in explorationDecision?explorationDecision.reason:"observed-corridor";
+                    if(campusEvidence.exploration){campusEvidence.exploration.state=explorationDecision.kind;campusEvidence.exploration.reason=element.dataset.aerialExplorationReason;campusEvidence.exploration.observedColumns=explorationDecision.knownCells;if(explorationDecision.kind==="land")campusEvidence.exploration.returned=campusEvidence.exploration.completedGoals>0;}
+                    if(explorationDecision.kind==="inspect"||explorationDecision.kind==="return"){
+                      const target=explorationDecision.target;
+                      explorationTarget=new THREE.Vector3(target.x,target.y,target.z);
+                      surveyRoute.splice(surveyRoute.length-1,0,explorationTarget);
+                      resetSurveyLeg(guidance,surveyIndex);
+                      element.dataset.aerialExplorationGain=String(explorationDecision.gain);
+                      element.dataset.aerialExplorationGoals=String(Number(element.dataset.aerialExplorationGoals??0)+Number(explorationDecision.kind==="inspect"));
+                      if(campusEvidence.exploration&&explorationDecision.kind==="inspect")campusEvidence.exploration.selectedGoals++;
+                      explorationLastCheck=-Infinity;explorationSafe=true;lastProgressAt=flightElapsed;
+                      explorationHoldSince=undefined;explorationHoldPose=undefined;
+                    }
+                  }
+                  if(explorationDecision?.kind==="hold")holdExploration(explorationDecision.reason);
+                  else if(!explorationTarget&&explorationDecision?.kind!=="land")holdExploration("waiting-for-next-map-assessment");
+                }
+                if(explorationTarget){
+                  if(time-explorationLastCheck>=.5){
+                    explorationLastCheck=time;
+                    explorationSafe=aerialExploration.corridorSafe(aerialEstimate.position,explorationTarget,uncertaintyM,time);
+                  }
+                  if(!explorationSafe)holdExploration("observed-corridor-no-longer-authorized");
+                  else {if(explorationHoldSince!==undefined)resetSurveyLeg(guidance,surveyIndex);explorationHoldSince=undefined;explorationHoldPose=undefined;element.dataset.aerialExplorationState=explorationDecision?.kind??"inspect";}
+                }
+              }
+              if(pilotRef.current)break;
+              if(cooperativeRef.current&&!landingCommitted&&!holdControl&&guidance.index===surveyRoute.length-1){
                  const uncertainty=aerialEstimate?2*Math.sqrt(Math.max(aerialEstimate.covariance[0][0],aerialEstimate.covariance[2][0])):Infinity;
                  const assessment=(mappedReady?landingSurvey?.assess(uncertainty,{now:flightBody.simulationTime,maxAge:reducedResolution?8:4}):undefined)??{status:"hold" as const,reason:"insufficient-observations" as const,tested:0,scanTime:0};
                  campusEvidence.landing=assessment;
@@ -1835,10 +1951,12 @@ export function CampusFlight({
                   campusEvidence.landing=valid;
                 }
                 const oldIndex=guidance.index;
-              const control=surveyGuidance(guidance,surveyRoute,flightBody.position,flightBody.velocity,flightBody.yaw,surveyCruise,surveyStep);
+              const estimatedCruise=!!explorationTarget&&!!aerialEstimate&&!landingCommitted;
+              const control=holdControl??surveyGuidance(guidance,surveyRoute,estimatedCruise?aerialEstimate!.position:flightBody.position,estimatedCruise?aerialEstimate!.velocity:flightBody.velocity,estimatedCruise?aerialEstimate!.attitude.yaw:flightBody.yaw,surveyCruise,surveyStep,estimatedCruise);
               surveyIndex=guidance.index;
-              if(cooperativeRef.current&&!landingCommitted&&surveyIndex===surveyRoute.length-1&&oldIndex!==surveyIndex){resetSurveyLeg(guidance,surveyIndex);continue;}
+              if(cooperativeRef.current&&!landingCommitted&&surveyIndex===surveyRoute.length-1&&oldIndex!==surveyIndex){if(explorationTarget&&explorationDecision?.kind==="inspect"&&campusEvidence.exploration){campusEvidence.exploration.completedGoals++;element.dataset.aerialExplorationCompletedGoals=String(campusEvidence.exploration.completedGoals);}resetSurveyLeg(guidance,surveyIndex);explorationLastPlan=-Infinity;continue;}
               if(surveyIndex>=surveyRoute.length)break;
+              const before={position:{...flightBody.position},velocity:{...flightBody.velocity},simulationTime:flightBody.simulationTime};
               stepQuadrotorDynamics(flightBody,{forward:0,right:0,climb:0,yaw:0,...control,environment:{wind:campusWind(flightBody.position,flightBody.simulationTime),groundHeight:.18}},surveyStep);
               if(flightBody.position.y<.18){flightBody.position.y=.18;flightBody.velocity.y=Math.max(0,flightBody.velocity.y);}
               pilotCandidate.set(flightBody.position.x,flightBody.position.y,flightBody.position.z);
@@ -1853,6 +1971,7 @@ export function CampusFlight({
               surveyBlocked=obstacles.some(obstacle=>!(oldIndex===1&&obstacle.name==="takeoff-pad-roof")&&intersectsObstacle(pilotBounds,obstacle));
               if(!surveyBlocked){drone.position.copy(pilotCandidate);surveyBlockedTime=0;}
               else {stopDynamics();resetSurveyLeg(guidance,oldIndex);surveyIndex=oldIndex;surveyBlockedTime+=surveyStep;}
+              sampleFlight(flightDiagnostics,before,flightBody,control.velocityTarget,surveyRoute[surveyIndex-1],surveyRoute[surveyIndex],surveyBlocked);
               updateAerialLocalization();
               surveyVelocity.set(flightBody.velocity.x,flightBody.velocity.y,flightBody.velocity.z);
               drone.rotation.set(flightBody.pitch,flightBody.yaw,-flightBody.roll);
@@ -1861,9 +1980,9 @@ export function CampusFlight({
             }
           }
           const descending=mappedReady&&surveyIndex===surveyRoute.length-1;
-          if(mappedReady&&surveyIndex>=surveyRoute.length&&!landed&&cooperativeRef.current){
-             const selected=selectedLanding;
-             landingContactVerified=!!selected&&campusEvidence.landing?.status==="candidate"&&touchdownEligible(flightBody.position,flightBody.velocity,totalTilt(flightBody.roll,flightBody.pitch),flightBody.groundNormalForce,selected);
+          if(mappedReady&&surveyIndex>=surveyRoute.length&&!landed){
+             const selected=cooperativeRef.current?selectedLanding:surveyRoute[surveyRoute.length-1];
+             landingContactVerified=!!selected&&(!cooperativeRef.current||campusEvidence.landing?.status==="candidate")&&touchdownEligible(flightBody.position,flightBody.velocity,totalTilt(flightBody.roll,flightBody.pitch),flightBody.groundNormalForce,selected);
              if(!landingContactVerified){resetSurveyLeg(guidance,surveyRoute.length-1);surveyIndex=guidance.index;campusEvidence.landingExecuted=false;}
            }
            if(mappedReady&&surveyIndex>=surveyRoute.length&&!landed){
@@ -1880,7 +1999,7 @@ export function CampusFlight({
             element.dataset.flightProgress="1.000";
             element.dataset.touchdownPosition=drone.position.toArray().map(v=>v.toFixed(3)).join(",");
           }
-          element.dataset.missionPhase=landed?"landed":descending?"landing":"aerial-survey";
+          element.dataset.missionPhase=landed?"landed":!mappedReady&&surveyIndex>=surveyRoute.length?"survey-ended-airborne":descending?"landing":"aerial-survey";
           element.dataset.surveyWaypoint=String(surveyIndex-1);
           element.dataset.surveyBlocked=String(surveyBlocked);
         }else if(photoFinished&&modelReady&&!referenceDialog.current?.open){
@@ -1925,7 +2044,7 @@ export function CampusFlight({
         element.dataset.flightSpeed=velocity.length().toFixed(2);
         element.dataset.flightYaw=THREE.MathUtils.radToDeg(drone.rotation.y).toFixed(1);
         element.dataset.flightTilt=THREE.MathUtils.radToDeg(totalTilt(flightBody.roll,flightBody.pitch)).toFixed(3);
-        if(now-lastHud>250){lastHud=now;setFlightHud(`Altitude ${drone.position.y.toFixed(1)} u · Speed ${velocity.length().toFixed(1)} u/s · Yaw ${THREE.MathUtils.radToDeg(drone.rotation.y).toFixed(0)}°`);}
+        if(now-lastHud>250){lastHud=now;campusEvidence.flight=summarizeFlight(flightDiagnostics,flightBody.energyUsedWh,landed&&settledLanding&&landingContactVerified);element.dataset.flightPeakTilt=campusEvidence.flight.peakTiltDeg.toFixed(2);element.dataset.flightPeakYawRate=campusEvidence.flight.peakYawRateDegS.toFixed(2);setFlightHud(`Altitude ${drone.position.y.toFixed(1)} u · Speed ${velocity.length().toFixed(1)} u/s · Yaw ${THREE.MathUtils.radToDeg(drone.rotation.y).toFixed(0)}°`);}
         element.dataset.flightController="four-motor-fixed-step-dynamics";
         element.dataset.simulationTimeScale=String(pilotRef.current?1:timeScaleRef.current);
         if(aerialEstimate){
@@ -1953,7 +2072,7 @@ export function CampusFlight({
           element.dataset.touchdownHoldSeconds=touchdownHold.toFixed(3);
           element.dataset.landingHandoffReady=String(settledLanding);
         }
-        const missionPhase=landed?(settledLanding?"Survey complete · Ground mission ready":"Touchdown · Motors slowing"):element.dataset.missionPhase==="landing"?"Returning to land":progress<.08?"Takeoff · Aerial sensing":"Aerial survey · Collecting observations";
+        const missionPhase=landed?(settledLanding?"Survey complete · Ground mission ready":"Touchdown · Motors slowing"):element.dataset.missionPhase==="survey-ended-airborne"?"Illustrative survey ended · No touchdown":element.dataset.missionPhase==="landing"?"Returning to land":progress<.08?"Takeoff · Aerial sensing":"Aerial survey · Collecting observations";
         if(liveMissionPhase.current&&liveMissionPhase.current.textContent!==missionPhase)liveMissionPhase.current.textContent=missionPhase;
         if (progress >= 0.48 && modelReady) element.dataset.perceptionPosition = drone.position.toArray().map(value => value.toFixed(2)).join(",");
 
@@ -1961,7 +2080,7 @@ export function CampusFlight({
         // Retain the parked aircraft at its real touchdown position while
         // the independent ground robot begins its local SLAM mission.
         drone.visible=modelReady;ambientDroneFlying=false;
-        drone.rotation.x=0;drone.rotation.z=0;
+        // Keep the actual contact attitude instead of snapping the parked aircraft level.
         element.dataset.missionPhase="ground-slam";
       } else {
         drone.visible = false;
@@ -2055,7 +2174,7 @@ export function CampusFlight({
       if(portraitActive){
         if(androidPortraitStart<0){androidPortraitStart=now;androidPortraitClock=0;}
         else if(motionAllowed)androidPortraitClock+=portraitClockStep(frameMs/1000);
-      }else{androidPortraitStart=-1;androidPortraitClock=0;androidGreetingRendered=false;androidApproachOrigin=undefined;routeReportSent=false;routeExecutionVerified=false;delete element.dataset.humanoidExecutionVerified;routeSamples=0;maxAnkleError=0;maxStanceError=0;sampledSteps.clear();if(visitorTracker.range!==undefined)visitorTracker=new VirtualVisitorTracker();}
+      }else{if(androidPortraitStart>=0){visitorTracker=new MarkerMotionTracker();delete element.dataset.humanoidMarkerTrack;}androidPortraitStart=-1;androidPortraitClock=0;androidGreetingRendered=false;androidApproachOrigin=undefined;routeReportSent=false;routeExecutionVerified=false;delete element.dataset.humanoidExecutionVerified;routeSamples=0;maxAnkleError=0;maxStanceError=0;sampledSteps.clear();}
       humanoidContact.visible=false;
       if (humanoid) {
         humanoid.root.visible = portraitActive;
@@ -2066,12 +2185,15 @@ export function CampusFlight({
           const command=humanoidMapCommand(finaleDecisionRef.current);
           if(!androidApproachOrigin){if(command){humanoid.root.position.set(command.start.x,0,command.start.z);humanoid.root.rotation.y=command.yaw;element.dataset.humanoidMapStart=[command.start.x,command.start.z].join(",");element.dataset.humanoidMapGoal=[command.goal.x,command.goal.z].join(",");}else{delete element.dataset.humanoidMapStart;delete element.dataset.humanoidMapGoal;}}
           const greetingPhase=!androidGreetingRendered;
-          androidApproachOrigin??=humanoid.root.position.clone();
+          if(!androidApproachOrigin){androidApproachOrigin=humanoid.root.position.clone();visitorOriginYaw=humanoid.root.rotation.y;}
           const approachAuthorized=motionAllowed&&finaleDecisionRef.current?.status==="candidate";
-          const attention=visitorTracker.attention(humanoid.root,elapsed);
+          const predictedMarker=visitorTracker.predict(elapsed,.15),markerPosition=predictedMarker?.position;
+          const attention=markerPosition?virtualCameraAttention(humanoid.root,new THREE.Vector3(markerPosition.x,markerPosition.y,markerPosition.z)):{horizontal:.35*Math.sin(elapsed*1.1),vertical:0};
           const routePlan=humanoidRouteRef.current;
           const routeActive=Boolean(routePlan&&approachAuthorized),routeWalking=Boolean(routeActive&&routePlan&&elapsed<routePlan.duration);
-          const greetingAuthorized=!cooperativeRef.current||routeExecutionVerified;
+          const markerGreetingAllowed=visitorTracker.greetingAllowed(elapsed,humanoid.root.position);
+          const greetingAuthorized=!cooperativeRef.current||routeExecutionVerified&&markerGreetingAllowed;
+          element.dataset.humanoidPersonalSpace=markerGreetingAllowed?"observed-clearance":"not-authorized";
           const greetingComplete=animateAndroid(humanoid,elapsed,attention.horizontal,greeting&&greetingPhase&&!routeWalking&&greetingAuthorized,false,approachAuthorized&&!routePlan,undefined,attention.vertical);
           if(routePlan&&routeActive){
             const sample=applyHumanoidRoute(humanoid,routePlan,elapsed);
@@ -2156,13 +2278,11 @@ export function CampusFlight({
 
       origin.set(0, 0.24, 0).applyQuaternion(drone.quaternion).add(drone.position);
       // On constrained renderers sample the displayed optical image less often.
-      // IMU/GNSS fusion stays active; optical flow is disabled at the lower sample rate.
-      if(introMode.current&&modelReady&&aerialEstimate&&motionAllowed&&!landed&&!flowFailed&&!referenceDialog.current?.open&&aerialEstimate.position.y>2.2&&flightBody.simulationTime-lastFlowTime>=(reducedResolution?1.5:acceleratedPreview?.5:.25)&&(!acceleratedPreview||(!previewReadPending&&now-lastSensorWall>=250))){
+      // IMU/GNSS fusion stays active; the image worker processes bounded pairs when usable.
+      if(introMode.current&&modelReady&&aerialEstimate&&motionAllowed&&!landed&&!flowFailed&&!referenceDialog.current?.open&&aerialEstimate.position.y>2.2&&flightBody.simulationTime-lastFlowTime>=(acceleratedPreview?.5:reducedResolution?1:.25)&&(!acceleratedPreview||(!previewReadPending&&now-lastSensorWall>=250))){
         lastSensorWall=now;
         const sensorStart=performance.now();
-        lastFlowTime=flightBody.simulationTime;
-        const depthDue=!depthFailed&&lastFlowTime-lastDepthFrame>=(reducedResolution?4:2);
-        const forwardDue=!forwardFailed&&lastFlowTime-lastForwardFrame>=(reducedResolution?3:1);
+         lastFlowTime=flightBody.simulationTime;
         const oldTarget=renderer.getRenderTarget(),oldShadow=renderer.shadowMap.needsUpdate,oldAutoClear=renderer.autoClear;
         const oldViewport=renderer.getViewport(new THREE.Vector4()),oldScissor=renderer.getScissor(new THREE.Vector4()),oldScissorTest=renderer.getScissorTest();
         const droneVisible=drone.visible,cloudVisible=pointCloud.visible,beamVisible=beams.visible,surfaceVisible=surfaceMesh.visible;
@@ -2172,17 +2292,30 @@ export function CampusFlight({
           renderer.shadowMap.needsUpdate=false;
           renderer.setRenderTarget(flowTarget);renderer.setScissorTest(false);renderer.autoClear=true;
           if(acceleratedPreview){
-            const capturedAt=lastFlowTime;
+            const capturedAt=lastFlowTime,pose={...aerialEstimate.position},velocity={...aerialEstimate.velocity},evaluationTruth={...flightBody.position};
+            const channel=previewCameraChannel(previewRgbSinceAux,capturedAt-lastDepthFrame,capturedAt-lastForwardFrame,reducedResolution,!depthFailed,!forwardFailed,lastPreviewAux);
+            const depthDue=channel==="depth",forwardDue=channel==="forward";
+            if(channel==="rgb")previewRgbSinceAux=Math.min(2,previewRgbSinceAux+1);else{previewRgbSinceAux=0;lastPreviewAux=channel;}
+            // Capture one sensor per eligible preview frame. Preserve capture-time
+            // estimated pose, velocity and timestamps across asynchronous readback.
             if(depthDue){
               lastDepthFrame=capturedAt;
-              const pose={...aerialEstimate.position},registration=campusEvidence.localRegistration;
               queuePreviewRead(renderLinearDepthAsync(renderer,scene,flowCamera,flowTarget,depthMaterial,depthPacked,depthPixels),()=>{
-                const ctx=aerialDepth.current?.getContext("2d");
-                if(ctx)drawDepthImage(ctx,depthPixels,flowWidth,flowHeight,80);
-                if(registration&&Math.hypot(pose.x-registration.x,pose.z-registration.z)<12){
-                  landingSurvey??=new LandingSurvey(registration);
-                  landingSurvey.observeDownDepth(depthPixels,flowWidth,flowHeight,flowCamera.fov,pose,capturedAt);
-                }
+              const ctx=aerialDepth.current?.getContext("2d");if(ctx)drawDepthImage(ctx,depthPixels,flowWidth,flowHeight,80);
+              const observed=reconstructDownwardDepth(depthPixels,flowWidth,flowHeight,flowCamera.fov,pose,p=>{
+                aerialExploration?.observe(p,capturedAt);
+                const slot=insertVoxelReturn(voxelMap,p.x,p.y,p.z);if(slot<0)return;
+                pointColor.setHSL(.55-.43*THREE.MathUtils.clamp(pointPositions[slot*3+1]/18,0,1),.65,.59);pointColors.set([pointColor.r,pointColor.g,pointColor.b],slot*3);
+                if(campusEvidence.localRegistration&&accumulateRegisteredGroundReturn(retainedLocalPrior,p.x,p.y,p.z,campusEvidence.localRegistration)){retainedLocalCells++;campusEvidence.depthPriorCells=(campusEvidence.depthPriorCells??0)+1;}
+              },8);
+              if(observed){campusEvidence.depthReconstructionReturns=(campusEvidence.depthReconstructionReturns??0)+observed;campusEvidence.depthReconstructionFrames=(campusEvidence.depthReconstructionFrames??0)+1;pointCount=voxelMap.count;pointGeometry.attributes.position.needsUpdate=true;pointGeometry.attributes.color.needsUpdate=true;pointGeometry.setDrawRange(0,pointCount);}
+              element.dataset.depthReconstructionReturns=String(campusEvidence.depthReconstructionReturns??0);
+              const registration=campusEvidence.localRegistration;
+              if(registration){
+                landingSurvey??=new LandingSurvey(registration);
+                if(Math.hypot(pose.x-registration.x,pose.z-registration.z)<12)landingSurvey.observeDownDepth(depthPixels,flowWidth,flowHeight,flowCamera.fov,pose,capturedAt);
+              }
+
               },()=>{depthFailed=true;});
             }else{
               if(forwardDue){
@@ -2193,72 +2326,120 @@ export function CampusFlight({
               }
               const canvas=forwardDue?forwardSensor:sensorCamera,status=forwardDue?forwardState:sensorState;
               renderer.render(scene,forwardDue?forwardCamera:flowCamera);
-              queuePreviewRead(renderer.readRenderTargetPixelsAsync(flowTarget,0,0,flowWidth,flowHeight,flowPixels),()=>{
-                const ctx=canvas.current?.getContext("2d");
-                if(ctx)copySensorImage(ctx,flowPixels,flowWidth,flowHeight);
+              const rgbRead=renderer.readRenderTargetPixelsAsync(flowTarget,0,0,flowWidth,flowHeight,flowPixels);
+              let paired:Float32Array|undefined;
+              // Same simulation tick, independent targets, one bounded asynchronous batch.
+              // Depth read failure must not discard the RGB frame.
+              const pairRead=!forwardDue&&!depthFailed&&!!visionWorker?renderLinearDepthAsync(renderer,scene,flowCamera,flowDepthTarget,depthMaterial,depthPacked,depthPixels).then(depth=>{paired=depth.slice();}).catch(()=>{depthFailed=true;}):Promise.resolve();
+              queuePreviewRead(Promise.all([rgbRead,pairRead]),()=>{
+                const ctx=canvas.current?.getContext("2d");if(ctx)copySensorImage(ctx,flowPixels,flowWidth,flowHeight);
                 if(status.current)status.current.textContent=`${forwardDue?"Body-fixed RGB":"Downward RGB"} · t=${capturedAt.toFixed(1)} s`;
+                if(!forwardDue){
+                  const current:VisionFrame|undefined=visionWorker?{frame:grayscaleRGBA(flowPixels,flowWidth,flowHeight),time:capturedAt,height:pose.y,pose,evaluationTruth,depth:paired}:undefined;
+                  if(paired){
+                    lastDepthFrame=capturedAt;
+                    const ctx=aerialDepth.current?.getContext("2d");if(ctx)drawDepthImage(ctx,paired,flowWidth,flowHeight,80);
+                    const observed=reconstructDownwardDepth(paired,flowWidth,flowHeight,flowCamera.fov,pose,p=>{
+                      const slot=insertVoxelReturn(voxelMap,p.x,p.y,p.z);if(slot<0)return;
+                      pointColor.setHSL(.55-.43*THREE.MathUtils.clamp(pointPositions[slot*3+1]/18,0,1),.65,.59);pointColors.set([pointColor.r,pointColor.g,pointColor.b],slot*3);
+                      if(campusEvidence.localRegistration&&accumulateRegisteredGroundReturn(retainedLocalPrior,p.x,p.y,p.z,campusEvidence.localRegistration)){retainedLocalCells++;campusEvidence.depthPriorCells=(campusEvidence.depthPriorCells??0)+1;}
+                    },8);
+                    if(observed){campusEvidence.depthReconstructionReturns=(campusEvidence.depthReconstructionReturns??0)+observed;campusEvidence.depthReconstructionFrames=(campusEvidence.depthReconstructionFrames??0)+1;pointCount=voxelMap.count;pointGeometry.attributes.position.needsUpdate=true;pointGeometry.attributes.color.needsUpdate=true;pointGeometry.setDrawRange(0,pointCount);}
+                    element.dataset.depthReconstructionReturns=String(campusEvidence.depthReconstructionReturns??0);
+                    const registration=campusEvidence.localRegistration;if(registration){landingSurvey??=new LandingSurvey(registration);if(Math.hypot(pose.x-registration.x,pose.z-registration.z)<12)landingSurvey.observeDownDepth(paired,flowWidth,flowHeight,flowCamera.fov,pose,capturedAt);}
+                  }
+          if(previousFlow&&current&&visionWorker&&!visionBusy){
+            const elapsed=current.time-previousFlow.time,height=(current.height+previousFlow.height)/2;
+            if(elapsed>=.2&&elapsed<=(reducedResolution?2:acceleratedPreview?1.35:.65)&&(!!current.depth&&!!previousFlow.depth||Math.abs(current.height-previousFlow.height)<.045*height&&Math.abs(velocity.y)<.45)){
+              const prediction=predictedImageShift(previousFlow.pose,current.pose,flowFocal);
+              const predictedX=prediction?.x??0,predictedY=prediction?.y??0,id=++visionSequence;
+              const priorDelta={x:current.pose.x-previousFlow.pose.x,y:current.pose.y-previousFlow.pose.y,z:current.pose.z-previousFlow.pose.z};
+              visionPending={id,frame:current.frame,time:current.time,height,elapsed,expected:{x:priorDelta.x/elapsed,z:priorDelta.z/elapsed},evaluationTruthVelocity:{x:(current.evaluationTruth.x-previousFlow.evaluationTruth.x)/elapsed,z:(current.evaluationTruth.z-previousFlow.evaluationTruth.z)/elapsed},pairedDepth:!!current.depth&&!!previousFlow.depth};visionBusy=true;
+              const request:AerialVisionRequest={id,previous:previousFlow.frame,current:current.frame,predictedX,predictedY,previousDepth:previousFlow.depth,currentDepth:current.depth,focalPixels:flowFocal,priorDelta};
+              visionWorker.postMessage(request);
+            }
+          }
+          previousFlow=current;
+                }
               },()=>{
-                if(forwardDue)forwardFailed=true;
+                if(forwardDue)forwardFailed=true;else clearVision();
                 if(status.current)status.current.textContent="Camera readback unavailable";
               });
             }
           }else{
-            renderer.render(scene,flowCamera);
-            renderer.readRenderTargetPixels(flowTarget,0,0,flowWidth,flowHeight,flowPixels);
-            const sensorContext=sensorCamera.current?.getContext("2d");if(sensorContext){copySensorImage(sensorContext,flowPixels,flowWidth,flowHeight);if(sensorState.current)sensorState.current.textContent=reducedResolution?"Downward camera · sampled":"Simulated downward camera · live";}
-            const current=reducedResolution?undefined:{frame:grayscaleRGBA(flowPixels,flowWidth,flowHeight),time:lastFlowTime,height:aerialEstimate.position.y};
-            flowTracks=0;
-            if(previousFlow&&current){
-              const elapsed=current.time-previousFlow.time,height=(current.height+previousFlow.height)/2;
-              if(elapsed>=.2&&elapsed<=.65&&Math.abs(current.height-previousFlow.height)<.045*height&&Math.abs(aerialEstimate.velocity.y)<.45){
-                const predictedX=-aerialEstimate.velocity.x*elapsed*flowFocal/height,predictedY=aerialEstimate.velocity.z*elapsed*flowFocal/height;
-                const flow=trackImageTranslation(previousFlow.frame,current.frame,predictedX,predictedY);
-                if(flow){
-                  flowTracks=flow.tracks;
-                  const observation=flowVelocity(flow,height,flowFocal,elapsed);
-                  if(observation)updateAerialVisualVelocity(aerialEstimate,observation,Math.max(.16,(height/(flowFocal*elapsed))**2*(1+flow.spread**2)));
-                }
+          renderer.render(scene,flowCamera);
+          renderer.readRenderTargetPixels(flowTarget,0,0,flowWidth,flowHeight,flowPixels);
+          const sensorContext=sensorCamera.current?.getContext("2d");if(sensorContext){copySensorImage(sensorContext,flowPixels,flowWidth,flowHeight);if(sensorState.current)sensorState.current.textContent=reducedResolution?"Downward camera · sampled":"Simulated downward camera · live";}
+          const current:VisionFrame|undefined=visionWorker?{frame:grayscaleRGBA(flowPixels,flowWidth,flowHeight),time:lastFlowTime,height:aerialEstimate.position.y,pose:{...aerialEstimate.position},evaluationTruth:{...flightBody.position}}:undefined;
+          const regularDepth=lastFlowTime-lastDepthFrame>=(reducedResolution?2:1);
+          const pairedDepth=!!current&&!!previousFlow?.depthAnchor&&current.time-previousFlow.time<=(reducedResolution?2:.65)&&!visionBusy;
+          if(!depthFailed&&(regularDepth||pairedDepth)){
+            lastDepthFrame=lastFlowTime;
+            try{
+              renderLinearDepth(renderer,scene,flowCamera,flowTarget,depthMaterial,depthPacked,depthPixels);
+              // Retain occasional synchronized RGB-D pairs even in adaptive 1× quality.
+              // The paired capture is bounded by the regular depth cadence.
+              if(current){current.depth=depthPixels.slice();current.depthAnchor=regularDepth&&!pairedDepth;}
+              const ctx=aerialDepth.current?.getContext("2d");if(ctx)drawDepthImage(ctx,depthPixels,flowWidth,flowHeight,80);
+              const observed=reconstructDownwardDepth(depthPixels,flowWidth,flowHeight,flowCamera.fov,aerialEstimate.position,p=>{
+                aerialExploration?.observe(p,lastFlowTime);
+                if(registeredAerialMap&&aerialEstimate)registeredAerialMap.observe(p,lastFlowTime,2*Math.sqrt(Math.max(aerialEstimate.covariance[0][0],aerialEstimate.covariance[2][0])),"rgbd");
+                const slot=insertVoxelReturn(voxelMap,p.x,p.y,p.z);if(slot<0)return;
+                pointColor.setHSL(.55-.43*THREE.MathUtils.clamp(pointPositions[slot*3+1]/18,0,1),.65,.59);pointColors.set([pointColor.r,pointColor.g,pointColor.b],slot*3);
+                if(campusEvidence.localRegistration&&accumulateRegisteredGroundReturn(retainedLocalPrior,p.x,p.y,p.z,campusEvidence.localRegistration)){retainedLocalCells++;campusEvidence.depthPriorCells=(campusEvidence.depthPriorCells??0)+1;}
+              },8);
+              if(observed){campusEvidence.depthReconstructionReturns=(campusEvidence.depthReconstructionReturns??0)+observed;campusEvidence.depthReconstructionFrames=(campusEvidence.depthReconstructionFrames??0)+1;pointCount=voxelMap.count;pointGeometry.attributes.position.needsUpdate=true;pointGeometry.attributes.color.needsUpdate=true;pointGeometry.setDrawRange(0,pointCount);}
+              element.dataset.depthReconstructionReturns=String(campusEvidence.depthReconstructionReturns??0);
+              const registration=campusEvidence.localRegistration;
+              if(registration){
+                landingSurvey??=new LandingSurvey(registration);
+                if(Math.hypot(aerialEstimate.position.x-registration.x,aerialEstimate.position.z-registration.z)<12)landingSurvey.observeDownDepth(depthPixels,flowWidth,flowHeight,flowCamera.fov,aerialEstimate.position,lastFlowTime);
               }
-            }
-            previousFlow=current;
-            if(depthDue){
-              lastDepthFrame=lastFlowTime;
-              try{
-                renderLinearDepth(renderer,scene,flowCamera,flowTarget,depthMaterial,depthPacked,depthPixels);
-                const ctx=aerialDepth.current?.getContext("2d");if(ctx)drawDepthImage(ctx,depthPixels,flowWidth,flowHeight,80);
-                const registration=campusEvidence.localRegistration;
-                if(registration){
-                  landingSurvey??=new LandingSurvey(registration);
-                  if(Math.hypot(aerialEstimate.position.x-registration.x,aerialEstimate.position.z-registration.z)<12)landingSurvey.observeDownDepth(depthPixels,flowWidth,flowHeight,flowCamera.fov,aerialEstimate.position,lastFlowTime);
-                }
-              }catch{depthFailed=true;}
-            }
-            // Independent body-fixed front optics, sharing the bounded render target.
-            // It never feeds the downward optical-flow estimator.
-            // On constrained GPUs, stagger the independent forward and dense-depth readbacks.
-            if(forwardDue&&(!reducedResolution||!depthDue)){
-              lastForwardFrame=lastFlowTime;
-              try{
-                forwardOffset.set(0,.35,-.18).applyQuaternion(drone.quaternion);
-                forwardCamera.position.copy(drone.position).add(forwardOffset);
-                forwardCamera.quaternion.copy(drone.quaternion);forwardCamera.updateMatrixWorld(true);
-                renderer.render(scene,forwardCamera);renderer.readRenderTargetPixels(flowTarget,0,0,flowWidth,flowHeight,flowPixels);
-                const ctx=forwardSensor.current?.getContext("2d");if(ctx){copySensorImage(ctx,flowPixels,flowWidth,flowHeight);if(forwardState.current)forwardState.current.textContent=`Body-fixed RGB · t=${lastFlowTime.toFixed(1)} s`;}
-              }catch{forwardFailed=true;if(forwardState.current)forwardState.current.textContent="Front camera unavailable";}
+            }catch{depthFailed=true;}
+          }
+          if(previousFlow&&current&&visionWorker&&!visionBusy){
+            const elapsed=current.time-previousFlow.time,height=(current.height+previousFlow.height)/2;
+            if(elapsed>=.2&&elapsed<=(reducedResolution?2:acceleratedPreview?1.35:.65)&&(!!current.depth&&!!previousFlow.depth||Math.abs(current.height-previousFlow.height)<.045*height&&Math.abs(aerialEstimate.velocity.y)<.45)){
+              const prediction=predictedImageShift(previousFlow.pose,current.pose,flowFocal);
+              const predictedX=prediction?.x??0,predictedY=prediction?.y??0,id=++visionSequence;
+              const priorDelta={x:current.pose.x-previousFlow.pose.x,y:current.pose.y-previousFlow.pose.y,z:current.pose.z-previousFlow.pose.z};
+              visionPending={id,frame:current.frame,time:current.time,height,elapsed,expected:{x:priorDelta.x/elapsed,z:priorDelta.z/elapsed},evaluationTruthVelocity:{x:(current.evaluationTruth.x-previousFlow.evaluationTruth.x)/elapsed,z:(current.evaluationTruth.z-previousFlow.evaluationTruth.z)/elapsed},pairedDepth:!!current.depth&&!!previousFlow.depth};visionBusy=true;
+              const request:AerialVisionRequest={id,previous:previousFlow.frame,current:current.frame,predictedX,predictedY,previousDepth:previousFlow.depth,currentDepth:current.depth,focalPixels:flowFocal,priorDelta};
+              visionWorker.postMessage(request);
             }
           }
-        }catch{flowFailed=true;previousFlow=undefined;}
+          previousFlow=current;
+          // Independent body-fixed front optics, sharing the bounded render target.
+          // It never feeds the downward optical-flow estimator.
+          // On constrained GPUs, stagger the independent forward and dense-depth readbacks.
+           if(!forwardFailed&&lastFlowTime-lastForwardFrame>=(reducedResolution?3:1)&&(!reducedResolution||lastDepthFrame!==lastFlowTime)){
+            lastForwardFrame=lastFlowTime;
+            try{
+              forwardOffset.set(0,.35,-.18).applyQuaternion(drone.quaternion);
+              forwardCamera.position.copy(drone.position).add(forwardOffset);
+              forwardCamera.quaternion.copy(drone.quaternion);forwardCamera.updateMatrixWorld(true);
+              renderer.render(scene,forwardCamera);renderer.readRenderTargetPixels(flowTarget,0,0,flowWidth,flowHeight,flowPixels);
+              const ctx=forwardSensor.current?.getContext("2d");if(ctx){copySensorImage(ctx,flowPixels,flowWidth,flowHeight);if(forwardState.current)forwardState.current.textContent=`Body-fixed RGB · t=${lastFlowTime.toFixed(1)} s`;}
+            }catch{forwardFailed=true;if(forwardState.current)forwardState.current.textContent="Front camera unavailable";}
+          }
+          }
+        }catch{flowFailed=true;visionWorker?.terminate();visionWorker=undefined;visionBusy=false;clearVision();}
         finally{
           renderer.setRenderTarget(oldTarget);renderer.setViewport(oldViewport);renderer.setScissor(oldScissor);renderer.setScissorTest(oldScissorTest);renderer.autoClear=oldAutoClear;renderer.shadowMap.needsUpdate=oldShadow;
           drone.visible=droneVisible;pointCloud.visible=cloudVisible;beams.visible=beamVisible;surfaceMesh.visible=surfaceVisible;
           aerialSensorCpuMs=performance.now()-sensorStart;
         }
-      }else if(reducedResolution||!introMode.current||aerialEstimate&&aerialEstimate.position.y<=2.2){previousFlow=undefined;flowTracks=0;}
-      if(landed||!motionAllowed||referenceDialog.current?.open){previousFlow=undefined;flowTracks=0;}
+      }else if(!introMode.current||aerialEstimate&&aerialEstimate.position.y<=2.2){if(previousFlow||visionPending||flowTracks)clearVision();}
+      if(landed||!motionAllowed||referenceDialog.current?.open){if(previousFlow||visionPending||flowTracks)clearVision();}
+      if(visionLastTime!==-Infinity&&flightBody.simulationTime-visionLastTime>2.5){flowTracks=0;visionAccepted=false;visionLastTime=-Infinity;if(flowEvidenceLabel.current)flowEvidenceLabel.current.textContent="Last result expired";flowEvidenceCanvas.current?.getContext("2d")?.clearRect(0,0,flowWidth,flowHeight);}
       if(introMode.current&&(flowFailed||landed||!aerialEstimate||aerialEstimate.position.y<=2.2)){const depth=aerialDepth.current;if(depth&&depth.dataset.depthPixels!=="0"){depth.getContext("2d")?.clearRect(0,0,depth.width,depth.height);depth.dataset.depthPixels="0";}const front=forwardSensor.current;if(front&&front.dataset.sensorFrame!=="unavailable"){front.getContext("2d")?.clearRect(0,0,front.width,front.height);front.dataset.sensorFrame="unavailable";}if(forwardState.current)forwardState.current.textContent=landed?"Landed":flowFailed?"Front camera unavailable":"Awaiting altitude";const c=sensorCamera.current;if(c&&c.dataset.sensorFrame!=="unavailable"){c.getContext("2d")?.clearRect(0,0,c.width,c.height);c.dataset.sensorFrame="unavailable";}if(sensorState.current)sensorState.current.textContent=flowFailed?"Camera unavailable":landed?"Landed":"Camera awaiting altitude";}
-      element.dataset.visualTracking=flowFailed?"unavailable":reducedResolution?"adaptive-disabled":flowTracks>0?"tracked":"waiting-for-texture";
+      element.dataset.visualTracking=flowFailed||visionUnavailable?"unavailable":flowTracks>0?"tracked":visionPending?"processing":"waiting-for-texture";
+      element.dataset.visualFused=String(visionAccepted);
       element.dataset.visualTracks=String(flowTracks);
-      element.dataset.visualUpdates=String(aerialEstimate?.visualUpdates??0);
+      campusEvidence.localizationEvaluation=summarizeAerialEvaluation(aerialEvaluation);
+      element.dataset.aerialLocalizationEvaluation=JSON.stringify(campusEvidence.localizationEvaluation);
+      element.dataset.visualUpdates=String(aerialEstimate?.visualUpdates??0);campusEvidence.visualUpdates=aerialEstimate?.visualUpdates??0;campusEvidence.rgbdTranslationPairs=rgbdTranslationPairs;campusEvidence.rgbdVelocityUpdates=rgbdVelocityUpdates;
+      campusEvidence.visualPairsProcessed=visionPairs;campusEvidence.visualMatchedPairs=visionMatchedPairs;campusEvidence.visualLate=visionLate;campusEvidence.visualInnovationRejected=visionInnovationRejected;campusEvidence.visualInvalid=visionInvalid;
       if (introMode.current && modelReady && aerialEstimate && !landed && (pointCloud.visible || (mappedReady && flightBody.simulationTime>0 && drone.position.y>.45)) && flightBody.simulationTime - lastScan > (reducedResolution ? 0.5 : 0.12) && (motionAllowed || pointCount === 0)) {
         // Raycasting needs current world transforms only when a scan is due.
         scene.updateMatrixWorld(true);
@@ -2292,6 +2473,8 @@ export function CampusFlight({
           const reconstructed=estimatedReturn(aerialEstimate,{x:0,y:.24,z:0},localDirection,measuredRange);
           recordCampusReturn(campusEvidence,reconstructed.x,reconstructed.y,reconstructed.z,scanNumber);
           if(campusEvidence.localRegistration&&accumulateRegisteredGroundReturn(retainedLocalPrior,reconstructed.x,reconstructed.y,reconstructed.z,campusEvidence.localRegistration))retainedLocalCells++;
+          aerialExploration?.observe(reconstructed,flightBody.simulationTime);
+          if(registeredAerialMap)registeredAerialMap.observe(reconstructed,flightBody.simulationTime,2*Math.sqrt(Math.max(aerialEstimate.covariance[0][0],aerialEstimate.covariance[2][0])),"range");
           const slot=insertVoxelReturn(voxelMap,reconstructed.x,reconstructed.y,reconstructed.z);
           if(slot>=0){
             pointColor.setHSL(.55-.43*THREE.MathUtils.clamp(pointPositions[slot*3+1]/18,0,1),.65,.59);
@@ -2351,7 +2534,7 @@ export function CampusFlight({
         }
         const ctx=missionMap.current?.getContext("2d");if(ctx)drawMissionMinimap(ctx,surveyRoute,surveyIndex,aerialEstimate?.position,pointPositions,pointCount,campusEvidence.footprint?.points,estimatedTrack,truthTrack);
         if(landingSurvey&&aerialEstimate&&!landingCommitted&&Math.hypot(aerialEstimate.position.x-landingSurvey.origin.x,aerialEstimate.position.z-landingSurvey.origin.z)<12&&lastDepthFrame===lastFlowTime&&lastDepthFrame!==lastLandingAssessmentScan){lastLandingAssessmentScan=lastDepthFrame;campusEvidence.landing=landingSurvey.assess(2*Math.sqrt(Math.max(aerialEstimate.covariance[0][0],aerialEstimate.covariance[2][0])));}
-         if(navigationState.current&&aerialEstimate){const p=aerialEstimate.position;navigationState.current.textContent=`Pose error ${Math.hypot(p.x-drone.position.x,p.y-drone.position.y,p.z-drone.position.z).toFixed(2)} m · modeled 2σ ${ (2*Math.sqrt(Math.max(...aerialEstimate.covariance.map(p=>p[0])))).toFixed(2)} m · modeled ${flightBody.electricalPowerW.toFixed(0)} W / ${flightBody.energyUsedWh.toFixed(2)} Wh · ${Math.max(0,100*(1-flightBody.energyUsedWh/MODEL_BATTERY_WH)).toFixed(1)}% of assumed 75 Wh · landing ${campusEvidence.landing?.status??"awaiting evidence"}${cooperativeRef.current?" (selection enabled)":" (advisory)"}`;}
+         if(navigationState.current&&aerialEstimate){const p=aerialEstimate.position;navigationState.current.textContent=`Pose error ${Math.hypot(p.x-drone.position.x,p.y-drone.position.y,p.z-drone.position.z).toFixed(2)} m · modeled 2σ ${ (2*Math.sqrt(Math.max(...aerialEstimate.covariance.map(p=>p[0])))).toFixed(2)} m · modeled ${flightBody.electricalPowerW.toFixed(0)} W / ${flightBody.energyUsedWh.toFixed(2)} Wh · ${Math.max(0,100*(1-flightBody.energyUsedWh/MODEL_BATTERY_WH)).toFixed(1)}% of assumed 75 Wh · landing ${campusEvidence.landing?.status??"awaiting evidence"}${cooperativeRef.current?" (selection enabled)":" (advisory)"}${aerialExploration?` · exploration ${element.dataset.aerialExplorationState??"takeoff"} · ${element.dataset.aerialExplorationObservedColumns??"0"} observed columns · ${element.dataset.aerialExplorationGoals??"0"} inspection goals`:""}`;}
       }
       if (introMode.current && pilotRef.current) {
         const mode=cameraRef.current;
@@ -2679,7 +2862,9 @@ export function CampusFlight({
           const headStart=performance.now();
           lastHeadFrame=now;mountHumanoidCamera(head,headCamera);scene.updateMatrixWorld(true);
           const visibleSurfaces=surfaces.filter(surface=>{for(let node:THREE.Object3D|null=surface;node;node=node.parent)if(!node.visible)return false;return true;});
-          const proxy=camera.position.clone().add(new THREE.Vector3(visitorOffsetRef.current*.9,0,0).applyQuaternion(camera.quaternion));
+          // The cooperative visitor has an independent bounded lateral motion in the launch frame.
+          // This simulator-side transform is never a tracker input.
+          const proxy=cooperativeRef.current&&androidApproachOrigin?androidApproachOrigin.clone().add(new THREE.Vector3(.35*Math.sin(androidPortraitClock*.7)+visitorOffsetRef.current*.65,0,2.4).applyAxisAngle(new THREE.Vector3(0,1,0),visitorOriginYaw)):camera.position.clone().add(new THREE.Vector3(visitorOffsetRef.current*.9,0,0).applyQuaternion(camera.quaternion));
           visitorAvatar.position.set(proxy.x,0,proxy.z);
           visitorAvatar.rotation.y=Math.atan2(headCamera.position.x-proxy.x,headCamera.position.z-proxy.z);
           headRanges.fill(NaN);
@@ -2696,10 +2881,13 @@ export function CampusFlight({
             let depth:Float32Array|undefined;
             try{depth=renderLinearDepth(renderer,scene,headCamera,flowTarget,depthMaterial,depthPacked,depthPixels);}catch{/* RGB remains available */}
             const observation=depth?detectVisitorMarker(flowPixels,depth,flowWidth,flowHeight,headCamera):undefined;
-            visitorTracker.update(androidPortraitClock,observation);
-            element.dataset.humanoidVisitorTracking=visitorTracker.status;
+            const focal=flowHeight/(2*Math.tan(headCamera.fov*Math.PI/360));
+            visitorTracker.update(androidPortraitClock,observation?{position:observation.position,range:observation.range,pixels:observation.pixels,varianceM2:.035**2+(observation.range/focal)**2}:undefined);
+            const markerReport=visitorTracker.report(androidPortraitClock),markerForecast=visitorTracker.predict(androidPortraitClock,.5);
+            element.dataset.humanoidVisitorTracking=markerReport.state;
+            element.dataset.humanoidMarkerTrack=JSON.stringify({...markerReport,prediction:markerForecast??null});
             element.dataset.humanoidMarkerPixels=String(observation?.pixels??0);
-            const detail:HumanoidSensorFrame={rgba:flowPixels,width:flowWidth,height:flowHeight,ranges:headRanges,channels:3,maxRange:headRaycaster.far,depth,behavior:element.dataset.humanoidBehavior??"unavailable",visitor:`RGB-D synthetic marker · ${visitorTracker.status}${visitorTracker.range===undefined?"":` · ${visitorTracker.range.toFixed(2)} m observed range`}`};
+            const detail:HumanoidSensorFrame={rgba:flowPixels,width:flowWidth,height:flowHeight,ranges:headRanges,channels:3,maxRange:headRaycaster.far,depth,behavior:element.dataset.humanoidBehavior??"unavailable",visitor:`RGB-D synthetic marker · ${markerReport.state}${markerReport.positionRadius95M===null?"":` · modeled 95% radius ${markerReport.positionRadius95M.toFixed(2)} m`}${markerForecast?` · CV prediction 0.5 s`:""}`};
             window.dispatchEvent(new CustomEvent(HUMANOID_SENSOR_EVENT,{detail}));
             element.dataset.humanoidSensorFrame="available";
           }catch{headSensorFailed=true;element.dataset.humanoidSensorFrame="unavailable";}
@@ -2767,7 +2955,7 @@ export function CampusFlight({
         element.dataset.gpuGeometries=String(renderer.info.memory.geometries);
         element.dataset.gpuTextures=String(renderer.info.memory.textures);
       }
-      if (introMode.current && !pilotRef.current && surveyIndex >= surveyRoute.length && !completed && (!mappedReady||(landed&&settledLanding))) { completed = true; finish.current(landed?retainedLocalPrior.slice():undefined,landed?campusEvidence:undefined); }
+      if (introMode.current && !pilotRef.current && surveyIndex >= surveyRoute.length && !completed && (!mappedReady||(landed&&settledLanding))) { completed = true;campusEvidence.flight=summarizeFlight(flightDiagnostics,flightBody.energyUsedWh,landed&&settledLanding&&landingContactVerified);const transfer=landed&&registeredAerialMap?registeredAerialMap.finish(retainedLocalPrior):undefined;if(transfer)campusEvidence.aerialTransfer=transfer.report;finish.current(landed?(transfer?transfer.filtered:retainedLocalPrior.slice()):undefined,campusEvidence); }
       if (document.visibilityState === "visible" && (motionAllowed || !modelReady)) frame = requestAnimationFrame(draw);
     };
 
@@ -2788,6 +2976,7 @@ export function CampusFlight({
     document.addEventListener("visibilitychange", resume);
     return () => {
       disposed = true;
+      visionWorker?.terminate();visionWorker=undefined;visionPending=undefined;
       renderer.domElement.removeEventListener("webglcontextlost",contextLost);
       footprintAbort.abort();
       window.clearTimeout(humanoidFallbackTimer);
@@ -2828,7 +3017,7 @@ export function CampusFlight({
         mat.dispose();
       });
       environmentTexture?.dispose();
-      flowTarget.dispose();depthMaterial.dispose();
+      flowTarget.dispose();flowDepthTarget.dispose();depthMaterial.dispose();
       cinematicRenderer?.dispose();
       renderer.dispose();
       // This renderer owns its canvas. Release its GPU context immediately
@@ -2846,7 +3035,7 @@ export function CampusFlight({
       aria-hidden={intro ? "false" : "true"}
     >
       <div className="pg-campus-render" ref={host} />
-      {intro&&<aside className={missionStyles.sensorPanel} tabIndex={0} aria-label="Live simulated aerial sensors; scroll to inspect all channels"><div className={missionStyles.scrollHint}>Live sensors · scroll ↓</div><figure><canvas ref={missionMap} width={220} height={180} aria-label="Planned campus route, estimated drone position and reconstructed range observations"/><figcaption><strong>LIVE SURVEY MAP</strong>Dashed: planned · teal: estimated · dotted amber: truth · points: returns</figcaption></figure><figure><div className={missionStyles.dualCamera}><div><canvas ref={sensorCamera} className={missionStyles.camera} width={128} height={96} data-sensor-frame="unavailable" aria-label="Simulated downward-facing camera"/><div className={missionStyles.cameraCaption}><strong>ROBOT VISION</strong><span ref={sensorState}>Camera awaiting altitude</span></div></div><div><canvas ref={forwardSensor} className={missionStyles.camera} width={128} height={96} data-sensor-frame="unavailable" aria-label="Simulated body-fixed forward camera"/><div className={missionStyles.cameraCaption}><strong>FORWARD RGB</strong><span ref={forwardState}>Awaiting altitude</span></div></div></div><canvas ref={aerialDepth} width={128} height={96} style={{maxHeight:48,objectFit:"contain"}} aria-label="Downward dense simulated axial depth"/><figcaption><strong>AXIAL DEPTH · 128 × 96</strong></figcaption><canvas ref={rangeCanvas} width={128} height={24} className={missionStyles.range} aria-label="Measured LiDAR ranges in four interleaved acquisition channels"/><figcaption><strong>LiDAR RANGE · NEAR BRIGHT / MISS DARK</strong><span ref={rangeState}>Awaiting scan</span></figcaption><figcaption><span ref={navigationState}>Awaiting navigation estimate</span></figcaption></figure></aside>}
+      {intro&&<aside className={missionStyles.sensorPanel} tabIndex={0} aria-label="Live simulated aerial sensors; scroll to inspect all channels"><div className={missionStyles.scrollHint}>Live sensors · scroll ↓</div><figure><canvas ref={missionMap} width={220} height={180} aria-label="Planned campus route, estimated drone position and reconstructed range observations"/><figcaption><strong>LIVE SURVEY MAP</strong>Dashed: planned · teal: estimated · dotted amber: truth · points: range / depth returns</figcaption></figure><figure><div className={missionStyles.dualCamera}><div><canvas ref={sensorCamera} className={missionStyles.camera} width={128} height={96} data-sensor-frame="unavailable" aria-label="Simulated downward-facing camera"/><div className={missionStyles.cameraCaption}><strong>ROBOT VISION</strong><span ref={sensorState}>Camera awaiting altitude</span></div></div><div><canvas ref={forwardSensor} className={missionStyles.camera} width={128} height={96} data-sensor-frame="unavailable" aria-label="Simulated body-fixed forward camera"/><div className={missionStyles.cameraCaption}><strong>FORWARD RGB</strong><span ref={forwardState}>Awaiting altitude</span></div></div></div><canvas ref={flowEvidenceCanvas} width={128} height={96} style={{maxHeight:48,objectFit:"contain"}} aria-label="Actual matched grayscale feature tracks"/><figcaption><strong>IMAGE CORRESPONDENCE</strong><span ref={flowEvidenceLabel}>Awaiting valid image pair</span></figcaption><canvas ref={aerialDepth} width={128} height={96} style={{maxHeight:48,objectFit:"contain"}} aria-label="Downward dense simulated axial depth"/><figcaption><strong>AXIAL DEPTH · 128 × 96</strong></figcaption><canvas ref={rangeCanvas} width={128} height={24} className={missionStyles.range} aria-label="Measured LiDAR ranges in four interleaved acquisition channels"/><figcaption><strong>LiDAR RANGE · NEAR BRIGHT / MISS DARK</strong><span ref={rangeState}>Awaiting scan</span></figcaption><figcaption><span ref={navigationState}>Awaiting navigation estimate</span></figcaption></figure></aside>}
       <div className="pg-campus-caption">
         <span ref={storyMarker}>{flightNarrative[0].label}</span>
         <strong ref={storyTitle}>{flightNarrative[0].title}</strong>

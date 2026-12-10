@@ -1,3 +1,4 @@
+import {reconstructDownwardDepth} from "./depthReconstruction";
 /** Local observed-height evidence, not an obstacle-free certificate.
  * Coordinates are the illustrative navigation frame, in metres. */
 export type LandingCandidate={x:number;z:number;coverage:number;slopeDeg:number;reliefM:number;uncertaintyM:number;clearanceM:number;score:number};
@@ -29,11 +30,7 @@ export class LandingSurvey{
   if(![fovDeg,pose.x,pose.y,pose.z,time].every(Number.isFinite)||fovDeg<=0||fovDeg>=180||time<0||
      (this.lastDepthScanTime!==undefined&&time<=this.lastDepthScanTime))return;
   let observed=false;
-  const t=Math.tan(fovDeg*Math.PI/360),aspect=width/height;
-  for(let y=0;y<height;y+=2)for(let x=0;x<width;x+=2){
-   const d=depth[y*width+x];if(!Number.isFinite(d)||d<=0)continue;
-   if(this.observe(pose.x+(2*(x+.5)/width-1)*t*aspect*d,pose.y-d,pose.z-(2*(y+.5)/height-1)*t*d,time))observed=true;
-  }
+  reconstructDownwardDepth(depth,width,height,fovDeg,pose,p=>{if(this.observe(p.x,p.y,p.z,time))observed=true;},2);
   if(observed)this.lastDepthScanTime=time;
  }
  /** Targets are in the estimated map. Only reconstructed returns renew cells. */

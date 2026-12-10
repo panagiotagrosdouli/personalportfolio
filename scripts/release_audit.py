@@ -6,6 +6,7 @@ import os
 import re
 import subprocess
 import threading
+import tempfile
 from functools import partial
 from http.server import ThreadingHTTPServer
 from urllib.parse import urlparse
@@ -23,6 +24,14 @@ def main() -> int:
     TARGET.mkdir(parents=True, exist_ok=True)
     CV.parent.mkdir(parents=True, exist_ok=True)
     failures = []
+    # Preserve the numerical experiment even if a later browser gate fails.
+    # Compile with the installed compiler; do not download another runtime.
+    try:
+        with tempfile.TemporaryDirectory(prefix="pg-pedestrian-") as compiled:
+            subprocess.run(["node", "node_modules/typescript/bin/tsc", "--target", "es2022", "--module", "commonjs", "--moduleResolution", "node", "--skipLibCheck", "--esModuleInterop", "--rootDir", "lib", "--outDir", compiled, "lib/groundPedestrianStudy.ts"], cwd=ROOT, check=True, timeout=120)
+            subprocess.run(["node", "scripts/ground-pedestrian-study.mjs", compiled, str(TARGET), os.environ.get("TESTED_COMMIT", "local-unverified")], cwd=ROOT, check=True, timeout=240)
+    except (subprocess.SubprocessError, OSError) as exc:
+        failures.append(f"Ground pedestrian experiment did not execute: {exc}")
     records = []
     lighthouse = []
     links = []

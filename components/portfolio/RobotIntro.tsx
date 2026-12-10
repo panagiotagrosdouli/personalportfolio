@@ -18,7 +18,7 @@ import {HUMANOID_SENSOR_EVENT,type HumanoidSensorFrame} from "@/lib/humanoidPerc
 import {copySensorImage} from "@/lib/cooperativeMission";
 import {planHumanoidRoute,drawHumanoidRoute,type HumanoidRoutePlan} from "@/lib/humanoidRoute";
 import {MISSION_STAGE_EVENT,type StageEvidence} from "@/lib/missionJournal";
-import {cooperativeAuthorization,cooperativeEvidence} from "@/lib/cooperativeSupervisor";
+import {cooperativeAerialAccepted,cooperativeAuthorization,cooperativeEvidence} from "@/lib/cooperativeSupervisor";
 import {drawDepthImage} from "@/lib/simulatedDepth";
 import {drawAerialRangeRaster} from "@/lib/aerialRangeDisplay";
 
@@ -210,7 +210,8 @@ export function RobotIntro({initialMode="flight"}:{initialMode?:"flight"|"slam"|
 
     const scenario=scenarioRef.current;
     const robust=cooperativeRef.current||scenario.id==="low-traction";
-    let sim=createCourtyardSimulation(scenario.seed,scenario.rangeSigmaUnits,true,aerialPriorRef.current,scenario.friction,{robust});
+    const pedestrianPolicy=cooperativeRef.current?"uncertainty-cv" as const:undefined;
+    let sim=createCourtyardSimulation(scenario.seed,scenario.rangeSigmaUnits,true,aerialPriorRef.current,scenario.friction,{robust,pedestrianPolicy});
     const map=sim.map;
     const pressed = keys.current;
     const cameraCanvas = document.createElement("canvas");
@@ -253,7 +254,7 @@ export function RobotIntro({initialMode="flight"}:{initialMode?:"flight"|"slam"|
       worker.terminate();worker=undefined;workerReady=false;
       if(pending){accumulator+=pending.steps*SLAM_DT;pending=undefined;}
       // Restore the exact deterministic state for short/normal sessions.
-      const restored=createCourtyardSimulation(scenario.seed,scenario.rangeSigmaUnits,true,aerialPriorRef.current,scenario.friction,{robust});
+      const restored=createCourtyardSimulation(scenario.seed,scenario.rangeSigmaUnits,true,aerialPriorRef.current,scenario.friction,{robust,pedestrianPolicy});
       if(replayable)for(const batch of batches)for(let i=0;i<batch.steps;i++)advanceCourtyardSimulation(restored,batch.command);
       map.set(restored.map);restored.map=map;sim=restored;
       if(!replayable){setGoalStatus("Worker unavailable · mapping restarted on main thread");independent=undefined;autoExploration=undefined;autoMessage="";lastPlan=-Infinity;lastTelemetry=-1;}
@@ -277,7 +278,7 @@ export function RobotIntro({initialMode="flight"}:{initialMode?:"flight"|"slam"|
         };
         worker.onerror=event=>{event.preventDefault();if(worker===sessionWorker)fallbackWorker();};
         worker.onmessageerror=()=>{if(worker===sessionWorker)fallbackWorker();};
-        const request:SlamWorkerRequest={type:"init",prior:aerialPriorRef.current,scenario,robust};
+        const request:SlamWorkerRequest={type:"init",prior:aerialPriorRef.current,scenario,robust,pedestrianPolicy};
         worker.postMessage(request);
       }catch{fallbackWorker();}
     }
@@ -353,7 +354,8 @@ export function RobotIntro({initialMode="flight"}:{initialMode?:"flight"|"slam"|
       if(independent){
         const e=independent.evidence(sim.time,sim.odometry);
         const message=e.phase==="explore"?`Independent exploration · ${independent.frontier?.informationGain??0} nearby unknown cells · ${e.frontiersReached} reached`:e.phase==="return"?"Returning to initial estimated pose through observed free space":`Holding · ${e.returnOutcome} · estimated home error ${(e.homeErrorUnits*SCENE_SCALE).toFixed(2)} m`;
-        if(message!==autoMessage){autoMessage=message;setGoalStatus(message);}
+        const prediction=sim.pedestrian?` · Pedestrian ${sim.pedestrian.action} · ${sim.pedestrian.observations} observations`:"";
+        if(message+prediction!==autoMessage){autoMessage=message+prediction;setGoalStatus(autoMessage);}
       }
       const autonomous=!explorationRef.current&&!manualRef.current&&!engineeringRef.current&&!goal;
       if(autonomous&&!autoExploration&&courtyardRouteComplete(sim))autoExploration=new BoundedExploration(sim.time,sim.odometry,sim.blockedSteps);
@@ -456,6 +458,13 @@ export function RobotIntro({initialMode="flight"}:{initialMode?:"flight"|"slam"|
        const activeGoal=independent?.activeGoal??displayedFrontier?.goal??goal,activePath=independent?.activePath??displayedFrontier?.path??planned;
       if(activeGoal){
         context.save();context.strokeStyle="#f3b77b";context.lineWidth=2;context.setLineDash([5,4]);context.beginPath();context.moveTo(sim.odometry.x,sim.odometry.y);activePath?.forEach(p=>context.lineTo(p.x,p.y));context.stroke();context.setLineDash([]);context.beginPath();context.arc(activeGoal.x,activeGoal.y,9,0,Math.PI*2);context.stroke();context.restore();
+      }
+      // Actual observed target history and its forecast in the estimated map frame.
+      if(sim.pedestrian?.forecast){
+        const f=sim.pedestrian.forecast;context.save();context.strokeStyle="#f2a4c7";context.fillStyle="rgba(242,164,199,.09)";context.lineWidth=1.5;context.setLineDash([4,3]);context.beginPath();
+        f.points.forEach((p,i)=>i?context.lineTo(p.x/SCENE_SCALE,p.y/SCENE_SCALE):context.moveTo(p.x/SCENE_SCALE,p.y/SCENE_SCALE));context.stroke();context.setLineDash([]);
+        f.points.forEach((p,i)=>{if(i%2!==0)return;const r=f.radii[i]/SCENE_SCALE;context.beginPath();context.arc(p.x/SCENE_SCALE,p.y/SCENE_SCALE,Math.max(3,r),0,Math.PI*2);context.fill();context.stroke();});
+        context.restore();
       }
       // Keep diagnostic trajectories distinct from occupancy probabilities.
       if(engineeringRef.current){
@@ -608,7 +617,9 @@ export function RobotIntro({initialMode="flight"}:{initialMode?:"flight"|"slam"|
       onComplete={(prior,evidence) => {
         if (!flightPending.current) return;
         const registered=!!evidence?.localRegistration&&!!prior?.some(v=>v!==0),landed=!!evidence?.landingExecuted&&evidence.landing?.status==="candidate";
-        const stageEvidence:StageEvidence={robot:"uav",transition:"aerial-handoff",simulationSeconds:null,outcome:landed&&registered?"accepted":"unverified",reason:landed&&registered?undefined:"No contact-verified selected landing and registered prior",evidence:{scans:evidence?.scanCount??0,registered,landingExecuted:landed,landingEndpointErrorM:evidence?.landingEndpointErrorM??null}};
+        const priorCount=prior?.reduce((n,v)=>n+Number(v!==0),0)??0;
+        const accepted=cooperative?cooperativeAerialAccepted(evidence,priorCount):landed&&registered;
+        const stageEvidence:StageEvidence={robot:"uav",transition:"aerial-handoff",simulationSeconds:null,outcome:accepted?"accepted":"unverified",reason:accepted?undefined:"No complete authorized aerial inspection and contact-verified registered handoff",evidence:{scans:evidence?.scanCount??0,registered,landingExecuted:landed,landingEndpointErrorM:evidence?.landingEndpointErrorM??null,inspectionGoals:evidence?.exploration?.completedGoals??0,returned:evidence?.exploration?.returned??false,priorCells:priorCount,excludedPriorCells:evidence?.aerialTransfer?.excludedPriorCells??0}};
         window.dispatchEvent(new CustomEvent(MISSION_STAGE_EVENT,{detail:stageEvidence}));
         setCampusEvidence(evidence);aerialEvidenceRef.current=evidence;
         if(initialMode==="engineering"||cooperative){engineeringRef.current=true;setEngineering(true);}
@@ -628,7 +639,7 @@ export function RobotIntro({initialMode="flight"}:{initialMode?:"flight"|"slam"|
         <div className="pg-chapter-heading"><span className="pg-chapter-kicker">{stage===3?"03 / 03 · WELCOME":"02 / 03 · LOCALIZATION & MAPPING"}</span><h2 id="beyond-map-title">{stage===3?"From map to motion":mappedSurvey?"Mapping the DUTH campus":"Mapping the unseen"}</h2></div>
         {stage!==3&&<button ref={slamExit} type="button" className="pg-experience-exit" onClick={finish}>Exit SLAM · Continue to portfolio</button>}
       </div>
-      {stage!==3&&<div className="pg-scientific-bridge" data-cooperative={cooperative} data-mission-explanation={completing?"complete":mappingSource}><p><strong>{completing?"Mapping result":mappingSource==="aerial-prior"?"Air-to-ground handoff":mappingSource==="retained-only"?"Aerial survey to local mapping":"Independent local mapping"}</strong> {cooperative?`Experimental mission · aerial handoff ${campusEvidence?.landing?.status??"unavailable"} · independent ground navigation.`:mappingExplanation}</p><small>{missionExplanation.scope}</small></div>}
+      {stage!==3&&<div className="pg-scientific-bridge" data-cooperative={cooperative} data-mission-explanation={completing?"complete":mappingSource}><p><strong>{completing?"Mapping result":mappingSource==="aerial-prior"?"Air-to-ground handoff":mappingSource==="retained-only"?"Aerial survey to local mapping":"Independent local mapping"}</strong> {cooperative?`Experimental mission · ${campusEvidence?.exploration?.completedGoals??0} inspection goals reached · aerial handoff ${cooperativeAerialAccepted(campusEvidence,aerialPriorCells)?"authorized":"unverified"} · independent ground navigation.`:mappingExplanation}</p><small>{missionExplanation.scope}</small></div>}
       <div className={`pg-intro-scene${mappedSurvey&&stage!==3?" pg-campus-mapping-scene":""}`}>
         {stage!==3&&<div className="pg-slam-view-window" aria-label={graphicsUnavailable?"3D view unavailable":"Live 3D TurtleBot view"}>{graphicsUnavailable?<p role="status" style={{padding:16,color:"#e2e8f0",lineHeight:1.6}}>3D rendering is unavailable. The 2D SLAM map and navigation remain active.</p>:<span>LIVE 3D · TURTLEBOT / LiDAR</span>}</div>}
         <div className="pg-mapping-stack">
