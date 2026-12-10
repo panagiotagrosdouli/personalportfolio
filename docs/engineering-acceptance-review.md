@@ -1,9 +1,11 @@
-# Engineering portfolio acceptance — multidisciplinary review
+# Engineering portfolio acceptance — historical review
+
+This file records earlier engineering changes and their then-current acceptance states. For current architecture and release evidence, see [current architecture](current-architecture.md) and the exact revision's CI reports.
 
 Original baseline: fc639633. Review branch: exact narrative and professional/scientific communication. Scope preserves existing approved scene sequence, mechanics and public research scope.
 
 ## Narrative provenance
-The owner explicitly selected the older narrative in 748b5ad on 2026-12-10, including the 2025 internship and 2026 MEng completion. All five labels, titles and paragraphs restored verbatim. Shared source also drives the loading cover and accessible transcript. Independent acceptance snapshot checks exact rendered copy. Unit tests cover progress thresholds. Scientific explanations are a separate layer and do not rewrite the personal narrative.
+The canonical narrative was restored from 748b5ad, including the 2025 internship and 2026 MEng completion. All five labels, titles and paragraphs restored verbatim. Shared source also drives the loading cover and accessible transcript. Independent acceptance snapshot checks exact rendered copy. Unit tests cover progress thresholds. Scientific explanations are a separate layer and do not rewrite the personal narrative.
 
 ## Review and acceptance
 | Requirement | Status pending new CI | Changes / evidence |

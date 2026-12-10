@@ -1,5 +1,7 @@
 # Project visual evidence — provenance register
 
+Historical register: some listed assets and research prototypes are retained in the source tree but are not selected public case studies. Current runtime behavior is described in [current architecture](current-architecture.md). In particular, the active homepage does not contain a persistent iCub companion; the optional finale uses the articulated android model. Retained asset provenance and licenses remain applicable to those assets.
+
 Every project page distinguishes **research schematics** from **simulated experimental artefacts** and from **measured real-world evidence**. Figures are project-specific. Do not reuse a plot as evidence of another project.
 
 ## Included visual files
