@@ -501,6 +501,7 @@ def main() -> int:
                 evidence.visualUpdates=Math.max(evidence.visualUpdates??0,Number(d.visualUpdates??0));
                 for(const key of ["visualLate","visualInnovationRejected","visualInvalid","rgbdTranslationPairs","rgbdVelocityUpdates"])evidence[key]=Math.max(evidence[key]??0,Number(d[key]??0));
                 if(d.visualLastObservation){const o=JSON.parse(d.visualLastObservation);evidence.visualObservations??=[];if(evidence.visualObservations.at(-1)?.time!==o.time&&evidence.visualObservations.length<256)evidence.visualObservations.push(o);}
+                if(d.aerialLocalizationEvaluation){const evaluation=JSON.parse(d.aerialLocalizationEvaluation);if(evaluation.samples>(evidence.localizationEvaluation?.samples??0))evidence.localizationEvaluation=evaluation;}
                 evidence.depthReconstructionReturns=Math.max(evidence.depthReconstructionReturns??0,Number(d.depthReconstructionReturns??0));
                 const aerialDepth=document.querySelector('canvas[aria-label="Downward dense simulated axial depth"]');
                 if(Number(aerialDepth?.dataset.depthPixels)>0)evidence.aerialDepthPixels=Math.max(evidence.aerialDepthPixels??0,Number(aerialDepth.dataset.depthPixels));
@@ -729,6 +730,7 @@ def main() -> int:
                 performance["visual_pairs_processed"]=evidence.get("visualPairsProcessed",0)
                 performance["visual_matched_pairs"]=evidence.get("visualMatchedPairs",0)
                 performance["visual_fusion_updates"]=evidence.get("visualUpdates",0)
+                performance["aerial_localization_evaluation"]=evidence.get("localizationEvaluation")
                 (TARGET / "cinematic-visual-observations.json").write_text(json.dumps(evidence.get("visualObservations",[]),indent=2))
                 for key in ("visualLate","visualInnovationRejected","visualInvalid","rgbdTranslationPairs","rgbdVelocityUpdates"):
                     performance[key]=evidence.get(key,0)
@@ -982,6 +984,7 @@ def main() -> int:
                 const d=host.dataset,now=performance.now();
                 for(const key of ["visualPairsProcessed","visualMatchedPairs","visualUpdates","depthReconstructionReturns","visualLate","visualInnovationRejected","visualInvalid","rgbdTranslationPairs","rgbdVelocityUpdates"])evidence[key]=Math.max(evidence[key],Number(d[key]??0));
                 if(d.visualLastObservation){const o=JSON.parse(d.visualLastObservation);evidence.visualObservations??=[];if(evidence.visualObservations.at(-1)?.time!==o.time&&evidence.visualObservations.length<256)evidence.visualObservations.push(o);}
+                if(d.aerialLocalizationEvaluation){const evaluation=JSON.parse(d.aerialLocalizationEvaluation);if(evaluation.samples>(evidence.localizationEvaluation?.samples??0))evidence.localizationEvaluation=evaluation;}
                 if(d.narrativeChapter && host.closest('.pg-campus-flight')){
                   if(!evidence.started)evidence.started=now;
                   evidence.scale=d.simulationTimeScale;
@@ -1024,6 +1027,7 @@ def main() -> int:
                 performance["accelerated_preview_visual_pairs"] = preview_evidence["visualPairsProcessed"]
                 performance["accelerated_preview_matched_pairs"] = preview_evidence["visualMatchedPairs"]
                 performance["accelerated_preview_visual_fusion_updates"] = preview_evidence["visualUpdates"]
+                performance["accelerated_aerial_localization_evaluation"]=preview_evidence.get("localizationEvaluation")
                 (TARGET / "accelerated-visual-observations.json").write_text(json.dumps(preview_evidence.get("visualObservations",[]),indent=2))
                 for key in ("visualLate","visualInnovationRejected","visualInvalid","rgbdTranslationPairs","rgbdVelocityUpdates"):
                     performance["accelerated_preview_"+key]=preview_evidence[key]
