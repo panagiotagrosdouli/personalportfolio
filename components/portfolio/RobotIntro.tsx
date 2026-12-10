@@ -41,6 +41,7 @@ export function RobotIntro({initialMode="flight"}:{initialMode?:"flight"|"slam"|
   const [stage, setStage] = useState(0);
   const [finaleEvidence,setFinaleEvidence]=useState<{map:Float32Array;decision:HumanoidHandoff}|undefined>(undefined);
   const finaleMap=useRef<HTMLCanvasElement>(null);
+  const liveSensorCanvas=useRef<HTMLCanvasElement>(null);
   useEffect(()=>{const ctx=finaleMap.current?.getContext("2d");if(stage===3&&ctx&&finaleEvidence)drawHumanoidHandoff(ctx,finaleEvidence.map,finaleEvidence.decision);},[stage,finaleEvidence]);
   const [manual, setManual] = useState(false);
   const explorationRef=useRef(false);
@@ -342,11 +343,13 @@ export function RobotIntro({initialMode="flight"}:{initialMode?:"flight"|"slam"|
         window.dispatchEvent(new CustomEvent("pg-slam-sensor",{detail:{pose:{...sim.scanPose},beams}}));
         mapDirty=true;
         observedCells=map.reduce((count,value)=>count+(Math.abs(value)>.2?1:0),0);
-        if(engineeringRef.current){
+        {
           const image=cameraFrame(sim.scanPose);
           edgeCount=image.features;
           if(cameraContext&&cameraPixels){cameraPixels.data.set(image.rgb);cameraContext.putImageData(cameraPixels,0,0);}
           if(edgeContext&&edgePixels){edgePixels.data.set(image.edges);edgeContext.putImageData(edgePixels,0,0);}
+          const live=liveSensorCanvas.current?.getContext("2d");
+          if(live){live.drawImage(cameraCanvas,0,0);live.drawImage(edgeCanvas,160,0);}
         }
       }
       const routeDone=courtyardRouteComplete(sim);
@@ -571,6 +574,7 @@ export function RobotIntro({initialMode="flight"}:{initialMode?:"flight"|"slam"|
       <div className={`pg-intro-scene${mappedSurvey&&stage!==3?" pg-campus-mapping-scene":""}`}>
         {stage!==3&&<div className="pg-slam-view-window" aria-label={graphicsUnavailable?"3D view unavailable":"Live 3D TurtleBot view"}>{graphicsUnavailable?<p role="status" style={{padding:16,color:"#e2e8f0",lineHeight:1.6}}>3D rendering is unavailable. The 2D SLAM map and navigation remain active.</p>:<span>LIVE 3D · TURTLEBOT / LiDAR</span>}</div>}
         <div className="pg-mapping-stack">
+        {stage!==3&&<figure style={{margin:0,background:"#071421",color:"#e2e8f0",padding:6}}><figcaption style={{fontSize:11}}>Robot sensor view · synthetic RGB / Sobel edges</figcaption><canvas ref={liveSensorCanvas} width={320} height={80} aria-label="Live simulated robot camera and computed edge image" style={{display:"block",width:"100%",height:"auto"}}/></figure>}
         {mappedSurvey&&stage!==3&&<figure className="pg-campus-survey-map"><figcaption><strong>DUTH · ECE buildings A &amp; B</strong><span>Retained aerial observations · scan-order replay</span></figcaption><canvas ref={campusCanvas} width={480} height={480} aria-label="Campus survey: retained simulated LiDAR returns over the mapped ECE footprint"/><div className="pg-campus-survey-key"><span>Dashed: OSM reference</span><span>Teal: ground returns</span><span>Amber: elevated returns</span><span>Cyan box: registered launch-area patch</span></div><small>© <a href="https://www.openstreetmap.org/way/468190902" target="_blank" rel="noreferrer">OpenStreetMap contributors</a> · <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">ODbL</a>. Real mapped outline; simulated range data. The local SLAM model is schematically registered to the launch area; the marker is not a surveyed position.</small></figure>}
         <div className="pg-live-map"><span className="pg-map-label">{completing?"ROUTE COMPLETE · FINAL MAP":mappedSurvey?"LOCAL COURTYARD · LIVE SLAM":"ESTIMATED OCCUPANCY MAP"}</span><canvas ref={canvas} width={900} height={500} aria-label="SLAM occupancy map" style={{cursor:goalMode?"crosshair":undefined}} onClick={event=>{
           if(!goalMode)return;
