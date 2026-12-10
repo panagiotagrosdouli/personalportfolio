@@ -1667,6 +1667,8 @@ export function CampusFlight({
     let androidPortraitStart=-1,androidPortraitClock=0;
     let androidGreetingRendered=false,visitorTracker=new VirtualVisitorTracker();
     let androidApproachOrigin:THREE.Vector3|undefined,routeReportSent=false;
+    let routeSamples=0,maxAnkleError=0,maxStanceError=0;
+    const sampledSteps=new Set<number>(),ankleWorld=new THREE.Vector3();
     let touchdownHold=0,settledLanding=false;
     let landed=false;
     let lastStoryChapter=-1;
@@ -2040,7 +2042,7 @@ export function CampusFlight({
       if(portraitActive){
         if(androidPortraitStart<0){androidPortraitStart=now;androidPortraitClock=0;}
         else if(motionAllowed)androidPortraitClock+=portraitClockStep(frameMs/1000);
-      }else{androidPortraitStart=-1;androidPortraitClock=0;androidGreetingRendered=false;androidApproachOrigin=undefined;routeReportSent=false;if(visitorTracker.range!==undefined)visitorTracker=new VirtualVisitorTracker();}
+      }else{androidPortraitStart=-1;androidPortraitClock=0;androidGreetingRendered=false;androidApproachOrigin=undefined;routeReportSent=false;routeSamples=0;maxAnkleError=0;maxStanceError=0;sampledSteps.clear();if(visitorTracker.range!==undefined)visitorTracker=new VirtualVisitorTracker();}
       if (humanoid) {
         humanoid.root.visible = portraitActive;
         const elapsed = androidPortraitClock;
@@ -2058,12 +2060,19 @@ export function CampusFlight({
           const greetingComplete=animateAndroid(humanoid,elapsed,attention.horizontal,greeting&&greetingPhase&&!routeWalking,false,approachAuthorized&&!routePlan,undefined,attention.vertical);
           if(routePlan&&routeActive){
             const sample=applyHumanoidRoute(humanoid,routePlan,elapsed);
+            if(!routeReportSent){humanoid.root.updateMatrixWorld(true);routeSamples++;sampledSteps.add(sample.step);
+             for(const [k,side] of ["l","r"].entries()){
+              const ankle=humanoid.joints.get(side+"_ankle");let error=Infinity;
+              if(ankle){ankle.node.getWorldPosition(ankleWorld);error=Math.hypot(ankleWorld.x-sample.feet[k].x,ankleWorld.y-(.12+sample.lift[k]),ankleWorld.z-sample.feet[k].z);}
+              maxAnkleError=Math.max(maxAnkleError,error);if(sample.lift[k]===0)maxStanceError=Math.max(maxStanceError,error);
+             }
+            }
             element.dataset.humanoidRouteSteps=String(sample.step);
             element.dataset.humanoidRouteTotalSteps=String(routePlan.steps.length);
             if(!routeReportSent&&elapsed>=routePlan.duration){
               routeReportSent=true;
               const goal=routePlan.points[routePlan.points.length-1],target=mapToScene(goal.x,goal.y);
-              window.dispatchEvent(new CustomEvent(HUMANOID_ROUTE_RESULT,{detail:{elapsed,endpointErrorM:Math.hypot(humanoid.root.position.x-target.x,humanoid.root.position.z-target.z),steps:routePlan.steps.length}}));
+              window.dispatchEvent(new CustomEvent(HUMANOID_ROUTE_RESULT,{detail:{elapsed,endpointErrorM:Math.hypot(humanoid.root.position.x-target.x,humanoid.root.position.z-target.z),steps:routePlan.steps.length,samples:routeSamples,maxAnkleErrorM:maxAnkleError,maxStanceErrorM:maxStanceError,observedStepIndices:sampledSteps.size}}));
             }
           }
           if(greetingComplete)androidGreetingRendered=true;

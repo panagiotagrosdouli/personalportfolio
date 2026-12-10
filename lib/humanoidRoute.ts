@@ -28,7 +28,7 @@ export function routeCandidates(map:Float32Array,seed:HumanoidHandoff,maxSegment
   for(const [dx,dy] of [[1,0],[0,1],[-1,0],[0,-1]]){
    const goal={x:last.x+dx*STRIDE,y:last.y+dy*STRIDE};
    if(path.some(p=>Math.hypot(p.x-goal.x,p.y-goal.y)<1e-6))continue;
-   if(assessHumanoidCorridor(map,last,goal).status!=="candidate")continue;
+   if(assessHumanoidCorridor(map,last,goal,Math.min(.25,Math.max(0,seed.clearanceM-APPROACH_CLEARANCE_M))).status!=="candidate")continue;
    const next=[...path,goal];queue.push(next);results.push(next);
   }
  }

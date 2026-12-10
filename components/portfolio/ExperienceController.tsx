@@ -4,7 +4,7 @@ import {SimulationBoundary} from "./SimulationBoundary";
 import {flightNarrative} from "@/data/flightNarrative";
 import {AUTO_PREVIEW_BUDGET_MS} from "@/lib/experienceTiming";
 const RobotIntro=lazy(()=>import("./RobotIntro").then(m=>({default:m.RobotIntro})));
-import {HUMANOID_ROUTE_RESULT,type CooperativeEvidence} from "@/lib/cooperativeSupervisor";
+import {HUMANOID_ROUTE_RESULT,routeExecutionAccepted,type CooperativeEvidence} from "@/lib/cooperativeSupervisor";
 import type {MissionResult} from "@/lib/missionResult";
 const ResearchAssistant=lazy(()=>import("./ResearchAssistant").then(m=>({default:m.ResearchAssistant})));
 type Mode="flight"|"slam"|"research"|"engineering"|"cooperative";
@@ -33,7 +33,7 @@ export function ExperienceController({autoStart=false}:{autoStart?:boolean}){
   const research=()=>open("research");
   const engineering=()=>open("engineering");
   const cooperative=()=>open("cooperative");
-  const routeFinished=(event:Event)=>{const execution=(event as CustomEvent<NonNullable<CooperativeEvidence["execution"]>>).detail;setResult(current=>current?.cooperative?.humanoid==="planned"?{...current,cooperative:{...current.cooperative,humanoid:"executed",execution}}:current);};
+  const routeFinished=(event:Event)=>{const execution=(event as CustomEvent<NonNullable<CooperativeEvidence["execution"]>>).detail;setResult(current=>current?.cooperative?.humanoid==="planned"?{...current,cooperative:{...current.cooperative,humanoid:routeExecutionAccepted(current.cooperative,execution)?"executed":"execution-unverified",execution}}:current);};
   const retain=(event:Event)=>setResult((event as CustomEvent<MissionResult>).detail);
   window.addEventListener("pg-mission-result",retain);
   window.addEventListener("pg-engineering-lab",engineering);

@@ -310,10 +310,11 @@ export function RobotIntro({initialMode="flight"}:{initialMode?:"flight"|"slam"|
       const frozen=map.slice(),priorCells=aerialPriorRef.current?.reduce((n,v)=>n+Number(v!==0),0)??0;
       const isCooperative=cooperativeRef.current&&Boolean(independent?.terminal);
       const ground=isCooperative?independent?.evidence(sim.time,sim.odometry):undefined;
-      const auth=cooperativeAuthorization(aerialEvidenceRef.current,priorCells,ground,sim.scans);
-      const candidate=selectHumanoidCorridor(frozen,sim.odometry);
+      const groundUncertainty=uncertaintyEllipse(sim.filter).major*SCENE_SCALE;
+       const auth=cooperativeAuthorization(aerialEvidenceRef.current,priorCells,ground,sim.scans,groundUncertainty);
+      const candidate:HumanoidHandoff=isCooperative&&!auth.allowed?{status:"hold",distanceM:0,clearanceM:.42,knownCells:0}:selectHumanoidCorridor(frozen,sim.odometry,isCooperative?groundUncertainty:0);
       const routePlan=isCooperative&&auth.allowed?planHumanoidRoute(frozen,candidate):undefined;
-      const coop=isCooperative?cooperativeEvidence(aerialEvidenceRef.current,priorCells,ground,sim.scans,sim.time,routePlan):undefined;
+      const coop=isCooperative?cooperativeEvidence(aerialEvidenceRef.current,priorCells,ground,sim.scans,sim.time,routePlan,groundUncertainty):undefined;
       const decision:HumanoidHandoff=isCooperative&&!routePlan?{status:"hold",distanceM:0,clearanceM:.42,knownCells:0}:candidate;
       setFinaleEvidence({map:frozen,decision,route:routePlan,reason:coop?.reason});
       if(autoExploration?.reason||ground?.explorationEnd){
