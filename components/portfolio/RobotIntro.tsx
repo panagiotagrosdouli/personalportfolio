@@ -12,6 +12,9 @@ import {drawCampusSurvey,surveyReplayScan} from "@/lib/campusSurvey";
 import {selectHumanoidCorridor,drawHumanoidHandoff,type HumanoidHandoff} from "@/lib/humanoidHandoff";
 import {BoundedExploration,FRONTIER_BUDGET_SECONDS} from "@/lib/boundedExploration";
 import {MISSION_RESULT_EVENT,retainMissionResult} from "@/lib/missionResult";
+import {HUMANOID_SENSOR_EVENT,type HumanoidSensorFrame} from "@/lib/humanoidPerception";
+import {copySensorImage} from "@/lib/cooperativeMission";
+import {drawAerialRangeRaster} from "@/lib/aerialRangeDisplay";
 
 const CampusFlight = dynamic(() => import("./CampusFlight").then(module => module.CampusFlight), { ssr: false });
 
@@ -43,6 +46,17 @@ export function RobotIntro({initialMode="flight"}:{initialMode?:"flight"|"slam"|
   const [stage, setStage] = useState(0);
   const [finaleEvidence,setFinaleEvidence]=useState<{map:Float32Array;decision:HumanoidHandoff}|undefined>(undefined);
   const finaleMap=useRef<HTMLCanvasElement>(null);
+  const headImage=useRef<HTMLCanvasElement>(null),headRange=useRef<HTMLCanvasElement>(null),headStatus=useRef<HTMLSpanElement>(null);
+  useEffect(()=>{
+    if(stage!==3)return;
+    const frame=(event:Event)=>{
+      const data=(event as CustomEvent<HumanoidSensorFrame>).detail;
+      const rgb=headImage.current?.getContext("2d"),range=headRange.current?.getContext("2d");
+      if(rgb)copySensorImage(rgb,data.rgba,data.width,data.height);
+      if(range){const summary=drawAerialRangeRaster(range,data.ranges,data.channels,data.maxRange);if(headStatus.current)headStatus.current.textContent=`${data.behavior} · ${summary.hits}/${data.ranges.length} range hits`;}
+    };
+    window.addEventListener(HUMANOID_SENSOR_EVENT,frame);return()=>window.removeEventListener(HUMANOID_SENSOR_EVENT,frame);
+  },[stage]);
   const liveSensorCanvas=useRef<HTMLCanvasElement>(null);
   useEffect(()=>{const ctx=finaleMap.current?.getContext("2d");if(stage===3&&ctx&&finaleEvidence)drawHumanoidHandoff(ctx,finaleEvidence.map,finaleEvidence.decision);},[stage,finaleEvidence]);
   const [manual, setManual] = useState(false);
@@ -593,7 +607,7 @@ export function RobotIntro({initialMode="flight"}:{initialMode?:"flight"|"slam"|
         <div className="pg-intro-scan-label" role="status"><i />{completing?"Local map completed":phases[stage]}</div>
         {stage!==3&&<p className="pg-slam-view-legend">{graphicsUnavailable?"2D mapping remains available. ":""}<span><i className="pg-map-key pg-map-key--unknown"/>Unknown</span>{aerialPriorCells>0&&<span><i className="pg-map-key pg-map-key--prior"/>Weak aerial prior</span>}<span><i className="pg-map-key pg-map-key--free"/>Observed free</span><span><i className="pg-map-key pg-map-key--occupied"/>Occupied</span><span><i className="pg-map-key pg-map-key--path"/>Estimated path</span><span><i className="pg-map-key pg-map-key--pose"/>Estimated pose</span><span><i className="pg-map-key pg-map-key--hit"/>LiDAR hit</span></p>}
         {stage===3&&<div className="pg-humanoid-finale">
-          {finaleEvidence&&<figure className="pg-finale-map" aria-label="Frozen local occupancy map and candidate motion corridor"><canvas ref={finaleMap} width={NX} height={NY} aria-label="Completed local occupancy map"/><figcaption>{finaleEvidence.decision.status==="candidate"?"Selected 0.54 m approach · estimated free corridor":"No observed free corridor · hold"}<span>{stats.scans} ground scans · {stats.cells} observed cells</span><span>{finaleEvidence.decision.status==="candidate"?`${finaleEvidence.decision.knownCells} corridor cells checked`:"Unknown or insufficient free space"}</span></figcaption></figure>}
+          {finaleEvidence&&<figure className="pg-finale-map" aria-label="Frozen local occupancy map and candidate motion corridor"><canvas ref={finaleMap} width={NX} height={NY} aria-label="Completed local occupancy map"/><figcaption>{finaleEvidence.decision.status==="candidate"?"Selected 0.54 m approach · estimated free corridor":"No observed free corridor · hold"}<span>{stats.scans} ground scans · {stats.cells} observed cells</span><span>{finaleEvidence.decision.status==="candidate"?`${finaleEvidence.decision.knownCells} corridor cells checked`:"Unknown or insufficient free space"}</span></figcaption><div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:4,marginTop:6}}><canvas ref={headImage} width={128} height={96} data-sensor-frame="unavailable" aria-label="Actual simulated humanoid head camera"/><canvas ref={headRange} width={128} height={96} aria-label="Geometry-derived humanoid range samples"/></div><figcaption>Head RGB / sparse range · <span ref={headStatus}>Awaiting sensor frame</span></figcaption></figure>}
           <div className="pg-finale-caption"><strong>Panagiota Grosdouli</strong><span>Electrical &amp; Computer Engineer · Integrated MEng, DUTH</span><p className="pg-finale-decision">{finaleEvidence?.decision.status==="candidate"?"Ground map → humanoid command: a 0.54 m observed-free approach. LIPM / inverse kinematics.":"Ground map → hold: insufficient observed free space. Stationary greeting."}</p><p className="pg-finale-direction">Aerial observations → ground SLAM → motion decision. The selected start and heading use the local map frame; the gait is a reduced-order simulation.</p><p className="pg-finale-vision">{missionExplanation.direction}</p><button ref={finaleEnter} type="button" onClick={finish}>Continue now ↗</button></div>
         </div>}
       </div>

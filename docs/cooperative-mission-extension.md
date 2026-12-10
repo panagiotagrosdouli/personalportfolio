@@ -11,3 +11,6 @@ The existing full route benchmark is preserved, then the estimated map drives up
 
 ## UAV diagnostics
 The current multi-channel noisy raycast now also produces a compact acquisition-order range raster with explicit miss cells. Estimated and diagnostic truth tracks are sampled from current simulation state and bounded to 1200 points each. Pose error and modeled 2-sigma position uncertainty are derived from the existing estimator. The downward image remains the actual existing optical-flow render. This is not a dense 3D depth camera or a hardware LiDAR calibration.
+
+## Humanoid perception
+A sampled head camera uses the neck pitch joint's actual world transform and authored visor orientation; the optical target is reused after flight. The body is excluded from its own image. Sparse rays intersect visible scene geometry at the same acquisition pose. Head attention tracks the virtual cinematic camera position only. The existing map corridor, fixed-distance gait and greeting acceptance remain unchanged. This is not human detection, dense depth, a full autonomous humanoid state machine or hardware validation.

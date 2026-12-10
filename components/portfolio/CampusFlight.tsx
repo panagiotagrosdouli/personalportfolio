@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { drawMissionMinimap, copySensorImage, humanoidMapCommand } from "@/lib/cooperativeMission";
 import {drawAerialRangeRaster} from "@/lib/aerialRangeDisplay";
+import {mountHumanoidCamera,virtualCameraAttention,HUMANOID_SENSOR_EVENT,type HumanoidSensorFrame} from "@/lib/humanoidPerception";
 import type { HumanoidHandoff } from "@/lib/humanoidHandoff";
 import missionStyles from "./MissionSensorPanel.module.css";
 import { flightNarrative, flightNarrativeIndex, missionExplanation } from "@/data/flightNarrative";
@@ -1448,6 +1449,11 @@ export function CampusFlight({
     flowCamera.up.set(0,0,-1);
     const flowTarget=new THREE.WebGLRenderTarget(flowWidth,flowHeight,{depthBuffer:true});
     const flowPixels=new Uint8Array(flowWidth*flowHeight*4);
+    // Reuse the optical target after flight; no second WebGL context.
+    const headCamera=new THREE.PerspectiveCamera(65,flowWidth/flowHeight,.04,30);
+    const headRaycaster=new THREE.Raycaster();headRaycaster.far=8;
+    const headRanges=new Float32Array(24),headHits:THREE.Intersection[]=[],headDirection=new THREE.Vector3();
+    let lastHeadFrame=-Infinity,headSensorFailed=false;
     let previousFlow:{frame:GrayFrame;time:number;height:number}|undefined,lastFlowTime=-Infinity,flowFailed=false,flowTracks=0;
 
     const raycaster = new THREE.Raycaster();
@@ -1970,7 +1976,6 @@ export function CampusFlight({
       if (humanoid) {
         humanoid.root.visible = portraitActive;
         const elapsed = androidPortraitClock;
-        const chapterAttention = 0;
         const greeting = introScene === 3;
         element.dataset.humanoidGreeting = greeting ? "true" : "false";
         if (humanoid.root.visible) {
@@ -1979,7 +1984,8 @@ export function CampusFlight({
           const greetingPhase=!androidGreetingRendered;
           androidApproachOrigin??=humanoid.root.position.clone();
           const approachAuthorized=motionAllowed&&finaleDecisionRef.current?.status==="candidate";
-          const greetingComplete=animateAndroid(humanoid, elapsed, chapterAttention, greeting&&greetingPhase, false, approachAuthorized);
+          const attention=virtualCameraAttention(humanoid.root,camera.position);
+          const greetingComplete=animateAndroid(humanoid, elapsed, attention.horizontal, greeting&&greetingPhase, false, approachAuthorized,undefined,attention.vertical);
           if(greetingComplete)androidGreetingRendered=true;
           element.dataset.humanoidMotionDecision=approachAuthorized?"candidate":"hold";
           element.dataset.humanoidApproachDisplacementM=Math.hypot(humanoid.root.position.x-androidApproachOrigin.x,humanoid.root.position.z-androidApproachOrigin.z).toFixed(4);
@@ -2471,6 +2477,30 @@ export function CampusFlight({
         element.dataset.campusFullyFramed=String(allInFront&&maxX<.95&&maxY<.95);
       }else element.dataset.campusFullyFramed="false";
       audioRef.current?.update(rotorParts.map(({motor})=>motor.angularVelocity*60/(2*Math.PI)),camera.position.distanceTo(drone.position),introMode.current&&drone.visible&&motionAllowed&&!referenceDialog.current?.open&&document.visibilityState==="visible");
+      // Sample an actual head-mounted view, at bounded frequency, from the current articulated pose.
+      if(portraitActive&&humanoid&&!headSensorFailed&&now-lastHeadFrame>=(reducedResolution?1000:500)){
+        const head=humanoid.joints.get("neck_pitch")?.node;
+        if(head){
+          lastHeadFrame=now;mountHumanoidCamera(head,headCamera);scene.updateMatrixWorld(true);
+          const visibleSurfaces=surfaces.filter(surface=>{for(let node:THREE.Object3D|null=surface;node;node=node.parent)if(!node.visible)return false;return true;});
+          headRanges.fill(NaN);
+          for(let k=0;k<headRanges.length;k++){
+            headDirection.set((Math.floor(k/3)/7-.5)*1.1,(k%3-1)*.32,-1).normalize().applyQuaternion(headCamera.quaternion);
+            headRaycaster.set(headCamera.position,headDirection);headHits.length=0;headRaycaster.intersectObjects(visibleSurfaces,false,headHits);
+            if(headHits[0])headRanges[k]=headHits[0].distance;
+          }
+          const target=renderer.getRenderTarget(),viewport=renderer.getViewport(new THREE.Vector4()),scissor=renderer.getScissor(new THREE.Vector4()),scissorTest=renderer.getScissorTest(),autoClear=renderer.autoClear,shadow=renderer.shadowMap.needsUpdate;
+          const visible=humanoid.root.visible;
+          try{
+            humanoid.root.visible=false;renderer.shadowMap.needsUpdate=false;renderer.setRenderTarget(flowTarget);renderer.setScissorTest(false);renderer.autoClear=true;
+            renderer.render(scene,headCamera);renderer.readRenderTargetPixels(flowTarget,0,0,flowWidth,flowHeight,flowPixels);
+            const detail:HumanoidSensorFrame={rgba:flowPixels,width:flowWidth,height:flowHeight,ranges:headRanges,channels:3,maxRange:headRaycaster.far,behavior:element.dataset.humanoidBehavior??"unavailable"};
+            window.dispatchEvent(new CustomEvent(HUMANOID_SENSOR_EVENT,{detail}));
+            element.dataset.humanoidSensorFrame="available";
+          }catch{headSensorFailed=true;element.dataset.humanoidSensorFrame="unavailable";}
+          finally{humanoid.root.visible=visible;renderer.setRenderTarget(target);renderer.setViewport(viewport);renderer.setScissor(scissor);renderer.setScissorTest(scissorTest);renderer.autoClear=autoClear;renderer.shadowMap.needsUpdate=shadow;}
+        }
+      }
       // Expensive postprocessing is opt-in and disabled on constrained GPUs.
       // Keep direct rendering for depth-sensitive mapping overlays and sensor frames.
       const mappingOverlay=pointCloud.visible||surfaceMesh.visible||beams.visible||slamRays.visible;
