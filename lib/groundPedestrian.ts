@@ -4,6 +4,7 @@ import type {Point} from "./trajectoryDemo";
 const SAMPLE=.25,HORIZON=2,MAX_AGE=1.25,MEASUREMENT_SIGMA=.12,ROBOT_RADIUS=.228,PERSON_RADIUS=.25,MAX_BRAKE=.96;
 const norm=(a:Point,b:Point)=>Math.hypot(a.x-b.x,a.y-b.y);
 const clamp=(x:number,l:number,h:number)=>Math.max(l,Math.min(h,x));
+export type GroundPedestrianPolicy=StudyPolicy|"unprotected";
 export type PedestrianForecast={points:Point[];radii:number[]};
 export type PedestrianState={rng:number;history:Observation[];lastSample:number;observations:number;missed:number;limitedTicks:number;infeasibleTicks:number;blockedTicks:number;conflictTicks:number;minimumSeparationM:number|null;forecast?:PedestrianForecast;action:"unobserved"|"proceed"|"slow"|"hold"|"infeasible";lastMarginM:number|null};
 export function createGroundPedestrian(seed:number):PedestrianState{return {rng:(seed^0x59ad32e1)>>>0,history:[],lastSample:-Infinity,observations:0,missed:0,limitedTicks:0,infeasibleTicks:0,blockedTicks:0,conflictTicks:0,minimumSeparationM:null,action:"unobserved",lastMarginM:null};}
