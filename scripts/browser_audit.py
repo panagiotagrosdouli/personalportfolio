@@ -982,6 +982,12 @@ def main() -> int:
                 preview_page.wait_for_function("() => document.documentElement.dataset.cinematicIntroReady === 'true'", timeout=15000)
                 if preview_page.locator("html[data-cinematic-auto-started=true]").count()!=1:
                     failures.append("accelerated preview: first visit did not automatically launch")
+                sensor_panel = preview_page.get_by_role("complementary", name="Live simulated aerial sensors")
+                sensor_panel.wait_for(state="visible", timeout=25000)
+                sensor_bottom = sensor_panel.evaluate("el => el.getBoundingClientRect().bottom")
+                caption_top = preview_page.locator(".pg-campus-flight .pg-campus-caption > span").evaluate("el => el.getBoundingClientRect().top")
+                if sensor_bottom > caption_top + 1:
+                    failures.append("accelerated preview: aerial sensor panel overlaps the chapter caption")
                 preview_page.wait_for_function("() => document.documentElement.dataset.welcomeHandoff === 'greeting-complete'", timeout=600000)
                 preview_page.wait_for_function("() => !document.querySelector('.pg-campus-render,.pg-intro-overlay')", timeout=30000)
                 preview_evidence = preview_page.evaluate("window.__previewAudit")
