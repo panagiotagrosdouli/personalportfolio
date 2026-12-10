@@ -54,3 +54,7 @@ Historical designs and experimental modules remain in the repository; they are n
 ## Interactive research example
 
 The optional research-page trajectory laboratory computes a constant-velocity baseline and ADE/FDE against generated reference motion. It is not trained thesis inference. See [review checklist](docs/research-experience-upgrade.md).
+
+## Cooperative mission review
+
+See [the cooperative robotics data path and acceptance gates](docs/cooperative-mission-review.md). The mission is a synthetic teaching simulation, distinct from completed academic work.

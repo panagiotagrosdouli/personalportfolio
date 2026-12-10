@@ -1,0 +1,8 @@
+.welcome{display:grid;grid-template-columns:58px minmax(0,1fr);align-items:center;gap:12px;max-width:100%;margin:12px 0 2px;color:var(--ink)}
+.robot{width:58px;height:66px;color:var(--ink);animation:arrival .85s ease-out both}
+.arm{transform-origin:47px 36px;animation:wave .55s ease-in-out 2 alternate .8s}
+.message{font-weight:600;font-size:14px;line-height:1.35;margin-top:3px}
+.caption{font-size:12px;line-height:1.45;color:var(--clean-muted);margin-top:3px}
+@keyframes arrival{from{transform:translateX(-12px);opacity:0}to{transform:none;opacity:1}}
+@keyframes wave{from{transform:rotate(0)}to{transform:rotate(16deg)}}
+@media(prefers-reduced-motion:reduce){.robot,.arm{animation:none}}

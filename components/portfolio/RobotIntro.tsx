@@ -548,7 +548,7 @@ export function RobotIntro({initialMode="flight"}:{initialMode?:"flight"|"slam"|
       enabled={flight || active}
       intro={flight}
       timeScale={automatic?CINEMATIC_PREVIEW_TIME_SCALE:1}
-      finaleDecision={stage===3?finaleEvidence?.decision.status:undefined}
+      finaleDecision={stage===3?finaleEvidence?.decision:undefined}
       onComplete={(prior,evidence) => {
         if (!flightPending.current) return;
         setCampusEvidence(evidence);
@@ -564,7 +564,7 @@ export function RobotIntro({initialMode="flight"}:{initialMode?:"flight"|"slam"|
     />}
     {active && <div className="pg-intro-overlay" data-presentation={automatic&&!engineering?"preview":"research"} data-stage={stage} data-campus-survey={mappedSurvey?"osm-468190902":"unavailable"} data-mapping-source={mappingSource} data-local-registration={campusEvidence?.localRegistration?.kind??"unavailable"} data-aerial-prior-cells={aerialPriorCells} data-map-completed={completing} data-finale-decision={stage===3?finaleEvidence?.decision.status:undefined} data-finale-distance={stage===3?finaleEvidence?.decision.distanceM:undefined} data-finale-clearance={stage===3?finaleEvidence?.decision.clearanceM:undefined} data-finale-known-cells={stage===3?finaleEvidence?.decision.knownCells:undefined} data-waypoint={stats.waypoint} data-sim-time={stats.simTime.toFixed(2)} data-wall-time={runtime.wallTime.toFixed(2)} data-real-time-factor={runtime.realTimeFactor.toFixed(2)} data-blocked-steps={stats.blocked} data-route-complete={stats.routeComplete} data-exploration={exploring} data-slam-backend={runtime.backend} data-preview-complete={automatic&&stage===3&&stats.routeComplete} role="dialog" aria-labelledby="beyond-map-title" aria-modal="true">
       <div className="pg-intro-top">
-        <div className="pg-chapter-heading"><span className="pg-chapter-kicker">{stage===3?"03 / 03 · WELCOME":"02 / 03 · LOCALIZATION & MAPPING"}</span><h2 id="beyond-map-title">{stage===3?"Welcome":mappedSurvey?"Mapping the DUTH campus":"Mapping the unseen"}</h2></div>
+        <div className="pg-chapter-heading"><span className="pg-chapter-kicker">{stage===3?"03 / 03 · WELCOME":"02 / 03 · LOCALIZATION & MAPPING"}</span><h2 id="beyond-map-title">{stage===3?"From map to motion":mappedSurvey?"Mapping the DUTH campus":"Mapping the unseen"}</h2></div>
         {stage!==3&&<button ref={slamExit} type="button" className="pg-experience-exit" onClick={finish}>Exit SLAM · Continue to portfolio</button>}
       </div>
       {stage!==3&&<div className="pg-scientific-bridge" data-mission-explanation={completing?"complete":mappingSource}><p><strong>{completing?"Mapping result":mappingSource==="aerial-prior"?"Air-to-ground handoff":mappingSource==="retained-only"?"Aerial survey to local mapping":"Independent local mapping"}</strong> {mappingExplanation}</p><small>{missionExplanation.scope}</small></div>}
@@ -585,7 +585,7 @@ export function RobotIntro({initialMode="flight"}:{initialMode?:"flight"|"slam"|
         {stage!==3&&<p className="pg-slam-view-legend">{graphicsUnavailable?"2D mapping remains available. ":""}<span><i className="pg-map-key pg-map-key--unknown"/>Unknown</span>{aerialPriorCells>0&&<span><i className="pg-map-key pg-map-key--prior"/>Weak aerial prior</span>}<span><i className="pg-map-key pg-map-key--free"/>Observed free</span><span><i className="pg-map-key pg-map-key--occupied"/>Occupied</span><span><i className="pg-map-key pg-map-key--path"/>Estimated path</span><span><i className="pg-map-key pg-map-key--pose"/>Estimated pose</span><span><i className="pg-map-key pg-map-key--hit"/>LiDAR hit</span></p>}
         {stage===3&&<div className="pg-humanoid-finale">
           {finaleEvidence&&<figure className="pg-finale-map" aria-label="Frozen local occupancy map and candidate motion corridor"><canvas ref={finaleMap} width={NX} height={NY} aria-label="Completed local occupancy map"/><figcaption>{finaleEvidence.decision.status==="candidate"?"Selected 0.54 m approach · estimated free corridor":"No observed free corridor · hold"}<span>{stats.scans} ground scans · {stats.cells} observed cells</span><span>{finaleEvidence.decision.status==="candidate"?`${finaleEvidence.decision.knownCells} corridor cells checked`:"Unknown or insufficient free space"}</span></figcaption></figure>}
-          <div className="pg-finale-caption"><strong>Panagiota Grosdouli</strong><span>Electrical &amp; Computer Engineer · Integrated MEng, DUTH</span><p className="pg-finale-decision">{finaleEvidence?.decision.status==="candidate"?"Map → motion: observed free corridor selected. LIPM / inverse kinematics approach.":"Map → decision: no verified free corridor. Stationary greeting."}</p><p className="pg-finale-direction">The frozen map supplies the decision; the humanoid demonstrates the gait in a separate schematic frame.</p><p className="pg-finale-vision">{missionExplanation.direction}</p><button ref={finaleEnter} type="button" onClick={finish}>Continue now ↗</button></div>
+          <div className="pg-finale-caption"><strong>Panagiota Grosdouli</strong><span>Electrical &amp; Computer Engineer · Integrated MEng, DUTH</span><p className="pg-finale-decision">{finaleEvidence?.decision.status==="candidate"?"Ground map → humanoid command: a 0.54 m observed-free approach. LIPM / inverse kinematics.":"Ground map → hold: insufficient observed free space. Stationary greeting."}</p><p className="pg-finale-direction">Aerial observations → ground SLAM → motion decision. The selected start and heading use the local map frame; the gait is a reduced-order simulation.</p><p className="pg-finale-vision">{missionExplanation.direction}</p><button ref={finaleEnter} type="button" onClick={finish}>Continue now ↗</button></div>
         </div>}
       </div>
       {stage!==3&&<div className="pg-intro-bottom">
@@ -655,7 +655,7 @@ export function RobotIntro({initialMode="flight"}:{initialMode?:"flight"|"slam"|
         <ol>
           {flightNarrative.map(chapter => <li key={chapter.label} data-narrative-chapter={chapter.label.slice(0,2)}><span className="pg-transcript-label">{chapter.label}</span><strong>{chapter.title}</strong><p>{chapter.text}</p></li>)}
         </ol>
-        <p className="pg-transcript-note">The mission illustrates a possible aerial-to-ground mapping workflow. {missionExplanation.direction} {missionExplanation.scope}</p>
+        <p className="pg-transcript-note">The drone provides an uncertain aerial map prior; the ground robot refines it with LiDAR and odometry. The completed local map determines whether the humanoid may approach or must hold. {missionExplanation.direction} {missionExplanation.scope}</p>
         <button ref={summaryClose} type="button" onClick={finish}>Continue to portfolio</button>
       </div>
     </div>}

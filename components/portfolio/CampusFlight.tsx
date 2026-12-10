@@ -1,6 +1,9 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { drawMissionMinimap, copySensorImage, humanoidMapCommand } from "@/lib/cooperativeMission";
+import type { HumanoidHandoff } from "@/lib/humanoidHandoff";
+import missionStyles from "./MissionSensorPanel.module.css";
 import { flightNarrative, flightNarrativeIndex, missionExplanation } from "@/data/flightNarrative";
 import Image from "next/image";
 import MappedEceView from "./MappedEceView";
@@ -61,12 +64,13 @@ export function CampusFlight({
   enabled: boolean;
   intro: boolean;
   timeScale: number;
-  finaleDecision?: "candidate"|"hold";
+  finaleDecision?: HumanoidHandoff;
   onComplete: (prior?:Float32Array,evidence?:CampusEvidence) => void;
   onSkip: () => void;
   onUnavailable?: () => void;
 }) {
   const host = useRef<HTMLDivElement>(null);
+  const missionMap=useRef<HTMLCanvasElement>(null),sensorCamera=useRef<HTMLCanvasElement>(null),sensorState=useRef<HTMLSpanElement>(null);
   const finish = useRef(onComplete);
   const unavailableCallback=useRef(onUnavailable);
   const introMode = useRef(intro);
@@ -1621,7 +1625,7 @@ export function CampusFlight({
     let landed=false;
     let lastStoryChapter=-1;
 
-    let lastHudUpdate=-Infinity,lastStoryScale=-1;
+    let lastHudUpdate=-Infinity,lastStoryScale=-1,lastMissionMap=-Infinity;
     const motionPreference = window.matchMedia("(prefers-reduced-motion: reduce)");
     let motionAllowed = !motionPreference.matches;
     const resume = () => {
@@ -1965,9 +1969,11 @@ export function CampusFlight({
         const greeting = introScene === 3;
         element.dataset.humanoidGreeting = greeting ? "true" : "false";
         if (humanoid.root.visible) {
+          const command=humanoidMapCommand(finaleDecisionRef.current);
+          if(!androidApproachOrigin){if(command){humanoid.root.position.set(command.start.x,0,command.start.z);humanoid.root.rotation.y=command.yaw;element.dataset.humanoidMapStart=[command.start.x,command.start.z].join(",");element.dataset.humanoidMapGoal=[command.goal.x,command.goal.z].join(",");}else{delete element.dataset.humanoidMapStart;delete element.dataset.humanoidMapGoal;}}
           const greetingPhase=!androidGreetingRendered;
           androidApproachOrigin??=humanoid.root.position.clone();
-          const approachAuthorized=motionAllowed&&finaleDecisionRef.current==="candidate";
+          const approachAuthorized=motionAllowed&&finaleDecisionRef.current?.status==="candidate";
           const greetingComplete=animateAndroid(humanoid, elapsed, chapterAttention, greeting&&greetingPhase, false, approachAuthorized);
           if(greetingComplete)androidGreetingRendered=true;
           element.dataset.humanoidMotionDecision=approachAuthorized?"candidate":"hold";
@@ -2030,9 +2036,9 @@ export function CampusFlight({
       if (!introMode.current) spinRotors(now, ambientDroneFlying && motionAllowed ? 1 : 0);
 
       origin.set(0, 0.24, 0).applyQuaternion(drone.quaternion).add(drone.position);
-      // Skip extra GPU passes on software/constrained renderers. IMU/GNSS
-      // fusion stays active and the visual estimator never invents tracks.
-      if(introMode.current&&modelReady&&aerialEstimate&&motionAllowed&&!landed&&!reducedResolution&&!flowFailed&&!referenceDialog.current?.open&&aerialEstimate.position.y>2.2&&flightBody.simulationTime-lastFlowTime>=.25){
+      // On constrained renderers sample the displayed optical image less often.
+      // IMU/GNSS fusion stays active; optical flow is disabled at the lower sample rate.
+      if(introMode.current&&modelReady&&aerialEstimate&&motionAllowed&&!landed&&!flowFailed&&!referenceDialog.current?.open&&aerialEstimate.position.y>2.2&&flightBody.simulationTime-lastFlowTime>=(reducedResolution?1.5:.25)){
         lastFlowTime=flightBody.simulationTime;
         const oldTarget=renderer.getRenderTarget(),oldShadow=renderer.shadowMap.needsUpdate,oldAutoClear=renderer.autoClear;
         const oldViewport=renderer.getViewport(new THREE.Vector4()),oldScissor=renderer.getScissor(new THREE.Vector4()),oldScissorTest=renderer.getScissorTest();
@@ -2043,9 +2049,10 @@ export function CampusFlight({
           renderer.shadowMap.needsUpdate=false;
           renderer.setRenderTarget(flowTarget);renderer.setScissorTest(false);renderer.autoClear=true;renderer.render(scene,flowCamera);
           renderer.readRenderTargetPixels(flowTarget,0,0,flowWidth,flowHeight,flowPixels);
+          const sensorContext=sensorCamera.current?.getContext("2d");if(sensorContext){copySensorImage(sensorContext,flowPixels,flowWidth,flowHeight);if(sensorState.current)sensorState.current.textContent=reducedResolution?"Downward camera · sampled":"Simulated downward camera · live";}
           const current={frame:grayscaleRGBA(flowPixels,flowWidth,flowHeight),time:lastFlowTime,height:aerialEstimate.position.y};
           flowTracks=0;
-          if(previousFlow){
+          if(previousFlow&&!reducedResolution){
             const elapsed=current.time-previousFlow.time,height=(current.height+previousFlow.height)/2;
             if(elapsed>=.2&&elapsed<=.65&&Math.abs(current.height-previousFlow.height)<.045*height&&Math.abs(aerialEstimate.velocity.y)<.45){
               const predictedX=-aerialEstimate.velocity.x*elapsed*flowFocal/height,predictedY=aerialEstimate.velocity.z*elapsed*flowFocal/height;
@@ -2057,7 +2064,7 @@ export function CampusFlight({
               }
             }
           }
-          previousFlow=current;
+          previousFlow=reducedResolution?undefined:current;
         }catch{flowFailed=true;previousFlow=undefined;}
         finally{
           renderer.setRenderTarget(oldTarget);renderer.setViewport(oldViewport);renderer.setScissor(oldScissor);renderer.setScissorTest(oldScissorTest);renderer.autoClear=oldAutoClear;renderer.shadowMap.needsUpdate=oldShadow;
@@ -2065,6 +2072,7 @@ export function CampusFlight({
         }
       }else if(reducedResolution||!introMode.current||aerialEstimate&&aerialEstimate.position.y<=2.2){previousFlow=undefined;flowTracks=0;}
       if(landed||!motionAllowed||referenceDialog.current?.open){previousFlow=undefined;flowTracks=0;}
+      if(introMode.current&&(flowFailed||landed||!aerialEstimate||aerialEstimate.position.y<=2.2)){const c=sensorCamera.current;if(c&&c.dataset.sensorFrame!=="unavailable"){c.getContext("2d")?.clearRect(0,0,c.width,c.height);c.dataset.sensorFrame="unavailable";}if(sensorState.current)sensorState.current.textContent=flowFailed?"Camera unavailable":landed?"Landed":"Camera awaiting altitude";}
       element.dataset.visualTracking=flowFailed?"unavailable":reducedResolution?"adaptive-disabled":flowTracks>0?"tracked":"waiting-for-texture";
       element.dataset.visualTracks=String(flowTracks);
       element.dataset.visualUpdates=String(aerialEstimate?.visualUpdates??0);
@@ -2125,6 +2133,7 @@ export function CampusFlight({
         rayGeometry.setDrawRange(0,activeBeams*2);
         rayGeometry.attributes.position.needsUpdate = true;
       }
+      if(introMode.current&&now-lastMissionMap>=200){lastMissionMap=now;const ctx=missionMap.current?.getContext("2d");if(ctx)drawMissionMinimap(ctx,surveyRoute,surveyIndex,aerialEstimate?.position,pointPositions,pointCount,campusEvidence.footprint?.points);}
       if (introMode.current && pilotRef.current) {
         const mode=cameraRef.current;
         if(mode==="orbit")pilotOrbit+=dt*.48;
@@ -2258,11 +2267,13 @@ export function CampusFlight({
         // dolly preserves the projected click target and space for the bottom caption.
         const framing=Math.max(1,.70/Math.max(.40,camera.aspect));
         const radius=3.15*framing;
-        cameraGoal.set(1.05+Math.sin(.55)*radius,1.48,4.5+Math.cos(.55)*radius);
-        // Prefer a closer frontal engineering portrait, but retain the established safe eye if obstructed.
+        const portraitOrigin=androidApproachOrigin??humanoid.root.position;
+        const facing=humanoid.root.rotation.y;
+        cameraGoal.set(portraitOrigin.x+Math.sin(facing)*radius,1.48,portraitOrigin.z+Math.cos(facing)*radius);
+        // Choose a clear eye around the actual map-command start; never move the robot to fit the camera.
         if(!cameraClear(cameraGoal)){
           const fallbackRadius=4.2*Math.max(1,1.0/Math.max(.5,camera.aspect));
-          cameraGoal.set(1.05+Math.sin(.55)*fallbackRadius,1.82,4.5+Math.cos(.55)*fallbackRadius);
+          for(const angle of [facing,facing+Math.PI/2,facing-Math.PI/2,facing+Math.PI]){cameraGoal.set(portraitOrigin.x+Math.sin(angle)*fallbackRadius,1.82,portraitOrigin.z+Math.cos(angle)*fallbackRadius);if(cameraClear(cameraGoal))break;}
         }
         // The SLAM-to-portrait transition is a scene cut, not a dolly through campus walls.
         if(wasSlamView&&cameraClear(cameraGoal)){camera.position.copy(cameraGoal);previousCamera.copy(cameraGoal);}
@@ -2579,6 +2590,7 @@ export function CampusFlight({
       aria-hidden={intro ? "false" : "true"}
     >
       <div className="pg-campus-render" ref={host} />
+      {intro&&<aside className={missionStyles.sensorPanel} aria-label="Live simulated aerial sensors"><figure><canvas ref={missionMap} width={220} height={180} aria-label="Planned campus route, estimated drone position and reconstructed range observations"/><figcaption><strong>LIVE SURVEY MAP</strong>Dashed: planned · dot: estimated pose · points: returns</figcaption></figure><figure><canvas ref={sensorCamera} className={missionStyles.camera} width={128} height={96} data-sensor-frame="unavailable" aria-label="Simulated downward-facing camera"/><figcaption><strong>ROBOT VISION</strong><span ref={sensorState}>Camera awaiting altitude</span></figcaption></figure></aside>}
       <div className="pg-campus-caption">
         <span ref={storyMarker}>{flightNarrative[0].label}</span>
         <strong ref={storyTitle}>{flightNarrative[0].title}</strong>

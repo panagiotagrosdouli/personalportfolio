@@ -492,6 +492,10 @@ def main() -> int:
                 const save = key => {
                   if (!evidence[key]) evidence[key] = {...d, ...document.querySelector(".pg-intro-overlay")?.dataset, elapsed: (performance.now() - startedAt) / 1000};
                 };
+                const missionMap=document.querySelector('canvas[data-live-observations]');
+                if(visible(missionMap)&&missionMap.dataset.estimatedPose==='available'&&Number(missionMap.dataset.liveObservations)>0)evidence.liveMissionMap={returns:Number(missionMap.dataset.liveObservations),estimatedPose:true};
+                const sensorFrame=document.querySelector('canvas[data-sensor-frame]');
+                if(sensorFrame?.dataset.sensorFrame==='available')evidence.sensorCameraReadback=true;
                 const photo = document.querySelector('.pg-campus-real-photo');
                 const image = photo?.querySelector('img');
                 if (photo?.dataset.visible === 'true' && visible(photo) && image?.complete && image.naturalWidth > 0 && !evidence.photo) {
@@ -695,6 +699,12 @@ def main() -> int:
                     failures.append("cinematic [finale] candidate lacks metric observed-cell support")
                 if decision=="hold" and float(final.get("finaleDistance","0"))!=0:
                     failures.append("cinematic [finale] hold must not authorize approach")
+                if not evidence.get("liveMissionMap"):
+                    failures.append("cinematic [flight] no visible live survey map with estimated pose and reconstructed observations")
+                performance["live_mission_map"]=evidence.get("liveMissionMap")
+                performance["sensor_camera_readback_available"]=bool(evidence.get("sensorCameraReadback"))
+                if not evidence.get("sensorCameraReadback"):
+                    failures.append("cinematic [flight] no real simulated downward-camera readback")
                 performance["humanoid_map_decision"]=decision
                 performance["humanoid_map_known_cells"]=int(final.get("finaleKnownCells","0"))
                 visibility=evidence.get("slamVisibility",{})
@@ -847,6 +857,14 @@ def main() -> int:
                 performance["humanoid_actual_approach_m"]=displacement
                 if not final_motion or final_motion.get("humanoidMotionDecision")!=decision or (decision=="candidate" and abs(displacement-.54)>.015) or (decision=="hold" and abs(displacement)>.015):
                     failures.append(f"cinematic [finale] actual root displacement disagrees with map decision: {decision}, {displacement}")
+                if decision=="candidate":
+                    try:
+                        goal=[float(v) for v in final_motion["humanoidMapGoal"].split(",")]
+                        root=[float(v) for v in final_motion["humanoidPosition"].split(",")]
+                        if len(goal)!=2 or len(root)!=3 or ((root[0]-goal[0])**2+(root[2]-goal[1])**2)**.5>.025:
+                            failures.append("cinematic [finale] actual humanoid position does not reach selected map goal")
+                    except (KeyError,ValueError):
+                        failures.append("cinematic [finale] missing map-command evidence")
                 if not cinematic.get_by_role("heading", name="Panagiota Grosdouli").is_visible():
                     failures.append("cinematic [handoff] professional name missing after automatic welcome")
                 if not cinematic.locator(".pg-profile-portrait img").is_visible():

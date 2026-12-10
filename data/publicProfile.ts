@@ -17,7 +17,7 @@ export const publicProfile = {
     linkedin: "https://www.linkedin.com/in/panagiota-g-b468b0201/",
   },
   website: "https://panagiotagrosdouli.github.io/personalportfolio",
-  researchStatement: "I want to understand how machines can perceive a changing world, anticipate motion and act under uncertainty.",
+  researchStatement: "My research direction: robotic perception, motion prediction and uncertainty-aware autonomous decision-making.",
 } as const;
 export const professionalTitle = `${publicProfile.name} | ${publicProfile.role}`;
 export const emailHref = `mailto:${publicProfile.contact.email}`;
