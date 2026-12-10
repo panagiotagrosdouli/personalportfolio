@@ -36,18 +36,35 @@ export function normalizedSquaredError(error:readonly number[],covariance:number
  const x=solveLinear(covariance,[...error]);if(!x)return;
  const v=x.reduce((n,q,i)=>n+q*error[i],0);return Number.isFinite(v)&&v>=0?v:undefined;
 }
-export function predictPose(filter:PoseFilter,pose:Pose,distance:number,wheelTurn:number,gyroTurn:number,dt:number,adaptive?:{translationSigma:number;angularSigma:number}):Pose{
+/** Jacobian wrt distance and turn, including induced x/y/heading correlation. */
+export function poseInputJacobian(pose:Pose,distance:number,turn:number){
+ const q=turn/2,s=Math.abs(q)<1e-5?1-q*q/6:Math.sin(q)/q,ds=Math.abs(q)<1e-5?-turn/12:(q*Math.cos(q)-Math.sin(q))/(2*q*q),a=pose.a+q,c=Math.cos(a),v=Math.sin(a);
+ return [[s*c,distance*(ds*c-.5*s*v)],[s*v,distance*(ds*v+.5*s*c)],[0,1]];
+}
+export function mappedProcessCovariance(pose:Pose,distance:number,turn:number,translationVar:number,angleVar:number){const g=poseInputJacobian(pose,distance,turn);return multiply(multiply(g,[[translationVar,0],[0,angleVar]]),transpose(g));}
+const invert=(a:number[][])=>{const columns=identity().map(col=>solveLinear(a,col));return columns.some(c=>!c)?undefined:transpose(columns as number[][]);};
+/** Covariance intersection for possibly correlated pose estimates. Requires
+ * conservative input covariance bounds for any formal consistency guarantee. */
+export function intersectPoseCovariance(prior:number[][],measurement:number[][],innovation:number[],weight=.5){
+ if(!(weight>0&&weight<1)||normalizedSquaredError(innovation,prior)===undefined||normalizedSquaredError(innovation,measurement)===undefined)return;
+ const a=invert(prior),b=invert(measurement);if(!a||!b)return;
+ const info=add(a.map(row=>row.map(v=>v*weight)),b.map(row=>row.map(v=>v*(1-weight)))),covariance=invert(info);if(!covariance)return;
+ const gain=multiply(covariance,b).map(row=>row.map(v=>v*(1-weight))),correction=gain.map(row=>row.reduce((n,v,i)=>n+v*innovation[i],0));
+ return {covariance,correction};
+}
+export function predictPose(filter:PoseFilter,pose:Pose,distance:number,wheelTurn:number,gyroTurn:number,dt:number,adaptive?:{translationSigma:number;angularSigma:number},mappedNoise=false):Pose{
  const wheelVar=(.0004+.025*Math.abs(wheelTurn))**2+(adaptive?.angularSigma??0)**2,gyroVar=(.025*dt)**2+.0002**2;
  const turn=(wheelTurn*gyroVar+gyroTurn*wheelVar)/(wheelVar+gyroVar);
  const motion=poseMotion(pose,distance,turn),f=motion.jacobian;
  // Process floor accounts for unmodeled wheel slip and correlation in the synthetic world.
  const translationVar=adaptive?adaptive.translationSigma**2:(.35+.02*Math.abs(distance))**2,angleVar=wheelVar*gyroVar/(wheelVar+gyroVar)+.0007**2+(adaptive?.angularSigma??0)**2;
- filter.covariance=add(multiply(multiply(f,filter.covariance),transpose(f)),diagonal(translationVar,translationVar,angleVar));
+ const q=mappedNoise?mappedProcessCovariance(pose,distance,turn,translationVar,angleVar):diagonal(translationVar,translationVar,angleVar);
+ filter.covariance=add(multiply(multiply(f,filter.covariance),transpose(f)),q);
  return motion.pose;
 }
 /** Scan matching supplies a pose observation, not ground truth. R increases
  * in poorly observed scenes. This is an illustrative covariance model. */
-export function updatePose(filter:PoseFilter,prior:Pose,measurement:Pose,support:number,observability:number,robust=false):Pose{
+export function updatePose(filter:PoseFilter,prior:Pose,measurement:Pose,support:number,observability:number,robust=false,correlationAware=false):Pose{
  filter.lastInnovationNis=undefined;
  if(support<.04)return {...prior};
  const sigma=(robust?2:.35)+1.4*(1-support)+.7*(1-observability);
@@ -60,6 +77,7 @@ export function updatePose(filter:PoseFilter,prior:Pose,measurement:Pose,support
  // Nominal chi-square(3) 99% threshold is a heuristic gate here: scan-to-map
  // measurements are correlated with the prior; no calibration claim is made.
  if(robust&&(filter.lastInnovationNis===undefined||filter.lastInnovationNis>11.345))return {...prior};
+ if(correlationAware){const ci=intersectPoseCovariance(p,r,innovation);if(!ci)return {...prior};filter.covariance=ci.covariance;return {x:prior.x+ci.correction[0],y:prior.y+ci.correction[1],a:prior.a+ci.correction[2]};}
  const correction=k.map(row=>row.reduce((sum,v,j)=>sum+v*innovation[j],0));
  const ik=identity().map((row,i)=>row.map((v,j)=>v-k[i][j]));
  filter.covariance=add(multiply(multiply(ik,p),transpose(ik)),multiply(multiply(k,r),transpose(k)));

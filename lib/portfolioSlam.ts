@@ -1,3 +1,4 @@
+import {relocalize,type ReferenceGrid} from "./relocalization";
 import {createMotionMonitor,simulateGroundSpeed,observeGroundMotion,boundedGroundCommand,SAFE_BRAKING_UNITS} from "./groundRobustness";
 import type {LandingAssessment} from "./landingAssessment";
 import {detectRevisit,relativeError,relativePose,optimizePoseGraph,applyGraphCorrection,type Keyframe,type ScanGraphConstraint} from "./slamGraph";
@@ -329,17 +330,20 @@ export function stepGroundDrive(drive:ReturnType<typeof createGroundDrive>,speed
  return {linear:(drive.contactLeft+drive.contactRight)/2,angular:(drive.contactLeft-drive.contactRight)/(2*halfTrack),encoderDistance:(drive.left+drive.right)*dt/2,encoderTurn:(drive.left-drive.right)*dt/(2*halfTrack)};
 }
 
-export type GroundExperimentOptions={robust?:boolean;world?:GroundWorld;dropout?:number;initialOffset?:Pose;speedDropout?:number};
+export type GroundExperimentOptions={robust?:boolean;world?:GroundWorld;dropout?:number;initialOffset?:Pose;speedDropout?:number;initialReference?:ReferenceGrid;mappedProcessNoise?:boolean;correlationAware?:boolean};
 export function createCourtyardSimulation(seed=2026,rangeSigma=1.2,enableLoopClosure=true,aerialPrior?:Float32Array,friction=DEFAULT_FRICTION,options:GroundExperimentOptions={}) {
   const truth:Pose={...route[0],a:-1.2};
   const filter=createPoseFilter(seed),encoder=createWheelEncoder(),drive=createGroundDrive(friction),monitor=options.robust?createMotionMonitor(seed):undefined;
-  const offset=options.initialOffset??{x:0,y:0,a:0},initial={x:truth.x+offset.x,y:truth.y+offset.y,a:truth.a+offset.a};
+  const offset=options.initialOffset??{x:0,y:0,a:0},assumed={x:route[0].x+offset.x,y:route[0].y+offset.y,a:-1.2+offset.a};
   const random=()=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296;};
   const prefixMap=new Float32Array(NX*NY);
   if(aerialPrior?.length===prefixMap.length)for(let i=0;i<prefixMap.length;i++)if(Number.isFinite(aerialPrior[i]))prefixMap[i]=Math.max(-.18,Math.min(0,aerialPrior[i]));
   const map=prefixMap.slice(),beams=acquireLidar(truth,random,rangeSigma,options.dropout,options.world?.segments);
-  integrate(map,initial,beams); // assumed initial pose, not subsequent ground truth
-  return {truth,options,monitor,estimate:{...initial},odometry:{...initial},biasedOdometry:{...initial},rawOdometry:{...initial},truthTrail:[{...truth}] as Pose[],rawTrail:[{...initial}] as Pose[],rawSquaredError:0,
+  const initialization=options.initialReference?relocalize(options.initialReference,assumed,beams):undefined;
+  const initial=initialization?.status==="accepted"?initialization.pose:assumed;
+  if(initialization?.status==="accepted")filter.covariance=[[25,0,0],[0,25,0],[0,0,.0025]]; // illustrative initialization uncertainty, not calibrated
+  if(initialization?.status!=="hold")integrate(map,initial,beams); // do not contaminate map after rejected localization
+  return {truth,options,monitor,initialization,estimate:{...initial},odometry:{...initial},biasedOdometry:{...initial},rawOdometry:{...initial},truthTrail:[{...truth}] as Pose[],rawTrail:[{...initial}] as Pose[],rawSquaredError:0,
     scanPose:{...truth},map,beams,random,rangeSigma,enableLoopClosure,prefixMap,filter,encoder,drive,graphConstraints:[] as ScanGraphConstraint[],scanHistory:[{pose:{...initial},beams,scan:0}] as Keyframe[],keyframes:[{pose:{...initial},beams,scan:0}] as Keyframe[],loopClosures:0,lastLoopScan:-60,rpeSquared:0,rpeAngleSquared:0,rpeSamples:0,trail:[{...initial}] as Pose[],
     waypoint:1,scans:0,steps:0,time:0,truthTravelMeters:0,onlineEstimateTravelMeters:0,squaredError:0,baselineSquaredError:0,headingSquaredError:0,nisSum:0,nisSamples:0,neesSum:0,neesSamples:0,linearVelocity:0,
     angularVelocity:0,leftWheel:0,rightWheel:0,blockedSteps:0,limited:false,
@@ -348,6 +352,7 @@ export function createCourtyardSimulation(seed=2026,rangeSigma=1.2,enableLoopClo
 export type CourtyardSimulation=ReturnType<typeof createCourtyardSimulation>;
 export function advanceCourtyardSimulation(sim:CourtyardSimulation,command?:DriveCommand) {
   const dt=SLAM_DT;
+  if(sim.initialization?.status==="hold"){sim.steps++;sim.time+=dt;sim.limited=true;return false;}
   let speed=0,turn=0;
   if(command){speed=Number.isFinite(command.speed)?command.speed:0;turn=Number.isFinite(command.turn)?command.turn:0;}
   else if(sim.waypoint<route.length){
@@ -390,7 +395,7 @@ export function advanceCourtyardSimulation(sim:CourtyardSimulation,command?:Driv
   sim.rawOdometry=advancePose(sim.rawOdometry,measuredWheels.distance,measuredWheels.turn);
   const gyro=simulateGyro(sim.filter,yawDelta,dt);
   const adaptive=sim.monitor?observeGroundMotion(sim.monitor,measuredWheels.distance,simulateGroundSpeed(sim.monitor,distance/dt,sim.options.speedDropout),measuredWheels.turn,gyro,dt):undefined;
-  sim.odometry=predictPose(sim.filter,sim.odometry,adaptive?.distance??measuredWheels.distance,measuredWheels.turn,gyro,dt,adaptive);
+  sim.odometry=predictPose(sim.filter,sim.odometry,adaptive?.distance??measuredWheels.distance,measuredWheels.turn,gyro,dt,adaptive,sim.options.mappedProcessNoise);
   const wheels=wheelTravel((moved?motion.encoderDistance:0)*SCENE_SCALE,motion.encoderTurn,.17,.72);
   sim.leftWheel+=wheels.left;sim.rightWheel+=wheels.right;
   sim.steps++;sim.time=sim.steps*dt;
@@ -399,7 +404,7 @@ export function advanceCourtyardSimulation(sim:CourtyardSimulation,command?:Driv
   sim.beams=acquireLidar(sim.scanPose,sim.random,sim.rangeSigma,sim.options.dropout,sim.options.world?.segments);
   const matched=match(sim.map,sim.odometry,sim.beams,sim.scanHistory.at(-1));
   const measured=scanSupport(sim.map,matched,sim.beams);
-  sim.estimate=updatePose(sim.filter,sim.odometry,matched,measured.support,scanObservability(sim.map,matched,sim.beams),!!sim.monitor);
+  sim.estimate=updatePose(sim.filter,sim.odometry,matched,measured.support,scanObservability(sim.map,matched,sim.beams),!!sim.monitor,sim.options.correlationAware);
   // Consistency diagnostics before the retrospective graph correction; truth is evaluation-only.
   const nis=sim.filter.lastInnovationNis,nees=normalizedSquaredError([sim.estimate.x-sim.truth.x,sim.estimate.y-sim.truth.y,angleResidual(sim.estimate.a,sim.truth.a)],sim.filter.covariance);
   if(nis!==undefined){sim.nisSum+=nis;sim.nisSamples++;}if(nees!==undefined){sim.neesSum+=nees;sim.neesSamples++;}

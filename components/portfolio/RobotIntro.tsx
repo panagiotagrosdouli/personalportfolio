@@ -17,6 +17,7 @@ import {MISSION_RESULT_EVENT,retainMissionResult,groundMetrics} from "@/lib/miss
 import {HUMANOID_SENSOR_EVENT,type HumanoidSensorFrame} from "@/lib/humanoidPerception";
 import {copySensorImage} from "@/lib/cooperativeMission";
 import {planHumanoidRoute,drawHumanoidRoute,type HumanoidRoutePlan} from "@/lib/humanoidRoute";
+import {MISSION_STAGE_EVENT,type StageEvidence} from "@/lib/missionJournal";
 import {cooperativeAuthorization,cooperativeEvidence} from "@/lib/cooperativeSupervisor";
 import {drawDepthImage} from "@/lib/simulatedDepth";
 import {drawAerialRangeRaster} from "@/lib/aerialRangeDisplay";
@@ -130,7 +131,7 @@ export function RobotIntro({initialMode="flight"}:{initialMode?:"flight"|"slam"|
     setSummary(false);
     setEngineering(false);
     setEnhancedGraphics(false);
-    window.dispatchEvent(new Event("pg-experience-closed"));
+    window.dispatchEvent(new CustomEvent("pg-experience-closed",{detail:{reason:"skip"}}));
 
   };
 
@@ -542,16 +543,17 @@ export function RobotIntro({initialMode="flight"}:{initialMode?:"flight"|"slam"|
       visibleTime+=dt;
       const host=document.querySelector<HTMLElement>(".pg-campus-render");
       if(host?.dataset.humanoidGreetingComplete==="true")hold+=dt;
-      if(hold>=.65||visibleTime>(cooperativeRef.current?100:35)||(graphicsUnavailable&&visibleTime>=1)){
+      const safeHold=cooperativeRef.current&&visibleTime>=3&&(finaleEvidence?.decision.status==="hold"||host?.dataset.humanoidExecutionVerified==="false");
+      if(hold>=.65||safeHold||visibleTime>(cooperativeRef.current?100:35)||(graphicsUnavailable&&visibleTime>=1)){
         finished=true;markIntroductionSeen();
         document.documentElement.dataset.welcomeHandoff=hold>=.65?"greeting-complete":"fallback";
-        window.dispatchEvent(new Event("pg-experience-closed"));
+        window.dispatchEvent(new CustomEvent("pg-experience-closed",{detail:{reason:hold>=.65?"presentation-complete":safeHold?"safe-hold":"presentation-fallback"}}));
         window.scrollTo({top:0,behavior:"instant"});
       }
     };
     const timer=window.setInterval(advance,100);
     return()=>window.clearInterval(timer);
-  },[active,stage,graphicsUnavailable]);
+  },[active,stage,graphicsUnavailable,finaleEvidence]);
   useEffect(() => {
     if (!summary || !summaryReturnFocus.current) return;
     summaryClose.current?.focus({preventScroll:true});
@@ -605,6 +607,9 @@ export function RobotIntro({initialMode="flight"}:{initialMode?:"flight"|"slam"|
       humanoidRoute={stage===3?finaleEvidence?.route:undefined}
       onComplete={(prior,evidence) => {
         if (!flightPending.current) return;
+        const registered=!!evidence?.localRegistration&&!!prior?.some(v=>v!==0),landed=!!evidence?.landingExecuted&&evidence.landing?.status==="candidate";
+        const stageEvidence:StageEvidence={robot:"uav",transition:"aerial-handoff",simulationSeconds:null,outcome:landed&&registered?"accepted":"unverified",reason:landed&&registered?undefined:"No contact-verified selected landing and registered prior",evidence:{scans:evidence?.scanCount??0,registered,landingExecuted:landed,landingEndpointErrorM:evidence?.landingEndpointErrorM??null}};
+        window.dispatchEvent(new CustomEvent(MISSION_STAGE_EVENT,{detail:stageEvidence}));
         setCampusEvidence(evidence);aerialEvidenceRef.current=evidence;
         if(initialMode==="engineering"||cooperative){engineeringRef.current=true;setEngineering(true);}
         if(cooperative){explorationRef.current=true;setExploring(true);manualRef.current=false;setManual(false);setGoalStatus("Cooperative experiment · evaluating mapped frontiers");}
@@ -642,7 +647,7 @@ export function RobotIntro({initialMode="flight"}:{initialMode?:"flight"|"slam"|
         {stage!==3&&<p className="pg-slam-view-legend">{graphicsUnavailable?"2D mapping remains available. ":""}<span><i className="pg-map-key pg-map-key--unknown"/>Unknown</span>{aerialPriorCells>0&&<span><i className="pg-map-key pg-map-key--prior"/>Weak aerial prior</span>}<span><i className="pg-map-key pg-map-key--free"/>Observed free</span><span><i className="pg-map-key pg-map-key--occupied"/>Occupied</span><span><i className="pg-map-key pg-map-key--path"/>Estimated path</span><span><i className="pg-map-key pg-map-key--pose"/>Estimated pose</span><span><i className="pg-map-key pg-map-key--hit"/>LiDAR hit</span></p>}
         {stage===3&&<div className="pg-humanoid-finale">
           {finaleEvidence&&<figure className="pg-finale-map" aria-label="Frozen local occupancy map and candidate motion corridor"><canvas ref={finaleMap} width={NX} height={NY} aria-label="Completed local occupancy map"/><figcaption>{finaleEvidence.route?`Planned ${finaleEvidence.route.distanceM.toFixed(2)} m · ${finaleEvidence.route.steps.length} alternating footsteps`:finaleEvidence.decision.status==="candidate"?"Selected 0.54 m approach · estimated free corridor":"No authorized observed-free route · hold"}<span>{stats.scans} ground scans · {stats.cells} observed cells</span><span>{finaleEvidence.decision.status==="candidate"?`${finaleEvidence.decision.knownCells} corridor cells checked`:"Unknown or insufficient free space"}</span></figcaption><div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:4,marginTop:6}}><canvas ref={headImage} width={128} height={96} data-sensor-frame="unavailable" aria-label="Actual simulated humanoid head camera"/><canvas ref={headRange} width={128} height={96} aria-label="Humanoid simulated axial depth or sparse range fallback"/></div><figcaption>Head RGB / axial depth (sparse fallback) · <span ref={headStatus}>Awaiting sensor frame</span></figcaption></figure>}
-          <div className="pg-finale-caption"><strong>Panagiota Grosdouli</strong><span>Electrical &amp; Computer Engineer · Integrated MEng, DUTH</span><p className="pg-finale-decision">{finaleEvidence?.route?`Ground map → ${finaleEvidence.route.points.length-1} observed-free segments · world-frame LIPM / IK. Execution is recorded separately.`:finaleEvidence?.decision.status==="candidate"?"Ground map → humanoid command: a 0.54 m observed-free approach. LIPM / inverse kinematics.":`Ground map → hold. ${finaleEvidence?.reason??"Insufficient observed free space."} Stationary greeting.`}</p><p className="pg-finale-direction">Aerial observations → ground SLAM → motion decision. The selected start and heading use the local map frame; the gait is a reduced-order simulation.</p><p className="pg-finale-vision">{missionExplanation.direction}</p>{!automatic&&!graphicsUnavailable&&<div style={{display:"flex",flexWrap:"wrap",gap:6,marginBottom:8}}><button type="button" aria-pressed={interactionHold} onClick={()=>{const hold=!interactionHoldRef.current;interactionHoldRef.current=hold;setInteractionHold(hold);}}>{interactionHold?"Resume automatic handoff":"Stay with robot"}</button>{interactionHold&&<><span style={{flexBasis:"100%",fontSize:12}}>Move the simulated marker-equipped visitor (not a real-person detector).</span>{[-1,0,1].map(offset=><button type="button" key={offset} aria-pressed={visitorOffset===offset} onClick={()=>setVisitorOffset(offset)}>{offset<0?"Visitor left":offset>0?"Visitor right":"Visitor center"}</button>)}</>}</div>}<button ref={finaleEnter} type="button" onClick={finish}>Continue now ↗</button></div>
+          <div className="pg-finale-caption"><strong>Panagiota Grosdouli</strong><span>Electrical &amp; Computer Engineer · Integrated MEng, DUTH</span><p className="pg-finale-decision">{finaleEvidence?.route?`Ground map → ${finaleEvidence.route.points.length-1} observed-free segments · world-frame LIPM / IK. Execution is recorded separately.`:finaleEvidence?.decision.status==="candidate"?"Ground map → humanoid command: a 0.54 m observed-free approach. LIPM / inverse kinematics.":`Ground map → hold. ${finaleEvidence?.reason??"Insufficient observed free space."} ${cooperative?"Greeting withheld: route not verified.":"Stationary greeting."}`}</p><p className="pg-finale-direction">Aerial observations → ground SLAM → motion decision. The selected start and heading use the local map frame; the gait is a reduced-order simulation.</p><p className="pg-finale-vision">{missionExplanation.direction}</p>{!automatic&&!graphicsUnavailable&&<div style={{display:"flex",flexWrap:"wrap",gap:6,marginBottom:8}}><button type="button" aria-pressed={interactionHold} onClick={()=>{const hold=!interactionHoldRef.current;interactionHoldRef.current=hold;setInteractionHold(hold);}}>{interactionHold?"Resume automatic handoff":"Stay with robot"}</button>{interactionHold&&<><span style={{flexBasis:"100%",fontSize:12}}>Move the simulated marker-equipped visitor (not a real-person detector).</span>{[-1,0,1].map(offset=><button type="button" key={offset} aria-pressed={visitorOffset===offset} onClick={()=>setVisitorOffset(offset)}>{offset<0?"Visitor left":offset>0?"Visitor right":"Visitor center"}</button>)}</>}</div>}<button ref={finaleEnter} type="button" onClick={finish}>Continue now ↗</button></div>
         </div>}
       </div>
       {stage!==3&&<div className="pg-intro-bottom">

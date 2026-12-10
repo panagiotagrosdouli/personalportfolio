@@ -1,0 +1,7 @@
+import {describe,it,expect} from "vitest";
+import {poseMotion,poseInputJacobian,mappedProcessCovariance,intersectPoseCovariance,normalizedSquaredError} from "../lib/slamFusion";
+describe("input-space uncertainty and correlated estimates",()=>{
+ it("validates both input Jacobian columns independently",()=>{const p={x:2,y:3,a:.8},e=1e-5;for(const turn of [0,.001,-.4]){const g=poseInputJacobian(p,3,turn),keys=["x","y","a"] as const;for(let j=0;j<2;j++){const a=poseMotion(p,3+(j===0?e:0),turn+(j===1?e:0)).pose,b=poseMotion(p,3-(j===0?e:0),turn-(j===1?e:0)).pose;keys.forEach((k,i)=>expect((a[k]-b[k])/(2*e)).toBeCloseTo(g[i][j],6));}}});
+ it("retains cross terms and is positive semidefinite",()=>{const q=mappedProcessCovariance({x:0,y:0,a:.8},3,.2,.04,.001);expect(q[0][2]).not.toBe(0);for(const v of [[1,2,3],[-1,0,2],[0,1,-1]])expect(v.reduce((sum,x,i)=>sum+x*q[i].reduce((z,y,j)=>z+y*v[j],0),0)).toBeGreaterThanOrEqual(-1e-12);});
+ it("does not artificially halve covariance for two identical correlated estimates",()=>{const p=[[4,0,0],[0,2,0],[0,0,.1]],r=intersectPoseCovariance(p,p,[2,0,0]);expect(r?.covariance).toEqual(p);expect(r?.correction[0]).toBeCloseTo(1);expect(normalizedSquaredError([1,0,0],r!.covariance)).toBeCloseTo(.25);});
+});
