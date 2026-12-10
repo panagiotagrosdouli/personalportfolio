@@ -1039,6 +1039,49 @@ def main() -> int:
             finally:
                 preview_page.close()
 
+            # Independent cooperative exploration gate: a planned target alone
+            # is insufficient. Require a reached observed inspection goal.
+            cooperative_page = browser.new_page(viewport={"width":1280,"height":800}, reduced_motion="no-preference")
+            cooperative_errors = []
+            cooperative_page.on("pageerror", lambda exc: cooperative_errors.append(str(exc)))
+            cooperative_page.add_init_script("""(() => {
+              const evidence=window.__cooperativeExplorationAudit={states:[],completed:0,selected:0,observedColumns:0,depthReturns:0,rangeScans:0,last:{}};
+              document.addEventListener('pg-rendered-frame',event=>{
+                const host=event.target;
+                if(!host?.classList?.contains('pg-campus-render'))return;
+                const d=host.dataset,state=d.aerialExplorationState;
+                if(state&&evidence.states.at(-1)!==state)evidence.states.push(state);
+                evidence.completed=Math.max(evidence.completed,Number(d.aerialExplorationCompletedGoals??0));
+                evidence.selected=Math.max(evidence.selected,Number(d.aerialExplorationGoals??0));
+                evidence.observedColumns=Math.max(evidence.observedColumns,Number(d.aerialExplorationObservedColumns??0));
+                evidence.depthReturns=Math.max(evidence.depthReturns,Number(d.depthReconstructionReturns??0));
+                evidence.rangeScans=Math.max(evidence.rangeScans,Number(d.lidarScanCount??0));
+                evidence.last={state,reason:d.aerialExplorationReason,pose:d.dronePosition,simulationScale:d.simulationTimeScale,flightProgress:d.flightProgress};
+              });
+            })();""")
+            try:
+                cooperative_page.goto(origin + "/?view=portfolio",wait_until="domcontentloaded",timeout=25000)
+                cooperative_page.wait_for_function("() => document.documentElement.dataset.cinematicIntroReady === 'true'",timeout=15000)
+                cooperative_page.locator("#world-cooperative").click(timeout=20000)
+                cooperative_page.wait_for_function("() => window.__cooperativeExplorationAudit.completed > 0",timeout=180000)
+                evidence=cooperative_page.evaluate("window.__cooperativeExplorationAudit")
+                if not evidence["observedColumns"] or not evidence["rangeScans"] or not evidence["depthReturns"] or "inspect" not in evidence["states"] or evidence["last"].get("simulationScale")!="1":
+                    failures.append(f"cooperative exploration: missing actual observations or inspection evidence {evidence}")
+                if cooperative_errors:
+                    failures.append(f"cooperative exploration: JS errors {cooperative_errors[:3]}")
+            except Exception as exc:
+                failures.append(f"cooperative exploration: no rendered reached inspection goal: {exc}")
+            finally:
+                evidence=cooperative_page.evaluate("window.__cooperativeExplorationAudit || {}")
+                (TARGET / "cooperative-exploration-checkpoints.json").write_text(json.dumps(evidence,indent=2))
+                performance["cooperative_inspection_goals_reached"]=evidence.get("completed",0)
+                performance["cooperative_observed_columns"]=evidence.get("observedColumns",0)
+                try:
+                    cooperative_page.screenshot(path=str(TARGET / "cooperative-exploration.png"),full_page=False,timeout=15000)
+                except Exception as exc:
+                    failures.append(f"cooperative exploration screenshot: {exc}")
+                cooperative_page.close()
+
             chapters = browser.new_page(viewport={"width": 1440, "height": 900}, reduced_motion="reduce")
             try:
                 chapters.goto(origin + "/", wait_until="domcontentloaded", timeout=25000)
