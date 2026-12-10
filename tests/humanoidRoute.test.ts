@@ -1,0 +1,31 @@
+import {describe,expect,it} from "vitest";
+import {assessHumanoidCorridor} from "../lib/humanoidHandoff";
+import {NX,NY} from "../lib/portfolioSlam";
+import {BALANCE_DT,COM_HEIGHT,GRAVITY} from "../lib/humanoidBalance";
+import {buildHumanoidRoute,planHumanoidRoute,sampleHumanoidRoute,validLeg} from "../lib/humanoidRoute";
+describe("map-constrained multi-step humanoid reference",()=>{
+ it("selects several swept observed-free segments and preserves support",()=>{
+  const map=new Float32Array(NX*NY).fill(-1),start={x:250,y:250},goal={x:295,y:250};
+  const seed=assessHumanoidCorridor(map,start,goal),plan=planHumanoidRoute(map,seed);
+  expect(plan?.points.length).toBeGreaterThan(2);if(!plan)throw Error("route");
+  for(let i=1;i<plan.points.length;i++)expect(assessHumanoidCorridor(map,plan.points[i-1],plan.points[i]).status).toBe("candidate");
+  for(let i=1;i<plan.comX.length-1;i++){
+   const p=sampleHumanoidRoute(plan,i*BALANCE_DT),k=COM_HEIGHT/GRAVITY/BALANCE_DT**2;
+   expect(p.center.x-k*(plan.comX[i-1]-2*plan.comX[i]+plan.comX[i+1])).toBeCloseTo(p.zmp.x,5);
+   expect(p.center.z-k*(plan.comZ[i-1]-2*plan.comZ[i]+plan.comZ[i+1])).toBeCloseTo(p.zmp.z,5);
+   expect(p.legs.every(validLeg)).toBe(true);
+   if(p.support!=="double"){const j=p.support==="left"?0:1;expect(p.lift[j]).toBe(0);expect(p.zmp.x).toBeCloseTo(p.feet[j].x);expect(p.zmp.z).toBeCloseTo(p.feet[j].z);}
+  }
+ });
+ it("generates gradual alternating turning footsteps, not root-yaw teleportation",()=>{
+  const plan=buildHumanoidRoute([{x:250,y:250},{x:295,y:250},{x:295,y:295}]);expect(plan).toBeDefined();if(!plan)throw Error("route");
+  expect(plan.steps.length).toBeGreaterThan(8);
+  expect(plan.steps.every((s,i)=>i===0||s.side!==plan.steps[i-1].side)).toBe(true);
+  expect(plan.steps.every(s=>Math.hypot(s.to.x-s.from.x,s.to.z-s.from.z)<=.37)).toBe(true);
+  expect(plan.steps.every(s=>Math.abs(Math.atan2(Math.sin(s.to.yaw-s.from.yaw),Math.cos(s.to.yaw-s.from.yaw)))<=Math.PI/12+1e-6)).toBe(true);
+ });
+ it("never plans from unknown or weak prior-only cells",()=>{
+  const map=new Float32Array(NX*NY).fill(-.18),seed=assessHumanoidCorridor(map,{x:250,y:250},{x:295,y:250});
+  expect(planHumanoidRoute(map,seed)).toBeUndefined();
+ });
+});
