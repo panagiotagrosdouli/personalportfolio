@@ -1,0 +1,85 @@
+import {forecastObserved,interpolatedClearance,type Observation,type StudyPolicy} from "./predictionStudy";
+import type {Pose,DriveCommand} from "./portfolioSlam";
+import type {Point} from "./trajectoryDemo";
+const SAMPLE=.25,HORIZON=2,MAX_AGE=1.25,MEASUREMENT_SIGMA=.12,ROBOT_RADIUS=.228,PERSON_RADIUS=.25,MAX_BRAKE=.96;
+const norm=(a:Point,b:Point)=>Math.hypot(a.x-b.x,a.y-b.y);
+const clamp=(x:number,l:number,h:number)=>Math.max(l,Math.min(h,x));
+export type PedestrianForecast={points:Point[];radii:number[]};
+export type PedestrianState={rng:number;history:Observation[];lastSample:number;observations:number;missed:number;limitedTicks:number;infeasibleTicks:number;blockedTicks:number;conflictTicks:number;minimumSeparationM:number|null;forecast?:PedestrianForecast;action:"unobserved"|"proceed"|"slow"|"hold"|"infeasible";lastMarginM:number|null};
+export function createGroundPedestrian(seed:number):PedestrianState{return {rng:(seed^0x59ad32e1)>>>0,history:[],lastSample:-Infinity,observations:0,missed:0,limitedTicks:0,infeasibleTicks:0,blockedTicks:0,conflictTicks:0,minimumSeparationM:null,action:"unobserved",lastMarginM:null};}
+/** Simulator-only synthetic pedestrian follows a bounded lateral crossing in
+ * the west walkway of the schematic courtyard. Metres in local map frame. */
+export function pedestrianAt(time:number,scale:number):Point{
+ return {x:(140+65*Math.sin(time*.72))*scale,y:(302+7*Math.sin(time*.37))*scale};
+}
+function random(s:PedestrianState){s.rng=(Math.imul(s.rng,1664525)+1013904223)>>>0;return(s.rng+.5)/4294967296;}
+function noise(s:PedestrianState){return Math.sqrt(-2*Math.log(random(s)))*Math.cos(2*Math.PI*random(s));}
+/** Independent simulated range/bearing target sensor, not camera detection.
+ * Truth stays at the sensor boundary; reconstruct noisy local observations
+ * using the robot's estimated pose. Static-map occlusion is checked only by
+ * the sensor simulator. The dynamic actor is not inserted into static SLAM. */
+export function observeGroundPedestrian(s:PedestrianState,time:number,truth:Pose,estimate:Pose,scale:number,visible:(bearing:number,rangeUnits:number)=>boolean){
+ if(time-s.lastSample<SAMPLE-1e-8)return;
+ s.lastSample=time;
+ const p=pedestrianAt(time,scale),dx=p.x-truth.x*scale,dy=p.y-truth.y*scale,range=Math.hypot(dx,dy),bearing=Math.atan2(dy,dx)-truth.a;
+ if(range>.12&&range<=3.2&&visible(bearing,range/scale)&&random(s)>.08){
+  const r=Math.max(.05,range+.035*noise(s)),a=estimate.a+bearing+.014*noise(s);
+  s.history.push({t:time,x:estimate.x*scale+r*Math.cos(a),y:estimate.y*scale+r*Math.sin(a)});s.observations++;
+ }else s.missed++;
+ // Retain latest observation even after an outage to avoid treating stale
+ // near-field information as a confirmed clear scene.
+ while(s.history.length>1&&(s.history.length>12||time-s.history[0].t>2.5))s.history.shift();
+}
+export function predictGroundPedestrian(s:PedestrianState,time:number,policy:StudyPolicy="uncertainty-cv"):PedestrianForecast|undefined{
+ const last=s.history.at(-1),age=last?time-last.t:Infinity;if(!last||age<0||age>MAX_AGE)return;
+ const times=Array.from({length:Math.round(HORIZON/SAMPLE)+1},(_,i)=>i*SAMPLE),history=s.history.map(p=>({...p,t:p.t-time}));
+ const f=forecastObserved(history,times,policy,MEASUREMENT_SIGMA);
+ if(f&&f.points.every(p=>Number.isFinite(p.x+p.y))&&f.radii.every(Number.isFinite))return f;
+ // One valid position cannot determine velocity or acceleration. Use a
+ // bounded-motion envelope instead of inventing a speed estimate.
+ return {points:times.map(()=>({x:last.x,y:last.y})),radii:times.map(t=>.24+1.2*(age+t))};
+}
+/** Acceleration-limited candidate including a complete modeled braking tail.
+ * This is a conservative planar approximation, not a physical guarantee. */
+function candidatePath(pose:Pose,currentSpeed:number,targetSpeed:number,turn:number,scale:number){
+ const result:Point[]=[{x:pose.x*scale,y:pose.y*scale}];let v=currentSpeed*scale,a=pose.a;
+ for(let i=1;i<=HORIZON/SAMPLE;i++){
+  const desired=i===1?targetSpeed*scale:0,next=v+clamp(desired-v,-MAX_BRAKE*SAMPLE,MAX_BRAKE*SAMPLE),d=(v+next)*SAMPLE/2,da=i===1?clamp(turn,-2.5,2.5)*SAMPLE:0,prev=result.at(-1)!;
+  result.push({x:prev.x+d*Math.cos(a+da/2),y:prev.y+d*Math.sin(a+da/2)});a+=da;v=next;
+ }
+ return {points:result,stopped:Math.abs(v)<1e-6};
+}
+export function limitForPedestrian(s:PedestrianState,time:number,pose:Pose,currentSpeed:number,command:DriveCommand,pose2SigmaM:number,scale:number,policy:StudyPolicy="uncertainty-cv"):DriveCommand{
+ const stop=()=>({speed:0,turn:0}),last=s.history.at(-1);
+ s.forecast=undefined;s.lastMarginM=null;
+ if(![time,pose.x,pose.y,pose.a,currentSpeed,command.speed,command.turn,pose2SigmaM,scale].every(Number.isFinite)||scale<=0||pose2SigmaM<0){s.action="infeasible";s.infeasibleTicks++;return stop();}
+ const forecast=predictGroundPedestrian(s,time,policy);s.forecast=forecast;
+ if(!forecast){
+  if(last&&norm({x:pose.x*scale,y:pose.y*scale},last)<3.2){s.action="hold";s.limitedTicks+=Number(Math.abs(command.speed)>1);return stop();}
+  s.action="unobserved";return command;
+ }
+ // Only decrease the requested translation; the global planner owns goals.
+ // Use the identical forecast and candidate set across all comparison models.
+ for(const fraction of [1,.75,.5,.25,0]){
+  const candidate={speed:command.speed*fraction,turn:fraction===0?0:command.turn},path=candidatePath(pose,currentSpeed,candidate.speed,candidate.turn,scale);
+  if(!path.stopped)continue;
+  let margin=Infinity;
+  for(let i=1;i<path.points.length;i++)margin=Math.min(margin,interpolatedClearance(path.points.slice(i-1,i+1),forecast.points.slice(i-1,i+1))-ROBOT_RADIUS-PERSON_RADIUS-pose2SigmaM-.06-Math.max(forecast.radii[i-1],forecast.radii[i]));
+  if(margin<0)continue;
+  s.lastMarginM=margin;s.action=fraction===1?"proceed":fraction===0?"hold":"slow";s.limitedTicks+=Number(fraction<1&&Math.abs(command.speed)>1);return candidate;
+ }
+ s.action="infeasible";s.infeasibleTicks++;s.limitedTicks+=Number(Math.abs(command.speed)>1);return stop();
+}
+/** Simulation truth is used only to model physical contact and evaluate
+ * realized separation, never for predicted controls. */
+export function pedestrianClearance(before:Pose,after:Pose,time:number,dt:number,scale:number){
+ return interpolatedClearance([{x:before.x*scale,y:before.y*scale},{x:after.x*scale,y:after.y*scale}],[pedestrianAt(time,scale),pedestrianAt(time+dt,scale)]);
+}
+export function pedestrianContact(clearance:number){return clearance<=ROBOT_RADIUS+PERSON_RADIUS;}
+export function recordPedestrianContact(s:PedestrianState,clearance:number,blocked:boolean){
+ if(!Number.isFinite(clearance))return;
+ s.minimumSeparationM=Math.min(s.minimumSeparationM??Infinity,clearance);s.conflictTicks+=Number(pedestrianContact(clearance));s.blockedTicks+=Number(blocked);
+}
+export function summarizeGroundPedestrian(s:PedestrianState){
+ return {observations:s.observations,missed:s.missed,limitedTicks:s.limitedTicks,infeasibleTicks:s.infeasibleTicks,blockedTicks:s.blockedTicks,conflictTicks:s.conflictTicks,minimumSeparationM:s.minimumSeparationM,action:s.action};
+}
