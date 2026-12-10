@@ -2,7 +2,7 @@ import * as THREE from "three";
 // Authored procedural material samples, not measured DUTH materials.
 type Surface = "concrete" | "asphalt" | "grass";
 export function createSurfaceMaps(kind:Surface,seed:number,anisotropy:number){
- const size=256,color=new Uint8Array(size*size*4),height=new Uint8Array(size*size*4);
+ const size=256,color=new Uint8Array(size*size*4),height=new Uint8Array(size*size*4),roughness=new Uint8Array(size*size*4);
  let state=seed>>>0;
  const rand=()=>{state=(Math.imul(state,1664525)+1013904223)>>>0;return state/4294967296;};
  // Periodic multiscale value noise avoids the conspicuous sinusoidal/checker pattern.
@@ -23,12 +23,15 @@ export function createSurfaceMaps(kind:Surface,seed:number,anisotropy:number){
   const dry=kind==="grass"?Math.max(0,broad+.12)*.045:0;
   color.set([byte(v+dry),byte(v*(kind==="grass"?1.025:1)-dry*.28),byte(v*(kind==="grass"?.86:.98)+dry*.35),255],i);
   height.set([byte(relief),byte(relief),byte(relief),255],i);
+  // Roughness is a linear scalar; it modulates the existing PBR material.
+  const r=byte(THREE.MathUtils.clamp((kind==="concrete"?.92:.97)+broad*.055+grain*.035,.82,1));
+  roughness.set([r,r,r,255],i);
  }
  const make=(data:Uint8Array,srgb:boolean)=>{const t=new THREE.DataTexture(data,size,size);t.colorSpace=srgb?THREE.SRGBColorSpace:THREE.NoColorSpace;t.wrapS=t.wrapT=THREE.RepeatWrapping;t.magFilter=THREE.LinearFilter;t.minFilter=THREE.LinearMipmapLinearFilter;t.generateMipmaps=true;t.anisotropy=Math.min(8,anisotropy);t.needsUpdate=true;return t;};
- return {color:make(color,true),height:make(height,false)};
+ return {color:make(color,true),height:make(height,false),roughness:make(roughness,false)};
 }
 export function applySurfaceMaps(material:THREE.MeshStandardMaterial,maps:ReturnType<typeof createSurfaceMaps>,repeat:number,bump:number){
- material.map=maps.color.clone();material.bumpMap=maps.height.clone();
- for(const t of [material.map,material.bumpMap]){t.repeat.set(repeat,repeat);t.needsUpdate=true;}
+ material.map=maps.color.clone();material.bumpMap=maps.height.clone();material.roughnessMap=maps.roughness.clone();
+ for(const t of [material.map,material.bumpMap,material.roughnessMap]){t.repeat.set(repeat,repeat);t.needsUpdate=true;}
  material.bumpScale=bump;material.needsUpdate=true;
 }

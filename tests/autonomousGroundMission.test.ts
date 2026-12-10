@@ -1,0 +1,32 @@
+import {describe,expect,it} from "vitest";
+import {AutonomousGroundMission,EXPLORATION_SECONDS,RETURN_SECONDS} from "../lib/autonomousGroundMission";
+import {CELL,NX,NY} from "../lib/portfolioSlam";
+const home={x:250,y:250,a:0};
+const known=()=>{const map=new Float32Array(NX*NY);for(let y=15;y<85;y++)for(let x=15;x<120;x++)map[y*NX+x]=-1;return map;};
+describe("independent ground mission",()=>{
+ it("selects a frontier without route waypoints and returns on its time budget",()=>{
+  const map=known(),mission=new AutonomousGroundMission(0,home,0);
+  mission.update(0,map,home,0);
+  expect(mission.phase).toBe("explore");
+  expect(mission.frontier?.informationGain).toBeGreaterThan(0);
+  expect(mission.activePath.every(p=>map[Math.floor(p.y/CELL)*NX+Math.floor(p.x/CELL)]<=-.34)).toBe(true);
+  const away={x:300,y:250,a:Math.PI};
+  mission.update(EXPLORATION_SECONDS,map,away,0);
+  expect(mission.phase).toBe("return");expect(mission.activePath.length).toBeGreaterThan(0);
+  expect(mission.update(EXPLORATION_SECONDS+2,map,home,0)).toEqual({speed:0,turn:0});
+  expect(mission.evidence(EXPLORATION_SECONDS+2,home).returnOutcome).toBe("returned");
+ });
+ it("holds if the home route becomes unknown",()=>{
+  const mission=new AutonomousGroundMission(0,home,0),away={x:300,y:250,a:0};
+  mission.update(0,known(),home,0);
+  expect(mission.update(EXPLORATION_SECONDS,new Float32Array(NX*NY),away,0)).toEqual({speed:0,turn:0});
+  expect(mission.evidence(EXPLORATION_SECONDS,away).returnOutcome).toBe("return-unreachable");
+ });
+ it("never drives indefinitely when return progress stops",()=>{
+  const mission=new AutonomousGroundMission(0,home,0),map=known(),away={x:300,y:250,a:Math.PI};
+  mission.update(0,map,home,0);mission.update(EXPLORATION_SECONDS,map,away,0);
+  expect(mission.update(EXPLORATION_SECONDS+7,map,away,0)).toEqual({speed:0,turn:0});
+  expect(mission.evidence(EXPLORATION_SECONDS+7,away).returnOutcome).toBe("return-stalled");
+  expect(mission.update(EXPLORATION_SECONDS+RETURN_SECONDS,map,home,0)).toEqual({speed:0,turn:0});
+ });
+});

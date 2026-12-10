@@ -45,8 +45,14 @@ export type QuadrotorDynamicsState = {
   motor:RotorMotorState;
   motors:RotorMotorState[]; motorsInitialized:boolean;
   thrustForce:number;bodyTorque:FlightVector;groundNormalForce:number;
+  electricalPowerW:number;energyUsedWh:number;
 };
 
+// Illustrative electrical model only; not a measured motor/battery curve.
+export const MODEL_BATTERY_WH=75;
+export function modeledRotorPower(motors:readonly RotorMotorState[]){
+  return 12+motors.reduce((sum,m)=>sum+180*Math.max(0,Math.min(1,m.angularVelocity/ROTOR_MAX_ANGULAR_SPEED))**3,0);
+}
 const GRAVITY=9.81;
 const MAX_THRUST_ACCELERATION=GRAVITY*2.15;
 const PHYSICS_STEP=1/120;
@@ -70,7 +76,7 @@ export function createQuadrotorDynamicsState(position={x:0,y:1.8,z:0},yaw=0):Qua
     rollRate:0,pitchRate:0,yawRate:0,throttle:0,accumulator:0,simulationTime:0,motor:createRotorMotorState(),
     velocityIntegral:{x:0,y:0,z:0},accelerationCommand:{x:0,y:0,z:0},
     motors:Array.from({length:4},()=>createRotorMotorState()),motorsInitialized:false,
-    thrustForce:0,bodyTorque:{x:0,y:0,z:0},groundNormalForce:0,
+    thrustForce:0,bodyTorque:{x:0,y:0,z:0},groundNormalForce:0,electricalPowerW:12,energyUsedWh:0,
   };
 }
 
@@ -149,6 +155,8 @@ export function stepQuadrotorDynamics(state:QuadrotorDynamicsState,controls:Flig
     const torque=attitudeTorque(state,rates,{roll:rollAccel,pitch:pitchAccel,yaw:yawAccel});
     const demand=mixRotorThrust(collective,-torque.z/AIRFRAME_INERTIA.z,torque.x/AIRFRAME_INERTIA.x,torque.y/AIRFRAME_INERTIA.y);
     for(let i=0;i<4;i++)stepRotorMotor(state.motors[i],Math.sqrt(demand[i]),h,ROTOR_MAX_ANGULAR_SPEED,.035);
+    state.electricalPowerW=modeledRotorPower(state.motors);
+    state.energyUsedWh+=state.electricalPowerW*h/3600;
     const loads=rotorLoads(state.motors);
     const applied={x:loads.pitch*AIRFRAME_INERTIA.x,y:loads.yaw*AIRFRAME_INERTIA.y,z:-loads.roll*AIRFRAME_INERTIA.z};
     const updated=integrateAttitude(state,rates,applied,h);
