@@ -496,6 +496,10 @@ def main() -> int:
                 const sensorFrame=document.querySelector('canvas[aria-label="Simulated downward-facing camera"]');
                 const forwardSensor=document.querySelector('canvas[aria-label="Simulated body-fixed forward camera"]');
                 if(forwardSensor?.dataset.sensorFrame==='available')evidence.forwardCameraReadback=true;
+                evidence.visualPairsProcessed=Math.max(evidence.visualPairsProcessed??0,Number(d.visualPairsProcessed??0));
+                evidence.visualMatchedPairs=Math.max(evidence.visualMatchedPairs??0,Number(d.visualMatchedPairs??0));
+                evidence.visualUpdates=Math.max(evidence.visualUpdates??0,Number(d.visualUpdates??0));
+                evidence.depthReconstructionReturns=Math.max(evidence.depthReconstructionReturns??0,Number(d.depthReconstructionReturns??0));
                 const aerialDepth=document.querySelector('canvas[aria-label="Downward dense simulated axial depth"]');
                 if(Number(aerialDepth?.dataset.depthPixels)>0)evidence.aerialDepthPixels=Math.max(evidence.aerialDepthPixels??0,Number(aerialDepth.dataset.depthPixels));
                 const headDepth=document.querySelector('canvas[aria-label="Humanoid simulated axial depth or sparse range fallback"]');
@@ -720,6 +724,12 @@ def main() -> int:
                     failures.append("cinematic [flight] no real simulated forward-camera readback")
                 performance["cpu_profile_ms_totals"]=evidence.get("cpuProfile",{})
                 performance["aerial_depth_pixels"]=evidence.get("aerialDepthPixels",0)
+                performance["visual_pairs_processed"]=evidence.get("visualPairsProcessed",0)
+                performance["visual_matched_pairs"]=evidence.get("visualMatchedPairs",0)
+                performance["visual_fusion_updates"]=evidence.get("visualUpdates",0)
+                performance["depth_reconstruction_returns"]=evidence.get("depthReconstructionReturns",0)
+                if evidence.get("aerialDepthPixels") and not evidence.get("depthReconstructionReturns"):
+                    failures.append("cinematic [flight] depth readback produced no reconstructed observations")
                 if not evidence.get("aerialDepthPixels"):
                     failures.append("cinematic [flight] no real dense depth readback")
                 performance["humanoid_map_decision"]=decision

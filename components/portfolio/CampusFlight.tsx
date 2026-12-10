@@ -1499,7 +1499,7 @@ export function CampusFlight({
     const headRanges=new Float32Array(24),headHits:THREE.Intersection[]=[],headDirection=new THREE.Vector3();
     let lastHeadFrame=-Infinity,headSensorFailed=false;
     let previousFlow:{frame:GrayFrame;time:number;height:number}|undefined,lastFlowTime=-Infinity,flowFailed=false,flowTracks=0;
-    let visionWorker:Worker|undefined,visionUnavailable=false,visionSequence=0,visionLastTime=-Infinity,visionAccepted=false,visionBusy=false;
+    let visionWorker:Worker|undefined,visionUnavailable=false,visionSequence=0,visionLastTime=-Infinity,visionAccepted=false,visionBusy=false,visionPairs=0,visionMatchedPairs=0;
     let visionPending:{id:number;frame:GrayFrame;time:number;height:number;elapsed:number}|undefined;
     const clearVision=()=>{previousFlow=undefined;visionPending=undefined;flowTracks=0;visionLastTime=-Infinity;visionAccepted=false;const c=flowEvidenceCanvas.current;c?.getContext("2d")?.clearRect(0,0,c.width,c.height);if(flowEvidenceLabel.current)flowEvidenceLabel.current.textContent=visionUnavailable?"Vision worker unavailable":"Awaiting valid image pair";};
     const drawVision=(frame:GrayFrame,flow:FlowResult|undefined)=>{
@@ -1610,7 +1610,9 @@ export function CampusFlight({
     try{
       if(introMode.current){visionWorker=new Worker(new URL("../../lib/aerialVision.worker.ts",import.meta.url));
        visionWorker.onmessage=(event:MessageEvent<AerialVisionResponse>)=>{
-        visionBusy=false;const result=event.data,pending=visionPending;if(!pending||result.id!==pending.id||disposed)return;visionPending=undefined;
+        visionBusy=false;const result=event.data,pending=visionPending;
+        if(!result.failed&&!disposed){visionPairs++;if(result.flow)visionMatchedPairs++;element.dataset.visualPairsProcessed=String(visionPairs);element.dataset.visualMatchedPairs=String(visionMatchedPairs);}
+        if(!pending||result.id!==pending.id||disposed)return;visionPending=undefined;
         if(result.failed){visionUnavailable=true;visionWorker?.terminate();visionWorker=undefined;clearVision();return;}
         const age=flightBody.simulationTime-pending.time;if(!Number.isFinite(age)||age<0||age>1.2||landed||!aerialEstimate||document.hidden||referenceDialog.current?.open)return;
         const flow=result.flow;flowTracks=flow?.tracks??0;visionLastTime=pending.time;visionAccepted=false;
@@ -1986,7 +1988,7 @@ export function CampusFlight({
         // Retain the parked aircraft at its real touchdown position while
         // the independent ground robot begins its local SLAM mission.
         drone.visible=modelReady;ambientDroneFlying=false;
-        drone.rotation.x=0;drone.rotation.z=0;
+        // Keep the actual contact attitude instead of snapping the parked aircraft level.
         element.dataset.missionPhase="ground-slam";
       } else {
         drone.visible = false;
