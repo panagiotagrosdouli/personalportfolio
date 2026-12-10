@@ -9,8 +9,12 @@ export type CooperativeEvidence={
  execution?:{elapsed:number;endpointErrorM:number;steps:number;samples?:number;maxAnkleErrorM?:number;maxStanceErrorM?:number;observedStepIndices?:number};
 };
 export const HUMANOID_ROUTE_RESULT="pg-humanoid-route-result";
+export function cooperativeAerialAccepted(aerial:CampusEvidence|undefined,priorCells:number){
+ return !!aerial&&aerial.landing?.status==="candidate"&&!!aerial.landingExecuted&&!!aerial.localRegistration&&priorCells>0&&
+  !!aerial.exploration?.returned&&aerial.exploration.completedGoals>0&&aerial.aerialTransfer?.schema==="pg-aerial-map/1"&&aerial.aerialTransfer.weakPriorCells===priorCells;
+}
 export function cooperativeAuthorization(aerial:CampusEvidence|undefined,priorCells:number,ground:GroundMissionEvidence|undefined,scans:number,uncertaintyM=Infinity){
- if(!aerial||aerial.landing?.status!=="candidate"||!aerial.landingExecuted||!aerial.localRegistration||priorCells<=0)return {allowed:false,reason:"No verified selected landing and registered aerial prior"};
+ if(!cooperativeAerialAccepted(aerial,priorCells))return {allowed:false,reason:"No completed observed inspection, selected landing and matching registered aerial prior"};
  if(ground?.returnOutcome!=="returned")return {allowed:false,reason:"Ground return not confirmed by the estimator"};
  if(!Number.isFinite(ground.homeErrorUnits)||ground.homeErrorUnits>=3)return {allowed:false,reason:"Settled estimated home error exceeds tolerance"};
  if(!Number.isFinite(uncertaintyM)||uncertaintyM<0||uncertaintyM>.25)return {allowed:false,reason:"Ground pose uncertainty exceeds handoff limit"};
@@ -19,7 +23,7 @@ export function cooperativeAuthorization(aerial:CampusEvidence|undefined,priorCe
 }
 export function cooperativeEvidence(aerial:CampusEvidence|undefined,priorCells:number,ground:GroundMissionEvidence|undefined,scans:number,time:number,plan:HumanoidRoutePlan|undefined,uncertaintyM=Infinity):CooperativeEvidence{
  const auth=cooperativeAuthorization(aerial,priorCells,ground,scans,uncertaintyM);
- return {version:1,aerial:aerial?.landing?.status==="candidate"&&aerial.landingExecuted&&aerial.localRegistration&&priorCells>0?"accepted":"unavailable-or-unverified",priorCells,ground:ground?.returnOutcome??null,groundScans:scans,groundTime:time,groundUncertaintyM:Number.isFinite(uncertaintyM)?uncertaintyM:null,humanoid:auth.allowed&&plan?"planned":"hold",reason:auth.allowed?(plan?"Swept observed-free route and joint limits checked":"No validated humanoid reference"):auth.reason,routePoints:auth.allowed&&plan?plan.points.map(p=>({...p})):[],steps:auth.allowed&&plan?plan.steps.length:0,plannedDistanceM:auth.allowed&&plan?plan.distanceM:0,plannedDuration:auth.allowed&&plan?plan.duration:0};
+ return {version:1,aerial:cooperativeAerialAccepted(aerial,priorCells)?"accepted":"unavailable-or-unverified",priorCells,ground:ground?.returnOutcome??null,groundScans:scans,groundTime:time,groundUncertaintyM:Number.isFinite(uncertaintyM)?uncertaintyM:null,humanoid:auth.allowed&&plan?"planned":"hold",reason:auth.allowed?(plan?"Swept observed-free route and joint limits checked":"No validated humanoid reference"):auth.reason,routePoints:auth.allowed&&plan?plan.points.map(p=>({...p})):[],steps:auth.allowed&&plan?plan.steps.length:0,plannedDistanceM:auth.allowed&&plan?plan.distanceM:0,plannedDuration:auth.allowed&&plan?plan.duration:0};
 }
 
 /** Only sampled reference execution, not a physical contact-force proof. */

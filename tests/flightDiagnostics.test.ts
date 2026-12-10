@@ -1,0 +1,6 @@
+import {describe,it,expect} from "vitest";
+import {createFlightDiagnostics,sampleFlight,summarizeFlight,segmentDistance} from "../lib/flightDiagnostics";
+import {createQuadrotorDynamicsState} from "../lib/dronePhysics";
+describe("integrated flight evidence",()=>{
+ it("measures cross-track error and excludes reset steps",()=>{const d=createFlightDiagnostics(),a={x:0,y:0,z:0},b={x:10,y:0,z:0};expect(segmentDistance({x:4,y:3,z:4},a,b)).toBe(5);const state=createQuadrotorDynamicsState({x:1,y:0,z:2});state.simulationTime=.1;state.velocity.x=1;sampleFlight(d,{position:a,velocity:a,simulationTime:0},state,{x:1,y:0,z:0},a,b,false);const e=summarizeFlight(d,0,false);expect(e.routeCrossTrackRmseM).toBeCloseTo(2);expect(e.velocityTargetRmseMps).toBe(0);expect(e.peakSampledAccelerationMps2).toBeCloseTo(10);state.simulationTime=.2;sampleFlight(d,{position:a,velocity:a,simulationTime:.1},state,a,a,b,true);expect(summarizeFlight(d,0,false)).toMatchObject({samples:1,blockedSteps:1,contactVerified:false});});
+});

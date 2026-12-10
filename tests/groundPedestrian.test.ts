@@ -1,0 +1,42 @@
+import {describe,it,expect} from "vitest";
+import {createGroundPedestrian,observeGroundPedestrian,limitForPedestrian,predictGroundPedestrian,pedestrianClearance,pedestrianAt,pedestrianContact,recordPedestrianContact,summarizeGroundPedestrian} from "../lib/groundPedestrian";
+import {createCourtyardSimulation,advanceCourtyardSimulation,SCENE_SCALE} from "../lib/portfolioSlam";
+import {snapshotSimulation} from "../lib/slamWorkerProtocol";
+const pose={x:100,y:300,a:0};
+describe("observation-driven ground pedestrian policy",()=>{
+ it("uses the estimated coordinate frame and refuses occluded observations",()=>{
+  const a=createGroundPedestrian(5),b=createGroundPedestrian(5),c=createGroundPedestrian(5);
+  for(let i=0;i<20;i++){const t=i*.25;observeGroundPedestrian(a,t,pose,pose,SCENE_SCALE,()=>true);observeGroundPedestrian(b,t,pose,{...pose,x:pose.x+10},SCENE_SCALE,()=>true);observeGroundPedestrian(c,t,pose,pose,SCENE_SCALE,()=>false);}
+  expect(a.observations).toBeGreaterThan(0);expect(a.observations).toBe(b.observations);expect(c.observations).toBe(0);
+  expect(b.history[0].x-a.history[0].x).toBeCloseTo(10*SCENE_SCALE,8);
+ });
+ it("reduces unsafe forward motion but does not stop for every observed target",()=>{
+  const s=createGroundPedestrian(7),r={x:100,y:100,a:0},x=r.x*SCENE_SCALE,y=r.y*SCENE_SCALE;
+  s.history=[{t:0,x:x+3,y:y+2},{t:.25,x:x+3,y:y+2},{t:.5,x:x+3,y:y+2}];
+  const cmd={speed:45,turn:0};
+  expect(limitForPedestrian(s,.5,r,0,cmd,.05,SCENE_SCALE,"position")).toEqual(cmd);
+  s.history=[{t:0,x:x+.35,y},{t:.25,x:x+.35,y},{t:.5,x:x+.35,y}];
+  expect(limitForPedestrian(s,.5,r,0,cmd,.05,SCENE_SCALE,"position").speed).toBe(0);
+  expect(s.action).toBe("infeasible");
+ });
+ it("grows a one-observation uncertainty envelope and holds on stale nearby evidence",()=>{
+  const s=createGroundPedestrian(1);s.history=[{t:0,x:1.3,y:3.6}];
+  const f=predictGroundPedestrian(s,0)!;
+  expect(f.radii.at(-1)).toBeGreaterThan(f.radii[0]);
+  expect(predictGroundPedestrian(s,2)).toBeUndefined();
+  expect(limitForPedestrian(s,2,pose,0,{speed:40,turn:0},.1,SCENE_SCALE).speed).toBe(0);
+ });
+ it("records realized contacts without treating a blocked candidate as successful motion",()=>{
+  const p=pedestrianAt(0,SCENE_SCALE),at={x:p.x/SCENE_SCALE,y:p.y/SCENE_SCALE,a:0},s=createGroundPedestrian(1);
+  const clearance=pedestrianClearance(at,at,0,1/60,SCENE_SCALE);
+  expect(pedestrianContact(clearance)).toBe(true);recordPedestrianContact(s,clearance,true);
+  expect(summarizeGroundPedestrian(s)).toMatchObject({blockedTicks:1,conflictTicks:1,minimumSeparationM:0});
+ });
+ it("exposes actual observations and forecast state through the existing worker snapshot",()=>{
+  const sim=createCourtyardSimulation(6107,1.2,true,undefined,undefined,{robust:true,pedestrianPolicy:"uncertainty-cv"});
+  for(let i=0;i<120;i++)advanceCourtyardSimulation(sim,{speed:40,turn:0});
+  expect(sim.pedestrian!.observations).toBeGreaterThan(0);expect(sim.pedestrian!.minimumSeparationM).not.toBeNull();
+  const snapshot=snapshotSimulation(sim,true);expect(snapshot.pedestrian!.observations).toBe(sim.pedestrian!.observations);
+  expect(snapshot.pedestrian!.history).toHaveLength(sim.pedestrian!.history.length);
+ });
+});

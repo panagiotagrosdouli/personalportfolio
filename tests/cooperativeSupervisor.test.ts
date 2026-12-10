@@ -21,6 +21,10 @@ describe("guarded cooperative handoff",()=>{
   expect(cooperativeAuthorization(aerial,0,ground,50,.1).allowed).toBe(false);
   expect(cooperativeAuthorization(aerial,2,{...ground,returnOutcome:"return-stalled"},50,.1).allowed).toBe(false);
   expect(cooperativeAuthorization(aerial,2,ground,5,.1).allowed).toBe(false);
+  expect(cooperativeAuthorization(aerial,2,ground,50,.1).allowed).toBe(false);
+  aerial.exploration={state:"land",reason:"returned-to-launch-hover",observedColumns:30,selectedGoals:1,completedGoals:1,returned:true};
+  aerial.aerialTransfer={schema:"pg-aerial-map/1",registration:{kind:"launch-area-schematic",x:0,z:0,uncertaintyCalibrated:false,assumedMarginM:.3},cellSizeM:.5,cols:22,rows:12,cells:[],unknownCells:264,weakPriorCells:2,excludedPriorCells:0,scope:"test fixture"};
+  expect(cooperativeAuthorization(aerial,3,ground,50,.1).allowed).toBe(false);
   expect(cooperativeAuthorization(aerial,2,ground,50,.1).allowed).toBe(true);
   expect(cooperativeAuthorization(aerial,2,ground,50,.3).allowed).toBe(false);
   expect(cooperativeAuthorization(aerial,2,{...ground,homeErrorUnits:4},50,.1).allowed).toBe(false);
