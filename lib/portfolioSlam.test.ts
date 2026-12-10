@@ -1,5 +1,5 @@
 import {describe,it,expect} from "vitest";
-import {accumulateRegisteredGroundReturn,createCampusEvidence,recordCampusReturn,campusCell,aerialGroundPrior,rebuildScanHistory,simulationDiagnostics,sceneToMap,routeIntersectsFootprint,safeVelocity,occupancyProbability,angleResidual,mapToScene,route,createCourtyardSimulation,advanceCourtyardSimulation,courtyardRouteComplete,SLAM_DT,advancePose,wheelTravel,noisyScan,ray,scan,integrate,match,index,canMove,cameraFrame,scanSupport,scanObservability,NX,NY,SLAM_BEAM_COUNT,CELL,SCENE_SCALE,RANGE} from "./portfolioSlam";
+import {accumulateRegisteredGroundReturn,createCampusEvidence,recordCampusReturn,campusCell,aerialGroundPrior,rebuildScanHistory,simulationDiagnostics,sceneToMap,routeIntersectsFootprint,safeVelocity,occupancyProbability,angleResidual,mapToScene,route,createCourtyardSimulation,advanceCourtyardSimulation,courtyardRouteComplete,SLAM_DT,advancePose,wheelTravel,noisyScan,ray,scan,integrate,match,index,canMove,cameraFrame,scanSupport,scanObservability,NX,NY,SLAM_BEAM_COUNT,CELL,SCENE_SCALE,RANGE,W} from "./portfolioSlam";
 describe("portfolio simulator",()=>{
  it("returns nearest wall intersection",()=>{const b=ray({x:100,y:100,a:Math.PI},0);expect(b.hit).toBe(true);expect(b.r).toBeCloseTo(60);});
  it("updates free space and occupied endpoints",()=>{const map=new Float32Array(NX*NY);integrate(map,{x:100,y:100,a:Math.PI},[{a:0,r:60,hit:true}]);expect(map[index(80,100)]).toBeLessThan(0);expect(map[index(40,100)]).toBeGreaterThan(0);});
@@ -170,4 +170,19 @@ it("retains measured local prior independently of the display voxel cache and us
  expect(Array.from(prior).filter(v=>v!==0)).toHaveLength(1);
  expect(prior[index(105,105)]).toBeCloseTo(-.18);
  const s=createCourtyardSimulation(2026,1.2,true,prior);expect(s.prefixMap[index(105,105)]).toBeCloseTo(-.18);
+});
+
+it("keeps registered cell boundaries stable without rounding distinct returns or accepting outside cells",()=>{
+ for(const registration of [{x:30,z:65},{x:-65,z:-30},{x:0,z:0}]){
+  const prior=new Float32Array(NX*NY);
+  const put=(x:number,y:number)=>{const p=mapToScene(x,y);return accumulateRegisteredGroundReturn(prior,registration.x+p.x,0,registration.z+p.z,registration);};
+  expect(put(105,105)).toBe(true);
+  expect(put(104.999,105)).toBe(true);
+  expect(put(105.001,105)).toBe(false);
+  expect(put(W,105)).toBe(false);
+  expect(put(-.001,105)).toBe(false);
+  expect(prior[index(105,105)]).toBeCloseTo(-.18);
+  expect(prior[index(104.999,105)]).toBeCloseTo(-.18);
+  expect(prior.filter(v=>v!==0)).toHaveLength(2);
+ }
 });

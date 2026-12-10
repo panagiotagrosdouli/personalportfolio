@@ -279,7 +279,12 @@ export function createCampusEvidence():CampusEvidence{
  * A near-ground return is weak evidence, never a traversability guarantee; duplicates do not accumulate. */
 export function accumulateRegisteredGroundReturn(prior:Float32Array,x:number,y:number,z:number,registration:{x:number;z:number}):boolean{
   if(prior.length!==NX*NY||![x,y,z,registration.x,registration.z].every(Number.isFinite)||Math.abs(y)>.18)return false;
-  const p=sceneToMap(x-registration.x,z-registration.z),k=index(p.x,p.y);
+  const p=sceneToMap(x-registration.x,z-registration.z);
+  // Translation from a distant scene origin can put an exact cell boundary
+  // a few floating-point ULPs below its intended coordinate. Snap only
+  // numerical roundoff, not physically distinct sensor measurements.
+  const stable=(v:number)=>{const boundary=Math.round(v/CELL)*CELL;return Math.abs(v-boundary)<=1e-9?boundary:v;};
+  const k=index(stable(p.x),stable(p.y));
   if(k<0||prior[k]!==0)return false;
   prior[k]=-.18;return true;
 }
