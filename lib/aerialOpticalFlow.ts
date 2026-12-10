@@ -10,13 +10,13 @@ const median=(values:number[])=>{const a=[...values].sort((a,b)=>a-b),i=Math.flo
 /** Sparse corner selection and patch correspondence on actual grayscale
  * frames. Pixel rows are bottom-up (WebGL); dx/dy describe image motion.
  * Reject ambiguous matches and inconsistent tracks, not just low texture. */
-export function trackImageTranslation(previous:GrayFrame,current:GrayFrame,predictedX=0,predictedY=0,verifyBackward=false):FlowResult|undefined{
+export function matchImageFeatureCandidates(previous:GrayFrame,current:GrayFrame,predictedX=0,predictedY=0,verifyBackward=false,predict?:(x:number,y:number)=>{x:number;y:number}|undefined):FeatureTrack[]{
  const {width:w,height:h,pixels:p}=previous,q=current.pixels;
- if(!Number.isSafeInteger(w)||!Number.isSafeInteger(h)||w!==current.width||h!==current.height||p.length!==w*h||q.length!==w*h||w<32||h<32)return;
+ if(!Number.isSafeInteger(w)||!Number.isSafeInteger(h)||w!==current.width||h!==current.height||p.length!==w*h||q.length!==w*h||w<32||h<32)return [];
  // A non-finite or out-of-image prediction can otherwise make the search
  // loops nonterminating (Infinity + 1 === Infinity).
- if(!Number.isFinite(predictedX)||!Number.isFinite(predictedY)||Math.abs(predictedX)>w+9||Math.abs(predictedY)>h+9)return;
- const candidates:{x:number;y:number;score:number}[]=[];
+ if(!Number.isFinite(predictedX)||!Number.isFinite(predictedY)||Math.abs(predictedX)>w+9||Math.abs(predictedY)>h+9)return [];
+ const candidates:{x:number;y:number;score:number;px:number;py:number}[]=[];
  for(let y=7;y<h-7;y+=3)for(let x=7;x<w-7;x+=3){
   let xx=0,yy=0,xy=0;
   for(let j=-1;j<=1;j++)for(let i=-1;i<=1;i++){
@@ -24,14 +24,14 @@ export function trackImageTranslation(previous:GrayFrame,current:GrayFrame,predi
    xx+=gx*gx;yy+=gy*gy;xy+=gx*gy;
   }
   const score=.5*(xx+yy-Math.hypot(xx-yy,2*xy));
-  if(score>180)candidates.push({x,y,score});
+  if(score>180){const d=predict?predict(x,y):{x:predictedX,y:predictedY};if(d&&[d.x,d.y].every(Number.isFinite)&&Math.abs(d.x)<=w+9&&Math.abs(d.y)<=h+9&&x+d.x>=-5&&x+d.x<w+5&&y+d.y>=-5&&y+d.y<h+5)candidates.push({x,y,score,px:d.x,py:d.y});}
  }
  candidates.sort((a,b)=>b.score-a.score);
  const features:typeof candidates=[];
- for(const c of candidates){if(features.every(f=>Math.hypot(f.x-c.x,f.y-c.y)>=9))features.push(c);if(features.length>=28)break;}
+ for(const c of candidates){if(features.every(f=>Math.hypot(f.x-c.x,f.y-c.y)>=9))features.push(c);if(features.length>=(predict?48:28))break;}
  const offsets:{x:number;y:number;originX:number;originY:number}[]=[];
  for(const f of features){
-  const px=Math.round(predictedX),py=Math.round(predictedY),radius=9;
+  const px=Math.round(f.px),py=Math.round(f.py),radius=9;
   const cost=(dx:number,dy:number)=>{
    const x=f.x+dx,y=f.y+dy;if(x<3||x>=w-3||y<3||y>=h-3)return Infinity;
    let sum=0,mean=0;
@@ -62,12 +62,20 @@ export function trackImageTranslation(previous:GrayFrame,current:GrayFrame,predi
   }
   offsets.push({x:bx+sub(cost(bx-1,by),cost(bx+1,by)),y:by+sub(cost(bx,by-1),cost(bx,by+1)),originX:f.x,originY:f.y});
  }
+ return offsets.map(o=>({x:o.originX,y:o.originY,dx:o.x,dy:o.y}));
+}
+export function summarizeFeatureTracks(features:FeatureTrack[]):FlowResult|undefined{
+ if(features.length<5)return;
+ const dx=median(features.map(o=>o.dx)),dy=median(features.map(o=>o.dy));
+ return {dx,dy,tracks:features.length,spread:Math.sqrt(features.reduce((a,o)=>a+(o.dx-dx)**2+(o.dy-dy)**2,0)/features.length),features};
+}
+export function trackImageTranslation(previous:GrayFrame,current:GrayFrame,predictedX=0,predictedY=0,verifyBackward=false):FlowResult|undefined{
+ const offsets=matchImageFeatureCandidates(previous,current,predictedX,predictedY,verifyBackward);
  if(offsets.length<5)return;
- const mx=median(offsets.map(o=>o.x)),my=median(offsets.map(o=>o.y));
- const inliers=offsets.filter(o=>Math.hypot(o.x-mx,o.y-my)<1.5);
+ const mx=median(offsets.map(o=>o.dx)),my=median(offsets.map(o=>o.dy));
+ const inliers=offsets.filter(o=>Math.hypot(o.dx-mx,o.dy-my)<1.5);
  if(inliers.length<5||inliers.length<.6*offsets.length)return;
- const dx=median(inliers.map(o=>o.x)),dy=median(inliers.map(o=>o.y));
- return {dx,dy,tracks:inliers.length,spread:Math.sqrt(inliers.reduce((a,o)=>a+(o.x-dx)**2+(o.y-dy)**2,0)/inliers.length),features:inliers.map(o=>({x:o.originX,y:o.originY,dx:o.x,dy:o.y}))};
+ return summarizeFeatureTracks(inliers);
 }
 /** Metric horizontal velocity for a level, north-aligned downward camera
  * over a locally planar surface. Height must come from the navigation estimate. */
