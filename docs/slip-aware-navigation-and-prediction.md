@@ -1,4 +1,4 @@
-# Phase III — research validation, not release acceptance
+# Slip-aware navigation and prediction experiments
 
 Baseline: merged PR #196, commit c019ba15ca65b4e4450411fe7b19689178629db7. The baseline CI quality job passed; its browser job failed during automatic-to-lightweight introduction replacement, and deployment was skipped. The browser audit now locates the actual visible fallback dismissal control without removing the cleanup assertions.
 
@@ -25,4 +25,4 @@ Targeted simulated range scanning refreshes landing footprint cells; stale obser
 
 ## Release blockers
 
-Final CI, independent visual inspection, physical GPU timings, full cooperative mission, calibration of covariance, relocalization from incorrect initial pose, nontrivial prediction-aware navigation and actual person detection are not verified. Do not merge or deploy before approval and verified gates. No new professor-level score is asserted.
+Final CI, independent visual inspection, physical GPU timings, full cooperative mission, calibration of covariance, relocalization from incorrect initial pose, nontrivial prediction-aware navigation and actual person detection are not verified. Do not merge or deploy before approval and verified gates. No new overall evaluation score is asserted.

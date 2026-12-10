@@ -1,4 +1,4 @@
-# Phase II — research verification and visitor safety
+# Simulation safety and SLAM validation
 
 Scope: follow-up to draft PR #196 and the owner's Portfolio_Audit.md (baseline f32ed5b). No merge or deployment. This report documents source changes, **not** release acceptance.
 
