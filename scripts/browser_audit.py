@@ -982,7 +982,7 @@ def main() -> int:
             try:
                 preview_page.goto(origin + "/?view=portfolio", wait_until="domcontentloaded", timeout=25000)
                 preview_page.wait_for_function("() => document.documentElement.dataset.cinematicIntroReady === 'true'", timeout=15000)
-                 # Full numerical mission remains a mandatory independent test without the first-visit time budget.
+                # Full numerical mission remains a mandatory independent test without the first-visit time budget.
                 preview_page.locator("#world-replay").click(timeout=20000)
                 sensor_panel = preview_page.get_by_role("complementary", name="Live simulated aerial sensors")
                 sensor_panel.wait_for(state="visible", timeout=25000)
@@ -1053,6 +1053,30 @@ def main() -> int:
                     failures.append(f"portfolio [{name}] interaction exception: {exc}")
                 finally:
                     page.close()
+
+            # Accelerate only the onboarding deadline for a focused lifecycle regression.
+            # The full mission and its physics are tested independently above.
+            budget_page = browser.new_page(viewport={"width":1280,"height":800}, reduced_motion="no-preference")
+            budget_page.add_init_script("""(() => {
+              const timeout=window.setTimeout.bind(window);
+              window.setTimeout=(fn,ms,...args)=>timeout(fn,ms===60000?1000:ms,...args);
+            })();""")
+            try:
+                budget_page.goto(origin + "/",wait_until="domcontentloaded",timeout=25000)
+                budget_page.wait_for_function("() => document.documentElement.dataset.previewBudgetOutcome === 'partial-time-budget'",timeout=25000)
+                budget_page.get_by_role("dialog",name="A journey through robotics").wait_for(state="visible",timeout=10000)
+                if budget_page.locator(".pg-campus-render,.pg-campus-flight,.pg-intro-overlay").count():
+                    failures.append("preview deadline: renderer not removed")
+                if budget_page.locator("html[data-welcome-handoff=greeting-complete]").count():
+                    failures.append("preview deadline: interrupted mission reported as completed")
+                budget_page.get_by_role("button",name="Continue to portfolio").click()
+                budget_page.get_by_role("heading",name="Panagiota Grosdouli",exact=True).wait_for(state="visible")
+                if budget_page.locator("#main-content").evaluate("el=>el.inert"):
+                    failures.append("preview deadline: portfolio remained inert")
+            except Exception as exc:
+                failures.append(f"preview deadline: {exc}")
+            finally:
+                budget_page.close()
 
             # A fresh visitor may explicitly bypass autoplay, e.g. from a CV link.
             direct = browser.new_page(viewport={"width":1280,"height":800}, reduced_motion="no-preference")

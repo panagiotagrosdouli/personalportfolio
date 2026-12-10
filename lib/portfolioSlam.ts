@@ -1,7 +1,7 @@
 import type {LandingAssessment} from "./landingAssessment";
 import {detectRevisit,relativeError,relativePose,optimizePoseGraph,applyGraphCorrection,type Keyframe,type ScanGraphConstraint} from "./slamGraph";
 import {refinePointToLine} from "./slamRegistration";
-import {createPoseFilter,simulateGyro,predictPose,updatePose,uncertaintyEllipse} from "./slamFusion";
+import {createPoseFilter,simulateGyro,predictPose,updatePose,uncertaintyEllipse,normalizedSquaredError} from "./slamFusion";
 import {resolveWheelContact,DEFAULT_FRICTION,GROUND_TRACK} from "./groundMechanics";
 // Educational 2-D lidar SLAM: noisy odometry, scan-to-map matching and log-odds occupancy mapping.
 export type Pose={x:number;y:number;a:number};
@@ -336,7 +336,7 @@ export function createCourtyardSimulation(seed=2026,rangeSigma=1.2,enableLoopClo
   integrate(map,truth,beams); // known initial pose, not subsequent ground truth
   return {truth,estimate:{...truth},odometry:{...truth},biasedOdometry:{...truth},rawOdometry:{...truth},truthTrail:[{...truth}] as Pose[],rawTrail:[{...truth}] as Pose[],rawSquaredError:0,
     scanPose:{...truth},map,beams,random,rangeSigma,enableLoopClosure,prefixMap,filter,encoder,drive,graphConstraints:[] as ScanGraphConstraint[],scanHistory:[{pose:{...truth},beams,scan:0}] as Keyframe[],keyframes:[{pose:{...truth},beams,scan:0}] as Keyframe[],loopClosures:0,lastLoopScan:-60,rpeSquared:0,rpeAngleSquared:0,rpeSamples:0,trail:[{...truth}] as Pose[],
-    waypoint:1,scans:0,steps:0,time:0,truthTravelMeters:0,onlineEstimateTravelMeters:0,squaredError:0,baselineSquaredError:0,headingSquaredError:0,linearVelocity:0,
+    waypoint:1,scans:0,steps:0,time:0,truthTravelMeters:0,onlineEstimateTravelMeters:0,squaredError:0,baselineSquaredError:0,headingSquaredError:0,nisSum:0,nisSamples:0,neesSum:0,neesSamples:0,linearVelocity:0,
     angularVelocity:0,leftWheel:0,rightWheel:0,blockedSteps:0,limited:false,
     scanSupport:0,scanHits:0,observability:0,stalledTicks:0,recoveryTicks:0,recoveryAttempts:0,recoveryTurn:1};
 }
@@ -391,6 +391,9 @@ export function advanceCourtyardSimulation(sim:CourtyardSimulation,command?:Driv
   const matched=match(sim.map,sim.odometry,sim.beams,sim.scanHistory.at(-1));
   const measured=scanSupport(sim.map,matched,sim.beams);
   sim.estimate=updatePose(sim.filter,sim.odometry,matched,measured.support,scanObservability(sim.map,matched,sim.beams));
+  // Consistency diagnostics before the retrospective graph correction; truth is evaluation-only.
+  const nis=sim.filter.lastInnovationNis,nees=normalizedSquaredError([sim.estimate.x-sim.truth.x,sim.estimate.y-sim.truth.y,angleResidual(sim.estimate.a,sim.truth.a)],sim.filter.covariance);
+  if(nis!==undefined){sim.nisSum+=nis;sim.nisSamples++;}if(nees!==undefined){sim.neesSum+=nees;sim.neesSamples++;}
   sim.odometry={...sim.estimate};
   const diagnostic=scanSupport(sim.map,sim.estimate,sim.beams);
   sim.scanSupport=diagnostic.support;sim.scanHits=diagnostic.hits;

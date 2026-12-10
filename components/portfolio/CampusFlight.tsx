@@ -2133,9 +2133,9 @@ export function CampusFlight({
           renderer.setRenderTarget(flowTarget);renderer.setScissorTest(false);renderer.autoClear=true;renderer.render(scene,flowCamera);
           renderer.readRenderTargetPixels(flowTarget,0,0,flowWidth,flowHeight,flowPixels);
           const sensorContext=sensorCamera.current?.getContext("2d");if(sensorContext){copySensorImage(sensorContext,flowPixels,flowWidth,flowHeight);if(sensorState.current)sensorState.current.textContent=reducedResolution?"Downward camera · sampled":"Simulated downward camera · live";}
-          const current={frame:grayscaleRGBA(flowPixels,flowWidth,flowHeight),time:lastFlowTime,height:aerialEstimate.position.y};
+          const current=reducedResolution?undefined:{frame:grayscaleRGBA(flowPixels,flowWidth,flowHeight),time:lastFlowTime,height:aerialEstimate.position.y};
           flowTracks=0;
-          if(previousFlow&&!reducedResolution){
+          if(previousFlow&&current){
             const elapsed=current.time-previousFlow.time,height=(current.height+previousFlow.height)/2;
             if(elapsed>=.2&&elapsed<=.65&&Math.abs(current.height-previousFlow.height)<.045*height&&Math.abs(aerialEstimate.velocity.y)<.45){
               const predictedX=-aerialEstimate.velocity.x*elapsed*flowFocal/height,predictedY=aerialEstimate.velocity.z*elapsed*flowFocal/height;
@@ -2147,7 +2147,7 @@ export function CampusFlight({
               }
             }
           }
-          previousFlow=reducedResolution?undefined:current;
+          previousFlow=current;
           if(!depthFailed&&lastFlowTime-lastDepthFrame>=(reducedResolution?4:2)){
             lastDepthFrame=lastFlowTime;
             try{
@@ -2162,7 +2162,8 @@ export function CampusFlight({
           }
           // Independent body-fixed front optics, sharing the bounded render target.
           // It never feeds the downward optical-flow estimator.
-          if(!forwardFailed&&lastFlowTime-lastForwardFrame>=(reducedResolution?3:1)){
+          // On constrained GPUs, stagger the independent forward and dense-depth readbacks.
+           if(!forwardFailed&&lastFlowTime-lastForwardFrame>=(reducedResolution?3:1)&&(!reducedResolution||lastDepthFrame!==lastFlowTime)){
             lastForwardFrame=lastFlowTime;
             try{
               forwardOffset.set(0,.35,-.18).applyQuaternion(drone.quaternion);
