@@ -5,6 +5,7 @@ import {flightNarrative} from "@/data/flightNarrative";
 import {createJournal,recordStage,closeJournal,MISSION_STAGE_EVENT,type MissionJournal,type StageEvidence} from "@/lib/missionJournal";
 import {MissionJournalPanel} from "./MissionJournalPanel";
 import {AUTO_PREVIEW_BUDGET_MS} from "@/lib/experienceTiming";
+import {schedulePreviewAfterPaint} from "@/lib/previewStartup";
 const RobotIntro=lazy(()=>import("./RobotIntro").then(m=>({default:m.RobotIntro})));
 import {HUMANOID_ROUTE_RESULT,routeExecutionAccepted,type CooperativeEvidence} from "@/lib/cooperativeSupervisor";
 import type {MissionResult} from "@/lib/missionResult";
@@ -79,9 +80,7 @@ export function ExperienceController({autoStart=false}:{autoStart?:boolean}){
  // Explicit mode launches bypass this gate. A skipped intro cancels all work.
  useEffect(()=>{
   if(!request||!automatic.current)return;
-  let second=0,timer=0;
-  const first=requestAnimationFrame(()=>{second=requestAnimationFrame(()=>{timer=window.setTimeout(()=>{if(automatic.current&&journal.current)setMountReady(true);},450);});});
-  return()=>{cancelAnimationFrame(first);cancelAnimationFrame(second);window.clearTimeout(timer);};
+  return schedulePreviewAfterPaint({requestFrame:callback=>requestAnimationFrame(callback),cancelFrame:handle=>cancelAnimationFrame(handle),setTimer:(callback,delay)=>window.setTimeout(callback,delay),clearTimer:handle=>window.clearTimeout(handle)},()=>{if(automatic.current&&journal.current)setMountReady(true);});
  },[request]);
  useEffect(()=>{
   if(!request)return;
