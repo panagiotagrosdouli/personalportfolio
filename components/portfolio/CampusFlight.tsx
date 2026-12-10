@@ -2152,7 +2152,10 @@ export function CampusFlight({
       if(introMode.current&&modelReady&&aerialEstimate&&motionAllowed&&!landed&&!flowFailed&&!referenceDialog.current?.open&&aerialEstimate.position.y>2.2&&flightBody.simulationTime-lastFlowTime>=(reducedResolution?1.5:acceleratedPreview?.5:.25)&&(!acceleratedPreview||now-lastSensorWall>=250)){
         lastSensorWall=now;
         const sensorStart=performance.now();
-         lastFlowTime=flightBody.simulationTime;
+        lastFlowTime=flightBody.simulationTime;
+        const depthDue=!depthFailed&&lastFlowTime-lastDepthFrame>=(reducedResolution?4:2);
+        const forwardDue=!forwardFailed&&lastFlowTime-lastForwardFrame>=(reducedResolution?3:1);
+        const captureDownRgb=!acceleratedPreview||(!depthDue&&!forwardDue);
         const oldTarget=renderer.getRenderTarget(),oldShadow=renderer.shadowMap.needsUpdate,oldAutoClear=renderer.autoClear;
         const oldViewport=renderer.getViewport(new THREE.Vector4()),oldScissor=renderer.getScissor(new THREE.Vector4()),oldScissorTest=renderer.getScissorTest();
         const droneVisible=drone.visible,cloudVisible=pointCloud.visible,beamVisible=beams.visible,surfaceVisible=surfaceMesh.visible;
@@ -2160,25 +2163,28 @@ export function CampusFlight({
           drone.visible=false;pointCloud.visible=false;beams.visible=false;surfaceMesh.visible=false;
           flowCamera.position.copy(drone.position);flowCamera.lookAt(drone.position.x,drone.position.y-1,drone.position.z);
           renderer.shadowMap.needsUpdate=false;
-          renderer.setRenderTarget(flowTarget);renderer.setScissorTest(false);renderer.autoClear=true;renderer.render(scene,flowCamera);
-          renderer.readRenderTargetPixels(flowTarget,0,0,flowWidth,flowHeight,flowPixels);
-          const sensorContext=sensorCamera.current?.getContext("2d");if(sensorContext){copySensorImage(sensorContext,flowPixels,flowWidth,flowHeight);if(sensorState.current)sensorState.current.textContent=reducedResolution?"Downward camera · sampled":"Simulated downward camera · live";}
-          const current=reducedResolution||acceleratedPreview?undefined:{frame:grayscaleRGBA(flowPixels,flowWidth,flowHeight),time:lastFlowTime,height:aerialEstimate.position.y};
-          flowTracks=0;
-          if(previousFlow&&current){
-            const elapsed=current.time-previousFlow.time,height=(current.height+previousFlow.height)/2;
-            if(elapsed>=.2&&elapsed<=.65&&Math.abs(current.height-previousFlow.height)<.045*height&&Math.abs(aerialEstimate.velocity.y)<.45){
-              const predictedX=-aerialEstimate.velocity.x*elapsed*flowFocal/height,predictedY=aerialEstimate.velocity.z*elapsed*flowFocal/height;
-              const flow=trackImageTranslation(previousFlow.frame,current.frame,predictedX,predictedY);
-              if(flow){
-                flowTracks=flow.tracks;
-                const observation=flowVelocity(flow,height,flowFocal,elapsed);
-                if(observation)updateAerialVisualVelocity(aerialEstimate,observation,Math.max(.16,(height/(flowFocal*elapsed))**2*(1+flow.spread**2)));
+          renderer.setRenderTarget(flowTarget);renderer.setScissorTest(false);renderer.autoClear=true;
+          if(captureDownRgb){
+            renderer.render(scene,flowCamera);
+            renderer.readRenderTargetPixels(flowTarget,0,0,flowWidth,flowHeight,flowPixels);
+            const sensorContext=sensorCamera.current?.getContext("2d");if(sensorContext){copySensorImage(sensorContext,flowPixels,flowWidth,flowHeight);if(sensorState.current)sensorState.current.textContent=reducedResolution?"Downward camera · sampled":"Simulated downward camera · live";}
+            const current=reducedResolution||acceleratedPreview?undefined:{frame:grayscaleRGBA(flowPixels,flowWidth,flowHeight),time:lastFlowTime,height:aerialEstimate.position.y};
+            flowTracks=0;
+            if(previousFlow&&current){
+              const elapsed=current.time-previousFlow.time,height=(current.height+previousFlow.height)/2;
+              if(elapsed>=.2&&elapsed<=.65&&Math.abs(current.height-previousFlow.height)<.045*height&&Math.abs(aerialEstimate.velocity.y)<.45){
+                const predictedX=-aerialEstimate.velocity.x*elapsed*flowFocal/height,predictedY=aerialEstimate.velocity.z*elapsed*flowFocal/height;
+                const flow=trackImageTranslation(previousFlow.frame,current.frame,predictedX,predictedY);
+                if(flow){
+                  flowTracks=flow.tracks;
+                  const observation=flowVelocity(flow,height,flowFocal,elapsed);
+                  if(observation)updateAerialVisualVelocity(aerialEstimate,observation,Math.max(.16,(height/(flowFocal*elapsed))**2*(1+flow.spread**2)));
+                }
               }
             }
+            previousFlow=current;
           }
-          previousFlow=current;
-          if(!depthFailed&&lastFlowTime-lastDepthFrame>=(reducedResolution?4:2)){
+          if(depthDue){
             lastDepthFrame=lastFlowTime;
             try{
               renderLinearDepth(renderer,scene,flowCamera,flowTarget,depthMaterial,depthPacked,depthPixels);
@@ -2193,7 +2199,7 @@ export function CampusFlight({
           // Independent body-fixed front optics, sharing the bounded render target.
           // It never feeds the downward optical-flow estimator.
           // On constrained GPUs, stagger the independent forward and dense-depth readbacks.
-           if(!forwardFailed&&lastFlowTime-lastForwardFrame>=(reducedResolution?3:1)&&(!reducedResolution||lastDepthFrame!==lastFlowTime)){
+          if(forwardDue&&(!(reducedResolution||acceleratedPreview)||!depthDue)){
             lastForwardFrame=lastFlowTime;
             try{
               forwardOffset.set(0,.35,-.18).applyQuaternion(drone.quaternion);
