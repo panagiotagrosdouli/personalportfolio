@@ -35,17 +35,17 @@ export function SiteNav({ theme }: { theme?: "light" | "dark" }) {
   void theme;
   const [open, setOpen] = useState(false);
   const menuButton=useRef<HTMLButtonElement>(null);
-  const pathname = usePathname();
-  const isActive=(href:string)=>pathname===href||Boolean(pathname?.startsWith(href+"/"));
+  const pathname = (usePathname()??"/").replace(/\/+$/,"")||"/";
+  const isActive=(href:string)=>pathname===href||(href!=="/"&&pathname.startsWith(href+"/"));
   return <header className="folio-nav-wrap" onKeyDown={event=>{if(open&&event.key==="Escape"){event.preventDefault();setOpen(false);menuButton.current?.focus();}}}>
     <nav aria-label="Main navigation" className="folio-nav">
       <Link prefetch={false} href="/" aria-label={`${publicProfile.name} — Home`} className="folio-brand"><span className="pg-mark"><svg viewBox="0 0 32 32" fill="none" aria-hidden="true"><rect x="1" y="1" width="30" height="30" rx="8" stroke="currentColor" strokeOpacity=".35"/><path d="M7 23V9h5a4 4 0 0 1 0 8H7M25 10a7 7 0 1 0 0 12v-6h-5" stroke="currentColor" strokeWidth="1.65" strokeLinecap="round" strokeLinejoin="round"/><circle cx="26" cy="6" r="1.4" fill="currentColor"/></svg></span><span className="folio-brand-name">{publicProfile.name.toUpperCase()}</span></Link>
       <div className="folio-nav-links">{links.map(link => <Link prefetch={false} key={link.href} href={link.href} aria-current={isActive(link.href) ? (pathname===link.href?"page":"location") : undefined} className={isActive(link.href) ? "active" : ""}>{link.label}</Link>)}</div>
-      <Link prefetch={false} className="folio-nav-contact" href="/contact">Contact <span aria-hidden="true">↗</span></Link>
+      <Link prefetch={false} className="folio-nav-contact" href="/contact" aria-current={pathname==="/contact"?"page":undefined}>Contact <span aria-hidden="true">↗</span></Link>
       <PortfolioTools />
       <ThemeToggle />
-      <button type="button" ref={menuButton} className="folio-nav-menu" aria-expanded={open} aria-controls={open?"mobile-nav":undefined} onClick={() => setOpen(!open)}>{open ? "Close" : "Menu"}</button>
+      <button type="button" ref={menuButton} className="folio-nav-menu" aria-expanded={open} aria-controls="mobile-nav" onClick={() => setOpen(!open)}>{open ? "Close" : "Menu"}</button>
     </nav>
-    {open ? <nav aria-label="Mobile navigation" id="mobile-nav" className="folio-mobile-nav">{links.map(link => <Link prefetch={false} key={link.href} href={link.href} aria-current={isActive(link.href) ? (pathname===link.href?"page":"location") : undefined} onClick={() => setOpen(false)}>{link.label}<span aria-hidden="true">↗</span></Link>)}<Link prefetch={false} href="/contact" onClick={() => setOpen(false)}>Contact<span aria-hidden="true">↗</span></Link></nav> : null}
+    <nav aria-label="Mobile navigation" id="mobile-nav" className="folio-mobile-nav" hidden={!open} style={open?undefined:{display:"none"}}>{links.map(link => <Link prefetch={false} key={link.href} href={link.href} aria-current={isActive(link.href) ? (pathname===link.href?"page":"location") : undefined} onClick={() => setOpen(false)}>{link.label}<span aria-hidden="true">↗</span></Link>)}<Link prefetch={false} href="/contact" aria-current={pathname==="/contact"?"page":undefined} onClick={() => setOpen(false)}>Contact<span aria-hidden="true">↗</span></Link></nav>
   </header>;
 }
