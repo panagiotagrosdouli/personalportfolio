@@ -951,3 +951,8 @@ body:has(.pg-intro-overlay) .pg-skip-link{visibility:hidden}
 .pg-finale-map figcaption span{display:block;color:#b8c9cd;margin-top:3px}
 .clean-portfolio.pg-signature-home .pg-hero-copy #world-replay{background:var(--mode-button);color:var(--mode-button-ink);border-color:var(--mode-button)}
 @media(max-width:680px){.pg-research-context{grid-template-columns:1fr}.pg-metric-definitions{grid-template-columns:1fr;gap:8px}.pg-finale-map figcaption span{font-size:8px}}
+
+/* A short first-person research statement, with the factual record immediately below. */
+.pg-personal-thesis{max-width:38ch;color:var(--ink);font-size:clamp(17px,2.1vw,23px);font-weight:550;line-height:1.45;letter-spacing:-.018em;margin:12px 0 8px}
+.pg-finale-caption .pg-finale-vision{font-size:12px;font-weight:550;line-height:1.4;color:#edf2f2;margin:3px 0}
+@media(max-width:600px){.pg-personal-thesis{font-size:18px}.pg-finale-caption .pg-finale-vision{font-size:10px}}
