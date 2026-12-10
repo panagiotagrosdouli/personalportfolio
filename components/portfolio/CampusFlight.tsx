@@ -41,6 +41,8 @@ import {ObservedAerialExploration,type ExplorationDecision} from "@/lib/observed
 import {RegisteredAerialMap} from "@/lib/registeredAerialMap";
 import {createAerialVoxelMap,insertVoxelReturn,buildObservedSurface} from "@/lib/aerialVoxelMap";
 import {grayscaleRGBA,flowVelocity,previewCameraChannel,predictedImageShift,type GrayFrame,type FlowResult} from "@/lib/aerialOpticalFlow";
+import {DOWNWARD_SENSOR_VERTICAL_FOV_DEG,focalPixelsFromVerticalFov} from "@/lib/aerialCameraGeometry";
+import {isCurrentVisionReply} from "@/lib/visionReplyGate";
 import type {AerialVisionRequest,AerialVisionResponse} from "@/lib/aerialVision.worker";
 import {createRobotMicrotexture} from "@/lib/robotMicrotexture";
 import {createRotorAudio,type RotorAudio} from "@/lib/rotorAudio";
@@ -1490,8 +1492,9 @@ export function CampusFlight({
     let lastSurfaceScan=-Infinity,lastSurfaceEvictions=-1;
     // Downward gimbal camera: simulated optics, north-aligned and stabilized.
     // An actual rendered image is the only input to feature correspondence.
-    const flowWidth=128,flowHeight=96,flowFocal=flowHeight/(2*Math.tan(40*Math.PI/180));
-    const flowCamera=new THREE.PerspectiveCamera(80,flowWidth/flowHeight,.12,80);
+    const flowWidth=128,flowHeight=96;
+    const flowCamera=new THREE.PerspectiveCamera(DOWNWARD_SENSOR_VERTICAL_FOV_DEG,flowWidth/flowHeight,.12,80);
+    const flowFocal=focalPixelsFromVerticalFov(flowHeight,flowCamera.fov);
     const forwardCamera=new THREE.PerspectiveCamera(68,flowWidth/flowHeight,.12,80),forwardOffset=new THREE.Vector3();
     let lastForwardFrame=-Infinity,forwardFailed=false,lastSensorWall=-Infinity,previewReadPending=false;
     let previewRgbSinceAux=0,lastPreviewAux:"depth"|"forward"="forward";
@@ -1532,7 +1535,7 @@ export function CampusFlight({
       if(sensorState.current)sensorState.current.textContent=`Downward RGB · t=${time.toFixed(1)} s${trackingEligible?"":" · near ground"}`;
       if(visionLastTime===-Infinity){showRawVision();if(flowEvidenceLabel.current)flowEvidenceLabel.current.textContent=!trackingEligible?"Live RGB · tracking requires altitude":visionUnavailable?"Live RGB · tracking unavailable":"Live RGB · awaiting consistent tracks";}
     };
-    const clearVision=()=>{previousFlow=undefined;visionPending=undefined;flowTracks=0;visionLastTime=-Infinity;visionAccepted=false;showRawVision();if(flowEvidenceLabel.current)flowEvidenceLabel.current.textContent=lastDownwardRgb?(visionUnavailable?"Last RGB · tracking unavailable":"Last RGB · no active tracks"):"Awaiting first camera frame";};
+    const clearVision=()=>{visionSequence++;previousFlow=undefined;visionPending=undefined;visionBusy=false;flowTracks=0;visionLastTime=-Infinity;visionAccepted=false;showRawVision();if(flowEvidenceLabel.current)flowEvidenceLabel.current.textContent=lastDownwardRgb?(visionUnavailable?"Last RGB · tracking unavailable":"Last RGB · no active tracks"):"Awaiting first camera frame";};
     const drawVision=(frame:GrayFrame,rgb:Uint8Array,time:number,flow:FlowResult|undefined)=>{
       const ctx=flowEvidenceCanvas.current?.getContext("2d");if(!ctx)return;
       copySensorImage(ctx,rgb,frame.width,frame.height);
@@ -1643,9 +1646,10 @@ export function CampusFlight({
     try{
       if(introMode.current){visionWorker=new Worker(new URL("../../lib/aerialVision.worker.ts",import.meta.url));
        visionWorker.onmessage=(event:MessageEvent<AerialVisionResponse>)=>{
-        visionBusy=false;const result=event.data,pending=visionPending;
-        if(!result.failed&&!disposed){visionPairs++;if(result.flow)visionMatchedPairs++;element.dataset.visualPairsProcessed=String(visionPairs);element.dataset.visualMatchedPairs=String(visionMatchedPairs);}
-        if(!pending||result.id!==pending.id||disposed)return;visionPending=undefined;
+        const result=event.data,pending=visionPending;
+        if(!isCurrentVisionReply(pending,result.id)||disposed)return;
+        visionBusy=false;visionPending=undefined;
+        if(!result.failed){visionPairs++;if(result.flow)visionMatchedPairs++;element.dataset.visualPairsProcessed=String(visionPairs);element.dataset.visualMatchedPairs=String(visionMatchedPairs);}
         if(result.failed){visionUnavailable=true;visionWorker?.terminate();visionWorker=undefined;clearVision();return;}
         const age=flightBody.simulationTime-pending.time;if(!Number.isFinite(age)||age<0||landed||!aerialEstimate||!aerialHistory||document.hidden||referenceDialog.current?.open)return;
         if(age>1.2){if(result.flow){visionLate++;element.dataset.visualLate=String(visionLate);}return;}

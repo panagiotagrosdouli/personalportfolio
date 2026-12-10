@@ -31,6 +31,7 @@ export function ExperienceController({autoStart=false}:{autoStart?:boolean}){
  const automatic=useRef(false);
  const [result,setResult]=useState<MissionResult|null>(null);
  const opener=useRef<HTMLElement|null>(null);
+ const restoreFocusFrame=useRef<number|null>(null);
  const journal=useRef<MissionJournal|null>(null),sequence=useRef(0);
  const [journals,setJournals]=useState<MissionJournal[]>([]);
  const planned=useRef<CooperativeEvidence|undefined>(undefined);
@@ -38,7 +39,7 @@ export function ExperienceController({autoStart=false}:{autoStart?:boolean}){
  const append=useCallback((e:StageEvidence)=>{if(journal.current)journal.current=recordStage(journal.current,e,new Date().toISOString());},[]);
  const archive=useCallback((reason:string)=>{if(!journal.current)return;const finished=closeJournal(journal.current,reason,new Date().toISOString());journal.current=null;setJournals(old=>[...old.slice(-7),finished]);},[]);
  useEffect(()=>{
-  const open=(mode:Mode)=>{if(journal.current)return;begin(mode);planned.current=undefined;setResult(null);if(!opener.current&&document.activeElement instanceof HTMLElement)opener.current=document.activeElement;setMountReady(!automatic.current);setRequest(current=>current??mode);};
+  const open=(mode:Mode)=>{if(journal.current)return;if(restoreFocusFrame.current!==null){cancelAnimationFrame(restoreFocusFrame.current);restoreFocusFrame.current=null;}begin(mode);planned.current=undefined;setResult(null);if(!opener.current&&document.activeElement instanceof HTMLElement)opener.current=document.activeElement;setMountReady(!automatic.current);setRequest(current=>current??mode);};
   const flight=()=>open("flight");
   const slam=()=>open("slam");
   const research=()=>open("research");
@@ -56,7 +57,7 @@ export function ExperienceController({autoStart=false}:{autoStart?:boolean}){
   window.addEventListener("pg-replay-intro",flight);
   window.addEventListener("pg-open-slam",slam);
   window.addEventListener("pg-research-simulation",research);
-  const close=(event:Event)=>{const reason=(event as CustomEvent<{reason?:string}>).detail?.reason??"skip";archive(reason);automatic.current=false;setMountReady(false);setBudgetFallback(null);setRequest(null);const target=opener.current;opener.current=null;requestAnimationFrame(()=>{if(target&&target!==document.body&&target.isConnected)target.focus({preventScroll:true});else document.getElementById("main-content")?.focus({preventScroll:true});});};
+  const close=(event:Event)=>{const reason=(event as CustomEvent<{reason?:string}>).detail?.reason??"skip";archive(reason);automatic.current=false;setMountReady(false);setBudgetFallback(null);setRequest(null);const target=opener.current;opener.current=null;if(restoreFocusFrame.current!==null)cancelAnimationFrame(restoreFocusFrame.current);restoreFocusFrame.current=requestAnimationFrame(()=>{restoreFocusFrame.current=null;if(target&&target!==document.body&&target.isConnected)target.focus({preventScroll:true});else document.getElementById("main-content")?.focus({preventScroll:true});});};
   window.addEventListener("pg-experience-closed",close);
   const frame=requestAnimationFrame(()=>{
    if(autoStart&&claimAutomaticPreview()){document.documentElement.dataset.cinematicAutoStarted="true";automatic.current=true;delete document.documentElement.dataset.previewBudgetOutcome;flight();}
@@ -64,6 +65,7 @@ export function ExperienceController({autoStart=false}:{autoStart?:boolean}){
   });
   return()=>{
    cancelAnimationFrame(frame);
+   if(restoreFocusFrame.current!==null){cancelAnimationFrame(restoreFocusFrame.current);restoreFocusFrame.current=null;}
    window.removeEventListener("pg-launch-world",flight);
    window.removeEventListener("pg-replay-intro",flight);
    window.removeEventListener("pg-open-slam",slam);
