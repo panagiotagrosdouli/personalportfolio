@@ -1026,7 +1026,7 @@ def main() -> int:
 
             # Both desktop and mobile launch first, then release all simulation resources on skip.
             for name, width in (("desktop", 1440), ("mobile", 390)):
-                page = browser.new_page(viewport={"width": width, "height": 860}, reduced_motion="no-preference")
+                page = browser.new_page(viewport={"width": width, "height": 860}, device_scale_factor=2 if name=="mobile" else 1, reduced_motion="no-preference")
                 page_errors = []
                 page.on("pageerror", lambda exc: page_errors.append(str(exc)))
                 try:
@@ -1036,6 +1036,19 @@ def main() -> int:
                         failures.append(f"{name} first visit: automatic simulation missing")
                     page.locator(".pg-campus-flight .pg-flight-skip").wait_for(state="visible",timeout=25000)
                     page.wait_for_function("() => document.querySelector('.pg-campus-render')?.dataset.simulationTimeScale === '3'", timeout=25000)
+                    page.wait_for_function("() => document.querySelector('.pg-campus-render')?.dataset.frameMs !== undefined", timeout=25000)
+                    clarity=page.locator(".pg-campus-render canvas").first.evaluate("""canvas => {
+                      const host=canvas.closest('.pg-campus-render'), rect=canvas.getBoundingClientRect();
+                      const layers=[];
+                      for(let el=canvas;el;el=el.parentElement){const s=getComputedStyle(el);layers.push({filter:s.filter,backdropFilter:s.backdropFilter});}
+                      return {width:canvas.width,height:canvas.height,cssWidth:rect.width,cssHeight:rect.height,ratio:Number(host.dataset.rasterRatio),dpr:devicePixelRatio,clarity:host.dataset.campusClarity,effects:host.dataset.cinematicEffects,layers};
+                    }""")
+                    (TARGET / f"campus-raster-{name}.json").write_text(json.dumps(clarity,indent=2))
+                    floor=min(1.5,max(1,clarity["dpr"]))
+                    if clarity["width"]+1 < clarity["cssWidth"]*floor or clarity["height"]+1 < clarity["cssHeight"]*floor or clarity["ratio"]+0.001<floor:
+                        failures.append(f"{name} campus: undersampled display raster {clarity}")
+                    if clarity["clarity"]!="sharp-no-fog-no-defocus" or "depth of field" in (clarity["effects"] or "") or any("blur(" in layer["filter"] or "blur(" in layer["backdropFilter"] for layer in clarity["layers"]):
+                        failures.append(f"{name} campus: unintended scene blur {clarity}")
                     page.screenshot(path=str(TARGET / f"first-visit-simulation-{name}.png"), full_page=False)
                     dismiss_initial_intro(page)
                     if not page.get_by_role("link", name="Download CV (PDF)", exact=False).first.is_visible():
