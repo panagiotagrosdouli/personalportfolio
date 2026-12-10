@@ -6,3 +6,5 @@
 .camera[data-sensor-frame=unavailable]{opacity:.35}
 @media(max-width:600px){.sensorPanel{top:72px;width:116px;left:9px;gap:4px}.sensorPanel figcaption{font-size:8px}.sensorPanel strong{font-size:8px}}
 @media(max-height:520px){.sensorPanel{top:65px;width:116px}.sensorPanel figure:nth-child(2){display:none}}
+
+.range{margin-top:5px;max-height:24px;image-rendering:pixelated}

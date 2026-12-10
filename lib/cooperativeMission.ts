@@ -10,7 +10,7 @@ export function missionMapProjection(route: readonly XZ[], width: number, height
 }
 /** Planned route and reconstructed observations are intentionally distinct.
  * Pose is the aerial navigation estimate, not the physics truth. */
-export function drawMissionMinimap(ctx:CanvasRenderingContext2D, route:readonly XZ[], waypoint:number, pose:XZ|undefined, positions:Float32Array,count:number,footprint?:readonly (readonly number[])[]) {
+export function drawMissionMinimap(ctx:CanvasRenderingContext2D, route:readonly XZ[], waypoint:number, pose:XZ|undefined, positions:Float32Array,count:number,footprint?:readonly (readonly number[])[],estimatedTrack:readonly XZ[]=[],truthTrack:readonly XZ[]=[]) {
   if(route.length<2)return;
   const w=ctx.canvas.width,h=ctx.canvas.height,project=missionMapProjection(route,w,h);
   ctx.fillStyle="#0d1b23";ctx.fillRect(0,0,w,h);
@@ -22,6 +22,8 @@ export function drawMissionMinimap(ctx:CanvasRenderingContext2D, route:readonly 
   for(let i=0;i<count;i+=stride){const p=project({x:positions[i*3],z:positions[i*3+2]});ctx.fillStyle=positions[i*3+1]>.8?"#c7a77b":"#4d9d9c";ctx.fillRect(p.x,p.y,1.3,1.3);}
   function trace(end:number,color:string,dash:number[]){ctx.beginPath();route.slice(0,end).forEach((v,i)=>{const p=project(v);if(i)ctx.lineTo(p.x,p.y);else ctx.moveTo(p.x,p.y);});ctx.strokeStyle=color;ctx.lineWidth=1.6;ctx.setLineDash(dash);ctx.stroke();ctx.setLineDash([]);}
   trace(route.length,"#b5c3c6",[4,4]);trace(Math.max(1,Math.min(route.length,waypoint)),"#68c7bd",[]);
+  function track(points:readonly XZ[],color:string,dash:number[]){if(points.length<2)return;ctx.beginPath();points.forEach((v,i)=>{const p=project(v);if(i)ctx.lineTo(p.x,p.y);else ctx.moveTo(p.x,p.y);});ctx.strokeStyle=color;ctx.lineWidth=1.4;ctx.setLineDash(dash);ctx.stroke();ctx.setLineDash([]);}
+  track(truthTrack,"#e9b46b",[1,3]);track(estimatedTrack,"#68c7bd",[]);
   if(pose){const p=project(pose);ctx.beginPath();ctx.arc(p.x,p.y,4,0,Math.PI*2);ctx.fillStyle="#fff";ctx.fill();ctx.strokeStyle="#68c7bd";ctx.lineWidth=2;ctx.stroke();}
   ctx.fillStyle="#d3e2e4";ctx.font="10px sans-serif";ctx.fillText("N ↑",w-25,13);ctx.restore();
   ctx.canvas.dataset.liveObservations=String(count);ctx.canvas.dataset.estimatedPose=pose?"available":"unavailable";

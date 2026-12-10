@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { drawMissionMinimap, copySensorImage, humanoidMapCommand } from "@/lib/cooperativeMission";
+import {drawAerialRangeRaster} from "@/lib/aerialRangeDisplay";
 import type { HumanoidHandoff } from "@/lib/humanoidHandoff";
 import missionStyles from "./MissionSensorPanel.module.css";
 import { flightNarrative, flightNarrativeIndex, missionExplanation } from "@/data/flightNarrative";
@@ -71,6 +72,7 @@ export function CampusFlight({
 }) {
   const host = useRef<HTMLDivElement>(null);
   const missionMap=useRef<HTMLCanvasElement>(null),sensorCamera=useRef<HTMLCanvasElement>(null),sensorState=useRef<HTMLSpanElement>(null);
+  const rangeCanvas=useRef<HTMLCanvasElement>(null),rangeState=useRef<HTMLSpanElement>(null),navigationState=useRef<HTMLSpanElement>(null);
   const finish = useRef(onComplete);
   const unavailableCallback=useRef(onUnavailable);
   const introMode = useRef(intro);
@@ -1413,6 +1415,9 @@ export function CampusFlight({
     const maxPoints=voxelMap.capacity;
     const scanChannels=4, beamsPerScan=96;
     let scanNumber=0, missedReturns=0;
+    const estimatedTrack:{x:number;z:number}[]=[],truthTrack:{x:number;z:number}[]=[];
+    let lastTrackTime=-Infinity;
+    const scanRanges=new Float32Array(beamsPerScan);
     const measuredPoint=new THREE.Vector3(),localDirection=new THREE.Vector3();
     const rangeNoise=createRangeNoise(2026,.035);
     const pointPositions = voxelMap.positions;
@@ -2083,6 +2088,7 @@ export function CampusFlight({
         scanNumber++;
         const scanSurfaces=surfaces.filter(surface=>{for(let node:THREE.Object3D|null=surface;node;node=node.parent)if(!node.visible)return false;return true;});
         const activeBeams=reducedResolution?48:beamsPerScan;
+        scanRanges.fill(NaN);
         for (let index = 0; index < activeBeams; index += 1) {
           // Interleaved downward channels with rotating azimuth, not a certified hardware model.
           const angle = (Math.floor(index/scanChannels)*scanChannels+index%scanChannels)*Math.PI*2/activeBeams + scanNumber*.381966;
@@ -2100,6 +2106,7 @@ export function CampusFlight({
             continue;
           }
           const measuredRange=THREE.MathUtils.clamp(origin.distanceTo(point)+rangeNoise(),.12,AERIAL_SENSOR_RANGE);
+          scanRanges[index]=measuredRange;
           measuredPoint.copy(origin).addScaledVector(direction,measuredRange);
           rayData.set([origin.x,origin.y,origin.z,measuredPoint.x,measuredPoint.y,measuredPoint.z],index*6);
           // The raycast belongs to the sensor simulator; reconstruction uses
@@ -2114,6 +2121,8 @@ export function CampusFlight({
           }
           pointCount=voxelMap.count;
         }
+        const rangeContext=rangeCanvas.current?.getContext("2d");
+        if(rangeContext){const summary=drawAerialRangeRaster(rangeContext,scanRanges.subarray(0,activeBeams),scanChannels,AERIAL_SENSOR_RANGE);if(rangeState.current)rangeState.current.textContent=summary.hits?`${summary.hits}/${activeBeams} returns · ${summary.min?.toFixed(1)}–${summary.max?.toFixed(1)} m`:`0/${activeBeams} returns`;}
         pointGeometry.attributes.position.needsUpdate = true;
         pointGeometry.attributes.color.needsUpdate = true;
         pointGeometry.setDrawRange(0, pointCount);
@@ -2133,7 +2142,16 @@ export function CampusFlight({
         rayGeometry.setDrawRange(0,activeBeams*2);
         rayGeometry.attributes.position.needsUpdate = true;
       }
-      if(introMode.current&&now-lastMissionMap>=200){lastMissionMap=now;const ctx=missionMap.current?.getContext("2d");if(ctx)drawMissionMinimap(ctx,surveyRoute,surveyIndex,aerialEstimate?.position,pointPositions,pointCount,campusEvidence.footprint?.points);}
+      if(introMode.current&&now-lastMissionMap>=200){
+        lastMissionMap=now;
+        if(aerialEstimate&&flightBody.simulationTime-lastTrackTime>=.2){
+          lastTrackTime=flightBody.simulationTime;
+          estimatedTrack.push({x:aerialEstimate.position.x,z:aerialEstimate.position.z});truthTrack.push({x:drone.position.x,z:drone.position.z});
+          if(estimatedTrack.length>1200){estimatedTrack.shift();truthTrack.shift();}
+        }
+        const ctx=missionMap.current?.getContext("2d");if(ctx)drawMissionMinimap(ctx,surveyRoute,surveyIndex,aerialEstimate?.position,pointPositions,pointCount,campusEvidence.footprint?.points,estimatedTrack,truthTrack);
+        if(navigationState.current&&aerialEstimate){const p=aerialEstimate.position;navigationState.current.textContent=`Pose error ${Math.hypot(p.x-drone.position.x,p.y-drone.position.y,p.z-drone.position.z).toFixed(2)} m · modeled 2σ ${ (2*Math.sqrt(Math.max(...aerialEstimate.covariance.map(p=>p[0])))).toFixed(2)} m`;}
+      }
       if (introMode.current && pilotRef.current) {
         const mode=cameraRef.current;
         if(mode==="orbit")pilotOrbit+=dt*.48;
@@ -2590,7 +2608,7 @@ export function CampusFlight({
       aria-hidden={intro ? "false" : "true"}
     >
       <div className="pg-campus-render" ref={host} />
-      {intro&&<aside className={missionStyles.sensorPanel} aria-label="Live simulated aerial sensors"><figure><canvas ref={missionMap} width={220} height={180} aria-label="Planned campus route, estimated drone position and reconstructed range observations"/><figcaption><strong>LIVE SURVEY MAP</strong>Dashed: planned · dot: estimated pose · points: returns</figcaption></figure><figure><canvas ref={sensorCamera} className={missionStyles.camera} width={128} height={96} data-sensor-frame="unavailable" aria-label="Simulated downward-facing camera"/><figcaption><strong>ROBOT VISION</strong><span ref={sensorState}>Camera awaiting altitude</span></figcaption></figure></aside>}
+      {intro&&<aside className={missionStyles.sensorPanel} aria-label="Live simulated aerial sensors"><figure><canvas ref={missionMap} width={220} height={180} aria-label="Planned campus route, estimated drone position and reconstructed range observations"/><figcaption><strong>LIVE SURVEY MAP</strong>Dashed: planned · teal: estimated · dotted amber: truth · points: returns</figcaption></figure><figure><canvas ref={sensorCamera} className={missionStyles.camera} width={128} height={96} data-sensor-frame="unavailable" aria-label="Simulated downward-facing camera"/><figcaption><strong>ROBOT VISION</strong><span ref={sensorState}>Camera awaiting altitude</span></figcaption><canvas ref={rangeCanvas} width={128} height={24} className={missionStyles.range} aria-label="Measured LiDAR ranges in four interleaved acquisition channels"/><figcaption><strong>LiDAR RANGE · NEAR BRIGHT / MISS DARK</strong><span ref={rangeState}>Awaiting scan</span></figcaption><figcaption><span ref={navigationState}>Awaiting navigation estimate</span></figcaption></figure></aside>}
       <div className="pg-campus-caption">
         <span ref={storyMarker}>{flightNarrative[0].label}</span>
         <strong ref={storyTitle}>{flightNarrative[0].title}</strong>

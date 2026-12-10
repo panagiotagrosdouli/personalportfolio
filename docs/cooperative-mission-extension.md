@@ -8,3 +8,6 @@ The existing full route benchmark is preserved, then the estimated map drives up
 - Retain the completed map, decimated estimated trajectory, selected corridor, scan metrics and aerial evidence in React session memory after WebGL unmounts. No language model or persistent GPU scene; dismissal clears results. Reload/navigation away clears this in-memory session.
 - The active humanoid remains the existing short corridor/hold and reduced-order LIPM/IK implementation. It is not a new long-horizon humanoid planner, head camera or full-body dynamics validation.
 - Verification pending exact-head CI and screenshots; no fresh Lighthouse baseline or real-device evidence. No merge/deploy.
+
+## UAV diagnostics
+The current multi-channel noisy raycast now also produces a compact acquisition-order range raster with explicit miss cells. Estimated and diagnostic truth tracks are sampled from current simulation state and bounded to 1200 points each. Pose error and modeled 2-sigma position uncertainty are derived from the existing estimator. The downward image remains the actual existing optical-flow render. This is not a dense 3D depth camera or a hardware LiDAR calibration.
