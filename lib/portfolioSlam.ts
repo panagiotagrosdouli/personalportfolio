@@ -356,7 +356,7 @@ export function advanceCourtyardSimulation(sim:CourtyardSimulation,command?:Driv
     if(distance<12)sim.waypoint++;
     else{
       const error=angleResidual(Math.atan2(goal.y-p.y,goal.x-p.x),p.a);
-      turn=Math.max(-4,Math.min(4,error*7));
+      turn=Math.max(-4,Math.min(4,error*(sim.monitor?2.5:7)));
       speed=140*Math.max(0,Math.cos(error))*Math.min(1,distance/35)*Math.max(0,1-Math.abs(error)/.8);
     }
   }

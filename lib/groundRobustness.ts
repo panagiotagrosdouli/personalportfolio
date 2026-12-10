@@ -1,8 +1,8 @@
 /** Experimental ground-speed observation and conservative command policy.
  * All quantities are map units, seconds and radians. No true pose, friction
  * parameter or motor contact state enters the estimator/controller. */
-export type MotionMonitor={rng:number;slip:number;speed:number;missing:number;previousCommand:number;previousTurn:number;observations:number};
-export function createMotionMonitor(seed:number):MotionMonitor{return {rng:(seed^0x7f4a7c15)>>>0,slip:0,speed:0,missing:0,previousCommand:0,previousTurn:0,observations:0};}
+export type MotionMonitor={rng:number;slip:number;speed:number;yawRate:number;missing:number;previousCommand:number;previousTurn:number;observations:number};
+export function createMotionMonitor(seed:number):MotionMonitor{return {rng:(seed^0x7f4a7c15)>>>0,slip:0,speed:0,yawRate:0,missing:0,previousCommand:0,previousTurn:0,observations:0};}
 const clamp=(v:number,lo:number,hi:number)=>Math.max(lo,Math.min(hi,v));
 export const SPEED_SIGMA_UNITS=3; // 0.036 m/s at the illustrative 0.012 m/unit scale
 export const SAFE_BRAKING_UNITS=80; // assumed minimum achievable braking; NOT a guarantee
@@ -17,6 +17,7 @@ export function simulateGroundSpeed(m:MotionMonitor,bodySpeed:number,dropout=.02
  * is a slip proxy (it also contains sensor noise), not an estimate of mu. */
 export function observeGroundMotion(m:MotionMonitor,wheelDistance:number,groundSpeed:number|undefined,wheelTurn:number,gyroTurn:number,dt:number){
  const wheelSpeed=wheelDistance/dt;
+ m.yawRate+=.35*(gyroTurn/dt-m.yawRate);
  if(groundSpeed===undefined||!Number.isFinite(groundSpeed)){
   m.missing++;return {distance:wheelDistance,translationSigma:.35+Math.abs(wheelDistance)*.5,angularSigma:.002+Math.abs(wheelTurn-gyroTurn)};
  }
@@ -38,6 +39,6 @@ export function boundedGroundCommand(m:MotionMonitor,speed:number,turn:number,dt
  const previous=m.previousCommand;
  const limited=Math.abs(target)<Math.abs(previous)||target*previous<0?target:clamp(target,previous-80*dt,previous+80*dt);
  m.previousCommand=limited;
- m.previousTurn=m.missing>=12?0:clamp(clamp(turn,-2.5,2.5),m.previousTurn-4*dt,m.previousTurn+4*dt);
+ m.previousTurn=m.missing>=12?0:clamp(turn-.65*m.yawRate,-1.8,1.8);
  return {speed:limited,turn:m.previousTurn};
 }
