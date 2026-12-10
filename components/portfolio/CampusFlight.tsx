@@ -1864,7 +1864,7 @@ export function CampusFlight({
           if(liveProgress.current)liveProgress.current.style.width=(100*progress).toFixed(1)+"%";
         }
         if(!pilotRef.current){
-          if(previouslyManual){surveyVelocity.copy(pilotVelocity);resetSurveyLeg(guidance,surveyIndex);guidance.yawReference=flightBody.yaw;previouslyManual=false;}
+          if(previouslyManual){surveyVelocity.copy(pilotVelocity);resetSurveyLeg(guidance,surveyIndex);guidance.yawReference=flightBody.yaw;explorationHoldSince=undefined;explorationHoldPose=undefined;explorationLastCheck=-Infinity;explorationLastPlan=-Infinity;previouslyManual=false;}
           if(start && motionAllowed && !referenceDialog.current?.open && flightElapsed > 400 && surveyIndex < surveyRoute.length){
             // Subdivide long render frames so steering and swept collision checks
             // use bounded integration steps, even on a constrained renderer.
@@ -1918,7 +1918,7 @@ export function CampusFlight({
                     explorationSafe=aerialExploration.corridorSafe(aerialEstimate.position,explorationTarget,uncertaintyM,time);
                   }
                   if(!explorationSafe)holdExploration("observed-corridor-no-longer-authorized");
-                  else {explorationHoldSince=undefined;explorationHoldPose=undefined;element.dataset.aerialExplorationState=explorationDecision?.kind??"inspect";}
+                  else {if(explorationHoldSince!==undefined)resetSurveyLeg(guidance,surveyIndex);explorationHoldSince=undefined;explorationHoldPose=undefined;element.dataset.aerialExplorationState=explorationDecision?.kind??"inspect";}
                 }
               }
               if(pilotRef.current)break;
@@ -1944,7 +1944,7 @@ export function CampusFlight({
                 }
                 const oldIndex=guidance.index;
               const estimatedCruise=!!explorationTarget&&!!aerialEstimate&&!landingCommitted;
-              const control=holdControl??surveyGuidance(guidance,surveyRoute,estimatedCruise?aerialEstimate!.position:flightBody.position,estimatedCruise?aerialEstimate!.velocity:flightBody.velocity,estimatedCruise?aerialEstimate!.attitude.yaw:flightBody.yaw,surveyCruise,surveyStep);
+              const control=holdControl??surveyGuidance(guidance,surveyRoute,estimatedCruise?aerialEstimate!.position:flightBody.position,estimatedCruise?aerialEstimate!.velocity:flightBody.velocity,estimatedCruise?aerialEstimate!.attitude.yaw:flightBody.yaw,surveyCruise,surveyStep,estimatedCruise);
               surveyIndex=guidance.index;
               if(cooperativeRef.current&&!landingCommitted&&surveyIndex===surveyRoute.length-1&&oldIndex!==surveyIndex){if(explorationTarget&&explorationDecision?.kind==="inspect"&&campusEvidence.exploration){campusEvidence.exploration.completedGoals++;element.dataset.aerialExplorationCompletedGoals=String(campusEvidence.exploration.completedGoals);}resetSurveyLeg(guidance,surveyIndex);explorationLastPlan=-Infinity;continue;}
               if(surveyIndex>=surveyRoute.length)break;
