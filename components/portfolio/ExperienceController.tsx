@@ -9,13 +9,15 @@ type Mode="flight"|"slam"|"research"|"engineering"|"cooperative";
 const SESSION_KEY="pg-auto-preview-v11";
 let openedInMemory=false;
 function claimAutomaticPreview(){
- if(window.matchMedia("(prefers-reduced-motion: reduce), (max-width: 760px)").matches||openedInMemory)return false;
+ if(window.matchMedia("(prefers-reduced-motion: reduce)").matches||openedInMemory)return false;
+ if(new URLSearchParams(window.location.search).get("view")==="portfolio"||window.location.hash)return false;
  const connection=(navigator as Navigator & {connection?:{saveData?:boolean}}).connection;
  if(connection?.saveData)return false;
  try{if(sessionStorage.getItem(SESSION_KEY)==="started")return false;sessionStorage.setItem(SESSION_KEY,"started");}catch{/* In-memory fallback. */}
  openedInMemory=true;return true;
 }
-/** Desktop first visit only; compact screens and data-saving visitors choose when to launch. */
+/** First homepage visit per tab session, including mobile. Respect reduced motion,
+ * data saving, deep links and the explicit ?view=portfolio bypass. */
 export function ExperienceController({autoStart=false}:{autoStart?:boolean}){
  const [request,setRequest]=useState<Mode|null>(null);
  const [result,setResult]=useState<MissionResult|null>(null);

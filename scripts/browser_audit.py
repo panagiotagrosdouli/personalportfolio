@@ -378,13 +378,9 @@ def main() -> int:
             try:
                 controls.goto(origin + "/", wait_until="domcontentloaded", timeout=25000)
                 controls.wait_for_function("() => document.documentElement.dataset.cinematicIntroReady === 'true'", timeout=10000)
-                controls.get_by_role("heading",name="Panagiota Grosdouli",exact=True).wait_for(state="visible")
-                if controls.locator(".pg-opening-cover,.pg-campus-render,.pg-intro-overlay").count():
-                    failures.append("professional mode: unsolicited first-visit simulation")
-                if not controls.get_by_role("link",name="Download CV (PDF)",exact=False).first.is_visible():
-                    failures.append("professional mode: initial CV action unavailable")
-                controls.locator("#world-replay").click(timeout=20000)
-                # The explicit first launch uses the accelerated tour.
+                if controls.locator("html[data-cinematic-auto-started=true]").count()!=1:
+                    failures.append("first visit: automatic simulation did not start")
+                # The automatic first launch uses the accelerated tour.
                 controls.locator(".pg-campus-flight .pg-flight-skip").wait_for(state="visible", timeout=25000)
                 controls.wait_for_function("() => document.querySelector('.pg-campus-render')?.dataset.simulationTimeScale === '3'", timeout=25000)
                 controls.locator(".pg-campus-flight .pg-campus-caption p").wait_for(state="visible", timeout=10000)
@@ -396,6 +392,8 @@ def main() -> int:
                 if controls.locator(".pg-opening-cover,.pg-campus-flight,.pg-campus-render,.pg-intro-overlay,.pg-reduced-summary").count():
                     failures.append("professional mode: refreshed homepage opened simulation without consent")
                 controls.get_by_role("heading",name="Panagiota Grosdouli",exact=True).wait_for(state="visible")
+                if not controls.get_by_role("link",name="Download CV (PDF)",exact=False).first.is_visible():
+                    failures.append("professional mode: CV unavailable after skip/reload")
                 controls.locator("#world-replay").wait_for(state="visible", timeout=5000)
                 controls.locator("#world-replay").click(timeout=20000)
                 controls.locator(".pg-campus-flight .pg-flight-skip").wait_for(state="visible", timeout=25000)
@@ -982,8 +980,8 @@ def main() -> int:
             try:
                 preview_page.goto(origin + "/", wait_until="domcontentloaded", timeout=25000)
                 preview_page.wait_for_function("() => document.documentElement.dataset.cinematicIntroReady === 'true'", timeout=15000)
-                preview_page.get_by_role("heading",name="Panagiota Grosdouli",exact=True).wait_for(state="visible")
-                preview_page.locator("#world-replay").click(timeout=20000)
+                if preview_page.locator("html[data-cinematic-auto-started=true]").count()!=1:
+                    failures.append("accelerated preview: first visit did not automatically launch")
                 preview_page.wait_for_function("() => document.documentElement.dataset.welcomeHandoff === 'greeting-complete'", timeout=600000)
                 preview_page.wait_for_function("() => !document.querySelector('.pg-campus-render,.pg-intro-overlay')", timeout=30000)
                 preview_evidence = preview_page.evaluate("window.__previewAudit")
@@ -1018,7 +1016,7 @@ def main() -> int:
             finally:
                 chapters.close()
 
-            # The normal homepage remains calm, static and professional.
+            # Both desktop and mobile launch first, then release all simulation resources on skip.
             for name, width in (("desktop", 1440), ("mobile", 390)):
                 page = browser.new_page(viewport={"width": width, "height": 860}, reduced_motion="no-preference")
                 page_errors = []
@@ -1026,11 +1024,14 @@ def main() -> int:
                 try:
                     page.goto(origin + "/", wait_until="domcontentloaded", timeout=25000)
                     page.wait_for_function("() => document.documentElement.dataset.cinematicIntroReady === 'true'", timeout=10000)
-                    if page.locator(".pg-opening-cover,.pg-campus-flight,.pg-campus-render,.pg-intro-overlay").count():
-                        failures.append(f"{name} first visit: unexpected automatic WebGL launch")
-                    if not page.get_by_role("link", name="Download CV (PDF)", exact=False).first.is_visible():
-                        failures.append(f"{name} first visit: CV action is not directly accessible")
+                    if page.locator("html[data-cinematic-auto-started=true]").count()!=1:
+                        failures.append(f"{name} first visit: automatic simulation missing")
+                    page.locator(".pg-campus-flight .pg-flight-skip").wait_for(state="visible",timeout=25000)
+                    page.wait_for_function("() => document.querySelector('.pg-campus-render')?.dataset.simulationTimeScale === '3'", timeout=25000)
+                    page.screenshot(path=str(TARGET / f"first-visit-simulation-{name}.png"), full_page=False)
                     dismiss_initial_intro(page)
+                    if not page.get_by_role("link", name="Download CV (PDF)", exact=False).first.is_visible():
+                        failures.append(f"{name} first visit: CV action unavailable after skip")
                     page.get_by_role("heading", name="Panagiota Grosdouli").wait_for(state="visible")
                     page.locator(".pg-profile-portrait img").wait_for(state="visible")
                     if page.locator(".pg-campus-flight,.pg-campus-render,.pg-live-map,.pg-intro-overlay,.pg-robot-slot,.pg-robot-companion,canvas").count():
@@ -1044,6 +1045,18 @@ def main() -> int:
                     failures.append(f"portfolio [{name}] interaction exception: {exc}")
                 finally:
                     page.close()
+
+            # A fresh visitor may explicitly bypass autoplay, e.g. from a CV link.
+            direct = browser.new_page(viewport={"width":1280,"height":800}, reduced_motion="no-preference")
+            try:
+                direct.goto(origin + "/?view=portfolio",wait_until="domcontentloaded",timeout=25000)
+                direct.wait_for_function("() => document.documentElement.dataset.cinematicIntroReady === 'true'",timeout=10000)
+                if direct.locator("html[data-cinematic-auto-started=true],.pg-opening-cover,.pg-campus-flight,.pg-intro-overlay").count():
+                    failures.append("direct professional link unexpectedly launched simulation")
+                if not direct.get_by_role("link",name="Download CV (PDF)",exact=False).first.is_visible():
+                    failures.append("direct professional link: CV unavailable")
+            finally:
+                direct.close()
 
             # A reduced-motion visitor sees an accessible text summary rather than
             # being forced through moving 3D scenes. Replay can open the same summary.
@@ -1096,7 +1109,8 @@ def main() -> int:
             try:
                 fallback.goto(origin + "/", wait_until="domcontentloaded", timeout=25000)
                 fallback.wait_for_function("() => document.documentElement.dataset.cinematicIntroReady === 'true'", timeout=15000)
-                fallback.locator("#world-replay").click(timeout=20000)
+                if fallback.locator("html[data-cinematic-auto-started=true]").count()!=1:
+                    failures.append("WebGL fallback: first visit did not launch automatically")
                 fallback.get_by_role("heading", name="Mapping the unseen").wait_for(state="visible", timeout=25000)
                 fallback.get_by_role("status").filter(has_text="3D rendering is unavailable").wait_for(state="visible",timeout=10000)
                 fallback.locator(".pg-live-map canvas").wait_for(state="visible")

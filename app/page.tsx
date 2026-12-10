@@ -68,7 +68,7 @@ export default function Home() {
         <section className="clean-section pg-contact-band"><div><h2>Research &amp; engineering opportunities</h2></div><Link prefetch={false} href="/contact" className="clean-primary">Get in touch ↗</Link></section>
       </div>
       <Footer />
-      <ExperienceController />
+      <ExperienceController autoStart />
     </main>
   );
 }
