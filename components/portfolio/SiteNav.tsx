@@ -1,4 +1,6 @@
 "use client";
+import { publicProfile } from "@/data/publicProfile";
+import { publicNavigation } from "@/data/publicNavigation";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useRef, useState, useSyncExternalStore } from "react";
@@ -27,13 +29,7 @@ function ThemeToggle() {
   </button>;
 }
 
-const links = [
-  { label: "Research", href: "/research" },
-  { label: "Projects", href: "/projects" },
-  { label: "About", href: "/about" },
-  { label: "CV", href: "/cv" },
-  { label: "Creative", href: "/creative" },
-];
+const links = publicNavigation.filter(item=>item.primary);
 
 export function SiteNav({ theme }: { theme?: "light" | "dark" }) {
   void theme;
@@ -43,7 +39,7 @@ export function SiteNav({ theme }: { theme?: "light" | "dark" }) {
   const isActive=(href:string)=>pathname===href||Boolean(pathname?.startsWith(href+"/"));
   return <header className="folio-nav-wrap" onKeyDown={event=>{if(open&&event.key==="Escape"){event.preventDefault();setOpen(false);menuButton.current?.focus();}}}>
     <nav aria-label="Main navigation" className="folio-nav">
-      <Link prefetch={false} href="/" aria-label="Panagiota Grosdouli — Home" className="folio-brand"><span className="pg-mark"><svg viewBox="0 0 32 32" fill="none" aria-hidden="true"><rect x="1" y="1" width="30" height="30" rx="8" stroke="currentColor" strokeOpacity=".35"/><path d="M7 23V9h5a4 4 0 0 1 0 8H7M25 10a7 7 0 1 0 0 12v-6h-5" stroke="currentColor" strokeWidth="1.65" strokeLinecap="round" strokeLinejoin="round"/><circle cx="26" cy="6" r="1.4" fill="currentColor"/></svg></span><span className="folio-brand-name">PANAGIOTA GROSDOULI</span></Link>
+      <Link prefetch={false} href="/" aria-label={`${publicProfile.name} — Home`} className="folio-brand"><span className="pg-mark"><svg viewBox="0 0 32 32" fill="none" aria-hidden="true"><rect x="1" y="1" width="30" height="30" rx="8" stroke="currentColor" strokeOpacity=".35"/><path d="M7 23V9h5a4 4 0 0 1 0 8H7M25 10a7 7 0 1 0 0 12v-6h-5" stroke="currentColor" strokeWidth="1.65" strokeLinecap="round" strokeLinejoin="round"/><circle cx="26" cy="6" r="1.4" fill="currentColor"/></svg></span><span className="folio-brand-name">{publicProfile.name.toUpperCase()}</span></Link>
       <div className="folio-nav-links">{links.map(link => <Link prefetch={false} key={link.href} href={link.href} aria-current={isActive(link.href) ? (pathname===link.href?"page":"location") : undefined} className={isActive(link.href) ? "active" : ""}>{link.label}</Link>)}</div>
       <Link prefetch={false} className="folio-nav-contact" href="/contact">Contact <span aria-hidden="true">↗</span></Link>
       <PortfolioTools />

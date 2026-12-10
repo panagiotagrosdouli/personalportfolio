@@ -1,3 +1,4 @@
+import { publicProfile, professionalTitle, pdfPath } from "@/data/publicProfile";
 import type { Metadata } from "next";
 import Image from "next/image";
 import Link from "next/link";
@@ -9,7 +10,7 @@ import { WorldLaunch } from "@/components/portfolio/WorldLaunch";
 import { projectMap } from "@/data/projects";
 
 export const metadata: Metadata = {
-  title: { absolute: "Panagiota Grosdouli | Electrical & Computer Engineer" },
+  title: { absolute: professionalTitle },
   alternates:{canonical:canonical()},
   description: "Electrical and Computer Engineer, Integrated MEng 2026. Research and engineering in robotics, machine learning and computer vision.",
 };
@@ -24,21 +25,21 @@ export default function Home() {
         <section id="professional-profile" className="clean-intro cinematic-hero pg-narrative-hero">
           <div className="pg-hero-copy">
             <p className="clean-label pg-edition">ROBOTICS / INTELLIGENT SYSTEMS</p>
-            <h1>Panagiota Grosdouli</h1>
-            <p className="clean-lead">Electrical &amp; Computer Engineer</p>
-            <p className="pg-hero-degree">Integrated MEng · Democritus University of Thrace · 2026</p>
-            <p className="pg-personal-thesis">I want to understand how machines can perceive a changing world, anticipate motion and act under uncertainty.</p>
+            <h1>{publicProfile.name}</h1>
+            <p className="clean-lead">{publicProfile.role}</p>
+            <p className="pg-hero-degree">{publicProfile.degree} · {publicProfile.university} · {publicProfile.graduation}</p>
+            <p className="pg-personal-thesis">{publicProfile.researchStatement}</p>
             <p className="research-intro">I began exploring these questions through computer vision for autonomous delivery robots and my diploma thesis on vulnerable road-user trajectory prediction.</p>
             <div className="pg-sensor-strip" aria-label="Engineering fields"><span>Robotics</span><span>Computer vision</span><span>Machine learning</span><span>Autonomous systems</span></div>
             <div className="clean-actions pg-professional-actions" aria-label="Professional links">
-              {base?<a className="clean-primary print-hide" href={base+"/media/Panagiota_Grosdouli_CV.pdf"} download>Download CV (PDF) ↗</a>:<Link prefetch={false} className="clean-primary" href="/cv">View CV ↗</Link>}
+              {base?<a className="clean-primary print-hide" href={base+pdfPath} download>Download CV (PDF) ↗</a>:<Link prefetch={false} className="clean-primary" href="/cv">View CV ↗</Link>}
               {base&&<Link prefetch={false} className="clean-link" href="/cv">View CV ↗</Link>}
               <Link prefetch={false} className="clean-link" href="/projects/diploma-thesis">Diploma thesis ↗</Link>
               <Link prefetch={false} className="clean-link" href="/research">Research methodology ↗</Link>
             </div>
             <div className="pg-hero-social" aria-label="Professional contact">
-              <a href="https://www.linkedin.com/in/panagiota-g-b468b0201/" target="_blank" rel="noopener noreferrer">LinkedIn ↗</a>
-              <a href="https://github.com/panagiotagrosdouli" target="_blank" rel="noopener noreferrer">GitHub ↗</a>
+              <a href={publicProfile.contact.linkedin} target="_blank" rel="noopener noreferrer">LinkedIn ↗</a>
+              <a href={publicProfile.contact.github} target="_blank" rel="noopener noreferrer">GitHub ↗</a>
               <Link prefetch={false} href="/contact">Contact ↗</Link>
             </div>
             <div className="pg-experience-choice"><div><p className="clean-label">FROM PERCEPTION TO AUTONOMOUS INTELLIGENCE</p><p>I use an illustrative robotics mission at DUTH to connect the ideas that interest me: perception, mapping and the decision to move. Explore the story or the full simulation at 1×.</p></div><WorldLaunch /></div>
@@ -47,14 +48,14 @@ export default function Home() {
           
           <figure className="clean-portrait pg-profile-portrait">
             <picture><source type="image/webp" srcSet={`${base}/profile-320.webp 320w, ${base}/profile-480.webp 480w, ${base}/profile-640.webp 640w, ${base}/profile-960.webp 960w, ${base}/profile-1448.webp 1448w`} sizes="(max-width: 480px) calc(100vw - 36px), (max-width: 760px) 440px, (max-width: 1200px) 40vw, 500px"/><Image src={base + "/profile-640.webp"} alt="Portrait of Panagiota Grosdouli" width={640} height={480} loading="eager" fetchPriority="high" /></picture>
-            <figcaption className="pg-portrait-caption"><strong>Panagiota Grosdouli</strong><span>Integrated MEng · DUTH, Greece · 2026</span></figcaption>
+            <figcaption className="pg-portrait-caption"><strong>{publicProfile.name}</strong><span>{publicProfile.degree} · {publicProfile.universityShort}, Greece · {publicProfile.graduation}</span></figcaption>
           </figure>
           </div>
         </section>
         <dl className="pg-evidence-strip" aria-label="Academic and engineering record">
-          <div><dt>Education</dt><dd>Integrated MEng <small>DUTH · 2026</small></dd></div>
-          <div><dt>Diploma thesis</dt><dd>10/10 <small>VRU trajectory forecasting</small></dd></div>
-          <div><dt>Industry</dt><dd>OZZIE Robotics <small>Computer vision · 2025</small></dd></div>
+          <div><dt>Education</dt><dd>{publicProfile.degree} <small>{publicProfile.universityShort} · {publicProfile.graduation}</small></dd></div>
+          <div><dt>Diploma thesis</dt><dd>{publicProfile.thesisGrade} <small>VRU trajectory forecasting</small></dd></div>
+          <div><dt>Industry</dt><dd>{publicProfile.internship.organization} <small>Computer vision · {publicProfile.internship.year}</small></dd></div>
         </dl>
         <section className="pg-engineering-story" aria-labelledby="engineering-story-title">
           <div className="pg-engineering-story-heading"><p className="clean-label">RESEARCH DIRECTION</p><h2 id="engineering-story-title">From perception to autonomous intelligence</h2><p>What interests me is the connection between what a robot observes, what it can infer, and what it should do next.</p></div>
@@ -81,7 +82,7 @@ export default function Home() {
           </Link>
         </section>
 
-        <section className="clean-section clean-experience pg-experience-record"><div><p className="clean-label">INDUSTRY / 2025</p><h2 className="font-serif text-3xl font-semibold">Experience</h2></div><div><h3 className="text-base font-semibold">OZZIE Robotics</h3><p className="mt-1 text-sm text-[var(--clean-muted)]">Robotics and Computer Vision Intern · July–August 2025</p><p className="mt-3 text-sm leading-7 text-[var(--clean-muted)]">Dataset preparation, annotation, training and evaluation of a YOLO-based semantic segmentation model for an autonomous delivery robot. <Link prefetch={false} className="clean-link" href="/cv">Experience &amp; CV ↗</Link></p></div></section>
+        <section className="clean-section clean-experience pg-experience-record"><div><p className="clean-label">INDUSTRY / 2025</p><h2 className="font-serif text-3xl font-semibold">Experience</h2></div><div><h3 className="text-base font-semibold">{publicProfile.internship.organization}</h3><p className="mt-1 text-sm text-[var(--clean-muted)]">{publicProfile.internship.role} · {publicProfile.internship.period}</p><p className="mt-3 text-sm leading-7 text-[var(--clean-muted)]">Dataset preparation, annotation, training and evaluation of a YOLO-based semantic segmentation model for an autonomous delivery robot. <Link prefetch={false} className="clean-link" href="/cv">Experience &amp; CV ↗</Link></p></div></section>
 
         <section className="clean-section pg-contact-band"><div><p className="clean-label">CONTACT</p><h2>Engineering &amp; research opportunities</h2><p>I welcome conversations about robotics, machine learning, and research that connects perception with safer autonomous motion.</p></div><Link prefetch={false} href="/contact" className="clean-primary">Get in touch ↗</Link></section>
       </div>
