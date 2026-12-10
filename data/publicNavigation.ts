@@ -10,7 +10,7 @@ export const publicNavigation: readonly Destination[] = [
   {label:"Contact",href:"/contact",keywords:"contact email linkedin github collaboration επικοινωνία συνεργασία"},
 ];
 const normalize=(value:string)=>value.toLowerCase().normalize("NFD").replace(/\p{Diacritic}/gu,"").trim();
-const tokens=(value:string)=>normalize(value).match(/[\p{L}\p{N}]+/gu)??[];
+const tokens=(value:string):string[]=>normalize(value).match(/[\p{L}\p{N}]+/gu)??[];
 const stop=new Set(["what","is","the","her","your","does","tell","me","can","you","a","of","and","in","how","did","she","which","where","was","do","has","το","η","ο","της","μου","για","και","να"]);
 /** Local deterministic search: no remote requests or hidden project results. */
 export function searchPublicNavigation(query:string):readonly Destination[]{
