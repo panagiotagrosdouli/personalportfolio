@@ -1,5 +1,6 @@
 export type GrayFrame={width:number;height:number;pixels:Uint8Array};
-export type FlowResult={dx:number;dy:number;tracks:number;spread:number};
+export type FeatureTrack={x:number;y:number;dx:number;dy:number};
+export type FlowResult={dx:number;dy:number;tracks:number;spread:number;features?:FeatureTrack[]};
 export function grayscaleRGBA(rgba:Uint8Array,width:number,height:number):GrayFrame{
  const pixels=new Uint8Array(width*height);
  for(let i=0;i<pixels.length;i++)pixels[i]=(77*rgba[i*4]+150*rgba[i*4+1]+29*rgba[i*4+2])>>8;
@@ -9,7 +10,7 @@ const median=(values:number[])=>{const a=[...values].sort((a,b)=>a-b),i=Math.flo
 /** Sparse corner selection and patch correspondence on actual grayscale
  * frames. Pixel rows are bottom-up (WebGL); dx/dy describe image motion.
  * Reject ambiguous matches and inconsistent tracks, not just low texture. */
-export function trackImageTranslation(previous:GrayFrame,current:GrayFrame,predictedX=0,predictedY=0):FlowResult|undefined{
+export function trackImageTranslation(previous:GrayFrame,current:GrayFrame,predictedX=0,predictedY=0,verifyBackward=false):FlowResult|undefined{
  const {width:w,height:h,pixels:p}=previous,q=current.pixels;
  if(!Number.isSafeInteger(w)||!Number.isSafeInteger(h)||w!==current.width||h!==current.height||p.length!==w*h||q.length!==w*h||w<32||h<32)return;
  // A non-finite or out-of-image prediction can otherwise make the search
@@ -28,7 +29,7 @@ export function trackImageTranslation(previous:GrayFrame,current:GrayFrame,predi
  candidates.sort((a,b)=>b.score-a.score);
  const features:typeof candidates=[];
  for(const c of candidates){if(features.every(f=>Math.hypot(f.x-c.x,f.y-c.y)>=9))features.push(c);if(features.length>=28)break;}
- const offsets:{x:number;y:number}[]=[];
+ const offsets:{x:number;y:number;originX:number;originY:number}[]=[];
  for(const f of features){
   const px=Math.round(predictedX),py=Math.round(predictedY),radius=9;
   const cost=(dx:number,dy:number)=>{
@@ -46,14 +47,27 @@ export function trackImageTranslation(previous:GrayFrame,current:GrayFrame,predi
   for(const m of matches)if(Math.hypot(m.x-bx,m.y-by)>2)second=Math.min(second,m.c);
   if(best>380||!Number.isFinite(second)||best>=.72*second||Math.abs(bx-px)>=radius||Math.abs(by-py)>=radius)continue;
   const sub=(l:number,r:number)=>{const d=l+r-2*best;return Number.isFinite(d)&&d>1e-6?Math.max(-.5,Math.min(.5,.5*(l-r)/d)):0;};
-  offsets.push({x:bx+sub(cost(bx-1,by),cost(bx+1,by)),y:by+sub(cost(bx,by-1),cost(bx,by+1))});
+  if(verifyBackward){
+   // Find the originating patch again in the previous image. This is a
+   // bounded local cycle-consistency check, not an unrestricted global search.
+   const tx=f.x+bx,ty=f.y+by;
+   let reverse=Infinity,rx=0,ry=0;
+   for(let dy=-4;dy<=4;dy++)for(let dx=-4;dx<=4;dx++){
+    const x=f.x+dx,y=f.y+dy;if(x<3||x>=w-3||y<3||y>=h-3)continue;
+    let sum=0,mean=0;
+    for(let j=-2;j<=2;j++)for(let i=-2;i<=2;i++){const d=q[(ty+j)*w+tx+i]-p[(y+j)*w+x+i];sum+=d*d;mean+=d;}
+    const c=Math.max(0,sum/25-(mean/25)**2);if(c<reverse){reverse=c;rx=dx;ry=dy;}
+   }
+   if(reverse>380||Math.hypot(rx,ry)>1)continue;
+  }
+  offsets.push({x:bx+sub(cost(bx-1,by),cost(bx+1,by)),y:by+sub(cost(bx,by-1),cost(bx,by+1)),originX:f.x,originY:f.y});
  }
  if(offsets.length<5)return;
  const mx=median(offsets.map(o=>o.x)),my=median(offsets.map(o=>o.y));
  const inliers=offsets.filter(o=>Math.hypot(o.x-mx,o.y-my)<1.5);
  if(inliers.length<5||inliers.length<.6*offsets.length)return;
  const dx=median(inliers.map(o=>o.x)),dy=median(inliers.map(o=>o.y));
- return {dx,dy,tracks:inliers.length,spread:Math.sqrt(inliers.reduce((a,o)=>a+(o.x-dx)**2+(o.y-dy)**2,0)/inliers.length)};
+ return {dx,dy,tracks:inliers.length,spread:Math.sqrt(inliers.reduce((a,o)=>a+(o.x-dx)**2+(o.y-dy)**2,0)/inliers.length),features:inliers.map(o=>({x:o.originX,y:o.originY,dx:o.x,dy:o.y}))};
 }
 /** Metric horizontal velocity for a level, north-aligned downward camera
  * over a locally planar surface. Height must come from the navigation estimate. */
