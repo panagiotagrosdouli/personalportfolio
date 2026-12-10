@@ -2,9 +2,10 @@
 import {lazy,Suspense,useEffect,useRef,useState} from "react";
 import {SimulationBoundary} from "./SimulationBoundary";
 const RobotIntro=lazy(()=>import("./RobotIntro").then(m=>({default:m.RobotIntro})));
+import {HUMANOID_ROUTE_RESULT,type CooperativeEvidence} from "@/lib/cooperativeSupervisor";
 import type {MissionResult} from "@/lib/missionResult";
 const ResearchAssistant=lazy(()=>import("./ResearchAssistant").then(m=>({default:m.ResearchAssistant})));
-type Mode="flight"|"slam"|"research"|"engineering";
+type Mode="flight"|"slam"|"research"|"engineering"|"cooperative";
 const SESSION_KEY="pg-auto-preview-v11";
 let openedInMemory=false;
 function claimAutomaticPreview(){
@@ -25,9 +26,12 @@ export function ExperienceController({autoStart=false}:{autoStart?:boolean}){
   const slam=()=>open("slam");
   const research=()=>open("research");
   const engineering=()=>open("engineering");
+  const cooperative=()=>open("cooperative");
+  const routeFinished=(event:Event)=>{const execution=(event as CustomEvent<NonNullable<CooperativeEvidence["execution"]>>).detail;setResult(current=>current?.cooperative?.humanoid==="planned"?{...current,cooperative:{...current.cooperative,humanoid:"executed",execution}}:current);};
   const retain=(event:Event)=>setResult((event as CustomEvent<MissionResult>).detail);
   window.addEventListener("pg-mission-result",retain);
   window.addEventListener("pg-engineering-lab",engineering);
+  window.addEventListener("pg-cooperative-mission",cooperative);window.addEventListener(HUMANOID_ROUTE_RESULT,routeFinished);
   window.addEventListener("pg-launch-world",flight);
   window.addEventListener("pg-replay-intro",flight);
   window.addEventListener("pg-open-slam",slam);
@@ -46,6 +50,7 @@ export function ExperienceController({autoStart=false}:{autoStart?:boolean}){
    window.removeEventListener("pg-research-simulation",research);
    window.removeEventListener("pg-mission-result",retain);
    window.removeEventListener("pg-engineering-lab",engineering);
+   window.removeEventListener("pg-cooperative-mission",cooperative);window.removeEventListener(HUMANOID_ROUTE_RESULT,routeFinished);
    window.removeEventListener("pg-experience-closed",close);
    delete document.documentElement.dataset.cinematicIntroReady;
    delete document.documentElement.dataset.cinematicAutoStarted;

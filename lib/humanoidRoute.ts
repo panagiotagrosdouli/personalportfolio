@@ -1,6 +1,6 @@
 import {APPROACH_CLEARANCE_M,assessHumanoidCorridor,type HumanoidHandoff} from "./humanoidHandoff";
 import {APPROACH_DISTANCE_M,BALANCE_DT,COM_HEIGHT,GRAVITY} from "./humanoidBalance";
-import {SCENE_SCALE,mapToScene} from "./portfolioSlam";
+import {CELL,SCENE_SCALE,mapToScene} from "./portfolioSlam";
 type Point={x:number;y:number};
 type XZ={x:number;z:number};
 type Foot=XZ&{yaw:number};
@@ -124,4 +124,12 @@ export function planHumanoidRoute(map:Float32Array,seed:HumanoidHandoff){
   }
   if(valid)return plan;
  }
+}
+
+export function drawHumanoidRoute(ctx:CanvasRenderingContext2D,points:readonly Point[]){
+ if(points.length<2)return;
+ ctx.save();ctx.strokeStyle="#f5d399";ctx.lineWidth=1.5;ctx.beginPath();
+ points.forEach((p,i)=>i?ctx.lineTo(p.x/CELL,p.y/CELL):ctx.moveTo(p.x/CELL,p.y/CELL));ctx.stroke();
+ for(const p of points){ctx.beginPath();ctx.arc(p.x/CELL,p.y/CELL,1.8,0,Math.PI*2);ctx.fillStyle="#f5d399";ctx.fill();}
+ ctx.restore();
 }
