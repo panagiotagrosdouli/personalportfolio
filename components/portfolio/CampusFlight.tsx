@@ -41,7 +41,7 @@ import {grayscaleRGBA,flowVelocity,previewCameraChannel,predictedImageShift,type
 import type {AerialVisionRequest,AerialVisionResponse} from "@/lib/aerialVision.worker";
 import {createRobotMicrotexture} from "@/lib/robotMicrotexture";
 import {createRotorAudio,type RotorAudio} from "@/lib/rotorAudio";
-import {createAerialSensors,createAerialEstimator,sampleAerialSensors,advanceAerialEstimator,estimatedReturn,updateAerialVisualVelocity,type AerialSensors,type AerialEstimator} from "@/lib/aerialLocalization";
+import {createAerialSensors,createAerialEstimator,sampleAerialSensors,advanceAerialLagHistory,createAerialLagHistory,fuseAerialIntervalVelocity,estimatedReturn,type AerialSensors,type AerialEstimator,type AerialLagHistory} from "@/lib/aerialLocalization";
 
 import { createRangeNoise, campusWind, AERIAL_SENSOR_RANGE, createRotorMotorState, stepRotorMotor, createQuadrotorDynamicsState, stepQuadrotorDynamics, SURVEY_GENTLE_CRUISE, totalTilt, MODEL_BATTERY_WH } from "@/lib/dronePhysics";
 import {boundedSurveyElapsed,landingHoldElapsed,landingHandoffReady} from "@/lib/experienceTiming";
@@ -1606,7 +1606,8 @@ export function CampusFlight({
     let lastHud=0;
     const pilotVelocity=new THREE.Vector3();
     const flightBody=createQuadrotorDynamicsState(),flightDiagnostics=createFlightDiagnostics();
-    let aerialSensors:AerialSensors|undefined,aerialEstimate:AerialEstimator|undefined,lastSensorTime=0;
+    let aerialSensors:AerialSensors|undefined,aerialEstimate:AerialEstimator|undefined,aerialHistory:AerialLagHistory|undefined,lastSensorTime=0;
+    let visionLate=0,visionInnovationRejected=0,visionInvalid=0;
     // One in-flight image pair at a time. No queue of stale frames, no scene
     // coordinates in the tracker, and no main-thread patch-search fallback.
     try{
@@ -1616,15 +1617,19 @@ export function CampusFlight({
         if(!result.failed&&!disposed){visionPairs++;if(result.flow)visionMatchedPairs++;element.dataset.visualPairsProcessed=String(visionPairs);element.dataset.visualMatchedPairs=String(visionMatchedPairs);}
         if(!pending||result.id!==pending.id||disposed)return;visionPending=undefined;
         if(result.failed){visionUnavailable=true;visionWorker?.terminate();visionWorker=undefined;clearVision();return;}
-        const age=flightBody.simulationTime-pending.time;if(!Number.isFinite(age)||age<0||age>1.2||landed||!aerialEstimate||document.hidden||referenceDialog.current?.open)return;
+        const age=flightBody.simulationTime-pending.time;if(!Number.isFinite(age)||age<0||landed||!aerialEstimate||!aerialHistory||document.hidden||referenceDialog.current?.open)return;
+        if(age>1.2){if(result.flow){visionLate++;element.dataset.visualLate=String(visionLate);}return;}
         const flow=result.flow;flowTracks=flow?.tracks??0;visionLastTime=pending.time;visionAccepted=false;
         // A delayed velocity observation is not applied as if it were current.
         if(result.translation){rgbdTranslationPairs++;element.dataset.rgbdTranslationPairs=String(rgbdTranslationPairs);}
-        if(flow&&age<=.35){
+        if(flow){
          const translation=result.translation;
          const observation=translation?{x:translation.delta.x/pending.elapsed,z:translation.delta.z/pending.elapsed}:flowVelocity(flow,pending.height,flowFocal,pending.elapsed);
          const variance=translation?Math.max(.16,(translation.medianDepthM/flowFocal+translation.rmsResidualM)**2/pending.elapsed**2):Math.max(.16,(pending.height/(flowFocal*pending.elapsed))**2*(1+flow.spread**2));
-         if(observation){visionAccepted=updateAerialVisualVelocity(aerialEstimate,observation,variance);if(visionAccepted&&translation){rgbdVelocityUpdates++;element.dataset.rgbdVelocityUpdates=String(rgbdVelocityUpdates);}}
+         const outcome=observation?fuseAerialIntervalVelocity(aerialHistory,aerialEstimate,observation,variance,pending.time-pending.elapsed,pending.time):"invalid";
+         visionAccepted=outcome==="accepted";if(outcome==="outside-history")visionLate++;else if(outcome==="innovation-rejected")visionInnovationRejected++;else if(outcome==="invalid")visionInvalid++;
+         element.dataset.visualLate=String(visionLate);element.dataset.visualInnovationRejected=String(visionInnovationRejected);element.dataset.visualInvalid=String(visionInvalid);
+         if(visionAccepted&&translation){rgbdVelocityUpdates++;element.dataset.rgbdVelocityUpdates=String(rgbdVelocityUpdates);}
         }
         drawVision(pending.frame,flow);element.dataset.visualComputeMs=result.computeMs.toFixed(2);
         if(flowEvidenceLabel.current)flowEvidenceLabel.current.textContent=flow?`${flow.tracks} tracks · ${result.translation?`RGB-D Δ ${Math.hypot(result.translation.delta.x,result.translation.delta.y,result.translation.delta.z).toFixed(2)} m`:`Δ ${flow.dx.toFixed(1)}, ${flow.dy.toFixed(1)} px`} · ${visionAccepted?"fused":"not fused"}`:"No consistent image tracks";
@@ -1633,11 +1638,11 @@ export function CampusFlight({
       }
     }catch{visionUnavailable=true;}
     const updateAerialLocalization=()=>{
-      if(!aerialSensors||!aerialEstimate)return;
+      if(!aerialSensors||!aerialEstimate||!aerialHistory)return;
       const elapsed=flightBody.simulationTime-lastSensorTime;
       if(elapsed<1e-6)return;
       lastSensorTime=flightBody.simulationTime;
-      advanceAerialEstimator(aerialEstimate,sampleAerialSensors(aerialSensors,flightBody,elapsed),elapsed);
+      advanceAerialLagHistory(aerialHistory,aerialEstimate,sampleAerialSensors(aerialSensors,flightBody,elapsed),elapsed,lastSensorTime);
     };
     const initializeDynamics=()=>{
       if(dynamicsInitialized)return;
@@ -1646,7 +1651,7 @@ export function CampusFlight({
       flightBody.yaw=drone.rotation.y;flightBody.pitch=drone.rotation.x;flightBody.roll=-drone.rotation.z;
       // Motors spool from rest while the aircraft is constrained by ground contact.
       flightBody.motor.angularVelocity=0;
-      aerialSensors=createAerialSensors(flightBody);aerialEstimate=createAerialEstimator(flightBody);
+      aerialSensors=createAerialSensors(flightBody);aerialEstimate=createAerialEstimator(flightBody);aerialHistory=createAerialLagHistory(aerialEstimate,flightBody.simulationTime);
       lastSensorTime=flightBody.simulationTime;
     };
     const stopDynamics=()=>{
