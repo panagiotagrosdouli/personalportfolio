@@ -9,6 +9,7 @@ const dot=(a:FlightVector,b:FlightVector)=>a.x*b.x+a.y*b.y+a.z*b.z;
 const clamp=(v:number,lo:number,hi:number)=>Math.max(lo,Math.min(hi,v));
 export function minimumJerkProgress(elapsed:number,duration:number){
  const d=Math.max(1e-6,duration),t=clamp(elapsed/d,0,1);
+ if(t===0||t===1)return {position:t,velocity:0,acceleration:0};
  return {position:t*t*t*(10+t*(-15+6*t)),velocity:30*t*t*(1-t)*(1-t)/d,acceleration:60*t*(1-t)*(1-2*t)/(d*d)};
 }
 /** Minimum duration of a rest-to-rest quintic reference under analytic
