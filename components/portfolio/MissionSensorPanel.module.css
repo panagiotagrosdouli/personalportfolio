@@ -1,0 +1,8 @@
+.sensorPanel{position:absolute;z-index:3;top:clamp(80px,13vh,126px);left:clamp(10px,3vw,34px);display:grid;gap:6px;width:clamp(122px,17vw,218px);pointer-events:none;color:#edf6f5}
+.sensorPanel figure{margin:0;border:1px solid #9db8bf77;background:#101b22e8;border-radius:6px;overflow:hidden;padding:5px}
+.sensorPanel canvas{display:block;width:100%;height:auto;border-radius:3px;background:#0d1b23}
+.sensorPanel figcaption{font:500 9px/1.35 Arial,sans-serif;letter-spacing:.03em;padding:4px 2px 0}
+.sensorPanel strong{display:block;color:#a6e2d9;font-size:9px;letter-spacing:.09em}
+.camera[data-sensor-frame=unavailable]{opacity:.35}
+@media(max-width:600px){.sensorPanel{top:72px;width:116px;left:9px;gap:4px}.sensorPanel figcaption{font-size:8px}.sensorPanel strong{font-size:8px}}
+@media(max-height:520px){.sensorPanel{top:65px;width:116px}.sensorPanel figure:nth-child(2){display:none}}

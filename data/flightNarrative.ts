@@ -41,11 +41,11 @@ export function flightNarrativeIndex(progress: number): number {
 
 // Explanatory layer, separate from the owner-approved personal story.
 export const missionExplanation = {
-  aerial: "Aerial survey: simulated range observations are accumulated during the flight.",
+  aerial: "Aerial perception: the drone reconstructs range observations and estimates its position; a local map prior is retained for the ground robot.",
   transferred: "Retained near-ground returns from the launch area supply a weak local map prior through a schematic registration. The ground robot refines it using its own LiDAR and wheel odometry, while estimating its pose.",
   retainedOnly: "The aerial survey is retained for comparison. No local prior is available; the ground robot builds its map from its own simulated observations.",
   independent: "No aerial prior is available. The ground robot independently estimates its pose and maps the local environment using simulated sensors.",
-  complete: "Local mapping is complete. Perception, localization and mapping are foundations for safer autonomous navigation.",
+  complete: "Local mapping is complete. The frozen occupancy map is handed to the humanoid motion decision: approach through observed free space, or hold.",
   direction: "I want to explore how perception and prediction can inform safer autonomous decisions.",
   scope: "Illustrative simulation: the local geometry and registration are schematic, not hardware-validated research or a survey-grade campus map."
 } as const;

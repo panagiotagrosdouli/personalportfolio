@@ -8,6 +8,7 @@ import { Footer } from "@/components/portfolio/Footer";
 import { ExperienceController } from "@/components/portfolio/ExperienceController";
 import { canonical } from "@/lib/siteMetadata";
 import { WorldLaunch } from "@/components/portfolio/WorldLaunch";
+import { MissionWelcome } from "@/components/portfolio/MissionWelcome";
 
 
 export const metadata: Metadata = {
@@ -43,7 +44,7 @@ export default function Home() {
               <a href={publicProfile.contact.github} target="_blank" rel="noopener noreferrer">GitHub ↗</a>
               <Link prefetch={false} href="/contact">Contact ↗</Link>
             </div>
-            <div className="pg-experience-choice"><div><p className="clean-label">FROM PERCEPTION TO AUTONOMOUS INTELLIGENCE</p><p>I use an illustrative robotics mission at DUTH to connect the ideas that interest me: perception, mapping and the decision to move. Explore the story or the full simulation at 1×.</p></div><WorldLaunch /></div>
+            <div className="pg-experience-choice"><MissionWelcome/><WorldLaunch /></div>
           </div>
           <div className="pg-hero-media">
           

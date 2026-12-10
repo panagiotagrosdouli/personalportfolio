@@ -50,3 +50,7 @@ The `portfolio-browser-evidence` workflow artifact contains generated screenshot
 ## Evidence and scope
 
 Historical designs and experimental modules remain in the repository; they are not automatically public case studies. The diploma thesis is the only selected public research case study. Third-party assets retain their respective licenses and attributions. Simulated sensor records and schematic diagrams must not be presented as measured hardware data or thesis results.
+
+## Cooperative mission review
+
+See [the cooperative robotics data path and acceptance gates](docs/cooperative-mission-review.md). The mission is a synthetic teaching simulation, distinct from completed academic work.
