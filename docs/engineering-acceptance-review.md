@@ -44,3 +44,6 @@ Drone shell/carbon finish, compact survey sensor housing, landing runners and mu
 
 ## CI correction: registered grid boundaries
 Run 48506910961 passed lint and typecheck, but 156/157 unit tests passed; the new registered-return test exposed floating-point cancellation at an exact cell boundary. The registration now snaps only sub-1e-9 map-unit roundoff at boundaries. Added regression coverage for positive and negative origins, truly distinct adjacent points, and out-of-bounds returns. Original failing assertion retained. Fresh CI and rendered handoff remain required.
+
+## CI correction: preserve public thesis summary contract
+Run 48507895925 passed all 158 unit tests, lint, typecheck and build. The production audit rejected the expanded public thesis page in all six engine/viewport combinations because the established policy requires a brief title-and-summary overview. The detailed methodological and experimental-design explanation has been relocated to Research, clearly marked as completed thesis work and limited to the existing public summary. The thesis route retains its full exact title, concise methodology summary, and a link to Research; detailed results, private data and excluded projects are not published. No acceptance checks have been removed or changed. The full cinematic browser audit was skipped in that run and remains unverified.
