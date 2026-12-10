@@ -932,3 +932,10 @@ body:has(.pg-intro-overlay) .pg-skip-link{visibility:hidden}
 .pg-map-key--prior{width:9px;height:9px;border-radius:1px;background:#594e73;border:1px solid #b2a1ce}
 .pg-creative-purpose{font-size:13px;line-height:1.55;color:var(--clean-muted);margin:0 0 4px}
 .clean-portfolio .creative-grid .research-card-body{padding:clamp(14px,2vw,22px)}
+
+/* Frozen SLAM evidence in the closing portrait, separate from the gait frame. */
+.pg-finale-map{position:absolute;right:clamp(16px,4vw,48px);top:clamp(12px,3vh,28px);width:min(27vw,250px);margin:0;padding:8px;background:#101b22eb;border:1px solid #6f91968c;border-radius:4px;color:#e3ecec;z-index:2;pointer-events:none}
+.pg-finale-map canvas{width:100%;height:auto;display:block;image-rendering:pixelated}
+.pg-finale-map figcaption{font-size:10px;line-height:1.35;margin-top:5px}
+.pg-finale-caption .pg-finale-decision{font-size:12px;line-height:1.4;color:#f5d399;margin:3px 0}
+@media(max-width:600px){.pg-finale-map{right:10px;top:8px;width:min(34vw,145px);padding:4px}.pg-finale-map figcaption{font-size:9px}.pg-finale-caption .pg-finale-decision{font-size:11px}}

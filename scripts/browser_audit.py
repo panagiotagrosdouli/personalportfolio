@@ -535,6 +535,7 @@ def main() -> int:
                 if (d.storyStage === '3' && d.icubReady === 'true' &&
                     d.cameraSubject === 'humanoid' && d.humanoidGreeting === 'true' &&
                     visible(title) && title.textContent.trim() === '03 / 03 · WELCOME') save('humanoid');
+                if(d.storyScene==="humanoid"&&d.humanoidGreetingComplete==="true") save("humanoid-complete");
               };
               // Capture after actual WebGL frames, not every attribute write.
               // Installed before hydration, including for an explicit first launch.
@@ -682,6 +683,15 @@ def main() -> int:
                     failures.append(f"cinematic [humanoid] initial portrait not clearly and fully framed: {height_pct:.1f}%")
                 performance["research_tour_wall_seconds_including_interactions"] = float(elapsed)
                 final = evidence["humanoid"]
+                decision=final.get("finaleDecision")
+                if decision not in ("candidate","hold") or final.get("humanoidMotionDecision")!=decision:
+                    failures.append(f"cinematic [finale] humanoid did not use frozen-map decision: {decision}")
+                if decision=="candidate" and (abs(float(final.get("finaleDistance","0"))-.54)>1e-6 or float(final.get("finaleClearance","0"))<.42 or int(final.get("finaleKnownCells","0"))<=0):
+                    failures.append("cinematic [finale] candidate lacks metric observed-cell support")
+                if decision=="hold" and float(final.get("finaleDistance","0"))!=0:
+                    failures.append("cinematic [finale] hold must not authorize approach")
+                performance["humanoid_map_decision"]=decision
+                performance["humanoid_map_known_cells"]=int(final.get("finaleKnownCells","0"))
                 visibility=evidence.get("slamVisibility",{})
                 performance["slam_rendered_visibility"]=visibility
                 if visibility.get("frames",0)<10:

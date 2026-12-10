@@ -60,7 +60,7 @@ export default function Home() {
             <li><span>01 · SIMULATED</span><strong>Aerial perception</strong><p>Range observations and a tentative local map prior.</p></li>
             <li><span>02 · SIMULATED</span><strong>Localization &amp; mapping</strong><p>Ground LiDAR, odometry and pose estimation refine local occupancy.</p></li>
             <li data-scope="thesis"><span>03 · DIPLOMA THESIS</span><strong>Motion prediction</strong><p>Forecasting vulnerable road-user trajectories at smart intersections.</p></li>
-            <li data-scope="future"><span>04 · RESEARCH INTEREST</span><strong>Safe autonomy</strong><p>Risk-aware planning and control informed by uncertain observations.</p></li>
+            <li data-scope="future"><span>04 · RESEARCH INTEREST</span><strong>Safe autonomy</strong><p>Risk-aware planning and control informed by uncertain observations. The finale illustrates a map-conditioned approach decision.</p></li>
           </ol>
           <p className="pg-engineering-scope">The first two stages are an illustrative software simulation; the thesis is separate academic work. The final stage is a future research direction, not a deployed system.</p>
         </section>

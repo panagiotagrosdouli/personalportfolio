@@ -53,6 +53,7 @@ export function CampusFlight({
   enabled,
   intro,
   timeScale,
+  finaleDecision,
   onComplete,
   onSkip,
   onUnavailable,
@@ -60,6 +61,7 @@ export function CampusFlight({
   enabled: boolean;
   intro: boolean;
   timeScale: number;
+  finaleDecision?: "candidate"|"hold";
   onComplete: (prior?:Float32Array,evidence?:CampusEvidence) => void;
   onSkip: () => void;
   onUnavailable?: () => void;
@@ -69,6 +71,7 @@ export function CampusFlight({
   const unavailableCallback=useRef(onUnavailable);
   const introMode = useRef(intro);
   const timeScaleRef=useRef(timeScale);
+  const finaleDecisionRef=useRef(finaleDecision);
   const skipButton = useRef<HTMLButtonElement>(null);
   const storyMarker = useRef<HTMLSpanElement>(null);
   const storyTitle = useRef<HTMLElement>(null);
@@ -108,6 +111,7 @@ export function CampusFlight({
   useEffect(()=>{unavailableCallback.current=onUnavailable;},[onUnavailable]);
   useEffect(() => { introMode.current = intro; }, [intro]);
   useEffect(() => { timeScaleRef.current = timeScale; }, [timeScale]);
+  useEffect(() => { finaleDecisionRef.current=finaleDecision; },[finaleDecision]);
   useEffect(() => { if (intro) skipButton.current?.focus(); }, [intro]);
   useEffect(()=>()=>{audioRef.current?.close();audioRef.current=null;},[]);
 
@@ -1961,9 +1965,11 @@ export function CampusFlight({
         element.dataset.humanoidGreeting = greeting ? "true" : "false";
         if (humanoid.root.visible) {
           const greetingPhase=!androidGreetingRendered;
-          const greetingComplete=animateAndroid(humanoid, elapsed, chapterAttention, greeting&&greetingPhase, false, motionAllowed);
+          const approachAuthorized=motionAllowed&&finaleDecisionRef.current==="candidate";
+          const greetingComplete=animateAndroid(humanoid, elapsed, chapterAttention, greeting&&greetingPhase, false, approachAuthorized);
           if(greetingComplete)androidGreetingRendered=true;
-          element.dataset.humanoidBehavior=!motionAllowed?"resting":elapsed<DYNAMIC_APPROACH_DURATION?"approaching":androidGreetingRendered?"attentive":"greeting";
+          element.dataset.humanoidMotionDecision=approachAuthorized?"candidate":"hold";
+          element.dataset.humanoidBehavior=!motionAllowed?"resting":approachAuthorized&&elapsed<DYNAMIC_APPROACH_DURATION?"approaching":androidGreetingRendered?"attentive":"greeting";
         }
         if(portraitActive){
           const p=humanoid.root.position;
