@@ -1,4 +1,6 @@
 "use client";
+import {MissionJournalPanel} from "./MissionJournalPanel";
+import type {MissionJournal} from "@/lib/missionJournal";
 import {useEffect,useRef,useState} from "react";
 import Link from "next/link";
 import {CELL,NX,NY,SCENE_SCALE} from "@/lib/portfolioSlam";
@@ -6,7 +8,7 @@ import {drawHumanoidRoute} from "@/lib/humanoidRoute";
 import {drawHumanoidHandoff} from "@/lib/humanoidHandoff";
 import {drawCampusSurvey} from "@/lib/campusSurvey";
 import {serializeMissionResult,type MissionResult} from "@/lib/missionResult";
-export function ResearchAssistant({result,onDismiss}:{result:MissionResult;onDismiss:()=>void}){
+export function ResearchAssistant({result,onDismiss,journals=[]}:{result:MissionResult;onDismiss:()=>void;journals?:readonly MissionJournal[]}){
  const [open,setOpen]=useState(false),mapRef=useRef<HTMLCanvasElement>(null),aerialRef=useRef<HTMLCanvasElement>(null);
  const download=()=>{const url=URL.createObjectURL(new Blob([serializeMissionResult(result)],{type:"application/json"}));const a=document.createElement("a");a.href=url;a.download="robotics-mission.json";a.click();window.setTimeout(()=>URL.revokeObjectURL(url),1000);};
  useEffect(()=>{
@@ -27,12 +29,12 @@ export function ResearchAssistant({result,onDismiss}:{result:MissionResult;onDis
    {result.cooperative&&<p>Cooperative handoff v{result.cooperative.version}: aerial {result.cooperative.aerial} · ground {result.cooperative.ground??"unverified"} · humanoid {result.cooperative.humanoid}. {result.cooperative.reason}. {result.cooperative.steps} planned footsteps{result.cooperative.execution?` · ${result.cooperative.execution.steps} planned reference steps · endpoint error ${result.cooperative.execution.endpointErrorM.toFixed(3)} m · sampled ankle error ${result.cooperative.execution.maxAnkleErrorM?.toFixed(4)??"unavailable"} m`:" · execution not confirmed"}.</p>}
    {result.independent&&<p>Independent ground mission · {result.independent.returnOutcome} · {result.independent.frontiersReached} frontiers reached / {result.independent.frontiersRejected} rejected. Estimated home error {(result.independent.homeErrorUnits*SCENE_SCALE).toFixed(2)} m. {!result.cooperative&&"No humanoid handoff requested in this mode."}</p>}
    {result.metrics&&<dl style={{display:"grid",gridTemplateColumns:"1fr auto",gap:4,margin:0}}><dt>Simulated ground-truth travel</dt><dd>{result.metrics.truthTravelMeters.toFixed(2)} m</dd><dt>Online estimated scan travel</dt><dd>{result.metrics.onlineEstimateTravelMeters.toFixed(2)} m</dd><dt>Adjacent scan RPE</dt><dd>{result.metrics.rpeMeters.toFixed(3)} m</dd><dt>Heading RMSE</dt><dd>{result.metrics.headingRmseDeg.toFixed(2)}°</dd><dt>Modeled position uncertainty</dt><dd>{result.metrics.uncertaintyMajorMeters.toFixed(3)} m</dd><dt>Blocked physics ticks (not collision events)</dt><dd>{result.metrics.blockedTicks}</dd></dl>}
-   <button type="button" onClick={download}>Export recorded mission JSON</button>
+   <button type="button" onClick={download}>Export recorded mission JSON</button><MissionJournalPanel journals={journals} embedded/>
    <figure style={{margin:0}}><canvas ref={mapRef} width={NX} height={NY} style={{width:"100%",imageRendering:"pixelated"}} aria-label="Frozen SLAM occupancy and estimated trajectory"/><figcaption>Estimated trajectory (cyan) · {result.cooperative?`Cooperative route: ${result.cooperative.humanoid}`:result.independent?"No humanoid handoff":result.decision.status==="candidate"?"Selected observed-free corridor (amber)":"Safe hold"}. A selected corridor is not evidence that gait completed.</figcaption></figure>
    {result.aerial?.landing&&<p>Landing assessment: {result.aerial.landing.status==="candidate"?`candidate · slope ${result.aerial.landing.candidate.slopeDeg.toFixed(1)}° · clearance ${result.aerial.landing.candidate.clearanceM.toFixed(2)} m (observed model)`:result.aerial.landing.reason}. Touchdown selection executed: {result.aerial.landingExecuted?"yes (simulated)":"not confirmed"}{result.aerial.landingEndpointErrorM===undefined?"":` · endpoint error ${result.aerial.landingEndpointErrorM.toFixed(3)} m`}. Candidate is not a hardware safety certificate.</p>}
    {result.aerial&&<figure style={{margin:0}}><canvas ref={aerialRef} width={320} height={320} style={{width:"100%"}} aria-label="Retained aerial range observations"/><figcaption>Retained aerial observations, schematic registration · <a href="https://www.openstreetmap.org/copyright">OSM contributors (ODbL)</a>.</figcaption></figure>}
    <nav aria-label="Research assistant navigation" style={{display:"grid",gap:8}}>
-    <Link href="/projects/diploma-thesis">Explore my diploma thesis ↗</Link><Link href="/research">Explore my research interests ↗</Link><Link href="/cv">View my CV ↗</Link><Link href="/projects">Explore robotics projects ↗</Link>
+    <Link href="/projects/diploma-thesis">Explore my diploma thesis ↗</Link><Link href="/research">Explore my research interests ↗</Link><Link href="/cv">View my CV ↗</Link><Link href="/contact">Contact ↗</Link><Link href="/projects">Explore robotics projects ↗</Link>
     <button type="button" onClick={()=>window.dispatchEvent(new Event("pg-replay-intro"))}>Replay the robotics mission ↗</button>
    </nav>
   </div>}

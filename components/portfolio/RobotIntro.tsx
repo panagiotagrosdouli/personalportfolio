@@ -17,6 +17,7 @@ import {MISSION_RESULT_EVENT,retainMissionResult,groundMetrics} from "@/lib/miss
 import {HUMANOID_SENSOR_EVENT,type HumanoidSensorFrame} from "@/lib/humanoidPerception";
 import {copySensorImage} from "@/lib/cooperativeMission";
 import {planHumanoidRoute,drawHumanoidRoute,type HumanoidRoutePlan} from "@/lib/humanoidRoute";
+import {MISSION_STAGE_EVENT,type StageEvidence} from "@/lib/missionJournal";
 import {cooperativeAuthorization,cooperativeEvidence} from "@/lib/cooperativeSupervisor";
 import {drawDepthImage} from "@/lib/simulatedDepth";
 import {drawAerialRangeRaster} from "@/lib/aerialRangeDisplay";
@@ -130,7 +131,7 @@ export function RobotIntro({initialMode="flight"}:{initialMode?:"flight"|"slam"|
     setSummary(false);
     setEngineering(false);
     setEnhancedGraphics(false);
-    window.dispatchEvent(new Event("pg-experience-closed"));
+    window.dispatchEvent(new CustomEvent("pg-experience-closed",{detail:{reason:"skip"}}));
 
   };
 
@@ -545,7 +546,7 @@ export function RobotIntro({initialMode="flight"}:{initialMode?:"flight"|"slam"|
       if(hold>=.65||visibleTime>(cooperativeRef.current?100:35)||(graphicsUnavailable&&visibleTime>=1)){
         finished=true;markIntroductionSeen();
         document.documentElement.dataset.welcomeHandoff=hold>=.65?"greeting-complete":"fallback";
-        window.dispatchEvent(new Event("pg-experience-closed"));
+        window.dispatchEvent(new CustomEvent("pg-experience-closed",{detail:{reason:hold>=.65?"presentation-complete":"presentation-fallback"}}));
         window.scrollTo({top:0,behavior:"instant"});
       }
     };
@@ -605,6 +606,9 @@ export function RobotIntro({initialMode="flight"}:{initialMode?:"flight"|"slam"|
       humanoidRoute={stage===3?finaleEvidence?.route:undefined}
       onComplete={(prior,evidence) => {
         if (!flightPending.current) return;
+        const registered=!!evidence?.localRegistration&&!!prior?.some(v=>v!==0),landed=!!evidence?.landingExecuted&&evidence.landing?.status==="candidate";
+        const stageEvidence:StageEvidence={robot:"uav",transition:"aerial-handoff",simulationSeconds:null,outcome:landed&&registered?"accepted":"unverified",reason:landed&&registered?undefined:"No contact-verified selected landing and registered prior",evidence:{scans:evidence?.scanCount??0,registered,landingExecuted:landed,landingEndpointErrorM:evidence?.landingEndpointErrorM??null}};
+        window.dispatchEvent(new CustomEvent(MISSION_STAGE_EVENT,{detail:stageEvidence}));
         setCampusEvidence(evidence);aerialEvidenceRef.current=evidence;
         if(initialMode==="engineering"||cooperative){engineeringRef.current=true;setEngineering(true);}
         if(cooperative){explorationRef.current=true;setExploring(true);manualRef.current=false;setManual(false);setGoalStatus("Cooperative experiment · evaluating mapped frontiers");}
