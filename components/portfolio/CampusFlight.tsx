@@ -5,7 +5,8 @@ import { drawMissionMinimap, copySensorImage, humanoidMapCommand } from "@/lib/c
 import {LandingSurvey,touchdownEligible} from "@/lib/landingAssessment";
 import {createLinearDepthMaterial,renderLinearDepth,renderLinearDepthAsync,drawDepthImage,detectVisitorMarker} from "@/lib/simulatedDepth";
 import {drawAerialRangeRaster} from "@/lib/aerialRangeDisplay";
-import {mountHumanoidCamera,VirtualVisitorTracker,HUMANOID_SENSOR_EVENT,type HumanoidSensorFrame} from "@/lib/humanoidPerception";
+import {mountHumanoidCamera,virtualCameraAttention,HUMANOID_SENSOR_EVENT,type HumanoidSensorFrame} from "@/lib/humanoidPerception";
+import {MarkerMotionTracker} from "@/lib/markerMotionTracking";
 import type { HumanoidHandoff } from "@/lib/humanoidHandoff";
 import missionStyles from "./MissionSensorPanel.module.css";
 import { flightNarrative, flightNarrativeIndex, missionExplanation } from "@/data/flightNarrative";
@@ -1734,7 +1735,7 @@ export function CampusFlight({
     let graphicsLost=false;
     let completed = false;
     let androidPortraitStart=-1,androidPortraitClock=0;
-    let androidGreetingRendered=false,visitorTracker=new VirtualVisitorTracker();
+    let androidGreetingRendered=false,visitorTracker=new MarkerMotionTracker(),visitorOriginYaw=0;
     let androidApproachOrigin:THREE.Vector3|undefined,routeReportSent=false;
     let routeSamples=0,maxAnkleError=0,maxStanceError=0,routeExecutionVerified=false;
     const sampledSteps=new Set<number>(),ankleWorld=new THREE.Vector3();
@@ -2171,7 +2172,7 @@ export function CampusFlight({
       if(portraitActive){
         if(androidPortraitStart<0){androidPortraitStart=now;androidPortraitClock=0;}
         else if(motionAllowed)androidPortraitClock+=portraitClockStep(frameMs/1000);
-      }else{androidPortraitStart=-1;androidPortraitClock=0;androidGreetingRendered=false;androidApproachOrigin=undefined;routeReportSent=false;routeExecutionVerified=false;delete element.dataset.humanoidExecutionVerified;routeSamples=0;maxAnkleError=0;maxStanceError=0;sampledSteps.clear();if(visitorTracker.range!==undefined)visitorTracker=new VirtualVisitorTracker();}
+      }else{if(androidPortraitStart>=0){visitorTracker=new MarkerMotionTracker();delete element.dataset.humanoidMarkerTrack;}androidPortraitStart=-1;androidPortraitClock=0;androidGreetingRendered=false;androidApproachOrigin=undefined;routeReportSent=false;routeExecutionVerified=false;delete element.dataset.humanoidExecutionVerified;routeSamples=0;maxAnkleError=0;maxStanceError=0;sampledSteps.clear();}
       humanoidContact.visible=false;
       if (humanoid) {
         humanoid.root.visible = portraitActive;
@@ -2182,12 +2183,15 @@ export function CampusFlight({
           const command=humanoidMapCommand(finaleDecisionRef.current);
           if(!androidApproachOrigin){if(command){humanoid.root.position.set(command.start.x,0,command.start.z);humanoid.root.rotation.y=command.yaw;element.dataset.humanoidMapStart=[command.start.x,command.start.z].join(",");element.dataset.humanoidMapGoal=[command.goal.x,command.goal.z].join(",");}else{delete element.dataset.humanoidMapStart;delete element.dataset.humanoidMapGoal;}}
           const greetingPhase=!androidGreetingRendered;
-          androidApproachOrigin??=humanoid.root.position.clone();
+          if(!androidApproachOrigin){androidApproachOrigin=humanoid.root.position.clone();visitorOriginYaw=humanoid.root.rotation.y;}
           const approachAuthorized=motionAllowed&&finaleDecisionRef.current?.status==="candidate";
-          const attention=visitorTracker.attention(humanoid.root,elapsed);
+          const predictedMarker=visitorTracker.predict(elapsed,.15),markerPosition=predictedMarker?.position;
+          const attention=markerPosition?virtualCameraAttention(humanoid.root,new THREE.Vector3(markerPosition.x,markerPosition.y,markerPosition.z)):{horizontal:.35*Math.sin(elapsed*1.1),vertical:0};
           const routePlan=humanoidRouteRef.current;
           const routeActive=Boolean(routePlan&&approachAuthorized),routeWalking=Boolean(routeActive&&routePlan&&elapsed<routePlan.duration);
-          const greetingAuthorized=!cooperativeRef.current||routeExecutionVerified;
+          const markerGreetingAllowed=visitorTracker.greetingAllowed(elapsed,humanoid.root.position);
+          const greetingAuthorized=!cooperativeRef.current||routeExecutionVerified&&markerGreetingAllowed;
+          element.dataset.humanoidPersonalSpace=markerGreetingAllowed?"observed-clearance":"not-authorized";
           const greetingComplete=animateAndroid(humanoid,elapsed,attention.horizontal,greeting&&greetingPhase&&!routeWalking&&greetingAuthorized,false,approachAuthorized&&!routePlan,undefined,attention.vertical);
           if(routePlan&&routeActive){
             const sample=applyHumanoidRoute(humanoid,routePlan,elapsed);
@@ -2854,7 +2858,9 @@ export function CampusFlight({
           const headStart=performance.now();
           lastHeadFrame=now;mountHumanoidCamera(head,headCamera);scene.updateMatrixWorld(true);
           const visibleSurfaces=surfaces.filter(surface=>{for(let node:THREE.Object3D|null=surface;node;node=node.parent)if(!node.visible)return false;return true;});
-          const proxy=camera.position.clone().add(new THREE.Vector3(visitorOffsetRef.current*.9,0,0).applyQuaternion(camera.quaternion));
+          // The cooperative visitor has an independent bounded lateral motion in the launch frame.
+          // This simulator-side transform is never a tracker input.
+          const proxy=cooperativeRef.current&&androidApproachOrigin?androidApproachOrigin.clone().add(new THREE.Vector3(.35*Math.sin(androidPortraitClock*.7)+visitorOffsetRef.current*.65,0,2.4).applyAxisAngle(new THREE.Vector3(0,1,0),visitorOriginYaw)):camera.position.clone().add(new THREE.Vector3(visitorOffsetRef.current*.9,0,0).applyQuaternion(camera.quaternion));
           visitorAvatar.position.set(proxy.x,0,proxy.z);
           visitorAvatar.rotation.y=Math.atan2(headCamera.position.x-proxy.x,headCamera.position.z-proxy.z);
           headRanges.fill(NaN);
@@ -2871,10 +2877,13 @@ export function CampusFlight({
             let depth:Float32Array|undefined;
             try{depth=renderLinearDepth(renderer,scene,headCamera,flowTarget,depthMaterial,depthPacked,depthPixels);}catch{/* RGB remains available */}
             const observation=depth?detectVisitorMarker(flowPixels,depth,flowWidth,flowHeight,headCamera):undefined;
-            visitorTracker.update(androidPortraitClock,observation);
-            element.dataset.humanoidVisitorTracking=visitorTracker.status;
+            const focal=flowHeight/(2*Math.tan(headCamera.fov*Math.PI/360));
+            visitorTracker.update(androidPortraitClock,observation?{position:observation.position,range:observation.range,pixels:observation.pixels,varianceM2:.035**2+(observation.range/focal)**2}:undefined);
+            const markerReport=visitorTracker.report(androidPortraitClock),markerForecast=visitorTracker.predict(androidPortraitClock,.5);
+            element.dataset.humanoidVisitorTracking=markerReport.state;
+            element.dataset.humanoidMarkerTrack=JSON.stringify({...markerReport,prediction:markerForecast??null});
             element.dataset.humanoidMarkerPixels=String(observation?.pixels??0);
-            const detail:HumanoidSensorFrame={rgba:flowPixels,width:flowWidth,height:flowHeight,ranges:headRanges,channels:3,maxRange:headRaycaster.far,depth,behavior:element.dataset.humanoidBehavior??"unavailable",visitor:`RGB-D synthetic marker · ${visitorTracker.status}${visitorTracker.range===undefined?"":` · ${visitorTracker.range.toFixed(2)} m observed range`}`};
+            const detail:HumanoidSensorFrame={rgba:flowPixels,width:flowWidth,height:flowHeight,ranges:headRanges,channels:3,maxRange:headRaycaster.far,depth,behavior:element.dataset.humanoidBehavior??"unavailable",visitor:`RGB-D synthetic marker · ${markerReport.state}${markerReport.positionRadius95M===null?"":` · modeled 95% radius ${markerReport.positionRadius95M.toFixed(2)} m`}${markerForecast?` · CV prediction 0.5 s`:""}`};
             window.dispatchEvent(new CustomEvent(HUMANOID_SENSOR_EVENT,{detail}));
             element.dataset.humanoidSensorFrame="available";
           }catch{headSensorFailed=true;element.dataset.humanoidSensorFrame="unavailable";}
