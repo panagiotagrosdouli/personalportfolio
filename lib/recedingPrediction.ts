@@ -3,7 +3,6 @@ import type {Point} from "./trajectoryDemo";
 export const CONTROL_DT=.25, MAX_SPEED=1, MAX_ACCEL=1, HORIZON=1.5, GOAL_Y=1.5, MAX_TIME=8;
 const radius=.6,goalX=2.25;
 export type NavigationState=Point&{vx:number;vy:number};
-const clamp=(v:number,a:number,b:number)=>Math.max(a,Math.min(b,v));
 const norm=(x:number,y:number)=>Math.hypot(x,y);
 const step=(s:NavigationState,v:Point):NavigationState=>{
  const dx=v.x-s.vx,dy=v.y-s.vy,scale=Math.min(1,MAX_ACCEL*CONTROL_DT/Math.max(1e-12,norm(dx,dy)));

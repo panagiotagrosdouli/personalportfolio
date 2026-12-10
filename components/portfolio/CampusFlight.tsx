@@ -146,18 +146,19 @@ export function CampusFlight({
 
     element.dataset.photoGate="disabled";
     if(introMode.current){element.dataset.storyScene="takeoff";element.dataset.cameraSubject="drone";element.dataset.flightCamera="cinematic-follow";}
-    const compactPreview=timeScaleRef.current>1&&window.innerWidth<700;
+    const acceleratedPreview=timeScaleRef.current>1&&!cooperativeRef.current;
+    const compactPreview=acceleratedPreview&&window.innerWidth<700;
     let renderer: THREE.WebGLRenderer;
     try {
-      renderer = new THREE.WebGLRenderer({ antialias: !compactPreview, alpha: false, powerPreference: compactPreview?"low-power":"high-performance" });
+      renderer = new THREE.WebGLRenderer({ antialias: !acceleratedPreview, alpha: false, powerPreference: compactPreview?"low-power":"high-performance" });
     } catch {
       let frame=0;
       const tick=()=>{element.dataset.graphicsStatus="unavailable";unavailableCallback.current?.();if(introMode.current)finish.current();};
       frame=requestAnimationFrame(tick);
       return ()=>cancelAnimationFrame(frame);
     }
-    let rasterCeiling=window.innerWidth<700?1:1.35;
-    const rasterBudget=timeScaleRef.current>1?(compactPreview?380_000:1_050_000):2_400_000;
+    let rasterCeiling=acceleratedPreview?(compactPreview?.85:1):window.innerWidth<700?1:1.35;
+    const rasterBudget=acceleratedPreview?(compactPreview?250_000:700_000):2_400_000;
     renderer.setPixelRatio(renderPixelRatio(element.clientWidth,element.clientHeight,window.devicePixelRatio,rasterCeiling,rasterBudget));
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.setClearColor(0xb9cbd4);
@@ -168,7 +169,7 @@ export function CampusFlight({
     renderer.shadowMap.autoUpdate = false;
     renderer.shadowMap.needsUpdate = true;
     element.appendChild(renderer.domElement);
-    element.dataset.graphicsStatus="available";
+    element.dataset.graphicsStatus="available";element.dataset.presentationBudget=acceleratedPreview?"accelerated-raster-and-sensor-budget":"full";
 
     const basePath = process.env.NEXT_PUBLIC_PORTFOLIO_BASE_PATH ?? "";
     const scene = new THREE.Scene();
@@ -1468,7 +1469,7 @@ export function CampusFlight({
     const flowWidth=128,flowHeight=96,flowFocal=flowHeight/(2*Math.tan(40*Math.PI/180));
     const flowCamera=new THREE.PerspectiveCamera(80,flowWidth/flowHeight,.12,80);
     const forwardCamera=new THREE.PerspectiveCamera(68,flowWidth/flowHeight,.12,80),forwardOffset=new THREE.Vector3();
-    let lastForwardFrame=-Infinity,forwardFailed=false;
+    let lastForwardFrame=-Infinity,forwardFailed=false,lastSensorWall=-Infinity;
     flowCamera.up.set(0,0,-1);
     const flowTarget=new THREE.WebGLRenderTarget(flowWidth,flowHeight,{depthBuffer:true});
     const flowPixels=new Uint8Array(flowWidth*flowHeight*4);
@@ -2138,7 +2139,8 @@ export function CampusFlight({
       origin.set(0, 0.24, 0).applyQuaternion(drone.quaternion).add(drone.position);
       // On constrained renderers sample the displayed optical image less often.
       // IMU/GNSS fusion stays active; optical flow is disabled at the lower sample rate.
-      if(introMode.current&&modelReady&&aerialEstimate&&motionAllowed&&!landed&&!flowFailed&&!referenceDialog.current?.open&&aerialEstimate.position.y>2.2&&flightBody.simulationTime-lastFlowTime>=(reducedResolution?1.5:.25)){
+      if(introMode.current&&modelReady&&aerialEstimate&&motionAllowed&&!landed&&!flowFailed&&!referenceDialog.current?.open&&aerialEstimate.position.y>2.2&&flightBody.simulationTime-lastFlowTime>=(reducedResolution?1.5:acceleratedPreview?.5:.25)&&(!acceleratedPreview||now-lastSensorWall>=250)){
+        lastSensorWall=now;
         const sensorStart=performance.now();
          lastFlowTime=flightBody.simulationTime;
         const oldTarget=renderer.getRenderTarget(),oldShadow=renderer.shadowMap.needsUpdate,oldAutoClear=renderer.autoClear;
@@ -2151,7 +2153,7 @@ export function CampusFlight({
           renderer.setRenderTarget(flowTarget);renderer.setScissorTest(false);renderer.autoClear=true;renderer.render(scene,flowCamera);
           renderer.readRenderTargetPixels(flowTarget,0,0,flowWidth,flowHeight,flowPixels);
           const sensorContext=sensorCamera.current?.getContext("2d");if(sensorContext){copySensorImage(sensorContext,flowPixels,flowWidth,flowHeight);if(sensorState.current)sensorState.current.textContent=reducedResolution?"Downward camera · sampled":"Simulated downward camera · live";}
-          const current=reducedResolution?undefined:{frame:grayscaleRGBA(flowPixels,flowWidth,flowHeight),time:lastFlowTime,height:aerialEstimate.position.y};
+          const current=reducedResolution||acceleratedPreview?undefined:{frame:grayscaleRGBA(flowPixels,flowWidth,flowHeight),time:lastFlowTime,height:aerialEstimate.position.y};
           flowTracks=0;
           if(previousFlow&&current){
             const elapsed=current.time-previousFlow.time,height=(current.height+previousFlow.height)/2;
@@ -2599,7 +2601,7 @@ export function CampusFlight({
       element.dataset.droneCollision = droneCollision;
       element.dataset.cameraCollision = cameraCollision;
       element.dataset.collisionFrames = String(collisionFrames);
-      renderer.shadowMap.needsUpdate = renderer.shadowMap.enabled&&now-lastShadowUpdate>=(reducedResolution?4000:120);
+      renderer.shadowMap.needsUpdate = renderer.shadowMap.enabled&&now-lastShadowUpdate>=(reducedResolution?4000:acceleratedPreview?1200:120);
       if(renderer.shadowMap.needsUpdate)lastShadowUpdate=now;
       if(introMode.current&&mappedReady&&element.dataset.flightCamera==="campus-overview"){
         camera.updateMatrixWorld(true);
@@ -2654,7 +2656,7 @@ export function CampusFlight({
       // Keep direct rendering for depth-sensitive mapping overlays and sensor frames.
       const mainRenderStart=performance.now();
       const mappingOverlay=pointCloud.visible||surfaceMesh.visible||beams.visible||slamRays.visible;
-      const effectsAllowed=cinematicRef.current&&motionAllowed&&!reducedResolution&&element.clientWidth>=700&&!cinematicFailed&&!mappingOverlay;
+      const effectsAllowed=!acceleratedPreview&&cinematicRef.current&&motionAllowed&&!reducedResolution&&element.clientWidth>=700&&!cinematicFailed&&!mappingOverlay;
       if(effectsAllowed&&!cinematicRenderer){
         try{cinematicRenderer=createCinematicRenderer(renderer,scene,camera,element.clientWidth,element.clientHeight);}
         catch{cinematicFailed=true;}
