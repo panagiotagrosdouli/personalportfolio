@@ -134,3 +134,18 @@ export function fuseAerialIntervalVelocity(history:AerialLagHistory,s:AerialEsti
  history.lastVisualTime=entries[index].time;
  return "accepted";
 }
+
+/** Evaluation only: time-weighted errors against simulator truth. Neither
+ * this accumulator nor its ground truth is an estimator measurement. */
+export function createAerialEvaluation(){return {seconds:0,samples:0,baselinePositionSquared:0,fusedPositionSquared:0,baselineVelocitySquared:0,fusedVelocitySquared:0};}
+export type AerialEvaluation=ReturnType<typeof createAerialEvaluation>;
+export function recordAerialEvaluation(e:AerialEvaluation,baseline:AerialEstimator,fused:AerialEstimator,truth:AerialTruth,dt:number){
+ const squared=(a:FlightVector,b:FlightVector)=> (a.x-b.x)**2+(a.y-b.y)**2+(a.z-b.z)**2;
+ const errors=[squared(baseline.position,truth.position),squared(fused.position,truth.position),squared(baseline.velocity,truth.velocity),squared(fused.velocity,truth.velocity)];
+ if(!Number.isFinite(dt)||dt<=0||!errors.every(Number.isFinite))return;
+ e.seconds+=dt;e.samples++;e.baselinePositionSquared+=errors[0]*dt;e.fusedPositionSquared+=errors[1]*dt;e.baselineVelocitySquared+=errors[2]*dt;e.fusedVelocitySquared+=errors[3]*dt;
+}
+export function summarizeAerialEvaluation(e:AerialEvaluation){
+ const rms=(v:number)=>e.seconds>0?Math.sqrt(v/e.seconds):null;
+ return {seconds:e.seconds,samples:e.samples,baselinePositionRmseM:rms(e.baselinePositionSquared),fusedPositionRmseM:rms(e.fusedPositionSquared),baselineVelocityRmseMps:rms(e.baselineVelocitySquared),fusedVelocityRmseMps:rms(e.fusedVelocitySquared)};
+}
