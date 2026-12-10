@@ -2230,9 +2230,14 @@ export function CampusFlight({
         element.dataset.cameraSubject = "humanoid";
         // Keep the entire figure in view through the final greeting. A restrained
         // dolly preserves the projected click target and space for the bottom caption.
-        const framing=Math.max(1,1.0/Math.max(.5,camera.aspect));
-        const radius=4.2*framing;
-        cameraGoal.set(1.05+Math.sin(.55)*radius,1.82,4.5+Math.cos(.55)*radius);
+        const framing=Math.max(1,.70/Math.max(.40,camera.aspect));
+        const radius=3.15*framing;
+        cameraGoal.set(1.05+Math.sin(.55)*radius,1.48,4.5+Math.cos(.55)*radius);
+        // Prefer a closer frontal engineering portrait, but retain the established safe eye if obstructed.
+        if(!cameraClear(cameraGoal)){
+          const fallbackRadius=4.2*Math.max(1,1.0/Math.max(.5,camera.aspect));
+          cameraGoal.set(1.05+Math.sin(.55)*fallbackRadius,1.82,4.5+Math.cos(.55)*fallbackRadius);
+        }
         // The SLAM-to-portrait transition is a scene cut, not a dolly through campus walls.
         if(wasSlamView&&cameraClear(cameraGoal)){camera.position.copy(cameraGoal);previousCamera.copy(cameraGoal);}
         else camera.position.lerp(cameraGoal, 1 - Math.exp(-3.1 * dt));
@@ -2452,9 +2457,11 @@ export function CampusFlight({
               left=Math.min(left,px);right=Math.max(right,px);top=Math.min(top,py);bottom=Math.max(bottom,py);
             }
         const l=Math.max(0,left),t=Math.max(0,top),r=Math.min(100,right),b=Math.min(100,bottom);
+        element.dataset.humanoidFullyInFrame=String(visible&&left>=0&&top>=0&&right<=100&&bottom<=100);
+        element.dataset.humanoidFrameHeightPct=visible?(bottom-top).toFixed(2):"0";
         if(visible&&r-l>1&&b-t>1)element.dataset.humanoidHitRect=[l,t,r-l,b-t].map(v=>v.toFixed(2)).join(",");
         else delete element.dataset.humanoidHitRect;
-      }else if(!portraitActive){delete element.dataset.humanoidHitRect;lastHumanoidHitUpdate=-Infinity;}
+      }else if(!portraitActive){delete element.dataset.humanoidHitRect;delete element.dataset.humanoidFullyInFrame;delete element.dataset.humanoidFrameHeightPct;lastHumanoidHitUpdate=-Infinity;}
       element.dispatchEvent(new CustomEvent('pg-rendered-frame',{bubbles:true}));
       if(now-lastMetricsUpdate>=1000){
         lastMetricsUpdate=now;

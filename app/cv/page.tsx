@@ -10,9 +10,9 @@ const base=process.env.NEXT_PUBLIC_PORTFOLIO_BASE_PATH??"";
 const accent = "text-[var(--accent)]";
 const link = "text-[var(--accent)] underline-offset-4 transition hover:underline";
 
-function Section({ label, children }: { label: string; children: React.ReactNode }) {
+function Section({ label, children, printHide = false }: { label: string; children: React.ReactNode; printHide?: boolean }) {
   return (
-    <section className="border-t border-[var(--line)] py-10">
+    <section className={`border-t border-[var(--line)] py-10${printHide ? " print-hide" : ""}`}>
       <div className="grid gap-6 sm:grid-cols-[210px_1fr]">
         <h2 className={`pt-0.5 font-mono text-[11px] font-semibold uppercase tracking-[0.24em] ${accent}`}>{label}</h2>
         <div>{children}</div>
@@ -39,7 +39,7 @@ export default function CVPage() {
               <h1 className="font-serif text-4xl leading-tight tracking-tight text-[var(--foreground)] md:text-5xl">Panagiota Grosdouli</h1>
               <p className="mt-3 text-[var(--muted)]">Electrical &amp; Computer Engineer · Integrated MEng</p>
               <p className="mt-2 text-sm text-[var(--muted)]">Robotics · Machine learning · Computer vision</p>
-              <p className="mt-3 text-sm"><a className={link} href="mailto:p.g2a15@gmail.com">p.g2a15@gmail.com</a> · <a className={link} href="https://github.com/panagiotagrosdouli">GitHub</a></p>
+              <p className="mt-3 text-sm"><a className={link} href="mailto:p.g2a15@gmail.com">p.g2a15@gmail.com</a> · <a className={link} href="https://github.com/panagiotagrosdouli">github.com/panagiotagrosdouli</a> · <a className={link} href="https://www.linkedin.com/in/panagiota-g-b468b0201">LinkedIn</a></p>
             </div>
             <a href="https://www.linkedin.com/in/panagiota-g-b468b0201" target="_blank" rel="noopener noreferrer" className="print-hide focus-ring mt-2 inline-flex items-center rounded-full border border-[var(--accent)] px-5 py-3 text-xs font-semibold uppercase tracking-[0.16em] text-[var(--accent)] transition hover:bg-[var(--accent)] hover:text-[var(--background)]">
               LinkedIn profile
@@ -96,7 +96,7 @@ export default function CVPage() {
 
 
 
-          <Section label="Contact">
+          <Section label="Contact" printHide>
             <div className="space-y-2 text-sm">
               <p><span className="inline-block w-32 font-mono text-xs text-[var(--muted)]">Email</span><a href="mailto:p.g2a15@gmail.com" className={link}>p.g2a15@gmail.com</a></p>
               <p><span className="inline-block w-32 font-mono text-xs text-[var(--muted)]">GitHub</span><a href="https://github.com/panagiotagrosdouli" target="_blank" rel="noreferrer" className={link}>github.com/panagiotagrosdouli</a></p>

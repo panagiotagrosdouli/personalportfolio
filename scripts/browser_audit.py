@@ -661,6 +661,11 @@ def main() -> int:
                 if takeoff_position == flight_position:
                     failures.append(f"cinematic [aerial] drone did not move from takeoff: {takeoff_position} -> {flight_position}")
                 elapsed = evidence["humanoid"]["elapsed"]
+                portrait = evidence["humanoid"]
+                height_pct = float(portrait.get("humanoidFrameHeightPct", "0"))
+                performance["humanoid_initial_frame_height_pct"] = height_pct
+                if portrait.get("humanoidFullyInFrame") != "true" or not 42 <= height_pct <= 88:
+                    failures.append(f"cinematic [humanoid] initial portrait not clearly and fully framed: {height_pct:.1f}%")
                 performance["research_tour_wall_seconds_including_interactions"] = float(elapsed)
                 final = evidence["humanoid"]
                 visibility=evidence.get("slamVisibility",{})
@@ -852,6 +857,12 @@ def main() -> int:
                 page.on("pageerror", lambda exc: page_errors.append(str(exc)))
                 try:
                     page.goto(origin + "/", wait_until="domcontentloaded", timeout=25000)
+                    if name == "mobile":
+                        page.wait_for_function("() => document.documentElement.dataset.cinematicIntroReady === 'true'", timeout=10000)
+                        if page.locator(".pg-opening-cover,.pg-campus-flight,.pg-campus-render,.pg-intro-overlay").count():
+                            failures.append("mobile first visit: unexpected automatic WebGL launch")
+                        if not page.get_by_role("link", name="Download CV (PDF)", exact=False).first.is_visible():
+                            failures.append("mobile first visit: CV action is not directly accessible")
                     dismiss_initial_intro(page)
                     page.get_by_role("heading", name="Panagiota Grosdouli").wait_for(state="visible")
                     page.locator(".pg-profile-portrait img").wait_for(state="visible")

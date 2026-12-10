@@ -24,3 +24,8 @@ Original baseline: fc639633. Review branch: exact narrative and professional/sci
 | Acceptance report | PARTIAL | Source-level changes documented; record actual run results separately |
 
 No simulated telemetry is claimed as measured hardware data. Raw odometry integrates measured simulated encoder increments without scan/gyro corrections; the legacy biased baseline is not the displayed matched-input reference. Existing physics, SLAM and humanoid algorithms deliberately not rewritten without identified numerical defects. Existing public thesis-only policy, one-time automatic tour and immediate skip remain intact. Performance, aesthetics, external link reachability and real-device behaviour require actual evidence, not inference from CI.
+
+## Follow-up from actual baseline browser evidence (fc639633)
+The previous release had mobile Lighthouse performance 41/100, desktop 59/100, with mobile simulated blocking time 84,990 ms. Compact-screen and data-saving visitors now explicitly launch the mission from the professional homepage; desktop first-visit automatic playback is preserved. New mobile audit requires direct CV access and no unsolicited renderer. Performance improvement must be measured, not presumed.
+The baseline humanoid portrait occupied 38.83% of the viewport height. A closer, lower frontal camera with collision fallback and actual projected-bounds telemetry is now used; the browser gate requires a fully visible, sufficiently large initial portrait. No rig physics or joint limits changed.
+Baseline CV PDF had a nearly empty second page containing duplicated contact information. All three contact channels are retained in the header and the duplicated contact section is hidden only in print. New one-page PDF acceptance gate required.
