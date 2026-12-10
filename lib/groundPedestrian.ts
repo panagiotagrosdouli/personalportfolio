@@ -22,7 +22,7 @@ export function observeGroundPedestrian(s:PedestrianState,time:number,truth:Pose
  if(time-s.lastSample<SAMPLE-1e-8)return;
  s.lastSample=time;
  const p=pedestrianAt(time,scale),dx=p.x-truth.x*scale,dy=p.y-truth.y*scale,range=Math.hypot(dx,dy),bearing=Math.atan2(dy,dx)-truth.a;
- if(range>.12&&range<=3.2&&visible(bearing,range/scale)&&random(s)>.08){
+ if(range>.12&&range<=2.7&&visible(bearing,range/scale)&&random(s)>.08){
   const r=Math.max(.05,range+.035*noise(s)),a=estimate.a+bearing+.014*noise(s);
   s.history.push({t:time,x:estimate.x*scale+r*Math.cos(a),y:estimate.y*scale+r*Math.sin(a)});s.observations++;
  }else s.missed++;
