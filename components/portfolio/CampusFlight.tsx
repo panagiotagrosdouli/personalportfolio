@@ -2677,7 +2677,7 @@ export function CampusFlight({
       element.dataset.droneQuaternion=drone.quaternion.toArray().map(v=>v.toFixed(6)).join(",");
       element.dataset.frameMs = frameMs.toFixed(1);
       element.dataset.aerialSensorCpuMs=aerialSensorCpuMs.toFixed(2);element.dataset.headSensorCpuMs=headSensorCpuMs.toFixed(2);
-      element.dataset.mainRenderCpuMs=(performance.now()-mainRenderStart).toFixed(2);element.dataset.frameCpuMs=(performance.now()-frameCpuStart).toFixed(2);
+      element.dataset.mainRenderCpuMs=(performance.now()-mainRenderStart).toFixed(2);element.dataset.finalRenderCalls=String(renderer.info.render.calls);element.dataset.finalRenderTriangles=String(renderer.info.render.triangles);element.dataset.frameCpuMs=(performance.now()-frameCpuStart).toFixed(2);
       element.dataset.humanoidGreetingComplete=String(portraitActive&&androidGreetingRendered);
       element.dataset.humanoidPortraitClock=androidPortraitClock.toFixed(3);
       if(portraitActive&&humanoid&&now-lastHumanoidHitUpdate>=80){
