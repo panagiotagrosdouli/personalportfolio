@@ -2277,13 +2277,14 @@ export function CampusFlight({
           const sensorContext=sensorCamera.current?.getContext("2d");if(sensorContext){copySensorImage(sensorContext,flowPixels,flowWidth,flowHeight);if(sensorState.current)sensorState.current.textContent=reducedResolution?"Downward camera · sampled":"Simulated downward camera · live";}
           const current:VisionFrame|undefined=visionWorker?{frame:grayscaleRGBA(flowPixels,flowWidth,flowHeight),time:lastFlowTime,height:aerialEstimate.position.y,pose:{...aerialEstimate.position}}:undefined;
           const regularDepth=lastFlowTime-lastDepthFrame>=(reducedResolution?4:2);
-          const pairedDepth=!acceleratedPreview&&!reducedResolution&&!!current&&!!previousFlow?.depthAnchor&&current.time-previousFlow.time<=.65&&!visionBusy;
+          const pairedDepth=!!current&&!!previousFlow?.depthAnchor&&current.time-previousFlow.time<=(reducedResolution?2:.65)&&!visionBusy;
           if(!depthFailed&&(regularDepth||pairedDepth)){
             lastDepthFrame=lastFlowTime;
             try{
               renderLinearDepth(renderer,scene,flowCamera,flowTarget,depthMaterial,depthPacked,depthPixels);
-              // Copy synchronized depth only for occasional full-quality pairs.
-              if(current&&!acceleratedPreview&&!reducedResolution){current.depth=depthPixels.slice();current.depthAnchor=regularDepth&&!pairedDepth;}
+              // Retain occasional synchronized RGB-D pairs even in adaptive 1× quality.
+              // The paired capture is bounded by the regular depth cadence.
+              if(current){current.depth=depthPixels.slice();current.depthAnchor=regularDepth&&!pairedDepth;}
               const ctx=aerialDepth.current?.getContext("2d");if(ctx)drawDepthImage(ctx,depthPixels,flowWidth,flowHeight,80);
               const observed=reconstructDownwardDepth(depthPixels,flowWidth,flowHeight,flowCamera.fov,aerialEstimate.position,p=>{
                 const slot=insertVoxelReturn(voxelMap,p.x,p.y,p.z);if(slot<0)return;
