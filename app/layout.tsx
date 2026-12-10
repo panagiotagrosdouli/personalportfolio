@@ -13,8 +13,8 @@ export const metadata: Metadata = {
   applicationName: professionalTitle,
   authors: [{ name: publicProfile.name }],
   creator: publicProfile.name,
-  keywords: ["Panagiota Grosdouli", "robotics", "SLAM", "visual-inertial odometry", "sensor fusion", "risk-aware robotics", "UAV autonomy", "computer vision", "AI for robotics", "autonomous systems"],
-  openGraph: { title: professionalTitle, description: "Portfolio in machine learning, computer vision, robotic perception, trajectory prediction and autonomous systems.", siteName: publicProfile.name, images: [{ url: siteUrl + "/media/portfolio-social.png", width: 1200, height: 630, alt: professionalTitle }], type: "website" },
+  keywords: [publicProfile.name, "electrical and computer engineering", "trajectory prediction", "vulnerable road users", "semantic segmentation", "computer vision", "robotics", "machine learning", "autonomous systems"],
+  openGraph: { title: professionalTitle, description: "Portfolio in machine learning, computer vision, robotic perception, trajectory prediction and autonomous systems.", siteName: publicProfile.name, locale: "en_US", images: [{ url: siteUrl + "/media/portfolio-social.png", width: 1200, height: 630, alt: professionalTitle }], type: "website" },
   twitter: { card: "summary_large_image", title: professionalTitle, description: "Machine learning, computer vision, YOLO semantic segmentation, trajectory forecasting, robotics and autonomous systems.", images: [siteUrl + "/media/portfolio-social.png"] },
   robots: { index: true, follow: true },
 };
@@ -26,7 +26,8 @@ const jsonLd = {
   email: publicProfile.contact.email,
   url: siteUrl,
   sameAs: [publicProfile.contact.github,publicProfile.contact.linkedin],
-  knowsAbout: ["Robotics", "SLAM", "Visual-Inertial Odometry", "Sensor Fusion", "Risk-Aware Navigation", "Computer Vision", "AI for Robotics"],
+  jobTitle: publicProfile.role,
+  knowsAbout: ["Electrical and Computer Engineering", "Trajectory Prediction", "Computer Vision", "Semantic Segmentation", "Machine Learning"],
   alumniOf: { "@type": "CollegeOrUniversity", name: publicProfile.university },
 };
 
