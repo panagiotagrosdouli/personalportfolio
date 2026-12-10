@@ -23,3 +23,11 @@ export function searchPublicNavigation(query:string):readonly Destination[]{
     return {item,score,order};
   }).filter(x=>x.score>0).sort((a,b)=>b.score-a.score||a.order-b.order).map(x=>x.item);
 }
+
+/** Next static exports may report a trailing slash. Exact page and ancestor
+ * semantics are shared by desktop and mobile navigation. */
+export function publicNavigationCurrent(pathname:string|null|undefined,href:string):"page"|"location"|undefined{
+ const path=(pathname??"/").replace(/\/+$/,"")||"/";
+ const target=href.replace(/\/+$/,"")||"/";
+ return path===target?"page":target!=="/"&&path.startsWith(target+"/")?"location":undefined;
+}
