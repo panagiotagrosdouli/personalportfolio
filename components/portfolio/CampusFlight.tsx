@@ -47,7 +47,7 @@ import {createRotorAudio,type RotorAudio} from "@/lib/rotorAudio";
 import {createAerialSensors,createAerialEstimator,sampleAerialSensors,advanceAerialLagHistory,createAerialLagHistory,fuseAerialIntervalVelocity,estimatedReturn,advanceAerialEstimator,createAerialEvaluation,recordAerialEvaluation,summarizeAerialEvaluation,type AerialSensors,type AerialEstimator,type AerialLagHistory} from "@/lib/aerialLocalization";
 
 import { createRangeNoise, campusWind, AERIAL_SENSOR_RANGE, createRotorMotorState, stepRotorMotor, createQuadrotorDynamicsState, stepQuadrotorDynamics, SURVEY_GENTLE_CRUISE, totalTilt, MODEL_BATTERY_WH } from "@/lib/dronePhysics";
-import {boundedSurveyElapsed,landingHoldElapsed,landingHandoffReady} from "@/lib/experienceTiming";
+import {visibleFlightElapsed,landingHoldElapsed,landingHandoffReady} from "@/lib/experienceTiming";
 import { SLAM_BEAM_COUNT, walls, lawns, mapToScene, sceneToMap, routeIntersectsFootprint, accumulateRegisteredGroundReturn, NX, NY, createCampusEvidence, recordCampusReturn, type CampusEvidence, type Beam, type Pose } from "@/lib/portfolioSlam";
 
 type RotorPart={node:THREE.Object3D;axis:"y"|"z";direction:number;motor:ReturnType<typeof createRotorMotorState>;blur:THREE.Mesh; blades:THREE.Mesh[]; bladeMaterials:THREE.Material[]};
@@ -1802,7 +1802,7 @@ export function CampusFlight({
       const dt = Math.min(0.20, frameMs / 1000);
       // Automatic survey uses elapsed time with bounded 60 Hz substeps.
       // Keep manual physics and camera damping on their existing short timestep.
-      const surveyDt = boundedSurveyElapsed(dt,pilotRef.current?1:timeScaleRef.current);
+      const surveyDt = visibleFlightElapsed(dt,pilotRef.current?1:timeScaleRef.current);
       const cameraDt=Math.min(.20,frameMs/1000);
       if (frameMs > 50) slowFrames += 1; else slowFrames = Math.max(0, slowFrames - 1);
       if (!reducedResolution && slowFrames >= 3) {
@@ -1841,7 +1841,7 @@ export function CampusFlight({
           start=now;drone.visible=true;element.dataset.droneReady="true";
         }
         if (start && motionAllowed && !pilotRef.current && !landed && !referenceDialog.current?.open) {
-          if (lastFlightFrame) flightElapsed += boundedSurveyElapsed(Math.max(0, now - lastFlightFrame)/1000,pilotRef.current?1:timeScaleRef.current)*1000;
+          if (lastFlightFrame) flightElapsed += visibleFlightElapsed(Math.max(0, now - lastFlightFrame)/1000,pilotRef.current?1:timeScaleRef.current)*1000;
           lastFlightFrame = now;
         }else lastFlightFrame=0;
         // Continuous, monotonic narrative progress, rather than discrete waypoint jumps.

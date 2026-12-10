@@ -1,5 +1,5 @@
 import type {FlightVector} from "./dronePhysics";
-import {timedSurveySpeed,SURVEY_CORNER_SPEED,SURVEY_MAX_SPEED,SURVEY_MAX_VERTICAL_SPEED,SURVEY_LANDING_SPEED} from "./timedSurvey";
+import {timedSurveySpeed,SURVEY_MAX_SPEED,SURVEY_MAX_VERTICAL_SPEED,SURVEY_LANDING_SPEED} from "./timedSurvey";
 const difference=(a:FlightVector,b:FlightVector)=>({x:a.x-b.x,y:a.y-b.y,z:a.z-b.z});
 const length=(v:FlightVector)=>Math.hypot(v.x,v.y,v.z);
 const scale=(v:FlightVector,k:number)=>({x:v.x*k,y:v.y*k,z:v.z*k});
@@ -26,6 +26,27 @@ export function resetSurveyLeg(state:SurveyGuidance,index=state.index){state.ind
  * zero endpoint velocity and acceleration quintics. Cruise steers along
  * a short continuous look-ahead on the rounded polyline. */
 export const SURVEY_YAW_RATE=.85;
+/** Follow the horizontal polyline by arc length, not by jumping the target
+ * at waypoint boundaries. The projection is clamped to the current segment.
+ * Never look past the last horizontal stop or a vertical/reversing leg. */
+export function surveyLookAhead(route:readonly FlightVector[],index:number,position:FlightVector,lookAhead:number):FlightVector{
+ const previous=route[index-1],waypoint=route[index];
+ if(!previous||!waypoint)return {...position};
+ const leg=difference(waypoint,previous),len=length(leg);
+ if(len<1e-6||!Number.isFinite(lookAhead)||lookAhead<=0)return {...waypoint};
+ const along=clamp(dot(difference(position,previous),unit(leg)),0,len);
+ let remaining=lookAhead-(len-along);
+ if(remaining<=0)return sum(previous,scale(unit(leg),Math.min(len,along+lookAhead)));
+ let end=waypoint;
+ for(let j=index+1;j<route.length;j++){
+  const next=route[j],span=difference(next,end),spanLength=length(span);
+  if(Math.abs(span.y)>1||dot(unit(difference(end,route[j-2])),unit(span))<.35)break;
+  if(spanLength<1e-6)continue;
+  if(remaining<=spanLength)return sum(end,scale(unit(span),remaining));
+  remaining-=spanLength;end=next;
+ }
+ return {...end};
+}
 /** Rate-limited shortest-arc heading reference. Hold heading during hover,
  * rather than chasing small position-error vectors near a waypoint. */
 export function surveyHeading(state:SurveyGuidance,yaw:number,direction:FlightVector,speed:number,dt:number){
@@ -74,11 +95,10 @@ export function surveyGuidance(state:SurveyGuidance,route:readonly FlightVector[
   const cornerCap=cornerDistance<Infinity?Math.sqrt(3.2**2+2*1.6*Math.max(0,cornerDistance-2)):Infinity;
   const stopCap=!blend?Math.sqrt(2*1.6*distance):Infinity;
   const speed=Math.min(cornerCap,stopCap,SURVEY_MAX_SPEED,timedSurveySpeed(distance,Math.abs(unit(delta).y),remaining,Math.min(cruise,7.5),i===route.length-1,cornerDistance),!blend?distance*.9:Infinity);
-  let aim=delta;
-  if(blend&&next&&distance<Math.max(2.4,length(velocity)*.5)){
-   const t=clamp((Math.max(2.4,length(velocity)*.5)-distance)/Math.max(2.4,length(velocity)*.5),0,1);
-   aim=sum(delta,scale(unit(difference(next,waypoint)),t*Math.min(2.4,SURVEY_CORNER_SPEED*.6)));
-  }
+  // Look ahead along the actual rounded perimeter. A bounded 2.4–4 m
+  // horizon gives advance notice of bends without cutting across the campus.
+  const lookAhead=clamp(length(velocity)*.65,2.4,4);
+  const aim=blend?difference(surveyLookAhead(route,i,position,lookAhead),position):delta;
   const target=scale(unit(aim),speed);
   // Use the commanded direction only while translating, with continuous
   // yaw across waypoint boundaries and a deadband around station keeping.

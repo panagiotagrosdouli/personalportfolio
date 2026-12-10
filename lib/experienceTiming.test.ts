@@ -1,6 +1,6 @@
 import {describe,it,expect} from "vitest";
 import {createQuadrotorDynamicsState,stepQuadrotorDynamics,createRotorMotorState,stepRotorMotor} from "./dronePhysics";
-import {CINEMATIC_PREVIEW_TIME_SCALE,simulationElapsed,acceptSimulationDemand,boundedSurveyElapsed,landingHoldElapsed,landingHandoffReady,LANDING_HOLD_SECONDS} from "./experienceTiming";
+import {CINEMATIC_PREVIEW_TIME_SCALE,simulationElapsed,acceptSimulationDemand,boundedSurveyElapsed,visibleFlightElapsed,landingHoldElapsed,landingHandoffReady,LANDING_HOLD_SECONDS} from "./experienceTiming";
 
 describe("cinematic simulation timing",()=>{
  it("uses an explicit preview playback factor without changing physics steps",()=>{
@@ -49,3 +49,5 @@ describe("cinematic simulation timing",()=>{
 
 import {completedMapHoldElapsed,SLAM_COMPLETION_HOLD_SECONDS} from "./experienceTiming";
 it("keeps the finished map visible for a bounded presentation interval without jumping on slow frames",()=>{expect(completedMapHoldElapsed(0,10)).toBe(.25);expect(completedMapHoldElapsed(.4,0)).toBe(.4);expect(completedMapHoldElapsed(.4,NaN)).toBe(.4);let elapsed=0;for(let i=0;i<100;i++)elapsed=completedMapHoldElapsed(elapsed,1/60);expect(elapsed).toBe(SLAM_COMPLETION_HOLD_SECONDS);});
+
+it("bounds visible flight advancement on dropped frames independently of touchdown timing",()=>{expect(visibleFlightElapsed(1/60,3)).toBeCloseTo(.05);expect(visibleFlightElapsed(.05,1)).toBeCloseTo(.05);expect(visibleFlightElapsed(.4,3)).toBe(.12);expect(visibleFlightElapsed(NaN,3)).toBe(0);});

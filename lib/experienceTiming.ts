@@ -17,6 +17,11 @@ export function boundedSurveyElapsed(wallElapsedSeconds:number,timeScale:number)
 
 /** Handoff after a visible landing hold and four visibly stopped motors.
  * A slow or hidden renderer must not consume the entire presentation in one frame. */
+/** The visible aircraft pose must not traverse a long distance between
+ * frames. Slow presentation on stalls, but keep the fixed-step integrator. */
+export function visibleFlightElapsed(wallElapsedSeconds:number,timeScale:number){
+ return Math.min(.12,boundedSurveyElapsed(wallElapsedSeconds,timeScale));
+}
 export const LANDING_HOLD_SECONDS=.85;
 export const LANDING_ROTOR_THRESHOLD_RAD_S=5;
 export function landingHoldElapsed(previous:number,visibleFrameSeconds:number){
