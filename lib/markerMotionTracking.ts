@@ -73,7 +73,7 @@ export class MarkerMotionTracker{
  greetingAllowed(time:number,root:FlightVector,minDistanceM=.8){
   if(!finite(root)||!Number.isFinite(minDistanceM)||minDistanceM<=0)return false;
   const report=this.report(time),prediction=this.predict(time,.35);
-  if(!report.position||report.ageS===null||report.ageS>.75||!prediction)return false;
+  if(!report.position||report.ageS===null||report.ageS>1.2||!prediction)return false;
   const lower=Math.hypot(root.x-prediction.position.x,root.z-prediction.position.z)-prediction.radius95M;
   return lower>=minDistanceM;
  }
