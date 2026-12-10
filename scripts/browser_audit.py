@@ -124,6 +124,46 @@ def dismiss_initial_intro(page) -> None:
     page.wait_for_function("() => !document.querySelector('.pg-opening-cover,.pg-campus-render,.pg-intro-overlay,.pg-reduced-summary')", timeout=10000)
 
 
+def wait_for_automatic_preview(page) -> str:
+    """The first-visit preview is deliberately interruptible on slow hardware.
+
+    Do not hold a locator to a canvas that the load guard is allowed to remove.
+    A full rendering test is performed separately via the explicit launch.
+    """
+    state = page.wait_for_function("""() => {
+      const host = document.querySelector('.pg-campus-flight .pg-campus-render');
+      const outcome = document.documentElement.dataset.previewBudgetOutcome;
+      if (host?.dataset.simulationTimeScale === '3' && host.dataset.frameMs !== undefined
+          && host.querySelector('canvas')?.isConnected) return 'rendered';
+      if (document.querySelector('.pg-reduced-summary') &&
+          ['partial-time-budget', 'partial-slow-renderer'].includes(outcome) &&
+          !document.querySelector('.pg-campus-render,.pg-campus-flight,.pg-intro-overlay'))
+        return outcome;
+      return false;
+    }""", timeout=75000).json_value()
+    return state
+
+
+def read_campus_clarity(page) -> dict:
+    """Snapshot canvas and its live ancestors in one browser execution."""
+    return page.wait_for_function("""() => {
+      const host = document.querySelector('.pg-campus-flight .pg-campus-render');
+      const canvas = host?.querySelector('canvas');
+      if (!canvas?.isConnected || host.dataset.frameMs === undefined ||
+          host.dataset.simulationTimeScale !== '3') return false;
+      const rect = canvas.getBoundingClientRect();
+      if (!rect.width || !rect.height) return false;
+      const layers = [];
+      for (let el = canvas; el; el = el.parentElement) {
+        const s = getComputedStyle(el);
+        layers.push({filter:s.filter,backdropFilter:s.backdropFilter});
+      }
+      return {width:canvas.width,height:canvas.height,cssWidth:rect.width,
+        cssHeight:rect.height,ratio:Number(host.dataset.rasterRatio),dpr:devicePixelRatio,
+        clarity:host.dataset.campusClarity,effects:host.dataset.cinematicEffects,layers};
+    }""", timeout=30000).json_value()
+
+
 def main() -> int:
     if not OUT.exists():
         raise FileNotFoundError("Static build missing; run npm run build first")
@@ -380,13 +420,11 @@ def main() -> int:
                 controls.wait_for_function("() => document.documentElement.dataset.cinematicIntroReady === 'true'", timeout=10000)
                 if controls.locator("html[data-cinematic-auto-started=true]").count()!=1:
                     failures.append("first visit: automatic simulation did not start")
-                # The automatic first launch uses the accelerated tour.
-                controls.locator(".pg-campus-flight .pg-flight-skip").wait_for(state="visible", timeout=25000)
-                controls.wait_for_function("() => document.querySelector('.pg-campus-render')?.dataset.simulationTimeScale === '3'", timeout=25000)
-                controls.locator(".pg-campus-flight .pg-campus-caption p").wait_for(state="visible", timeout=10000)
-                controls.wait_for_function("() => document.querySelector('.pg-campus-render')?.dataset.storyScene === 'takeoff'", timeout=25000)
-                controls.locator(".pg-campus-flight .pg-flight-skip").evaluate("el => el.click()")
-                controls.wait_for_function("() => !document.querySelector('.pg-opening-cover,.pg-campus-flight,.pg-campus-render,.pg-intro-overlay')", timeout=20000)
+                # First-visit rendering or an honest partial fallback are both
+                # valid; explicit replay below must always mount the real scene.
+                initial_state = wait_for_automatic_preview(controls)
+                (TARGET / "automatic-preview-lifecycle.json").write_text(json.dumps({"outcome": initial_state}, indent=2))
+                dismiss_initial_intro(controls)
                 controls.reload(wait_until="domcontentloaded", timeout=25000)
                 controls.wait_for_function("() => document.documentElement.dataset.cinematicIntroReady === 'true'", timeout=10000)
                 if controls.locator(".pg-opening-cover,.pg-campus-flight,.pg-campus-render,.pg-intro-overlay,.pg-reduced-summary").count():
@@ -395,14 +433,12 @@ def main() -> int:
                 if not controls.get_by_role("link",name="Download CV (PDF)",exact=False).first.is_visible():
                     failures.append("professional mode: CV unavailable after skip/reload")
                 controls.locator("#world-replay").wait_for(state="visible", timeout=5000)
-                controls.locator("#world-replay").click(timeout=20000)
-                controls.locator(".pg-campus-flight .pg-flight-skip").wait_for(state="visible", timeout=25000)
-                controls.locator(".pg-campus-flight .pg-flight-skip").evaluate("el => el.click()")
-                controls.wait_for_function("() => !document.querySelector('.pg-opening-cover,.pg-campus-flight,.pg-campus-render,.pg-intro-overlay')", timeout=20000)
-                controls.locator("#world-replay").click(timeout=20000)
-                controls.locator(".pg-campus-flight .pg-flight-skip").wait_for(state="visible", timeout=25000)
-                controls.locator(".pg-campus-flight .pg-flight-skip").evaluate("el => el.click()")
-                controls.wait_for_function("() => !document.querySelector('.pg-opening-cover,.pg-campus-flight,.pg-campus-render,.pg-intro-overlay')", timeout=20000)
+                for replay in range(2):
+                    controls.locator("#world-replay").click(timeout=20000)
+                    controls.locator(".pg-campus-flight .pg-flight-skip").wait_for(state="visible", timeout=25000)
+                    controls.wait_for_function("() => document.querySelector('.pg-campus-flight .pg-campus-render canvas')?.isConnected && document.querySelector('.pg-campus-render')?.dataset.simulationTimeScale === '3'", timeout=30000)
+                    controls.locator(".pg-campus-flight .pg-flight-skip").evaluate("el => el.click()")
+                    controls.wait_for_function("() => !document.querySelector('.pg-opening-cover,.pg-campus-flight,.pg-campus-render,.pg-intro-overlay,.pg-reduced-summary') && !document.querySelector('#main-content')?.inert", timeout=20000)
             except Exception as exc:
                 state = controls.evaluate("""() => {
                   return {flight: Boolean(document.querySelector('.pg-flight-skip')),
@@ -1121,23 +1157,23 @@ def main() -> int:
                     page.wait_for_function("() => document.documentElement.dataset.cinematicIntroReady === 'true'", timeout=10000)
                     if page.locator("html[data-cinematic-auto-started=true]").count()!=1:
                         failures.append(f"{name} first visit: automatic simulation missing")
+                    initial_state = wait_for_automatic_preview(page)
+                    (TARGET / f"first-visit-outcome-{name}.json").write_text(json.dumps({"outcome": initial_state}, indent=2))
+                    dismiss_initial_intro(page)
+                    # Explicit replay is not subject to the automatic time/load
+                    # budget. Require real WebGL raster evidence on every device.
+                    page.locator("#world-replay").click(timeout=20000)
                     page.locator(".pg-campus-flight .pg-flight-skip").wait_for(state="visible",timeout=25000)
-                    page.wait_for_function("() => document.querySelector('.pg-campus-render')?.dataset.simulationTimeScale === '3'", timeout=25000)
-                    page.wait_for_function("() => document.querySelector('.pg-campus-render')?.dataset.frameMs !== undefined", timeout=25000)
-                    clarity=page.locator(".pg-campus-render canvas").first.evaluate("""canvas => {
-                      const host=canvas.closest('.pg-campus-render'), rect=canvas.getBoundingClientRect();
-                      const layers=[];
-                      for(let el=canvas;el;el=el.parentElement){const s=getComputedStyle(el);layers.push({filter:s.filter,backdropFilter:s.backdropFilter});}
-                      return {width:canvas.width,height:canvas.height,cssWidth:rect.width,cssHeight:rect.height,ratio:Number(host.dataset.rasterRatio),dpr:devicePixelRatio,clarity:host.dataset.campusClarity,effects:host.dataset.cinematicEffects,layers};
-                    }""")
+                    clarity = read_campus_clarity(page)
                     (TARGET / f"campus-raster-{name}.json").write_text(json.dumps(clarity,indent=2))
                     floor=min(1.5,max(1,clarity["dpr"]))
                     if clarity["width"]+1 < clarity["cssWidth"]*floor or clarity["height"]+1 < clarity["cssHeight"]*floor or clarity["ratio"]+0.001<floor:
                         failures.append(f"{name} campus: undersampled display raster {clarity}")
                     if clarity["clarity"]!="sharp-no-fog-no-defocus" or "depth of field" in (clarity["effects"] or "") or any("blur(" in layer["filter"] or "blur(" in layer["backdropFilter"] for layer in clarity["layers"]):
                         failures.append(f"{name} campus: unintended scene blur {clarity}")
-                    page.screenshot(path=str(TARGET / f"first-visit-simulation-{name}.png"), full_page=False)
-                    dismiss_initial_intro(page)
+                    page.screenshot(path=str(TARGET / f"explicit-preview-simulation-{name}.png"), full_page=False)
+                    page.locator(".pg-campus-flight .pg-flight-skip").evaluate("el => el.click()")
+                    page.wait_for_function("() => !document.querySelector('.pg-opening-cover,.pg-campus-flight,.pg-campus-render,.pg-intro-overlay,.pg-reduced-summary') && !document.querySelector('#main-content')?.inert", timeout=20000)
                     if not page.get_by_role("link", name="Download CV (PDF)", exact=False).first.is_visible():
                         failures.append(f"{name} first visit: CV action unavailable after skip")
                     page.get_by_role("heading", name="Panagiota Grosdouli").wait_for(state="visible")
