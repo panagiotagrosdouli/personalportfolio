@@ -1,4 +1,4 @@
-# Phase IV: evidence, corrections and open acceptance gates
+# Predictive navigation and SLAM relocalization
 
 Baseline: merged #197 (c52a49a). Independent visual inspection used GitHub artifact 16425659320, TESTED_COMMIT c019ba1, not the current branch. It shows the full prior cinematic benchmark and actual desktop/mobile pages; the humanoid had weak ground-contact cues and the mobile sensor stack required scrolling. A presentation-only ground shadow and compact scroll hint were added. The portrait now precedes replay controls on mobile. No new Lighthouse score or rendered screenshot is asserted.
 
