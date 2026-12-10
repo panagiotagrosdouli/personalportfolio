@@ -14,7 +14,7 @@ export function virtualCameraAttention(root:THREE.Object3D,eye:THREE.Vector3){
   const yaw=Math.atan2(local.x,local.z),pitch=Math.atan2(local.y-1.696,Math.hypot(local.x,local.z));
   return {horizontal:THREE.MathUtils.clamp(yaw/.32,-1,1),vertical:THREE.MathUtils.clamp(pitch/.13,-1,1)};
 }
-export type HumanoidSensorFrame={rgba:Uint8Array;width:number;height:number;ranges:Float32Array;channels:number;maxRange:number;behavior:string;visitor?:string};
+export type HumanoidSensorFrame={rgba:Uint8Array;width:number;height:number;ranges:Float32Array;channels:number;maxRange:number;behavior:string;visitor?:string;depth?:Float32Array};
 export const HUMANOID_SENSOR_EVENT="pg-humanoid-sensor";
 
 /** Simulation-assisted visitor surrogate: the cinematic eye is a proxy, not

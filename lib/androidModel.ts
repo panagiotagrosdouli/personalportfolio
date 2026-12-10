@@ -2,6 +2,7 @@ import * as THREE from "three";
 import {RoundedBoxGeometry} from "three/addons/geometries/RoundedBoxGeometry.js";
 import type {RobotRig,RobotJoint} from "./icubModel";
 import {batchRigidAndroidMeshes} from "./androidMeshBatch";
+import {sampleHumanoidRoute,type HumanoidRoutePlan} from "./humanoidRoute";
 import {balanceSample,DYNAMIC_APPROACH_DURATION,portraitClockStep} from "./humanoidBalance";
 
 // Original, life-size kinematic android. Geometry is real 3-D, not a billboard.
@@ -122,7 +123,8 @@ export function createAndroid():RobotRig{
   }
   const thumb=pivot(hand,n+"_thumb",side*-.047,-.034,0,[0,0,1],-.6,.6);
   ell(thumb,metal,side*-.012,-.025,0,.012,.035,.012);
-  const hipRoll=pivot(root,n+"_hip_roll",side*.105,.91,0,[0,0,1],-.24,.24);
+  const hipYaw=pivot(root,n+"_hip_yaw",side*.105,.91,0,[0,1,0],-.7,.7);
+  const hipRoll=pivot(hipYaw,n+"_hip_roll",0,0,0,[0,0,1],-.24,.24);
   const hip=pivot(hipRoll,n+"_hip",0,0,0,[1,0,0],-.7,.7);motor(hip,.083);
   tube(hip,metal,0,-.21,0,.045,.33);
   armor(hip,0,-.18,.054,.143,.272,.072,.72);
@@ -268,4 +270,18 @@ export function animateAndroid(rig:RobotRig,time:number,attention:number,greetin
   }
  }
  return !walking&&greeting&&t>=3.8;
+}
+
+/** Apply the validated route reference to the actual authored rig.
+ * Feet are fixed in the world during support; yaw changes are swing targets. */
+export function applyHumanoidRoute(rig:RobotRig,plan:HumanoidRoutePlan,time:number){
+ const p=sampleHumanoidRoute(plan,time);
+ rig.root.position.set(p.center.x,p.hipHeight-.79,p.center.z);rig.root.rotation.y=p.yaw;
+ for(const [side,leg] of [["l",p.legs[0]],["r",p.legs[1]]] as const){
+  for(const [name,value] of Object.entries({hip_yaw:leg.yaw,hip_roll:leg.roll,hip:leg.hip,knee:leg.knee,ankle:leg.ankle,ankle_roll:leg.ankleRoll})){
+   const joint=rig.joints.get(side+"_"+name);if(joint)joint.node.quaternion.setFromAxisAngle(joint.axis,value);
+  }
+ }
+ rig.root.userData.balanceModel="world-frame-lipm-route";rig.root.userData.support=p.support;rig.root.userData.zmpX=p.zmp.x;rig.root.userData.zmpZ=p.zmp.z;
+ return p;
 }

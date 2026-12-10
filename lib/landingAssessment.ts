@@ -1,0 +1,57 @@
+/** Local observed-height evidence, not an obstacle-free certificate.
+ * Coordinates are the illustrative navigation frame, in metres. */
+export type LandingCandidate={x:number;z:number;coverage:number;slopeDeg:number;reliefM:number;uncertaintyM:number;clearanceM:number;score:number};
+export type LandingAssessment={status:"candidate";candidate:LandingCandidate;tested:number;scanTime:number}|{status:"hold";reason:"insufficient-observations"|"uncertainty"|"no-eligible-patch";tested:number;scanTime:number};
+const CELL=.5,SIDE=25,HALF=(SIDE-1)*CELL/2;
+export class LandingSurvey{
+ private count=new Uint16Array(SIDE*SIDE);
+ private sum=new Float64Array(SIDE*SIDE);
+ private minimum=new Float32Array(SIDE*SIDE).fill(Infinity);
+ private maximum=new Float32Array(SIDE*SIDE).fill(-Infinity);
+ scanTime=0;
+ constructor(readonly origin:{x:number;z:number}){}
+ observe(x:number,y:number,z:number){
+  if(![x,y,z].every(Number.isFinite))return;
+  const i=Math.round((x-this.origin.x+HALF)/CELL),j=Math.round((z-this.origin.z+HALF)/CELL);
+  if(i<0||j<0||i>=SIDE||j>=SIDE)return;
+  const k=j*SIDE+i;if(this.count[k]<65535){this.count[k]++;this.sum[k]+=y;}
+  this.minimum[k]=Math.min(this.minimum[k],y);this.maximum[k]=Math.max(this.maximum[k],y);
+ }
+ /** North-aligned down camera; reconstruct using estimated translation only.
+  * Axial depth is simulated geometry, not a calibrated range image. */
+ observeDownDepth(depth:Float32Array,width:number,height:number,fovDeg:number,pose:{x:number;y:number;z:number},time:number){
+  if(depth.length!==width*height)return;
+  const t=Math.tan(fovDeg*Math.PI/360),aspect=width/height;
+  for(let y=0;y<height;y+=2)for(let x=0;x<width;x+=2){
+   const d=depth[y*width+x];if(!Number.isFinite(d)||d<=0)continue;
+   this.observe(pose.x+(2*(x+.5)/width-1)*t*aspect*d,pose.y-d,pose.z-(2*(y+.5)/height-1)*t*d);
+  }
+  this.scanTime=time;
+ }
+ assess(uncertaintyM:number):LandingAssessment{
+  const hold=(reason:"insufficient-observations"|"uncertainty"|"no-eligible-patch",tested=0):LandingAssessment=>({status:"hold",reason,tested,scanTime:this.scanTime});
+  if(!Number.isFinite(uncertaintyM)||uncertaintyM<0||uncertaintyM>.65)return hold("uncertainty");
+  if(!this.count.some(n=>n>0))return hold("insufficient-observations");
+  const radius=1.5+uncertaintyM+CELL/Math.sqrt(2),r=Math.ceil(radius/CELL);
+  let best:LandingCandidate|undefined,tested=0;
+  for(let j=6;j<=18;j++)for(let i=6;i<=18;i++){
+   const x=(i-12)*CELL,z=(j-12)*CELL;if(Math.hypot(x,z)>2.5)continue;tested++;
+   let total=0,known=0,invalid=false,min=Infinity,max=-Infinity,sx=0,sz=0,sxx=0,szz=0,sy=0;
+   for(let dy=-r;dy<=r;dy++)for(let dx=-r;dx<=r;dx++){
+    if(Math.hypot(dx,dy)*CELL>radius)continue;total++;
+    const k=(j+dy)*SIDE+i+dx;
+    if(!this.count[k]){invalid=true;continue;}
+    const h=this.sum[k]/this.count[k];known++;
+    if(Math.abs(h)>.22||this.maximum[k]-this.minimum[k]>.24||this.maximum[k]>.30){invalid=true;continue;}
+    min=Math.min(min,h);max=Math.max(max,h);sx+=dx*CELL*h;sz+=dy*CELL*h;sxx+=(dx*CELL)**2;szz+=(dy*CELL)**2;sy+=h;
+   }
+   if(invalid||known!==total||!known||!sxx||!szz)continue;
+   const slopeDeg=Math.atan(Math.hypot(sx/sxx,sz/szz))*180/Math.PI,reliefM=max-min;
+   if(slopeDeg>7||reliefM>.24||Math.abs(sy/known)>.15)continue;
+   const score=1-reliefM/.24-slopeDeg/7-.08*Math.hypot(x,z)-uncertaintyM;
+   const candidate={x:this.origin.x+x,z:this.origin.z+z,coverage:known/total,slopeDeg,reliefM,uncertaintyM,clearanceM:radius-CELL/Math.sqrt(2),score};
+   if(!best||score>best.score)best=candidate;
+  }
+  return best?{status:"candidate",candidate:best,tested,scanTime:this.scanTime}:hold("no-eligible-patch",tested);
+ }
+}

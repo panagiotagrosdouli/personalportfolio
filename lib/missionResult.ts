@@ -1,6 +1,7 @@
 import {CELL,NX,NY,SCENE_SCALE,simulationDiagnostics,type CourtyardSimulation} from "./portfolioSlam";
 import type {CampusEvidence,Pose} from "./portfolioSlam";
 import type {HumanoidHandoff} from "./humanoidHandoff";
+import type {CooperativeEvidence} from "./cooperativeSupervisor";
 import type {GroundScenario} from "./groundScenario";
 import type {GroundMissionEvidence} from "./autonomousGroundMission";
 import type {ExplorationEnd} from "./boundedExploration";
@@ -16,16 +17,16 @@ export function groundMetrics(sim:CourtyardSimulation):GroundMetrics{
 export type MissionResult={
   map:Float32Array;decision:HumanoidHandoff;trail:Pose[];aerial?:CampusEvidence;
   groundPose:{x:number;z:number};scans:number;observedCells:number;priorCells:number;
-  loops:number;rmse:number;simTime:number;explorationEnd:ExplorationEnd;independent?:GroundMissionEvidence;metrics?:GroundMetrics;scenario?:GroundScenario;
+  loops:number;rmse:number;simTime:number;explorationEnd:ExplorationEnd;independent?:GroundMissionEvidence;metrics?:GroundMetrics;scenario?:GroundScenario;cooperative?:CooperativeEvidence;
 };
 export const MISSION_RESULT_EVENT="pg-mission-result";
 export function retainMissionResult(result:MissionResult):MissionResult {
   const stride=Math.max(1,Math.ceil(result.trail.length/499));
   const trail=result.trail.filter((_,i)=>i%stride===0||i===result.trail.length-1).map(p=>({...p}));
   const aerial=result.aerial;
-  return {...result,scenario:result.scenario?{...result.scenario}:undefined,metrics:result.metrics?{...result.metrics}:undefined,independent:result.independent?{...result.independent,home:{...result.independent.home}}:undefined,map:result.map.slice(),trail,groundPose:{...result.groundPose},
+  return {...result,cooperative:result.cooperative?{...result.cooperative,routePoints:result.cooperative.routePoints.map(p=>({...p})),execution:result.cooperative.execution?{...result.cooperative.execution}:undefined}:undefined,scenario:result.scenario?{...result.scenario}:undefined,metrics:result.metrics?{...result.metrics}:undefined,independent:result.independent?{...result.independent,home:{...result.independent.home}}:undefined,map:result.map.slice(),trail,groundPose:{...result.groundPose},
     decision:result.decision.status==="candidate"?{...result.decision,start:{...result.decision.start},goal:{...result.decision.goal}}:{...result.decision},
-    aerial:aerial?{...aerial,ground:aerial.ground.slice(),elevated:aerial.elevated.slice(),firstGroundScan:aerial.firstGroundScan.slice(),firstElevatedScan:aerial.firstElevatedScan.slice()}:undefined};
+    aerial:aerial?{...aerial,landing:aerial.landing?.status==="candidate"?{...aerial.landing,candidate:{...aerial.landing.candidate}}:aerial.landing?{...aerial.landing}:undefined,ground:aerial.ground.slice(),elevated:aerial.elevated.slice(),firstGroundScan:aerial.firstGroundScan.slice(),firstElevatedScan:aerial.firstElevatedScan.slice()}:undefined};
 }
 
 /** Portable, versioned output. Arrays are explicit, not JSON objects keyed by
