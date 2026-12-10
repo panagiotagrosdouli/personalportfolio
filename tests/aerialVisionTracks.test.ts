@@ -1,5 +1,5 @@
 import {describe,it,expect} from "vitest";
-import {trackImageTranslation,flowVelocity,type GrayFrame} from "../lib/aerialOpticalFlow";
+import {trackImageTranslation,flowVelocity,previewCameraChannel,predictedImageShift,type GrayFrame} from "../lib/aerialOpticalFlow";
 function frame(dx=0,dy=0):GrayFrame{
  const width=128,height=96,pixels=new Uint8Array(width*height);let seed=2026;
  const base=new Uint8Array(width*height);for(let i=0;i<base.length;i++){seed=(Math.imul(seed,1664525)+1013904223)>>>0;base[i]=seed>>>24;}
@@ -10,4 +10,25 @@ describe("actual image correspondence",()=>{
  it("tracks an independently translated image and reports observed inlier vectors",()=>{const r=trackImageTranslation(frame(),frame(4,-3),4,-3,true);expect(r).toBeDefined();expect(r!.dx).toBeCloseTo(4,0);expect(r!.dy).toBeCloseTo(-3,0);expect(r!.features).toHaveLength(r!.tracks);expect(r!.tracks).toBeGreaterThanOrEqual(5);});
  it("rejects textureless observations and invalid frame pairs",()=>{const f={width:64,height:48,pixels:new Uint8Array(64*48)};expect(trackImageTranslation(f,f,0,0,true)).toBeUndefined();expect(trackImageTranslation(frame(),frame(),Infinity,0,true)).toBeUndefined();});
  it("uses the estimated altitude, not a scene object pose, for planar metric velocity",()=>{expect(flowVelocity({dx:4,dy:-3,tracks:10,spread:0},5,50,.5)).toEqual({x:-.8,z:-.6});});
+});
+describe("capture-time image pairing",()=>{
+ it("reserves adjacent RGB opportunities and alternates overdue auxiliary sensors",()=>{
+  for(const reduced of [false,true]){
+   let rgb=0,last:"depth"|"forward"="forward";const channels:string[]=[];
+   for(let i=0;i<12;i++){
+    const channel=previewCameraChannel(rgb,10,10,reduced,true,true,last);channels.push(channel);
+    if(channel==="rgb")rgb=Math.min(2,rgb+1);else{rgb=0;last=channel;}
+   }
+   expect(channels).toEqual(["rgb","rgb","depth","rgb","rgb","forward","rgb","rgb","depth","rgb","rgb","forward"]);
+  }
+ });
+ it("does not reserve a failed auxiliary camera or a camera that is not due",()=>{
+  expect(previewCameraChannel(2,10,10,true,false,false,"forward")).toBe("rgb");
+  expect(previewCameraChannel(2,1,1,true,true,true,"forward")).toBe("rgb");
+ });
+ it("predicts pixel displacement from two captured estimates with the correct row convention",()=>{
+  expect(predictedImageShift({x:1,y:5,z:2},{x:1.4,y:5,z:1.7},50)?.x).toBeCloseTo(-4);
+  expect(predictedImageShift({x:1,y:5,z:2},{x:1.4,y:5,z:1.7},50)?.y).toBeCloseTo(-3);
+  expect(predictedImageShift({x:1,y:0,z:2},{x:1,y:0,z:2},50)).toBeUndefined();
+ });
 });
