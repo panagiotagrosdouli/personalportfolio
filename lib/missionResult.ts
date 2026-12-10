@@ -2,17 +2,18 @@ import {CELL,NX,NY,SCENE_SCALE,simulationDiagnostics,type CourtyardSimulation} f
 import type {CampusEvidence,Pose} from "./portfolioSlam";
 import type {HumanoidHandoff} from "./humanoidHandoff";
 import type {CooperativeEvidence} from "./cooperativeSupervisor";
+import {summarizeGroundPedestrian} from "./groundPedestrian";
 import type {GroundScenario} from "./groundScenario";
 import type {GroundMissionEvidence} from "./autonomousGroundMission";
 import type {ExplorationEnd} from "./boundedExploration";
 export type GroundMetrics={
   scanSamples:number;truthTravelMeters:number;onlineEstimateTravelMeters:number;
   rpeMeters:number;rpeDegrees:number;headingRmseDeg:number;uncertaintyMajorMeters:number;
-  blockedTicks:number;recoveryAttempts:number;motionPolicy?:"baseline"|"slip-aware";groundSpeedObservations?:number;meanNis?:number|null;meanNees?:number|null;
+  blockedTicks:number;recoveryAttempts:number;motionPolicy?:"baseline"|"slip-aware";groundSpeedObservations?:number;pedestrian?:ReturnType<typeof summarizeGroundPedestrian>;meanNis?:number|null;meanNees?:number|null;
 };
 export function groundMetrics(sim:CourtyardSimulation):GroundMetrics{
   const d=simulationDiagnostics(sim);
-  return {scanSamples:sim.scans,truthTravelMeters:sim.truthTravelMeters,onlineEstimateTravelMeters:sim.onlineEstimateTravelMeters,rpeMeters:d.rpeMeters,rpeDegrees:d.rpeDegrees,headingRmseDeg:d.headingRmseDeg,uncertaintyMajorMeters:d.uncertaintyMajor,blockedTicks:sim.blockedSteps,recoveryAttempts:sim.recoveryAttempts,motionPolicy:sim.monitor?"slip-aware":"baseline",groundSpeedObservations:sim.monitor?.observations??0,meanNis:sim.nisSamples?sim.nisSum/sim.nisSamples:null,meanNees:sim.neesSamples?sim.neesSum/sim.neesSamples:null};
+  return {scanSamples:sim.scans,truthTravelMeters:sim.truthTravelMeters,onlineEstimateTravelMeters:sim.onlineEstimateTravelMeters,rpeMeters:d.rpeMeters,rpeDegrees:d.rpeDegrees,headingRmseDeg:d.headingRmseDeg,uncertaintyMajorMeters:d.uncertaintyMajor,blockedTicks:sim.blockedSteps,recoveryAttempts:sim.recoveryAttempts,motionPolicy:sim.monitor?"slip-aware":"baseline",groundSpeedObservations:sim.monitor?.observations??0,pedestrian:sim.pedestrian?summarizeGroundPedestrian(sim.pedestrian):undefined,meanNis:sim.nisSamples?sim.nisSum/sim.nisSamples:null,meanNees:sim.neesSamples?sim.neesSum/sim.neesSamples:null};
 }
 export type MissionResult={
   map:Float32Array;decision:HumanoidHandoff;trail:Pose[];aerial?:CampusEvidence;
