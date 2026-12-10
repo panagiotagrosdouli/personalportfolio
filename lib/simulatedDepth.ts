@@ -32,14 +32,26 @@ export function decodeLinearDepth(rgba:Uint8Array,near:number,far:number,output:
 }
 /** Caller owns render target, viewport and visibility; this restores all
  * scene and clear-state changes made by the range pass even on failure. */
-export function renderLinearDepth(renderer:THREE.WebGLRenderer,scene:THREE.Scene,camera:THREE.PerspectiveCamera,target:THREE.WebGLRenderTarget,material:THREE.ShaderMaterial,packed:Uint8Array,output:Float32Array){
+function captureLinearDepth<T>(renderer:THREE.WebGLRenderer,scene:THREE.Scene,camera:THREE.PerspectiveCamera,target:THREE.WebGLRenderTarget,material:THREE.ShaderMaterial,read:()=>T){
  const oldMaterial=scene.overrideMaterial,background=scene.background,clearColor=renderer.getClearColor(new THREE.Color()),alpha=renderer.getClearAlpha(),oldTarget=renderer.getRenderTarget();
  try{
   material.uniforms.clipNear.value=camera.near;material.uniforms.clipFar.value=camera.far;
   scene.overrideMaterial=material;scene.background=null;renderer.setClearColor(0,0);renderer.setRenderTarget(target);renderer.clear(true,true,true);
-  renderer.render(scene,camera);renderer.readRenderTargetPixels(target,0,0,target.width,target.height,packed);
-  return decodeLinearDepth(packed,camera.near,camera.far,output);
+  renderer.render(scene,camera);
+  return read();
  }finally{scene.overrideMaterial=oldMaterial;scene.background=background;renderer.setClearColor(clearColor,alpha);renderer.setRenderTarget(oldTarget);}
+}
+export function renderLinearDepth(renderer:THREE.WebGLRenderer,scene:THREE.Scene,camera:THREE.PerspectiveCamera,target:THREE.WebGLRenderTarget,material:THREE.ShaderMaterial,packed:Uint8Array,output:Float32Array){
+ return captureLinearDepth(renderer,scene,camera,target,material,()=>{
+  renderer.readRenderTargetPixels(target,0,0,target.width,target.height,packed);
+  return decodeLinearDepth(packed,camera.near,camera.far,output);
+ });
+}
+export function renderLinearDepthAsync(renderer:THREE.WebGLRenderer,scene:THREE.Scene,camera:THREE.PerspectiveCamera,target:THREE.WebGLRenderTarget,material:THREE.ShaderMaterial,packed:Uint8Array,output:Float32Array){
+ const {near,far}=camera;
+ return captureLinearDepth(renderer,scene,camera,target,material,()=>
+  renderer.readRenderTargetPixelsAsync(target,0,0,target.width,target.height,packed)
+   .then(()=>decodeLinearDepth(packed,near,far,output)));
 }
 const depthBuffers=new WeakMap<CanvasRenderingContext2D,ImageData>();
 export function drawDepthImage(ctx:CanvasRenderingContext2D,depth:Float32Array,width:number,height:number,displayRange:number){
