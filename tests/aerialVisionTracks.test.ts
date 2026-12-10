@@ -43,3 +43,40 @@ describe("bounded multiscale image correspondence",()=>{
   expect(trackImageTranslationMultiscale(f,f,0,0)).toBeUndefined();
  });
 });
+
+import {createAerialEstimator,createAerialLagHistory,advanceAerialLagHistory,advanceAerialEstimator,fuseAerialIntervalVelocity,updateAerialVisualVelocity} from "../lib/aerialLocalization";
+describe("fixed-lag visual velocity correction",()=>{
+ const initial={position:{x:0,y:5,z:0},velocity:{x:0,y:0,z:0},roll:0,pitch:0,yaw:0};
+ const measurement={specificForce:{x:1,y:9.81,z:0},gyro:{roll:0,pitch:0,yaw:0}};
+ it("replays sensor updates after the measurement midpoint rather than correcting current velocity",()=>{
+  const delayed=createAerialEstimator(initial),history=createAerialLagHistory(delayed,0),reference=createAerialEstimator(initial);
+  for(let i=1;i<=20;i++){
+   advanceAerialLagHistory(history,delayed,measurement,.05,i*.05);
+   advanceAerialEstimator(reference,measurement,.05);
+   if(i===10)expect(updateAerialVisualVelocity(reference,{x:.7,z:0},.16+(.5*.4/2)**2)).toBe(true);
+  }
+  expect(fuseAerialIntervalVelocity(history,delayed,{x:.7,z:0},.16,.3,.7)).toBe("accepted");
+  expect(delayed.position.x).toBeCloseTo(reference.position.x,10);
+  expect(delayed.velocity.x).toBeCloseTo(reference.velocity.x,10);
+  expect(delayed.covariance[0][0]).toBeCloseTo(reference.covariance[0][0],10);
+  expect(delayed.samples).toBe(20);expect(delayed.visualUpdates).toBe(1);
+ });
+ it("rejects outliers, duplicate corrections and future observations without modifying state",()=>{
+  const state=createAerialEstimator(initial),history=createAerialLagHistory(state,0);
+  for(let i=1;i<=20;i++)advanceAerialLagHistory(history,state,measurement,.05,i*.05);
+  const before=JSON.stringify(state);
+  expect(fuseAerialIntervalVelocity(history,state,{x:100,z:0},.16,.3,.7)).toBe("innovation-rejected");
+  expect(fuseAerialIntervalVelocity(history,state,{x:0,z:0},.16,.9,1.1)).toBe("outside-history");
+  expect(JSON.stringify(state)).toBe(before);
+  expect(fuseAerialIntervalVelocity(history,state,{x:.5,z:0},.16,.3,.7)).toBe("accepted");
+  expect(fuseAerialIntervalVelocity(history,state,{x:.5,z:0},.16,.3,.7)).toBe("outside-history");
+  expect(state.visualUpdates).toBe(1);
+ });
+ it("bounds retained history and rejects stale pairs",()=>{
+  const state=createAerialEstimator(initial),history=createAerialLagHistory(state,0);
+  for(let i=1;i<=500;i++)advanceAerialLagHistory(history,state,measurement,.01,i*.01);
+  expect(history.entries.length).toBeLessThanOrEqual(512);
+  expect(history.entries[0].time).toBeGreaterThanOrEqual(2);
+  expect(fuseAerialIntervalVelocity(history,state,{x:1,z:0},.16,.3,.7)).toBe("outside-history");
+ });
+});
