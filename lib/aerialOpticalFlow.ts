@@ -75,3 +75,22 @@ export function flowVelocity(flow:FlowResult,height:number,focalPixels:number,dt
  if(height<=.5||focalPixels<=0||dt<=0||![height,focalPixels,dt,flow.dx,flow.dy].every(Number.isFinite))return;
  return {x:-flow.dx*height/(focalPixels*dt),z:flow.dy*height/(focalPixels*dt)};
 }
+
+/** Allocate two adjacent downward RGB opportunities before sharing the single
+ * asynchronous target with another due sensor. Alternate overdue auxiliary
+ * sensors; depth and forward RGB cannot starve the downward image stream. */
+export function previewCameraChannel(rgbSinceAux:number,depthAge:number,forwardAge:number,reduced:boolean,depthAvailable:boolean,forwardAvailable:boolean,lastAux:"depth"|"forward"):"rgb"|"depth"|"forward"{
+ if(rgbSinceAux<2)return "rgb";
+ const depthDue=depthAvailable&&depthAge>=(reduced?4:2);
+ const forwardDue=forwardAvailable&&forwardAge>=(reduced?3:1);
+ if(depthDue&&forwardDue)return lastAux==="depth"?"forward":"depth";
+ return depthDue?"depth":forwardDue?"forward":"rgb";
+}
+/** Use the two capture-time navigation estimates, not the instantaneous end
+ * velocity, to centre patch search. For the north-aligned downward camera,
+ * world +x moves features left; world +z moves features up (WebGL rows). */
+export function predictedImageShift(previous:{x:number;y:number;z:number},current:{x:number;y:number;z:number},focalPixels:number){
+ const height=(previous.y+current.y)/2;
+ if(height<=.5||focalPixels<=0||![height,focalPixels,previous.x,previous.z,current.x,current.z].every(Number.isFinite))return;
+ return {x:-(current.x-previous.x)*focalPixels/height,y:(current.z-previous.z)*focalPixels/height};
+}
