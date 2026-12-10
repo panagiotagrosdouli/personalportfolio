@@ -19,6 +19,13 @@ describe("linear depth and pixel-domain visitor marker",()=>{
   d.fill(9);expect(detectVisitorMarker(rgb,d,4,4,camera)).toBeUndefined();
   d.fill(3);for(const k of [5,6,9,10])rgb.set([100,0,100,255],k*4);expect(detectVisitorMarker(rgb,d,4,4,camera)).toBeUndefined();
  });
+ it("rejects disconnected speckles and competing markers",()=>{
+  const camera=new THREE.PerspectiveCamera(60,1,.04,30),rgb=new Uint8Array(8*8*4),d=new Float32Array(64).fill(3);
+  for(const k of [0,7,56,63])rgb.set([255,0,255,255],k*4);
+  expect(detectVisitorMarker(rgb,d,8,8,camera)).toBeUndefined();
+  rgb.fill(0);for(const k of [9,10,17,18,45,46,53,54])rgb.set([255,0,255,255],k*4);
+  expect(detectVisitorMarker(rgb,d,8,8,camera)).toBeUndefined();
+ });
  it("requires colored RGB pixels and valid aligned depth before reconstructing a marker",()=>{
   const camera=new THREE.PerspectiveCamera(60,1,.04,30),rgb=new Uint8Array(4*4*4),d=new Float32Array(16).fill(3);
   for(const k of [5,6,9,10])rgb.set([255,0,255,255],k*4);

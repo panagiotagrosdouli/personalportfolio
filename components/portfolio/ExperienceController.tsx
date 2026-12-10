@@ -22,7 +22,7 @@ function claimAutomaticPreview(){
  * data saving, deep links and the explicit ?view=portfolio bypass. */
 export function ExperienceController({autoStart=false}:{autoStart?:boolean}){
  const [request,setRequest]=useState<Mode|null>(null);
- const [budgetFallback,setBudgetFallback]=useState(false);
+ const [budgetFallback,setBudgetFallback]=useState<"time-budget"|"slow-renderer"|null>(null);
  const automatic=useRef(false);
  const [result,setResult]=useState<MissionResult|null>(null);
  const opener=useRef<HTMLElement|null>(null);
@@ -42,7 +42,7 @@ export function ExperienceController({autoStart=false}:{autoStart?:boolean}){
   window.addEventListener("pg-replay-intro",flight);
   window.addEventListener("pg-open-slam",slam);
   window.addEventListener("pg-research-simulation",research);
-  const close=()=>{automatic.current=false;setBudgetFallback(false);setRequest(null);const target=opener.current;opener.current=null;requestAnimationFrame(()=>{if(target&&target!==document.body&&target.isConnected)target.focus({preventScroll:true});else document.getElementById("main-content")?.focus({preventScroll:true});});};
+  const close=()=>{automatic.current=false;setBudgetFallback(null);setRequest(null);const target=opener.current;opener.current=null;requestAnimationFrame(()=>{if(target&&target!==document.body&&target.isConnected)target.focus({preventScroll:true});else document.getElementById("main-content")?.focus({preventScroll:true});});};
   window.addEventListener("pg-experience-closed",close);
   const frame=requestAnimationFrame(()=>{
    if(autoStart&&claimAutomaticPreview()){document.documentElement.dataset.cinematicAutoStarted="true";automatic.current=true;delete document.documentElement.dataset.previewBudgetOutcome;flight();}
@@ -81,11 +81,20 @@ export function ExperienceController({autoStart=false}:{autoStart?:boolean}){
  },[request]);
  useEffect(()=>{
   if(!request||!automatic.current)return;
-  const timer=window.setTimeout(()=>{if(!automatic.current)return;document.documentElement.dataset.previewBudgetOutcome="partial-time-budget";setBudgetFallback(true);},AUTO_PREVIEW_BUDGET_MS);
-  return()=>window.clearTimeout(timer);
+  const interrupt=(reason:"time-budget"|"slow-renderer")=>{if(!automatic.current)return;automatic.current=false;document.documentElement.dataset.previewBudgetOutcome="partial-"+reason;setBudgetFallback(reason);};
+  const timer=window.setTimeout(()=>interrupt("time-budget"),AUTO_PREVIEW_BUDGET_MS);
+  let slowSince:number|undefined,slowCount=0;
+  const observe=(event:Event)=>{
+   if(!automatic.current||document.visibilityState!=="visible"||!(event.target instanceof HTMLElement))return;
+   const d=event.target.dataset,ms=Number(d.frameMs);
+   if(d.renderQuality==="adaptive-essential"&&Number.isFinite(ms)&&ms>250){slowSince??=performance.now();slowCount++;if(slowCount>=8&&performance.now()-slowSince>=8000)interrupt("slow-renderer");}
+   else{slowSince=undefined;slowCount=0;}
+  };
+  document.addEventListener("pg-rendered-frame",observe);
+  return()=>{window.clearTimeout(timer);document.removeEventListener("pg-rendered-frame",observe);};
  },[request]);
  const close=()=>window.dispatchEvent(new Event("pg-experience-closed"));
- const retry=()=>{automatic.current=false;setBudgetFallback(false);};
- if(request&&budgetFallback)return <div className="pg-reduced-summary" role="dialog" aria-modal="true" aria-labelledby="preview-budget-title" onKeyDown={event=>{if(event.key==="Escape")close();}}><div><p className="clean-label">LIGHTWEIGHT INTRODUCTION</p><h2 id="preview-budget-title">A journey through robotics</h2><p role="status">The automatic preview reached its time budget. The simulation was interrupted, not completed.</p><ol>{flightNarrative.map(chapter=><li key={chapter.label}><span className="pg-transcript-label">{chapter.label}</span><strong>{chapter.title}</strong><p>{chapter.text}</p></li>)}</ol><button autoFocus type="button" onClick={close}>Continue to portfolio</button> <button type="button" onClick={retry}>Restart full simulation</button></div></div>;
+ const retry=()=>{automatic.current=false;setBudgetFallback(null);};
+ if(request&&budgetFallback)return <div className="pg-reduced-summary" role="dialog" aria-modal="true" aria-labelledby="preview-budget-title" onKeyDown={event=>{if(event.key==="Escape")close();}}><div><p className="clean-label">LIGHTWEIGHT INTRODUCTION</p><h2 id="preview-budget-title">A journey through robotics</h2><p role="status">{budgetFallback==="slow-renderer"?"Rendering remained slow at the lowest adaptive quality.":"The automatic preview reached its time budget."} The simulation was interrupted, not completed.</p><ol>{flightNarrative.map(chapter=><li key={chapter.label}><span className="pg-transcript-label">{chapter.label}</span><strong>{chapter.title}</strong><p>{chapter.text}</p></li>)}</ol><button autoFocus type="button" onClick={close}>Continue to portfolio</button> <button type="button" onClick={retry}>Restart full simulation</button></div></div>;
  return request?<SimulationBoundary fallback={<div className="pg-opening-cover" role="dialog" aria-modal="true" aria-label="Simulation unavailable"><div className="pg-campus-caption"><strong>The simulation could not load.</strong><p>The professional portfolio remains available.</p></div><button type="button" className="pg-loading-skip" onClick={close}>Return to portfolio</button></div>}><Suspense fallback={<div className="pg-opening-cover" role="dialog" aria-modal="true" aria-label="Preparing simulation" onKeyDown={event=>{if(event.key==="Escape"){event.preventDefault();close();}}}><div className="pg-campus-caption"><strong>Preparing the immersive experience.</strong><p>The professional portfolio is always available.</p></div><button autoFocus type="button" className="pg-loading-skip" onClick={close}>Skip to portfolio ↗</button></div>}><RobotIntro initialMode={request}/></Suspense></SimulationBoundary>:result?<Suspense fallback={null}><ResearchAssistant result={result} onDismiss={()=>setResult(null)}/></Suspense>:null;
 }

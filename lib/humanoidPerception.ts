@@ -36,6 +36,8 @@ export class VirtualVisitorTracker{
  private lastSeen=-Infinity;
  range:number|undefined;
  update(time:number,observation:VisitorObservation|undefined){
+  if(!Number.isFinite(time)||time<this.lastTime)return;
+  if(observation&&(![observation.position.x,observation.position.y,observation.position.z,observation.range,observation.bearing].every(Number.isFinite)||observation.range<=0))observation=undefined;
   if(observation){
    const elapsed=Math.max(0,time-this.lastTime);
    if(!this.filtered||time-this.lastSeen>1.6)this.filtered=observation.position.clone();
