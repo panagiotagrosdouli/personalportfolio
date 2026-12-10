@@ -330,7 +330,7 @@ export function stepGroundDrive(drive:ReturnType<typeof createGroundDrive>,speed
  return {linear:(drive.contactLeft+drive.contactRight)/2,angular:(drive.contactLeft-drive.contactRight)/(2*halfTrack),encoderDistance:(drive.left+drive.right)*dt/2,encoderTurn:(drive.left-drive.right)*dt/(2*halfTrack)};
 }
 
-export type GroundExperimentOptions={robust?:boolean;world?:GroundWorld;dropout?:number;initialOffset?:Pose;speedDropout?:number;initialReference?:ReferenceGrid};
+export type GroundExperimentOptions={robust?:boolean;world?:GroundWorld;dropout?:number;initialOffset?:Pose;speedDropout?:number;initialReference?:ReferenceGrid;mappedProcessNoise?:boolean;correlationAware?:boolean};
 export function createCourtyardSimulation(seed=2026,rangeSigma=1.2,enableLoopClosure=true,aerialPrior?:Float32Array,friction=DEFAULT_FRICTION,options:GroundExperimentOptions={}) {
   const truth:Pose={...route[0],a:-1.2};
   const filter=createPoseFilter(seed),encoder=createWheelEncoder(),drive=createGroundDrive(friction),monitor=options.robust?createMotionMonitor(seed):undefined;
@@ -395,7 +395,7 @@ export function advanceCourtyardSimulation(sim:CourtyardSimulation,command?:Driv
   sim.rawOdometry=advancePose(sim.rawOdometry,measuredWheels.distance,measuredWheels.turn);
   const gyro=simulateGyro(sim.filter,yawDelta,dt);
   const adaptive=sim.monitor?observeGroundMotion(sim.monitor,measuredWheels.distance,simulateGroundSpeed(sim.monitor,distance/dt,sim.options.speedDropout),measuredWheels.turn,gyro,dt):undefined;
-  sim.odometry=predictPose(sim.filter,sim.odometry,adaptive?.distance??measuredWheels.distance,measuredWheels.turn,gyro,dt,adaptive);
+  sim.odometry=predictPose(sim.filter,sim.odometry,adaptive?.distance??measuredWheels.distance,measuredWheels.turn,gyro,dt,adaptive,sim.options.mappedProcessNoise);
   const wheels=wheelTravel((moved?motion.encoderDistance:0)*SCENE_SCALE,motion.encoderTurn,.17,.72);
   sim.leftWheel+=wheels.left;sim.rightWheel+=wheels.right;
   sim.steps++;sim.time=sim.steps*dt;
@@ -404,7 +404,7 @@ export function advanceCourtyardSimulation(sim:CourtyardSimulation,command?:Driv
   sim.beams=acquireLidar(sim.scanPose,sim.random,sim.rangeSigma,sim.options.dropout,sim.options.world?.segments);
   const matched=match(sim.map,sim.odometry,sim.beams,sim.scanHistory.at(-1));
   const measured=scanSupport(sim.map,matched,sim.beams);
-  sim.estimate=updatePose(sim.filter,sim.odometry,matched,measured.support,scanObservability(sim.map,matched,sim.beams),!!sim.monitor);
+  sim.estimate=updatePose(sim.filter,sim.odometry,matched,measured.support,scanObservability(sim.map,matched,sim.beams),!!sim.monitor,sim.options.correlationAware);
   // Consistency diagnostics before the retrospective graph correction; truth is evaluation-only.
   const nis=sim.filter.lastInnovationNis,nees=normalizedSquaredError([sim.estimate.x-sim.truth.x,sim.estimate.y-sim.truth.y,angleResidual(sim.estimate.a,sim.truth.a)],sim.filter.covariance);
   if(nis!==undefined){sim.nisSum+=nis;sim.nisSamples++;}if(nees!==undefined){sim.neesSum+=nees;sim.neesSamples++;}
