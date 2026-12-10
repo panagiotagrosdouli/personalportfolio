@@ -24,7 +24,7 @@ import {
   type ICubRig,
   type RobotRig,
 } from "@/lib/icubModel";
-import {HUMANOID_ROUTE_RESULT} from "@/lib/cooperativeSupervisor";
+import {HUMANOID_ROUTE_RESULT,sampledRouteAccepted} from "@/lib/cooperativeSupervisor";
 import type {HumanoidRoutePlan} from "@/lib/humanoidRoute";
 import {createAndroid,animateAndroid,applyHumanoidRoute} from "@/lib/androidModel";
 import {DYNAMIC_APPROACH_DURATION,portraitClockStep} from "@/lib/humanoidBalance";
@@ -1668,7 +1668,7 @@ export function CampusFlight({
     let androidPortraitStart=-1,androidPortraitClock=0;
     let androidGreetingRendered=false,visitorTracker=new VirtualVisitorTracker();
     let androidApproachOrigin:THREE.Vector3|undefined,routeReportSent=false;
-    let routeSamples=0,maxAnkleError=0,maxStanceError=0;
+    let routeSamples=0,maxAnkleError=0,maxStanceError=0,routeExecutionVerified=false;
     const sampledSteps=new Set<number>(),ankleWorld=new THREE.Vector3();
     let touchdownHold=0,settledLanding=false;
     let landed=false;
@@ -2043,7 +2043,7 @@ export function CampusFlight({
       if(portraitActive){
         if(androidPortraitStart<0){androidPortraitStart=now;androidPortraitClock=0;}
         else if(motionAllowed)androidPortraitClock+=portraitClockStep(frameMs/1000);
-      }else{androidPortraitStart=-1;androidPortraitClock=0;androidGreetingRendered=false;androidApproachOrigin=undefined;routeReportSent=false;routeSamples=0;maxAnkleError=0;maxStanceError=0;sampledSteps.clear();if(visitorTracker.range!==undefined)visitorTracker=new VirtualVisitorTracker();}
+      }else{androidPortraitStart=-1;androidPortraitClock=0;androidGreetingRendered=false;androidApproachOrigin=undefined;routeReportSent=false;routeExecutionVerified=false;routeSamples=0;maxAnkleError=0;maxStanceError=0;sampledSteps.clear();if(visitorTracker.range!==undefined)visitorTracker=new VirtualVisitorTracker();}
       if (humanoid) {
         humanoid.root.visible = portraitActive;
         const elapsed = androidPortraitClock;
@@ -2058,7 +2058,8 @@ export function CampusFlight({
           const attention=visitorTracker.attention(humanoid.root,elapsed);
           const routePlan=humanoidRouteRef.current;
           const routeActive=Boolean(routePlan&&approachAuthorized),routeWalking=Boolean(routeActive&&routePlan&&elapsed<routePlan.duration);
-          const greetingComplete=animateAndroid(humanoid,elapsed,attention.horizontal,greeting&&greetingPhase&&!routeWalking,false,approachAuthorized&&!routePlan,undefined,attention.vertical);
+          const greetingAuthorized=!cooperativeRef.current||routeExecutionVerified;
+          const greetingComplete=animateAndroid(humanoid,elapsed,attention.horizontal,greeting&&greetingPhase&&!routeWalking&&greetingAuthorized,false,approachAuthorized&&!routePlan,undefined,attention.vertical);
           if(routePlan&&routeActive){
             const sample=applyHumanoidRoute(humanoid,routePlan,elapsed);
             if(!routeReportSent){humanoid.root.updateMatrixWorld(true);routeSamples++;sampledSteps.add(sample.step);
@@ -2073,13 +2074,16 @@ export function CampusFlight({
             if(!routeReportSent&&elapsed>=routePlan.duration){
               routeReportSent=true;
               const goal=routePlan.points[routePlan.points.length-1],target=mapToScene(goal.x,goal.y);
-              window.dispatchEvent(new CustomEvent(HUMANOID_ROUTE_RESULT,{detail:{elapsed,endpointErrorM:Math.hypot(humanoid.root.position.x-target.x,humanoid.root.position.z-target.z),steps:routePlan.steps.length,samples:routeSamples,maxAnkleErrorM:maxAnkleError,maxStanceErrorM:maxStanceError,observedStepIndices:sampledSteps.size}}));
+              const execution={elapsed,endpointErrorM:Math.hypot(humanoid.root.position.x-target.x,humanoid.root.position.z-target.z),steps:routePlan.steps.length,samples:routeSamples,maxAnkleErrorM:maxAnkleError,maxStanceErrorM:maxStanceError,observedStepIndices:sampledSteps.size};
+              routeExecutionVerified=sampledRouteAccepted(routePlan.steps.length,routePlan.duration,execution);
+              element.dataset.humanoidExecutionVerified=String(routeExecutionVerified);
+              window.dispatchEvent(new CustomEvent(HUMANOID_ROUTE_RESULT,{detail:execution}));
             }
           }
           if(greetingComplete)androidGreetingRendered=true;
           element.dataset.humanoidMotionDecision=approachAuthorized?"candidate":"hold";
           element.dataset.humanoidApproachDisplacementM=Math.hypot(humanoid.root.position.x-androidApproachOrigin.x,humanoid.root.position.z-androidApproachOrigin.z).toFixed(4);
-          element.dataset.humanoidBehavior=!motionAllowed?"resting":(routeWalking||approachAuthorized&&!routePlan&&elapsed<DYNAMIC_APPROACH_DURATION)?"approaching":androidGreetingRendered?"attentive":"greeting";
+          element.dataset.humanoidBehavior=!motionAllowed?"resting":(routeWalking||approachAuthorized&&!routePlan&&elapsed<DYNAMIC_APPROACH_DURATION)?"approaching":androidGreetingRendered?"attentive":greetingAuthorized?"greeting":"hold";
         }
         if(portraitActive){
           const p=humanoid.root.position;

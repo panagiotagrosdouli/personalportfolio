@@ -1,5 +1,5 @@
 "use client";
-import {lazy,Suspense,useEffect,useRef,useState} from "react";
+import {lazy,Suspense,useCallback,useEffect,useRef,useState} from "react";
 import {SimulationBoundary} from "./SimulationBoundary";
 import {flightNarrative} from "@/data/flightNarrative";
 import {createJournal,recordStage,closeJournal,MISSION_STAGE_EVENT,type MissionJournal,type StageEvidence} from "@/lib/missionJournal";
@@ -31,9 +31,9 @@ export function ExperienceController({autoStart=false}:{autoStart?:boolean}){
  const journal=useRef<MissionJournal|null>(null),sequence=useRef(0);
  const [journals,setJournals]=useState<MissionJournal[]>([]);
  const planned=useRef<CooperativeEvidence|undefined>(undefined);
- const begin=(mode:Mode)=>{journal.current=createJournal("mission-"+Date.now()+"-"+(++sequence.current),mode,new Date().toISOString());};
- const append=(e:StageEvidence)=>{if(journal.current)journal.current=recordStage(journal.current,e,new Date().toISOString());};
- const archive=(reason:string)=>{if(!journal.current)return;const finished=closeJournal(journal.current,reason,new Date().toISOString());journal.current=null;setJournals(old=>[...old.slice(-7),finished]);};
+ const begin=useCallback((mode:Mode)=>{journal.current=createJournal("mission-"+Date.now()+"-"+(++sequence.current),mode,new Date().toISOString());},[]);
+ const append=useCallback((e:StageEvidence)=>{if(journal.current)journal.current=recordStage(journal.current,e,new Date().toISOString());},[]);
+ const archive=useCallback((reason:string)=>{if(!journal.current)return;const finished=closeJournal(journal.current,reason,new Date().toISOString());journal.current=null;setJournals(old=>[...old.slice(-7),finished]);},[]);
  useEffect(()=>{
   const open=(mode:Mode)=>{if(journal.current)return;begin(mode);planned.current=undefined;setResult(null);if(!opener.current&&document.activeElement instanceof HTMLElement)opener.current=document.activeElement;setRequest(current=>current??mode);};
   const flight=()=>open("flight");
@@ -72,7 +72,7 @@ export function ExperienceController({autoStart=false}:{autoStart?:boolean}){
    delete document.documentElement.dataset.cinematicIntroReady;
    delete document.documentElement.dataset.cinematicAutoStarted;
   };
- },[autoStart]);
+ },[autoStart,append,archive,begin]);
  useEffect(()=>{
   if(!request)return;
   const underlay=Array.from(document.querySelectorAll<HTMLElement>(".folio > .folio-nav-wrap,.folio > #main-content,.folio > .folio-footer,.pg-skip-link"));
@@ -103,7 +103,7 @@ export function ExperienceController({autoStart=false}:{autoStart?:boolean}){
   };
   document.addEventListener("pg-rendered-frame",observe);
   return()=>{window.clearTimeout(timer);document.removeEventListener("pg-rendered-frame",observe);};
- },[request]);
+ },[request,append]);
  const close=()=>window.dispatchEvent(new CustomEvent("pg-experience-closed",{detail:{reason:budgetFallback??"skip"}}));
  const retry=()=>{archive(budgetFallback??"restart");if(request)begin(request);planned.current=undefined;setResult(null);automatic.current=false;setBudgetFallback(null);};
  if(request&&budgetFallback)return <div className="pg-reduced-summary" role="dialog" aria-modal="true" aria-labelledby="preview-budget-title" onKeyDown={event=>{if(event.key==="Escape")close();}}><div><p className="clean-label">LIGHTWEIGHT INTRODUCTION</p><h2 id="preview-budget-title">A journey through robotics</h2><p role="status">{budgetFallback==="slow-renderer"?"Rendering remained slow at the lowest adaptive quality.":"The automatic preview reached its time budget."} The simulation was interrupted, not completed.</p><ol>{flightNarrative.map(chapter=><li key={chapter.label}><span className="pg-transcript-label">{chapter.label}</span><strong>{chapter.title}</strong><p>{chapter.text}</p></li>)}</ol><button autoFocus type="button" data-preview-dismiss="true" onClick={close}>Continue to portfolio</button> <button type="button" onClick={retry}>Restart full simulation</button></div></div>;

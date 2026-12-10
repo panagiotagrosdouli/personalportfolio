@@ -10,8 +10,9 @@ export function recordStage(j:MissionJournal,e:StageEvidence,wallTime:string):Mi
 }
 export function closeJournal(j:MissionJournal,reason:string,wallTime:string):MissionJournal{
  if(j.outcome!=="running")return j;
- const accepted=(robot:StageEvidence["robot"],transition:string)=>j.events.some(e=>e.robot===robot&&e.transition===transition&&e.outcome==="accepted");
- const complete=j.mode==="cooperative"&&accepted("uav","aerial-handoff")&&accepted("ugv","ground-return")&&accepted("humanoid","route-execution");
+ const lastIndex=(robot:StageEvidence["robot"],transition:string)=>{for(let i=j.events.length-1;i>=0;i--){const e=j.events[i];if(e.robot===robot&&e.transition===transition)return e.outcome==="accepted"?i:-1;}return -1;};
+ const a=lastIndex("uav","aerial-handoff"),g=lastIndex("ugv","ground-return"),h=lastIndex("humanoid","route-execution");
+ const complete=j.mode==="cooperative"&&a>=0&&g>a&&h>g;
  const outcome=reason==="skip"?"aborted":reason==="presentation-complete"?(complete?"completed":j.mode==="cooperative"?"partial":"presentation-complete"):"partial";
  return {...recordStage(j,{robot:"mission",transition:"exit",simulationSeconds:null,outcome:outcome==="completed"?"accepted":"partial",reason},wallTime),outcome};
 }
