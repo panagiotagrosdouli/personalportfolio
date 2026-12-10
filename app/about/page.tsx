@@ -22,6 +22,14 @@ export default function AboutPage() {
           <Link href="/cv" className="clean-link mt-5 inline-block">Curriculum vitae ↗</Link>
         </div>
       </section>
+      <section className="clean-section" aria-labelledby="journey-heading">
+        <p className="clean-label">ACADEMIC &amp; PROFESSIONAL JOURNEY</p><h2 id="journey-heading" className="font-serif text-3xl font-semibold">From education to engineering</h2>
+        <ol className="pg-career-timeline">
+          <li><time>2020</time><div><h3>Electrical &amp; Computer Engineering</h3><p>Started studies at Democritus University of Thrace, Xanthi.</p></div></li>
+          <li><time>2025</time><div><h3>Computer vision in industry</h3><p>July–August internship at OZZIE Robotics, working on semantic segmentation for autonomous delivery robots.</p></div></li>
+          <li><time>2026</time><div><h3>Integrated MEng &amp; diploma thesis</h3><p>Completed research on vulnerable road-user trajectory prediction. <Link href="/projects/diploma-thesis" className="clean-link">Explore the thesis ↗</Link></p></div></li>
+        </ol>
+      </section>
       <section className="clean-section" aria-labelledby="industry-heading">
         <p className="clean-label">INDUSTRY EXPERIENCE / 2025</p>
         <h2 id="industry-heading" className="font-serif text-3xl font-semibold">OZZIE Robotics</h2>

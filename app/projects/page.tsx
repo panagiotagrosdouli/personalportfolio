@@ -29,7 +29,7 @@ export default function ProjectsPage() {
             <div className="clean-thesis-copy">
               <p className="clean-label">Diploma thesis · 2026</p>
               <h2 className="thesis-card-title">{thesis.title}</h2>
-              <p>IMPTC dataset · Pedestrians, cyclists, scooters and motorcycles.</p>
+              <p>IMPTC dataset · Pedestrians, cyclists, scooters and motorcycles.</p><div className="pg-evidence-tags"><span>Trajectory forecasting</span><span>Context-aware models</span><span>Probabilistic prediction</span></div>
               <span className="clean-link">Thesis overview ↗</span>
             </div>
           </Link>

@@ -524,7 +524,7 @@ def main() -> int:
                 const bridge=document.querySelector('.pg-scientific-bridge');
                 if (d.storyScene === 'slam' && visible(bridge) && bridge.dataset.missionExplanation !== 'complete' && !evidence.scientificHandoff) {
                   const overlay=bridge.closest('.pg-intro-overlay');
-                  evidence.scientificHandoff={source:overlay.dataset.mappingSource,priorCells:Number(overlay.dataset.aerialPriorCells),text:bridge.querySelector('p').textContent,scope:bridge.querySelector('small').textContent,elapsed:(performance.now()-startedAt)/1000};
+                  evidence.scientificHandoff={source:overlay.dataset.mappingSource,priorCells:Number(overlay.dataset.aerialPriorCells),registration:overlay.dataset.localRegistration,text:bridge.querySelector('p').textContent,scope:bridge.querySelector('small').textContent,elapsed:(performance.now()-startedAt)/1000};
                 }
                 const survey=document.querySelector(".pg-campus-survey-map canvas");
                 if (d.storyScene==="slam" && visible(survey) && Number(survey.dataset.observedCells)>0 && document.querySelector(".pg-intro-overlay")?.dataset.campusSurvey==="osm-468190902") save("campus-survey");
@@ -705,8 +705,10 @@ def main() -> int:
                 handoff = evidence.get("scientificHandoff", {})
                 if not handoff or handoff.get("elapsed", -1) <= settled.get("elapsed", float("inf")):
                     failures.append("cinematic [handoff] visible scientific explanation did not follow settled landing")
-                if handoff.get("source") != "aerial-prior" or handoff.get("priorCells", 0) <= 0:
+                if handoff.get("source") != "aerial-prior" or handoff.get("priorCells", 0) <= 0 or handoff.get("registration") != "launch-area-schematic":
                     failures.append(f"cinematic [handoff] mapped flight did not supply a nonempty local prior: {handoff}")
+                if handoff.get("priorCells") != int(settled.get("retainedLocalPriorCells", "0")):
+                    failures.append(f"cinematic [handoff] transferred prior count differs from retained aerial observations: {handoff}")
                 if "LiDAR and wheel odometry" not in handoff.get("text", "") or "not hardware-validated research" not in handoff.get("scope", ""):
                     failures.append("cinematic [handoff] scientific explanation or simulation scope is missing")
                 # Validate one actual horizontal circuit, independent of waypoint counters.

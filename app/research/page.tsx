@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { canonical } from "@/lib/siteMetadata";
 import Link from "next/link";
+import Image from "next/image";
 import { SiteNav } from "@/components/portfolio/SiteNav";
 import { Footer } from "@/components/portfolio/Footer";
 import { projectMap } from "@/data/projects";
@@ -12,6 +13,7 @@ export const metadata: Metadata = { alternates:{canonical:canonical("research")}
 };
 
 const thesis = projectMap["diploma-thesis"];
+const base=process.env.GITHUB_ACTIONS==="true"?"/personalportfolio":"";
 
 export default function ResearchPage() {
   return (
@@ -28,6 +30,7 @@ export default function ResearchPage() {
           <h2 id="thesis-project-title" className="mt-3 font-serif text-3xl font-semibold">{thesis.title}</h2>
           <p className="mt-4 max-w-3xl text-sm leading-7 text-[var(--clean-muted)]">IMPTC dataset · Pedestrians, cyclists, scooters and motorcycles · Context-aware trajectory forecasting.</p>
           <p className="mt-4 max-w-3xl text-sm leading-7 text-[var(--clean-muted)]">{publicThesisSummary.technicalContribution}</p>
+          <figure className="pg-research-figure"><Image src={base+"/datasets/imptc/sample_01_overview.jpg"} alt="Smart-intersection dataset sample used in the diploma thesis" width={960} height={540} sizes="(max-width:760px) 90vw, 680px" /><figcaption>IMPTC dataset sample · Research context, not a model prediction or a performance result.</figcaption></figure>
           <Link className="clean-link mt-5 inline-block" href="/projects/diploma-thesis">Thesis details ↗</Link>
         </section>
         <section className="clean-section" aria-labelledby="directions-heading"><p className="clean-label">PROPOSED DIRECTIONS</p><h2 id="directions-heading" className="font-serif text-3xl font-semibold">Research interests</h2><p className="mt-4 max-w-3xl text-sm leading-7 text-[var(--clean-muted)]">These are proposed research directions, distinct from my completed diploma thesis and industry experience.</p><div className="practice-grid mt-6"><article><h3>Localization &amp; sensor fusion</h3><p>How can visual, inertial and range observations support robust state estimation under partial observability?</p></article><article><h3>Risk-aware planning</h3><p>How can predictive uncertainty inform safe motion decisions around vulnerable road users?</p></article><article><h3>Cooperative autonomy</h3><p>How can aerial and ground platforms exchange useful mapping information without treating uncertain observations as ground truth?</p></article></div></section>

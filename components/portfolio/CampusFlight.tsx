@@ -33,7 +33,7 @@ import {createAerialSensors,createAerialEstimator,sampleAerialSensors,advanceAer
 
 import { createRangeNoise, campusWind, AERIAL_SENSOR_RANGE, createRotorMotorState, stepRotorMotor, createQuadrotorDynamicsState, stepQuadrotorDynamics, SURVEY_GENTLE_CRUISE, totalTilt } from "@/lib/dronePhysics";
 import {boundedSurveyElapsed,landingHoldElapsed,landingHandoffReady} from "@/lib/experienceTiming";
-import { SLAM_BEAM_COUNT, walls, lawns, mapToScene, sceneToMap, routeIntersectsFootprint, aerialGroundPrior, createCampusEvidence, recordCampusReturn, type CampusEvidence, type Beam, type Pose } from "@/lib/portfolioSlam";
+import { SLAM_BEAM_COUNT, walls, lawns, mapToScene, sceneToMap, routeIntersectsFootprint, accumulateRegisteredGroundReturn, NX, NY, createCampusEvidence, recordCampusReturn, type CampusEvidence, type Beam, type Pose } from "@/lib/portfolioSlam";
 
 type RotorPart={node:THREE.Object3D;axis:"y"|"z";direction:number;motor:ReturnType<typeof createRotorMotorState>;blur:THREE.Mesh; blades:THREE.Mesh[]; bladeMaterials:THREE.Material[]};
 
@@ -1065,6 +1065,7 @@ export function CampusFlight({
           new THREE.Vector3(launchX,altitude,lapSouth),
           new THREE.Vector3(launchX,.18,lapSouth));
         drone.position.copy(surveyRoute[0]);
+        campusEvidence.localRegistration={x:launchX,z:lapSouth,kind:"launch-area-schematic"};
         // Illustrative low shrubs in a limited strip outside the east facade.
         // Keep them inside the perimeter flight path, away from access roads,
         // and label the planting as illustrative rather than surveyed.
@@ -1393,6 +1394,7 @@ export function CampusFlight({
     const robotQuaternion = new THREE.Quaternion();
 
     const campusEvidence=createCampusEvidence();
+    const retainedLocalPrior=new Float32Array(NX*NY);let retainedLocalCells=0;
     const voxelMap=createAerialVoxelMap(32000,.3);
     const maxPoints=voxelMap.capacity;
     const scanChannels=4, beamsPerScan=96;
@@ -2051,7 +2053,7 @@ export function CampusFlight({
       element.dataset.visualTracking=flowFailed?"unavailable":reducedResolution?"adaptive-disabled":flowTracks>0?"tracked":"waiting-for-texture";
       element.dataset.visualTracks=String(flowTracks);
       element.dataset.visualUpdates=String(aerialEstimate?.visualUpdates??0);
-      if (introMode.current && modelReady && aerialEstimate && pointCloud.visible && flightBody.simulationTime - lastScan > (reducedResolution ? 0.5 : 0.12) && (motionAllowed || pointCount === 0)) {
+      if (introMode.current && modelReady && aerialEstimate && !landed && (pointCloud.visible || (mappedReady && flightBody.simulationTime>0 && drone.position.y>.45)) && flightBody.simulationTime - lastScan > (reducedResolution ? 0.5 : 0.12) && (motionAllowed || pointCount === 0)) {
         // Raycasting needs current world transforms only when a scan is due.
         scene.updateMatrixWorld(true);
         lastScan = flightBody.simulationTime;
@@ -2081,6 +2083,7 @@ export function CampusFlight({
           // only measured range and the independent navigation estimate.
           const reconstructed=estimatedReturn(aerialEstimate,{x:0,y:.24,z:0},localDirection,measuredRange);
           recordCampusReturn(campusEvidence,reconstructed.x,reconstructed.y,reconstructed.z,scanNumber);
+          if(campusEvidence.localRegistration&&accumulateRegisteredGroundReturn(retainedLocalPrior,reconstructed.x,reconstructed.y,reconstructed.z,campusEvidence.localRegistration))retainedLocalCells++;
           const slot=insertVoxelReturn(voxelMap,reconstructed.x,reconstructed.y,reconstructed.z);
           if(slot>=0){
             pointColor.setHSL(.55-.43*THREE.MathUtils.clamp(pointPositions[slot*3+1]/18,0,1),.65,.59);
@@ -2103,6 +2106,7 @@ export function CampusFlight({
         element.dataset.architectureHits = String(architectureHits);
         element.dataset.lidarMissedReturns=String(missedReturns);
         element.dataset.lidarScanCount=String(scanNumber);
+        element.dataset.retainedLocalPriorCells=String(retainedLocalCells);
         rayGeometry.setDrawRange(0,activeBeams*2);
         rayGeometry.attributes.position.needsUpdate = true;
       }
@@ -2477,7 +2481,7 @@ export function CampusFlight({
         element.dataset.gpuGeometries=String(renderer.info.memory.geometries);
         element.dataset.gpuTextures=String(renderer.info.memory.textures);
       }
-      if (introMode.current && !pilotRef.current && surveyIndex >= surveyRoute.length && !completed && (!mappedReady||(landed&&settledLanding))) { completed = true; finish.current(landed?aerialGroundPrior(pointPositions,pointCount):undefined,landed?campusEvidence:undefined); }
+      if (introMode.current && !pilotRef.current && surveyIndex >= surveyRoute.length && !completed && (!mappedReady||(landed&&settledLanding))) { completed = true; finish.current(landed?retainedLocalPrior.slice():undefined,landed?campusEvidence:undefined); }
       if (document.visibilityState === "visible" && (motionAllowed || !modelReady)) frame = requestAnimationFrame(draw);
     };
 
