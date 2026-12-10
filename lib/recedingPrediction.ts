@@ -82,6 +82,9 @@ export function runNavigationTrial(scenario:StudyScenario,seed:number,policy:Stu
  }
  return {scenario,seed,policy,marginScale,steps,goal:state.y>=GOAL_Y-.05&&norm(state.vx,state.vy)<.15,conflict:minimum<=radius,nearMiss:minimum>radius&&minimum<=radius+.15,minimumClearance:minimum,progressM:state.y+1.5,travelTime:steps*CONTROL_DT,holds,infeasible,falseStops,ade:forecastCount?forecastSum/forecastCount:null,fde:finalCount?finalSum/finalCount:null,coverage:coverageN?covered/coverageN:null,computeMs,trajectory};
 }
-export function runNavigationStudy(){return STUDY_SCENARIOS.flatMap(s=>NAV_SEEDS.flatMap(seed=>NAV_POLICIES.map(p=>runNavigationTrial(s,seed,p))));}
+export const CALIBRATED_UNCERTAINTY_MARGIN=1.5;
+export function runNavigationStudy(uncertaintyMargin=1){
+ return STUDY_SCENARIOS.flatMap(s=>NAV_SEEDS.flatMap(seed=>NAV_POLICIES.map(p=>runNavigationTrial(s,seed,p,p==="uncertainty-cv"?uncertaintyMargin:1))));
+}
 export type NavigationTrial=ReturnType<typeof runNavigationTrial>;
 export function summarizeNavigation(rows:readonly NavigationTrial[]){return NAV_POLICIES.map(policy=>{const r=rows.filter(x=>x.policy===policy),mean=(v:number[])=>v.length?v.reduce((a,b)=>a+b,0)/v.length:null;return {policy,n:r.length,goals:r.filter(x=>x.goal).length,safeGoals:r.filter(x=>x.goal&&!x.conflict).length,conflicts:r.filter(x=>x.conflict).length,nearMisses:r.filter(x=>x.nearMiss).length,progressM:mean(r.map(x=>x.progressM)),falseStops:mean(r.map(x=>x.falseStops)),computeMs:mean(r.map(x=>x.computeMs)),ade:mean(r.flatMap(x=>x.ade===null?[]:[x.ade])),fde:mean(r.flatMap(x=>x.fde===null?[]:[x.fde])),coverage:mean(r.flatMap(x=>x.coverage===null?[]:[x.coverage]))};});}
