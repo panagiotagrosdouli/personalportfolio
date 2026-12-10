@@ -10,6 +10,11 @@ import type {SimulationBatch,SlamWorkerRequest,SlamWorkerResponse} from "@/lib/s
 import {CINEMATIC_PREVIEW_TIME_SCALE,simulationElapsed,acceptSimulationDemand,completedMapHoldElapsed,SLAM_COMPLETION_HOLD_SECONDS} from "@/lib/experienceTiming";
 import {drawCampusSurvey,surveyReplayScan} from "@/lib/campusSurvey";
 import {selectHumanoidCorridor,drawHumanoidHandoff,type HumanoidHandoff} from "@/lib/humanoidHandoff";
+import {BoundedExploration,FRONTIER_BUDGET_SECONDS} from "@/lib/boundedExploration";
+import {MISSION_RESULT_EVENT,retainMissionResult} from "@/lib/missionResult";
+import {HUMANOID_SENSOR_EVENT,type HumanoidSensorFrame} from "@/lib/humanoidPerception";
+import {copySensorImage} from "@/lib/cooperativeMission";
+import {drawAerialRangeRaster} from "@/lib/aerialRangeDisplay";
 
 const CampusFlight = dynamic(() => import("./CampusFlight").then(module => module.CampusFlight), { ssr: false });
 
@@ -29,7 +34,7 @@ function markIntroductionSeen() {
   }
 }
 
-export function RobotIntro({initialMode="flight"}:{initialMode?:"flight"|"slam"|"research"}) {
+export function RobotIntro({initialMode="flight"}:{initialMode?:"flight"|"slam"|"research"|"engineering"}) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const [active, setActive] = useState(false);
   const [automatic, setAutomatic] = useState(false);
@@ -41,6 +46,18 @@ export function RobotIntro({initialMode="flight"}:{initialMode?:"flight"|"slam"|
   const [stage, setStage] = useState(0);
   const [finaleEvidence,setFinaleEvidence]=useState<{map:Float32Array;decision:HumanoidHandoff}|undefined>(undefined);
   const finaleMap=useRef<HTMLCanvasElement>(null);
+  const headImage=useRef<HTMLCanvasElement>(null),headRange=useRef<HTMLCanvasElement>(null),headStatus=useRef<HTMLSpanElement>(null);
+  useEffect(()=>{
+    if(stage!==3)return;
+    const frame=(event:Event)=>{
+      const data=(event as CustomEvent<HumanoidSensorFrame>).detail;
+      const rgb=headImage.current?.getContext("2d"),range=headRange.current?.getContext("2d");
+      if(rgb)copySensorImage(rgb,data.rgba,data.width,data.height);
+      if(range){const summary=drawAerialRangeRaster(range,data.ranges,data.channels,data.maxRange);if(headStatus.current)headStatus.current.textContent=`${data.behavior} · ${summary.hits}/${data.ranges.length} range hits`;}
+    };
+    window.addEventListener(HUMANOID_SENSOR_EVENT,frame);return()=>window.removeEventListener(HUMANOID_SENSOR_EVENT,frame);
+  },[stage]);
+  const liveSensorCanvas=useRef<HTMLCanvasElement>(null);
   useEffect(()=>{const ctx=finaleMap.current?.getContext("2d");if(stage===3&&ctx&&finaleEvidence)drawHumanoidHandoff(ctx,finaleEvidence.map,finaleEvidence.decision);},[stage,finaleEvidence]);
   const [manual, setManual] = useState(false);
   const explorationRef=useRef(false);
@@ -55,14 +72,15 @@ export function RobotIntro({initialMode="flight"}:{initialMode?:"flight"|"slam"|
   const flightPending = useRef(false);
   const aerialPriorRef=useRef<Float32Array|undefined>(undefined);
   const [campusEvidence,setCampusEvidence]=useState<CampusEvidence|undefined>(undefined);
+  const aerialEvidenceRef=useRef<CampusEvidence|undefined>(undefined);
   const campusCanvas=useRef<HTMLCanvasElement>(null);
   const [groundPose,setGroundPose]=useState({x:0,z:0});
   const [aerialPriorCells,setAerialPriorCells]=useState(0);
   const goalRef=useRef<Goal|null>(null);
   const [goalMode,setGoalMode]=useState(false);
   const [goalStatus,setGoalStatus]=useState("");
-  const [stats, setStats] = useState({ scans: 0, cells: 0, error: 0, drift: 0, edges: 0, velocity: 0, limited: false, rmse: 0, baselineRmse: 0, headingRmse: 0, loops:0, rpe:0, waypoint: 0, simTime: 0, blocked: 0, support: 0, observability: 0, recovery: 0, recovering: false, routeComplete:false });
-  const completing=stage!==3&&stats.routeComplete&&!manual&&!engineering&&!exploring;
+  const [stats, setStats] = useState({ scans: 0, cells: 0, error: 0, drift: 0, edges: 0, velocity: 0, limited: false, rmse: 0, baselineRmse: 0, headingRmse: 0, loops:0, rpe:0, waypoint: 0, simTime: 0, blocked: 0, support: 0, observability: 0, recovery: 0, recovering: false, routeComplete:false,missionComplete:false,routeBenchmarkSeconds:0,frontierSeconds:0,frontierEnd:"",frontierSettleSeconds:0 });
+  const completing=stage!==3&&stats.missionComplete&&!manual&&!engineering&&!exploring;
   const mappedSurvey=Boolean(campusEvidence?.footprint&&campusEvidence.scanCount>0);
   const mappingSource=aerialPriorCells>0?"aerial-prior":mappedSurvey?"retained-only":"independent";
   const mappingExplanation=completing?missionExplanation.complete:mappingSource==="aerial-prior"?missionExplanation.transferred:mappingSource==="retained-only"?missionExplanation.retainedOnly:missionExplanation.independent;
@@ -86,7 +104,7 @@ export function RobotIntro({initialMode="flight"}:{initialMode?:"flight"|"slam"|
     explorationRef.current=false;setExploring(false);
     goalRef.current=null;setGoalMode(false);setGoalStatus("");
     flightPending.current = false;
-    aerialPriorRef.current=undefined;setAerialPriorCells(0);setCampusEvidence(undefined);
+    aerialPriorRef.current=undefined;setAerialPriorCells(0);setCampusEvidence(undefined);aerialEvidenceRef.current=undefined;
     markIntroductionSeen();
     setAutomatic(false);
     setManual(false);
@@ -107,7 +125,7 @@ export function RobotIntro({initialMode="flight"}:{initialMode?:"flight"|"slam"|
   useEffect(() => {
     const launchFlight = (preview:boolean) => {
       explorationRef.current=false;setExploring(false);
-      aerialPriorRef.current=undefined;setAerialPriorCells(0);setCampusEvidence(undefined);
+      aerialPriorRef.current=undefined;setAerialPriorCells(0);setCampusEvidence(undefined);aerialEvidenceRef.current=undefined;
       goalRef.current=null;setGoalMode(false);setGoalStatus("");
       
       setAutomatic(preview);
@@ -120,7 +138,7 @@ export function RobotIntro({initialMode="flight"}:{initialMode?:"flight"|"slam"|
       doneAtRef.current = 0;
       setManual(false);
       setEngineering(false);
-      setStats({ scans: 0, cells: 0, error: 0, drift: 0, edges: 0, velocity: 0, limited: false, rmse: 0, baselineRmse: 0, headingRmse: 0, loops:0, rpe:0, waypoint: 0, simTime: 0, blocked: 0, support: 0, observability: 0, recovery: 0, recovering: false, routeComplete:false });
+      setStats({ scans: 0, cells: 0, error: 0, drift: 0, edges: 0, velocity: 0, limited: false, rmse: 0, baselineRmse: 0, headingRmse: 0, loops:0, rpe:0, waypoint: 0, simTime: 0, blocked: 0, support: 0, observability: 0, recovery: 0, recovering: false, routeComplete:false,missionComplete:false,routeBenchmarkSeconds:0,frontierSeconds:0,frontierEnd:"",frontierSettleSeconds:0 });
       setStage(0);
       keys.current.clear();
       setSummary(false);
@@ -133,7 +151,7 @@ export function RobotIntro({initialMode="flight"}:{initialMode?:"flight"|"slam"|
     const launchResearch = () => launchFlight(false);
     const launchSlam = () => {
       explorationRef.current=false;setExploring(false);
-      aerialPriorRef.current=undefined;setAerialPriorCells(0);setCampusEvidence(undefined);
+      aerialPriorRef.current=undefined;setAerialPriorCells(0);setCampusEvidence(undefined);aerialEvidenceRef.current=undefined;
       goalRef.current=null;setGoalMode(false);setGoalStatus("");
       
       setAutomatic(false);
@@ -148,7 +166,7 @@ export function RobotIntro({initialMode="flight"}:{initialMode?:"flight"|"slam"|
       setManual(true);
       setEngineering(false);
       keys.current.clear();
-      setStats({ scans: 0, cells: 0, error: 0, drift: 0, edges: 0, velocity: 0, limited: false, rmse: 0, baselineRmse: 0, headingRmse: 0, loops:0, rpe:0, waypoint: 0, simTime: 0, blocked: 0, support: 0, observability: 0, recovery: 0, recovering: false, routeComplete:false });
+      setStats({ scans: 0, cells: 0, error: 0, drift: 0, edges: 0, velocity: 0, limited: false, rmse: 0, baselineRmse: 0, headingRmse: 0, loops:0, rpe:0, waypoint: 0, simTime: 0, blocked: 0, support: 0, observability: 0, recovery: 0, recovering: false, routeComplete:false,missionComplete:false,routeBenchmarkSeconds:0,frontierSeconds:0,frontierEnd:"",frontierSettleSeconds:0 });
       setStage(0);
       setSummary(false);
       setFlight(false);
@@ -159,7 +177,7 @@ export function RobotIntro({initialMode="flight"}:{initialMode?:"flight"|"slam"|
     window.addEventListener("pg-research-simulation", launchResearch);
     window.addEventListener("pg-launch-world", launch);
     window.addEventListener("pg-replay-intro", launch);
-    const initialFrame=requestAnimationFrame(initialMode==="slam"?launchSlam:initialMode==="research"?launchResearch:launch);
+    const initialFrame=requestAnimationFrame(initialMode==="slam"?launchSlam:(initialMode==="research"||initialMode==="engineering")?launchResearch:launch);
     return () => {
       cancelAnimationFrame(initialFrame);
       window.removeEventListener("pg-open-slam", launchSlam);
@@ -194,6 +212,7 @@ export function RobotIntro({initialMode="flight"}:{initialMode?:"flight"|"slam"|
     let lastStage=0;
     let fps=0,frontier:FrontierPlan|undefined,lastFrontierPlan=-Infinity,lastFrontierPosition={...sim.odometry},frontierContact=0;
     const excludedFrontiers:Goal[]=[];
+    let autoExploration:BoundedExploration|undefined,autoMessage="";
     let planned:Goal[]=[];let lastPlan=-Infinity;let plannedGoal:Goal|null=null;
     const occupancyCanvas = document.createElement("canvas");
     occupancyCanvas.width = NX;
@@ -221,7 +240,7 @@ export function RobotIntro({initialMode="flight"}:{initialMode?:"flight"|"slam"|
       const restored=createCourtyardSimulation(2026,1.2,true,aerialPriorRef.current);
       if(replayable)for(const batch of batches)for(let i=0;i<batch.steps;i++)advanceCourtyardSimulation(restored,batch.command);
       map.set(restored.map);restored.map=map;sim=restored;
-      if(!replayable){setGoalStatus("Worker unavailable · mapping restarted on main thread");frontier=undefined;lastFrontierPlan=-Infinity;excludedFrontiers.length=0;lastPlan=-Infinity;lastTelemetry=-1;}
+      if(!replayable){setGoalStatus("Worker unavailable · mapping restarted on main thread");frontier=undefined;lastFrontierPlan=-Infinity;excludedFrontiers.length=0;autoExploration=undefined;autoMessage="";lastPlan=-Infinity;lastTelemetry=-1;}
       workerScanned=true;
     };
     if(typeof Worker!=="undefined"){
@@ -273,7 +292,12 @@ export function RobotIntro({initialMode="flight"}:{initialMode?:"flight"|"slam"|
     let paintedSteps=-1,paintedEngineering=false,paintedGoal:unknown=undefined,paintedStage=-1,paintedComplete=false,completionElapsed=0;
     const presentFinale=()=>{
       const frozen=map.slice();
-      setFinaleEvidence({map:frozen,decision:selectHumanoidCorridor(frozen,sim.odometry)});
+      const decision=selectHumanoidCorridor(frozen,sim.odometry);
+      setFinaleEvidence({map:frozen,decision});
+      if(autoExploration?.reason){
+        const result=retainMissionResult({map:frozen,decision,trail:sim.trail,aerial:aerialEvidenceRef.current,groundPose:mapToScene(sim.odometry.x,sim.odometry.y),scans:sim.scans,observedCells:map.reduce((n,v)=>n+Number(Math.abs(v)>.2),0),priorCells:aerialPriorRef.current?.reduce((n,v)=>n+Number(v!==0),0)??0,loops:sim.loopClosures,rmse:simulationDiagnostics(sim).positionRmse,simTime:sim.time,explorationEnd:autoExploration.reason});
+        window.dispatchEvent(new CustomEvent(MISSION_RESULT_EVENT,{detail:result}));
+      }
       setStage(3);worker?.terminate();worker=undefined;
     };
     const draw = (now: number) => {
@@ -310,11 +334,18 @@ export function RobotIntro({initialMode="flight"}:{initialMode?:"flight"|"slam"|
           setGoalStatus(frontier?`Exploring · ${frontier.informationGain} nearby unknown cells`:"No reachable unvisited frontier · stopped safely");
         }
       }
-      const command=explorationRef.current?(frontier?followKnownPath(sim.odometry,frontier.path):{speed:0,turn:0}):goal?(Math.hypot(goal.x-sim.odometry.x,goal.y-sim.odometry.y)<12?{speed:0,turn:0}:followKnownPath(sim.odometry,planned)):manualRef.current?{
+      const autonomous=!explorationRef.current&&!manualRef.current&&!engineeringRef.current&&!goal;
+      if(autonomous&&!autoExploration&&courtyardRouteComplete(sim))autoExploration=new BoundedExploration(sim.time,sim.odometry,sim.blockedSteps);
+      const autoCommand=autonomous&&autoExploration?autoExploration.update(sim.time,map,sim.odometry,sim.blockedSteps):undefined;
+      if(autonomous&&autoExploration){
+        const message=autoExploration.reason?(autoExploration.reason==="budget"?"Exploration time budget reached · settling":"No eligible reachable frontier · settling"):`Autonomous frontier exploration · ${autoExploration.frontier?.informationGain??0} nearby unknown cells · ${Math.max(0,FRONTIER_BUDGET_SECONDS-(sim.time-autoExploration.startTime)).toFixed(0)} s budget`;
+        if(message!==autoMessage){autoMessage=message;setGoalStatus(message);}
+      }
+      const command=autoCommand??(explorationRef.current?(frontier?followKnownPath(sim.odometry,frontier.path):{speed:0,turn:0}):goal?(Math.hypot(goal.x-sim.odometry.x,goal.y-sim.odometry.y)<12?{speed:0,turn:0}:followKnownPath(sim.odometry,planned)):manualRef.current?{
         speed:(pressed.has("ArrowUp")||pressed.has("w")?105:0)-(pressed.has("ArrowDown")||pressed.has("s")?75:0),
         turn:(pressed.has("ArrowRight")||pressed.has("d")?2.3:0)-(pressed.has("ArrowLeft")||pressed.has("a")?2.3:0)
-      }:doneAtRef.current?{speed:0,turn:0}:undefined;
-      const finishedAutonomously=!explorationRef.current&&!manualRef.current&&!engineeringRef.current&&courtyardRouteComplete(sim);
+      }:doneAtRef.current?{speed:0,turn:0}:undefined);
+      const finishedAutonomously=autonomous&&Boolean(autoExploration?.reason)&&courtyardRouteComplete(sim);
       let scanned=workerScanned;workerScanned=false;
       if(worker){
         if(!finishedAutonomously&&!doneAtRef.current&&workerReady&&!pending&&accumulator+1e-9>=2*SLAM_DT){
@@ -330,7 +361,7 @@ export function RobotIntro({initialMode="flight"}:{initialMode?:"flight"|"slam"|
           scanned=advanceCourtyardSimulation(sim,command)||scanned;
           accumulator-=SLAM_DT;
           mainThreadSteps++;
-          if(!explorationRef.current&&!manualRef.current&&!engineeringRef.current&&courtyardRouteComplete(sim))break;
+          if(autonomous&&!autoExploration&&courtyardRouteComplete(sim))break;
         }
       }
       const {truth,estimate,rawOdometry,beams,trail}=sim;
@@ -342,15 +373,17 @@ export function RobotIntro({initialMode="flight"}:{initialMode?:"flight"|"slam"|
         window.dispatchEvent(new CustomEvent("pg-slam-sensor",{detail:{pose:{...sim.scanPose},beams}}));
         mapDirty=true;
         observedCells=map.reduce((count,value)=>count+(Math.abs(value)>.2?1:0),0);
-        if(engineeringRef.current){
+        {
           const image=cameraFrame(sim.scanPose);
           edgeCount=image.features;
           if(cameraContext&&cameraPixels){cameraPixels.data.set(image.rgb);cameraContext.putImageData(cameraPixels,0,0);}
           if(edgeContext&&edgePixels){edgePixels.data.set(image.edges);edgeContext.putImageData(edgePixels,0,0);}
+          const live=liveSensorCanvas.current?.getContext("2d");
+          if(live){live.drawImage(cameraCanvas,0,0);live.drawImage(edgeCanvas,160,0);const depth=live.createImageData(160,80);depth.data.set(image.range);live.putImageData(depth,320,0);}
         }
       }
       const routeDone=courtyardRouteComplete(sim);
-      const complete=!pending&&!explorationRef.current&&!manualRef.current&&!engineeringRef.current&&routeDone;
+      const complete=!pending&&finishedAutonomously&&routeDone;
       if(complete&&!doneAtRef.current){
         doneAtRef.current=now;accumulator=0;
         window.dispatchEvent(new CustomEvent("pg-slam-sensor",{detail:{pose:{...sim.scanPose},beams:[]}}));
@@ -363,7 +396,7 @@ export function RobotIntro({initialMode="flight"}:{initialMode?:"flight"|"slam"|
         setRuntime({fps,uncertainty:uncertaintyEllipse(sim.filter).major*SCENE_SCALE,backend:workerReady?"web worker":"main thread",traction:Math.abs(sim.drive.leftTraction)+Math.abs(sim.drive.rightTraction),torque:Math.max(Math.abs(sim.drive.leftTorque),Math.abs(sim.drive.rightTorque)),slip:Math.max(Math.abs(sim.drive.left-sim.drive.contactLeft),Math.abs(sim.drive.right-sim.drive.contactRight))*SCENE_SCALE,wallTime,realTimeFactor:wallTime>0?sim.time/wallTime:0,debt:Math.max(0,accumulator)+(pending?.steps??0)*SLAM_DT});
         setGroundPose(mapToScene(sim.odometry.x,sim.odometry.y));
         const diagnostics=simulationDiagnostics(sim);
-        setStats({scans:sim.scans,cells:observedCells,error:Math.hypot(estimate.x-sim.scanPose.x,estimate.y-sim.scanPose.y),drift:Math.hypot(rawOdometry.x-truth.x,rawOdometry.y-truth.y),edges:edgeCount,velocity:sim.linearVelocity,limited:sim.limited,rmse:diagnostics.positionRmse,baselineRmse:diagnostics.rawOdometryRmse,headingRmse:diagnostics.headingRmseDeg,loops:sim.loopClosures,rpe:diagnostics.rpeMeters,waypoint:Math.min(sim.waypoint-1,route.length-1),simTime:sim.time,blocked:sim.blockedSteps,support:sim.scanSupport,observability:sim.observability,recovery:sim.recoveryAttempts,recovering:sim.recoveryTicks>0,routeComplete:routeDone});
+        setStats({scans:sim.scans,cells:observedCells,error:Math.hypot(estimate.x-sim.scanPose.x,estimate.y-sim.scanPose.y),drift:Math.hypot(rawOdometry.x-truth.x,rawOdometry.y-truth.y),edges:edgeCount,velocity:sim.linearVelocity,limited:sim.limited,rmse:diagnostics.positionRmse,baselineRmse:diagnostics.rawOdometryRmse,headingRmse:diagnostics.headingRmseDeg,loops:sim.loopClosures,rpe:diagnostics.rpeMeters,waypoint:Math.min(sim.waypoint-1,route.length-1),simTime:sim.time,blocked:sim.blockedSteps,support:sim.scanSupport,observability:sim.observability,recovery:sim.recoveryAttempts,recovering:sim.recoveryTicks>0,routeComplete:routeDone,missionComplete:complete,routeBenchmarkSeconds:autoExploration?.startTime??0,frontierSeconds:autoExploration?Math.max(0,(autoExploration.endTime??sim.time)-autoExploration.startTime):0,frontierEnd:autoExploration?.reason??"",frontierSettleSeconds:autoExploration?.endTime===undefined?0:Math.max(0,sim.time-autoExploration.endTime)});
       }
 
       if(!complete&&!mapDirty&&paintedSteps===sim.steps&&paintedEngineering===engineeringRef.current&&paintedGoal===goal&&paintedStage===nextStage){animationFrame=requestAnimationFrame(draw);return;}
@@ -389,7 +422,8 @@ export function RobotIntro({initialMode="flight"}:{initialMode?:"flight"|"slam"|
       for(let x=0;x<W;x+=scaleBarLength){context.moveTo(x,0);context.lineTo(x,H);}
       for(let y=0;y<H;y+=scaleBarLength){context.moveTo(0,y);context.lineTo(W,y);}
       context.stroke();context.restore();
-      const activeGoal=explorationRef.current?frontier?.goal:goal,activePath=explorationRef.current?frontier?.path:planned;
+      const displayedFrontier=explorationRef.current?frontier:autonomous?autoExploration?.frontier:undefined;
+       const activeGoal=displayedFrontier?.goal??goal,activePath=displayedFrontier?.path??planned;
       if(activeGoal){
         context.save();context.strokeStyle="#f3b77b";context.lineWidth=2;context.setLineDash([5,4]);context.beginPath();context.moveTo(sim.odometry.x,sim.odometry.y);activePath?.forEach(p=>context.lineTo(p.x,p.y));context.stroke();context.setLineDash([]);context.beginPath();context.arc(activeGoal.x,activeGoal.y,9,0,Math.PI*2);context.stroke();context.restore();
       }
@@ -432,19 +466,6 @@ export function RobotIntro({initialMode="flight"}:{initialMode?:"flight"|"slam"|
       context.fillStyle="#55d9e3";context.beginPath();context.arc(0,0,3,0,Math.PI*2);context.fill();
       context.restore();
 
-      if (engineeringRef.current) {
-        context.fillStyle = "rgba(7,20,33,0.95)";
-        context.fillRect(585, 338, 303, 150);
-        context.strokeStyle = "#366074";
-        context.strokeRect(585, 338, 303, 150);
-        context.font = "10px monospace";
-        context.fillStyle = "#a9d8e2";
-        context.fillText("SYNTHETIC CAMERA", 595, 354);
-        context.fillText("SOBEL / EDGES", 744, 354);
-        context.drawImage(cameraCanvas, 595, 363, 140, 80);
-        context.drawImage(edgeCanvas, 744, 363, 134, 80);
-        context.fillText(`Pixel processing · ${edgeCount} edge pixels`, 595, 463);
-      }
       // Ground truth and matched-input raw odometry are diagnostics, never the main map.
       if(engineeringRef.current){
         context.strokeStyle="#f3b77b";context.setLineDash([4,4]);context.beginPath();
@@ -515,7 +536,7 @@ export function RobotIntro({initialMode="flight"}:{initialMode?:"flight"|"slam"|
     setAutomatic(false);
     manualRef.current = enabled;
     doneAtRef.current = 0;
-    if(!enabled){setStage(0);setRun(value=>value+1);setStats({scans:0,cells:0,error:0,drift:0,edges:0,velocity:0,limited:false,rmse:0,baselineRmse:0,headingRmse:0,loops:0,rpe:0,waypoint:0,simTime:0,blocked:0,support:0,observability:0,recovery:0,recovering:false,routeComplete:false});}
+    if(!enabled){setStage(0);setRun(value=>value+1);setStats({scans:0,cells:0,error:0,drift:0,edges:0,velocity:0,limited:false,rmse:0,baselineRmse:0,headingRmse:0,loops:0,rpe:0,waypoint:0,simTime:0,blocked:0,support:0,observability:0,recovery:0,recovering:false,routeComplete:false,missionComplete:false,routeBenchmarkSeconds:0,frontierSeconds:0,frontierEnd:"",frontierSettleSeconds:0});}
     setManual(enabled);
     keys.current.clear();
   };
@@ -551,7 +572,8 @@ export function RobotIntro({initialMode="flight"}:{initialMode?:"flight"|"slam"|
       finaleDecision={stage===3?finaleEvidence?.decision:undefined}
       onComplete={(prior,evidence) => {
         if (!flightPending.current) return;
-        setCampusEvidence(evidence);
+        setCampusEvidence(evidence);aerialEvidenceRef.current=evidence;
+        if(initialMode==="engineering"){engineeringRef.current=true;setEngineering(true);}
         aerialPriorRef.current=prior;setAerialPriorCells(prior?.reduce((n,v)=>n+Number(v!==0),0)??0);
         flightPending.current = false;
         setFlight(false);
@@ -562,7 +584,7 @@ export function RobotIntro({initialMode="flight"}:{initialMode?:"flight"|"slam"|
       onSkip={finish}
       onUnavailable={()=>setGraphicsUnavailable(true)}
     />}
-    {active && <div className="pg-intro-overlay" data-presentation={automatic&&!engineering?"preview":"research"} data-stage={stage} data-campus-survey={mappedSurvey?"osm-468190902":"unavailable"} data-mapping-source={mappingSource} data-local-registration={campusEvidence?.localRegistration?.kind??"unavailable"} data-aerial-prior-cells={aerialPriorCells} data-map-completed={completing} data-finale-decision={stage===3?finaleEvidence?.decision.status:undefined} data-finale-distance={stage===3?finaleEvidence?.decision.distanceM:undefined} data-finale-clearance={stage===3?finaleEvidence?.decision.clearanceM:undefined} data-finale-known-cells={stage===3?finaleEvidence?.decision.knownCells:undefined} data-waypoint={stats.waypoint} data-sim-time={stats.simTime.toFixed(2)} data-wall-time={runtime.wallTime.toFixed(2)} data-real-time-factor={runtime.realTimeFactor.toFixed(2)} data-blocked-steps={stats.blocked} data-route-complete={stats.routeComplete} data-exploration={exploring} data-slam-backend={runtime.backend} data-preview-complete={automatic&&stage===3&&stats.routeComplete} role="dialog" aria-labelledby="beyond-map-title" aria-modal="true">
+    {active && <div className="pg-intro-overlay" data-presentation={automatic&&!engineering?"preview":"research"} data-stage={stage} data-campus-survey={mappedSurvey?"osm-468190902":"unavailable"} data-mapping-source={mappingSource} data-local-registration={campusEvidence?.localRegistration?.kind??"unavailable"} data-aerial-prior-cells={aerialPriorCells} data-map-completed={completing} data-finale-decision={stage===3?finaleEvidence?.decision.status:undefined} data-finale-distance={stage===3?finaleEvidence?.decision.distanceM:undefined} data-finale-clearance={stage===3?finaleEvidence?.decision.clearanceM:undefined} data-finale-known-cells={stage===3?finaleEvidence?.decision.knownCells:undefined} data-waypoint={stats.waypoint} data-sim-time={stats.simTime.toFixed(2)} data-wall-time={runtime.wallTime.toFixed(2)} data-real-time-factor={runtime.realTimeFactor.toFixed(2)} data-blocked-steps={stats.blocked} data-route-complete={stats.routeComplete} data-route-benchmark-seconds={stats.routeBenchmarkSeconds.toFixed(3)} data-frontier-seconds={stats.frontierSeconds.toFixed(3)} data-frontier-end={stats.frontierEnd} data-frontier-settle-seconds={stats.frontierSettleSeconds.toFixed(3)} data-exploration={exploring} data-slam-backend={runtime.backend} data-preview-complete={automatic&&stage===3&&stats.missionComplete} role="dialog" aria-labelledby="beyond-map-title" aria-modal="true">
       <div className="pg-intro-top">
         <div className="pg-chapter-heading"><span className="pg-chapter-kicker">{stage===3?"03 / 03 · WELCOME":"02 / 03 · LOCALIZATION & MAPPING"}</span><h2 id="beyond-map-title">{stage===3?"From map to motion":mappedSurvey?"Mapping the DUTH campus":"Mapping the unseen"}</h2></div>
         {stage!==3&&<button ref={slamExit} type="button" className="pg-experience-exit" onClick={finish}>Exit SLAM · Continue to portfolio</button>}
@@ -571,8 +593,9 @@ export function RobotIntro({initialMode="flight"}:{initialMode?:"flight"|"slam"|
       <div className={`pg-intro-scene${mappedSurvey&&stage!==3?" pg-campus-mapping-scene":""}`}>
         {stage!==3&&<div className="pg-slam-view-window" aria-label={graphicsUnavailable?"3D view unavailable":"Live 3D TurtleBot view"}>{graphicsUnavailable?<p role="status" style={{padding:16,color:"#e2e8f0",lineHeight:1.6}}>3D rendering is unavailable. The 2D SLAM map and navigation remain active.</p>:<span>LIVE 3D · TURTLEBOT / LiDAR</span>}</div>}
         <div className="pg-mapping-stack">
+        {stage!==3&&<figure style={{margin:0,background:"#071421",color:"#e2e8f0",padding:6}}><figcaption style={{fontSize:11}}>Robot sensor view · synthetic RGB / Sobel edges / planar range</figcaption><canvas ref={liveSensorCanvas} width={480} height={80} aria-label="Live simulated robot camera, computed edge image and planar range strip" style={{display:"block",width:"100%",height:"auto"}}/></figure>}
         {mappedSurvey&&stage!==3&&<figure className="pg-campus-survey-map"><figcaption><strong>DUTH · ECE buildings A &amp; B</strong><span>Retained aerial observations · scan-order replay</span></figcaption><canvas ref={campusCanvas} width={480} height={480} aria-label="Campus survey: retained simulated LiDAR returns over the mapped ECE footprint"/><div className="pg-campus-survey-key"><span>Dashed: OSM reference</span><span>Teal: ground returns</span><span>Amber: elevated returns</span><span>Cyan box: registered launch-area patch</span></div><small>© <a href="https://www.openstreetmap.org/way/468190902" target="_blank" rel="noreferrer">OpenStreetMap contributors</a> · <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">ODbL</a>. Real mapped outline; simulated range data. The local SLAM model is schematically registered to the launch area; the marker is not a surveyed position.</small></figure>}
-        <div className="pg-live-map"><span className="pg-map-label">{completing?"ROUTE COMPLETE · FINAL MAP":mappedSurvey?"LOCAL COURTYARD · LIVE SLAM":"ESTIMATED OCCUPANCY MAP"}</span><canvas ref={canvas} width={900} height={500} aria-label="SLAM occupancy map" style={{cursor:goalMode?"crosshair":undefined}} onClick={event=>{
+        <div className="pg-live-map"><span className="pg-map-label">{completing?"EXPLORATION COMPLETE · FINAL MAP":mappedSurvey?"LOCAL COURTYARD · LIVE SLAM":"ESTIMATED OCCUPANCY MAP"}</span><canvas ref={canvas} width={900} height={500} aria-label="SLAM occupancy map" style={{cursor:goalMode?"crosshair":undefined}} onClick={event=>{
           if(!goalMode)return;
           const rect=event.currentTarget.getBoundingClientRect();
           const scale=Math.min(rect.width/W,rect.height/H),left=rect.left+(rect.width-W*scale)/2,top=rect.top+(rect.height-H*scale)/2;
@@ -584,7 +607,7 @@ export function RobotIntro({initialMode="flight"}:{initialMode?:"flight"|"slam"|
         <div className="pg-intro-scan-label" role="status"><i />{completing?"Local map completed":phases[stage]}</div>
         {stage!==3&&<p className="pg-slam-view-legend">{graphicsUnavailable?"2D mapping remains available. ":""}<span><i className="pg-map-key pg-map-key--unknown"/>Unknown</span>{aerialPriorCells>0&&<span><i className="pg-map-key pg-map-key--prior"/>Weak aerial prior</span>}<span><i className="pg-map-key pg-map-key--free"/>Observed free</span><span><i className="pg-map-key pg-map-key--occupied"/>Occupied</span><span><i className="pg-map-key pg-map-key--path"/>Estimated path</span><span><i className="pg-map-key pg-map-key--pose"/>Estimated pose</span><span><i className="pg-map-key pg-map-key--hit"/>LiDAR hit</span></p>}
         {stage===3&&<div className="pg-humanoid-finale">
-          {finaleEvidence&&<figure className="pg-finale-map" aria-label="Frozen local occupancy map and candidate motion corridor"><canvas ref={finaleMap} width={NX} height={NY} aria-label="Completed local occupancy map"/><figcaption>{finaleEvidence.decision.status==="candidate"?"Selected 0.54 m approach · estimated free corridor":"No observed free corridor · hold"}<span>{stats.scans} ground scans · {stats.cells} observed cells</span><span>{finaleEvidence.decision.status==="candidate"?`${finaleEvidence.decision.knownCells} corridor cells checked`:"Unknown or insufficient free space"}</span></figcaption></figure>}
+          {finaleEvidence&&<figure className="pg-finale-map" aria-label="Frozen local occupancy map and candidate motion corridor"><canvas ref={finaleMap} width={NX} height={NY} aria-label="Completed local occupancy map"/><figcaption>{finaleEvidence.decision.status==="candidate"?"Selected 0.54 m approach · estimated free corridor":"No observed free corridor · hold"}<span>{stats.scans} ground scans · {stats.cells} observed cells</span><span>{finaleEvidence.decision.status==="candidate"?`${finaleEvidence.decision.knownCells} corridor cells checked`:"Unknown or insufficient free space"}</span></figcaption><div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:4,marginTop:6}}><canvas ref={headImage} width={128} height={96} data-sensor-frame="unavailable" aria-label="Actual simulated humanoid head camera"/><canvas ref={headRange} width={128} height={96} aria-label="Geometry-derived humanoid range samples"/></div><figcaption>Head RGB / sparse range · <span ref={headStatus}>Awaiting sensor frame</span></figcaption></figure>}
           <div className="pg-finale-caption"><strong>Panagiota Grosdouli</strong><span>Electrical &amp; Computer Engineer · Integrated MEng, DUTH</span><p className="pg-finale-decision">{finaleEvidence?.decision.status==="candidate"?"Ground map → humanoid command: a 0.54 m observed-free approach. LIPM / inverse kinematics.":"Ground map → hold: insufficient observed free space. Stationary greeting."}</p><p className="pg-finale-direction">Aerial observations → ground SLAM → motion decision. The selected start and heading use the local map frame; the gait is a reduced-order simulation.</p><p className="pg-finale-vision">{missionExplanation.direction}</p><button ref={finaleEnter} type="button" onClick={finish}>Continue now ↗</button></div>
         </div>}
       </div>
@@ -598,7 +621,7 @@ export function RobotIntro({initialMode="flight"}:{initialMode?:"flight"|"slam"|
           {(!automatic||engineering)&&<button type="button" onClick={() => setManualMode(!manualRef.current)}>{manual ? "Autonomous demo" : "Drive simulation"}</button>}
         </div>}
       </div>
-      }{(goalMode||exploring)&&<p role="status" className="pg-sim-legend">{goalStatus}</p>}
+      }{(goalMode||exploring||(!manual&&stage!==3&&goalStatus))&&<p role="status" className="pg-sim-legend">{goalStatus}</p>}
       {engineering && <>
 
         <div className="pg-telemetry" aria-label="Live simulation diagnostics">

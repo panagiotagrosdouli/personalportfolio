@@ -1,0 +1,18 @@
+import {describe,it,expect} from "vitest";
+import * as THREE from "three";
+import {mountHumanoidCamera,virtualCameraAttention} from "../lib/humanoidPerception";
+describe("head-mounted camera geometry",()=>{
+ it("tracks the joint world position and authored positive-Z optical direction",()=>{
+  const root=new THREE.Group(),head=new THREE.Group(),camera=new THREE.PerspectiveCamera();
+  root.position.set(1,0,2);root.rotation.y=Math.PI/2;head.position.set(0,1.53,0);root.add(head);
+  mountHumanoidCamera(head,camera);
+  expect(camera.position.x).toBeCloseTo(1.155);expect(camera.position.y).toBeCloseTo(1.696);expect(camera.position.z).toBeCloseTo(2);
+  const direction=camera.getWorldDirection(new THREE.Vector3());
+  expect(direction.x).toBeCloseTo(1);expect(direction.z).toBeCloseTo(0);
+ });
+ it("tracks virtual camera direction and bounds attention",()=>{
+  const root=new THREE.Group();
+  expect(virtualCameraAttention(root,new THREE.Vector3(0,1.696,3)).horizontal).toBeCloseTo(0);
+  expect(virtualCameraAttention(root,new THREE.Vector3(3,1.696,0)).horizontal).toBe(1);
+ });
+});

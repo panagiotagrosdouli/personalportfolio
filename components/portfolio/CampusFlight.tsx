@@ -2,6 +2,8 @@
 
 import { useEffect, useRef, useState } from "react";
 import { drawMissionMinimap, copySensorImage, humanoidMapCommand } from "@/lib/cooperativeMission";
+import {drawAerialRangeRaster} from "@/lib/aerialRangeDisplay";
+import {mountHumanoidCamera,virtualCameraAttention,HUMANOID_SENSOR_EVENT,type HumanoidSensorFrame} from "@/lib/humanoidPerception";
 import type { HumanoidHandoff } from "@/lib/humanoidHandoff";
 import missionStyles from "./MissionSensorPanel.module.css";
 import { flightNarrative, flightNarrativeIndex, missionExplanation } from "@/data/flightNarrative";
@@ -71,6 +73,7 @@ export function CampusFlight({
 }) {
   const host = useRef<HTMLDivElement>(null);
   const missionMap=useRef<HTMLCanvasElement>(null),sensorCamera=useRef<HTMLCanvasElement>(null),sensorState=useRef<HTMLSpanElement>(null);
+  const rangeCanvas=useRef<HTMLCanvasElement>(null),rangeState=useRef<HTMLSpanElement>(null),navigationState=useRef<HTMLSpanElement>(null);
   const finish = useRef(onComplete);
   const unavailableCallback=useRef(onUnavailable);
   const introMode = useRef(intro);
@@ -1413,6 +1416,9 @@ export function CampusFlight({
     const maxPoints=voxelMap.capacity;
     const scanChannels=4, beamsPerScan=96;
     let scanNumber=0, missedReturns=0;
+    const estimatedTrack:{x:number;z:number}[]=[],truthTrack:{x:number;z:number}[]=[];
+    let lastTrackTime=-Infinity;
+    const scanRanges=new Float32Array(beamsPerScan);
     const measuredPoint=new THREE.Vector3(),localDirection=new THREE.Vector3();
     const rangeNoise=createRangeNoise(2026,.035);
     const pointPositions = voxelMap.positions;
@@ -1443,6 +1449,11 @@ export function CampusFlight({
     flowCamera.up.set(0,0,-1);
     const flowTarget=new THREE.WebGLRenderTarget(flowWidth,flowHeight,{depthBuffer:true});
     const flowPixels=new Uint8Array(flowWidth*flowHeight*4);
+    // Reuse the optical target after flight; no second WebGL context.
+    const headCamera=new THREE.PerspectiveCamera(65,flowWidth/flowHeight,.04,30);
+    const headRaycaster=new THREE.Raycaster();headRaycaster.far=8;
+    const headRanges=new Float32Array(24),headHits:THREE.Intersection[]=[],headDirection=new THREE.Vector3();
+    let lastHeadFrame=-Infinity,headSensorFailed=false;
     let previousFlow:{frame:GrayFrame;time:number;height:number}|undefined,lastFlowTime=-Infinity,flowFailed=false,flowTracks=0;
 
     const raycaster = new THREE.Raycaster();
@@ -1965,7 +1976,6 @@ export function CampusFlight({
       if (humanoid) {
         humanoid.root.visible = portraitActive;
         const elapsed = androidPortraitClock;
-        const chapterAttention = 0;
         const greeting = introScene === 3;
         element.dataset.humanoidGreeting = greeting ? "true" : "false";
         if (humanoid.root.visible) {
@@ -1974,7 +1984,8 @@ export function CampusFlight({
           const greetingPhase=!androidGreetingRendered;
           androidApproachOrigin??=humanoid.root.position.clone();
           const approachAuthorized=motionAllowed&&finaleDecisionRef.current?.status==="candidate";
-          const greetingComplete=animateAndroid(humanoid, elapsed, chapterAttention, greeting&&greetingPhase, false, approachAuthorized);
+          const attention=virtualCameraAttention(humanoid.root,camera.position);
+          const greetingComplete=animateAndroid(humanoid, elapsed, attention.horizontal, greeting&&greetingPhase, false, approachAuthorized,undefined,attention.vertical);
           if(greetingComplete)androidGreetingRendered=true;
           element.dataset.humanoidMotionDecision=approachAuthorized?"candidate":"hold";
           element.dataset.humanoidApproachDisplacementM=Math.hypot(humanoid.root.position.x-androidApproachOrigin.x,humanoid.root.position.z-androidApproachOrigin.z).toFixed(4);
@@ -2083,6 +2094,7 @@ export function CampusFlight({
         scanNumber++;
         const scanSurfaces=surfaces.filter(surface=>{for(let node:THREE.Object3D|null=surface;node;node=node.parent)if(!node.visible)return false;return true;});
         const activeBeams=reducedResolution?48:beamsPerScan;
+        scanRanges.fill(NaN);
         for (let index = 0; index < activeBeams; index += 1) {
           // Interleaved downward channels with rotating azimuth, not a certified hardware model.
           const angle = (Math.floor(index/scanChannels)*scanChannels+index%scanChannels)*Math.PI*2/activeBeams + scanNumber*.381966;
@@ -2100,6 +2112,7 @@ export function CampusFlight({
             continue;
           }
           const measuredRange=THREE.MathUtils.clamp(origin.distanceTo(point)+rangeNoise(),.12,AERIAL_SENSOR_RANGE);
+          scanRanges[index]=measuredRange;
           measuredPoint.copy(origin).addScaledVector(direction,measuredRange);
           rayData.set([origin.x,origin.y,origin.z,measuredPoint.x,measuredPoint.y,measuredPoint.z],index*6);
           // The raycast belongs to the sensor simulator; reconstruction uses
@@ -2114,6 +2127,8 @@ export function CampusFlight({
           }
           pointCount=voxelMap.count;
         }
+        const rangeContext=rangeCanvas.current?.getContext("2d");
+        if(rangeContext){const summary=drawAerialRangeRaster(rangeContext,scanRanges.subarray(0,activeBeams),scanChannels,AERIAL_SENSOR_RANGE);if(rangeState.current)rangeState.current.textContent=summary.hits?`${summary.hits}/${activeBeams} returns · ${summary.min?.toFixed(1)}–${summary.max?.toFixed(1)} m`:`0/${activeBeams} returns`;}
         pointGeometry.attributes.position.needsUpdate = true;
         pointGeometry.attributes.color.needsUpdate = true;
         pointGeometry.setDrawRange(0, pointCount);
@@ -2133,7 +2148,16 @@ export function CampusFlight({
         rayGeometry.setDrawRange(0,activeBeams*2);
         rayGeometry.attributes.position.needsUpdate = true;
       }
-      if(introMode.current&&now-lastMissionMap>=200){lastMissionMap=now;const ctx=missionMap.current?.getContext("2d");if(ctx)drawMissionMinimap(ctx,surveyRoute,surveyIndex,aerialEstimate?.position,pointPositions,pointCount,campusEvidence.footprint?.points);}
+      if(introMode.current&&now-lastMissionMap>=200){
+        lastMissionMap=now;
+        if(aerialEstimate&&flightBody.simulationTime-lastTrackTime>=.2){
+          lastTrackTime=flightBody.simulationTime;
+          estimatedTrack.push({x:aerialEstimate.position.x,z:aerialEstimate.position.z});truthTrack.push({x:drone.position.x,z:drone.position.z});
+          if(estimatedTrack.length>1200){estimatedTrack.shift();truthTrack.shift();}
+        }
+        const ctx=missionMap.current?.getContext("2d");if(ctx)drawMissionMinimap(ctx,surveyRoute,surveyIndex,aerialEstimate?.position,pointPositions,pointCount,campusEvidence.footprint?.points,estimatedTrack,truthTrack);
+        if(navigationState.current&&aerialEstimate){const p=aerialEstimate.position;navigationState.current.textContent=`Pose error ${Math.hypot(p.x-drone.position.x,p.y-drone.position.y,p.z-drone.position.z).toFixed(2)} m · modeled 2σ ${ (2*Math.sqrt(Math.max(...aerialEstimate.covariance.map(p=>p[0])))).toFixed(2)} m`;}
+      }
       if (introMode.current && pilotRef.current) {
         const mode=cameraRef.current;
         if(mode==="orbit")pilotOrbit+=dt*.48;
@@ -2453,6 +2477,30 @@ export function CampusFlight({
         element.dataset.campusFullyFramed=String(allInFront&&maxX<.95&&maxY<.95);
       }else element.dataset.campusFullyFramed="false";
       audioRef.current?.update(rotorParts.map(({motor})=>motor.angularVelocity*60/(2*Math.PI)),camera.position.distanceTo(drone.position),introMode.current&&drone.visible&&motionAllowed&&!referenceDialog.current?.open&&document.visibilityState==="visible");
+      // Sample an actual head-mounted view, at bounded frequency, from the current articulated pose.
+      if(portraitActive&&humanoid&&!headSensorFailed&&now-lastHeadFrame>=(reducedResolution?1000:500)){
+        const head=humanoid.joints.get("neck_pitch")?.node;
+        if(head){
+          lastHeadFrame=now;mountHumanoidCamera(head,headCamera);scene.updateMatrixWorld(true);
+          const visibleSurfaces=surfaces.filter(surface=>{for(let node:THREE.Object3D|null=surface;node;node=node.parent)if(!node.visible)return false;return true;});
+          headRanges.fill(NaN);
+          for(let k=0;k<headRanges.length;k++){
+            headDirection.set((Math.floor(k/3)/7-.5)*1.1,(k%3-1)*.32,-1).normalize().applyQuaternion(headCamera.quaternion);
+            headRaycaster.set(headCamera.position,headDirection);headHits.length=0;headRaycaster.intersectObjects(visibleSurfaces,false,headHits);
+            if(headHits[0])headRanges[k]=headHits[0].distance;
+          }
+          const target=renderer.getRenderTarget(),viewport=renderer.getViewport(new THREE.Vector4()),scissor=renderer.getScissor(new THREE.Vector4()),scissorTest=renderer.getScissorTest(),autoClear=renderer.autoClear,shadow=renderer.shadowMap.needsUpdate;
+          const visible=humanoid.root.visible;
+          try{
+            humanoid.root.visible=false;renderer.shadowMap.needsUpdate=false;renderer.setRenderTarget(flowTarget);renderer.setScissorTest(false);renderer.autoClear=true;
+            renderer.render(scene,headCamera);renderer.readRenderTargetPixels(flowTarget,0,0,flowWidth,flowHeight,flowPixels);
+            const detail:HumanoidSensorFrame={rgba:flowPixels,width:flowWidth,height:flowHeight,ranges:headRanges,channels:3,maxRange:headRaycaster.far,behavior:element.dataset.humanoidBehavior??"unavailable"};
+            window.dispatchEvent(new CustomEvent(HUMANOID_SENSOR_EVENT,{detail}));
+            element.dataset.humanoidSensorFrame="available";
+          }catch{headSensorFailed=true;element.dataset.humanoidSensorFrame="unavailable";}
+          finally{humanoid.root.visible=visible;renderer.setRenderTarget(target);renderer.setViewport(viewport);renderer.setScissor(scissor);renderer.setScissorTest(scissorTest);renderer.autoClear=autoClear;renderer.shadowMap.needsUpdate=shadow;}
+        }
+      }
       // Expensive postprocessing is opt-in and disabled on constrained GPUs.
       // Keep direct rendering for depth-sensitive mapping overlays and sensor frames.
       const mappingOverlay=pointCloud.visible||surfaceMesh.visible||beams.visible||slamRays.visible;
@@ -2590,7 +2638,7 @@ export function CampusFlight({
       aria-hidden={intro ? "false" : "true"}
     >
       <div className="pg-campus-render" ref={host} />
-      {intro&&<aside className={missionStyles.sensorPanel} aria-label="Live simulated aerial sensors"><figure><canvas ref={missionMap} width={220} height={180} aria-label="Planned campus route, estimated drone position and reconstructed range observations"/><figcaption><strong>LIVE SURVEY MAP</strong>Dashed: planned · dot: estimated pose · points: returns</figcaption></figure><figure><canvas ref={sensorCamera} className={missionStyles.camera} width={128} height={96} data-sensor-frame="unavailable" aria-label="Simulated downward-facing camera"/><figcaption><strong>ROBOT VISION</strong><span ref={sensorState}>Camera awaiting altitude</span></figcaption></figure></aside>}
+      {intro&&<aside className={missionStyles.sensorPanel} aria-label="Live simulated aerial sensors"><figure><canvas ref={missionMap} width={220} height={180} aria-label="Planned campus route, estimated drone position and reconstructed range observations"/><figcaption><strong>LIVE SURVEY MAP</strong>Dashed: planned · teal: estimated · dotted amber: truth · points: returns</figcaption></figure><figure><canvas ref={sensorCamera} className={missionStyles.camera} width={128} height={96} data-sensor-frame="unavailable" aria-label="Simulated downward-facing camera"/><figcaption><strong>ROBOT VISION</strong><span ref={sensorState}>Camera awaiting altitude</span></figcaption><canvas ref={rangeCanvas} width={128} height={24} className={missionStyles.range} aria-label="Measured LiDAR ranges in four interleaved acquisition channels"/><figcaption><strong>LiDAR RANGE · NEAR BRIGHT / MISS DARK</strong><span ref={rangeState}>Awaiting scan</span></figcaption><figcaption><span ref={navigationState}>Awaiting navigation estimate</span></figcaption></figure></aside>}
       <div className="pg-campus-caption">
         <span ref={storyMarker}>{flightNarrative[0].label}</span>
         <strong ref={storyTitle}>{flightNarrative[0].title}</strong>

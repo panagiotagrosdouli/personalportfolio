@@ -2,7 +2,9 @@
 import {lazy,Suspense,useEffect,useRef,useState} from "react";
 import {SimulationBoundary} from "./SimulationBoundary";
 const RobotIntro=lazy(()=>import("./RobotIntro").then(m=>({default:m.RobotIntro})));
-type Mode="flight"|"slam"|"research";
+import type {MissionResult} from "@/lib/missionResult";
+const ResearchAssistant=lazy(()=>import("./ResearchAssistant").then(m=>({default:m.ResearchAssistant})));
+type Mode="flight"|"slam"|"research"|"engineering";
 const SESSION_KEY="pg-auto-preview-v11";
 let openedInMemory=false;
 function claimAutomaticPreview(){
@@ -15,12 +17,17 @@ function claimAutomaticPreview(){
 /** Desktop first visit only; compact screens and data-saving visitors choose when to launch. */
 export function ExperienceController({autoStart=false}:{autoStart?:boolean}){
  const [request,setRequest]=useState<Mode|null>(null);
+ const [result,setResult]=useState<MissionResult|null>(null);
  const opener=useRef<HTMLElement|null>(null);
  useEffect(()=>{
   const open=(mode:Mode)=>{if(!opener.current&&document.activeElement instanceof HTMLElement)opener.current=document.activeElement;setRequest(current=>current??mode);};
   const flight=()=>open("flight");
   const slam=()=>open("slam");
   const research=()=>open("research");
+  const engineering=()=>open("engineering");
+  const retain=(event:Event)=>setResult((event as CustomEvent<MissionResult>).detail);
+  window.addEventListener("pg-mission-result",retain);
+  window.addEventListener("pg-engineering-lab",engineering);
   window.addEventListener("pg-launch-world",flight);
   window.addEventListener("pg-replay-intro",flight);
   window.addEventListener("pg-open-slam",slam);
@@ -37,6 +44,8 @@ export function ExperienceController({autoStart=false}:{autoStart?:boolean}){
    window.removeEventListener("pg-replay-intro",flight);
    window.removeEventListener("pg-open-slam",slam);
    window.removeEventListener("pg-research-simulation",research);
+   window.removeEventListener("pg-mission-result",retain);
+   window.removeEventListener("pg-engineering-lab",engineering);
    window.removeEventListener("pg-experience-closed",close);
    delete document.documentElement.dataset.cinematicIntroReady;
    delete document.documentElement.dataset.cinematicAutoStarted;
@@ -60,5 +69,5 @@ export function ExperienceController({autoStart=false}:{autoStart?:boolean}){
   document.addEventListener("keydown",trap);return()=>{document.removeEventListener("keydown",trap);underlay.forEach((el,i)=>{el.inert=previous[i];});document.body.style.overflow=previousOverflow;};
  },[request]);
  const close=()=>window.dispatchEvent(new Event("pg-experience-closed"));
- return request?<SimulationBoundary fallback={<div className="pg-opening-cover" role="dialog" aria-modal="true" aria-label="Simulation unavailable"><div className="pg-campus-caption"><strong>The simulation could not load.</strong><p>The professional portfolio remains available.</p></div><button type="button" className="pg-loading-skip" onClick={close}>Return to portfolio</button></div>}><Suspense fallback={<div className="pg-opening-cover" role="dialog" aria-modal="true" aria-label="Preparing simulation" onKeyDown={event=>{if(event.key==="Escape"){event.preventDefault();close();}}}><div className="pg-campus-caption"><strong>Preparing the immersive experience.</strong><p>The professional portfolio is always available.</p></div><button autoFocus type="button" className="pg-loading-skip" onClick={close}>Skip to portfolio ↗</button></div>}><RobotIntro initialMode={request}/></Suspense></SimulationBoundary>:null;
+ return request?<SimulationBoundary fallback={<div className="pg-opening-cover" role="dialog" aria-modal="true" aria-label="Simulation unavailable"><div className="pg-campus-caption"><strong>The simulation could not load.</strong><p>The professional portfolio remains available.</p></div><button type="button" className="pg-loading-skip" onClick={close}>Return to portfolio</button></div>}><Suspense fallback={<div className="pg-opening-cover" role="dialog" aria-modal="true" aria-label="Preparing simulation" onKeyDown={event=>{if(event.key==="Escape"){event.preventDefault();close();}}}><div className="pg-campus-caption"><strong>Preparing the immersive experience.</strong><p>The professional portfolio is always available.</p></div><button autoFocus type="button" className="pg-loading-skip" onClick={close}>Skip to portfolio ↗</button></div>}><RobotIntro initialMode={request}/></Suspense></SimulationBoundary>:result?<Suspense fallback={null}><ResearchAssistant result={result} onDismiss={()=>setResult(null)}/></Suspense>:null;
 }

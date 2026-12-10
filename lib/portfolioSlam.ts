@@ -96,7 +96,7 @@ export const route=[{x:100,y:380},{x:155,y:220},{x:210,y:95},{x:450,y:95},{x:750
 // Synthetic camera: project a textured planar scene into a forward pinhole view.
 // Pixel-domain Sobel gradient magnitude; independent of the occupancy estimator.
 export function cameraFrame(p:Pose,width=160,height=80){
-  const rgb=new Uint8ClampedArray(width*height*4), gray=new Float32Array(width*height);
+  const rgb=new Uint8ClampedArray(width*height*4), gray=new Float32Array(width*height),range=new Uint8ClampedArray(width*height*4);
   for(let x=0;x<width;x++){
     const angle=Math.atan((2*x/width-1)*Math.tan(Math.PI/4)), b=ray(p,angle);
     const depth=b.r*Math.cos(angle), half=Math.min(height*2,2200/Math.max(8,depth));
@@ -106,6 +106,8 @@ export function cameraFrame(p:Pose,width=160,height=80){
       const stripe=(Math.floor(hx/18)+Math.floor(hy/18)+Math.floor((y-height/2)/10))%2===0;
       const value=wall?Math.max(35,180-depth*.42)+(stripe?20:0):y<height/2?19:35+Math.floor(y/8)*3;
       const k=y*width+x;gray[k]=value;rgb[k*4]=value*.65;rgb[k*4+1]=value*.95;rgb[k*4+2]=value;rgb[k*4+3]=255;
+      // Planar camera ray range, repeated vertically; not a per-pixel 3D depth estimate.
+      const intensity=Math.round(255*(1-Math.min(1,b.r/RANGE)));range[k*4]=intensity;range[k*4+1]=intensity;range[k*4+2]=intensity;range[k*4+3]=255;
     }
   }
   const edges=new Uint8ClampedArray(width*height*4);let features=0;
@@ -114,7 +116,7 @@ export function cameraFrame(p:Pose,width=160,height=80){
     if(x>0&&x<width-1&&y>0&&y<height-1){const gx=-gray[k-width-1]+gray[k-width+1]-2*gray[k-1]+2*gray[k+1]-gray[k+width-1]+gray[k+width+1];const gy=-gray[k-width-1]-2*gray[k-width]-gray[k-width+1]+gray[k+width-1]+2*gray[k+width]+gray[k+width+1];m=Math.min(255,Math.hypot(gx,gy));}
     if(m>100)features++;edges[k*4]=m*.35;edges[k*4+1]=m;edges[k*4+2]=m;edges[k*4+3]=255;
   }
-  return {rgb,edges,features,width,height};
+  return {rgb,edges,range,features,width,height};
 }
 
 // Exact constant-twist integration in simulator units (not calibrated hardware).
