@@ -10,6 +10,19 @@ describe("landing patch from reconstructed observations",()=>{
   const a=new LandingSurvey({x:0,z:0});expect(a.assess(.1).status).toBe("hold");a.observe(0,0,0);expect(a.assess(.1).status).toBe("hold");
   const b=new LandingSurvey({x:0,z:0});plane(b,.3);expect(b.assess(.1).status).toBe("hold");expect(b.assess(1).status).toBe("hold");
  });
+ it("holds after depth dropout and rejects invalid or out-of-order frames",()=>{
+  const survey=new LandingSurvey({x:0,z:0});
+  plane(survey);
+  const pose={x:0,y:2,z:0}, depth=Float32Array.of(2);
+  survey.observeDownDepth(depth,1,1,60,pose,5);
+  expect(survey.assess(.1,{now:7,maxAge:4})).toMatchObject({status:"candidate",scanTime:5});
+  survey.observeDownDepth(Float32Array.of(NaN),1,1,60,pose,8);
+  survey.observeDownDepth(depth,1,1,60,{...pose,x:100},8);
+  survey.observeDownDepth(depth,1,1,60,pose,4);
+  expect(survey.assess(.1,{now:10,maxAge:4})).toMatchObject({status:"hold",reason:"stale-observations",scanTime:5});
+  survey.observeDownDepth(depth,1,1,60,pose,10);
+  expect(survey.assess(.1,{now:10,maxAge:4})).toMatchObject({status:"candidate",scanTime:10});
+ });
  it("rejects elevated returns across the entire candidate region",()=>{
   const a=new LandingSurvey({x:0,z:0});plane(a);for(let z=-4;z<=4;z+=.5)for(let x=-4;x<=4;x+=.5)a.observe(x,.8,z);
   expect(a.assess(.1).status).toBe("hold");

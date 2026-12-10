@@ -1794,9 +1794,9 @@ export function CampusFlight({
             const surveyStep=surveyDt/surveySteps;
             for(let step=0;step<surveySteps&&surveyIndex<surveyRoute.length&&!pilotRef.current;step++){
               initializeDynamics();
-              if(cooperativeRef.current&&mappedReady&&!landingCommitted&&guidance.index===surveyRoute.length-1){
+              if(cooperativeRef.current&&!landingCommitted&&guidance.index===surveyRoute.length-1){
                  const uncertainty=aerialEstimate?2*Math.sqrt(Math.max(aerialEstimate.covariance[0][0],aerialEstimate.covariance[2][0])):Infinity;
-                 const assessment=landingSurvey?.assess(uncertainty)??{status:"hold" as const,reason:"insufficient-observations" as const,tested:0,scanTime:0};
+                 const assessment=(mappedReady?landingSurvey?.assess(uncertainty,{now:flightBody.simulationTime,maxAge:reducedResolution?8:4}):undefined)??{status:"hold" as const,reason:"insufficient-observations" as const,tested:0,scanTime:0};
                  campusEvidence.landing=assessment;
                  if(assessment.status!=="candidate"){
                    pilotRef.current=true;setPilot(true);setRecoveryNotice("Landing assessment: "+assessment.reason+". Automatic descent not authorized. Resume to reassess or exit.");break;
@@ -1808,7 +1808,7 @@ export function CampusFlight({
                const oldIndex=guidance.index;
               const control=surveyGuidance(guidance,surveyRoute,flightBody.position,flightBody.velocity,flightBody.yaw,surveyCruise,surveyStep);
               surveyIndex=guidance.index;
-              if(cooperativeRef.current&&mappedReady&&!landingCommitted&&surveyIndex===surveyRoute.length-1&&oldIndex!==surveyIndex){resetSurveyLeg(guidance,surveyIndex);continue;}
+              if(cooperativeRef.current&&!landingCommitted&&surveyIndex===surveyRoute.length-1&&oldIndex!==surveyIndex){resetSurveyLeg(guidance,surveyIndex);continue;}
               if(surveyIndex>=surveyRoute.length)break;
               stepQuadrotorDynamics(flightBody,{forward:0,right:0,climb:0,yaw:0,...control,environment:{wind:campusWind(flightBody.position,flightBody.simulationTime),groundHeight:.18}},surveyStep);
               if(flightBody.position.y<.18){flightBody.position.y=.18;flightBody.velocity.y=Math.max(0,flightBody.velocity.y);}

@@ -1,37 +1,47 @@
 /** Local observed-height evidence, not an obstacle-free certificate.
  * Coordinates are the illustrative navigation frame, in metres. */
 export type LandingCandidate={x:number;z:number;coverage:number;slopeDeg:number;reliefM:number;uncertaintyM:number;clearanceM:number;score:number};
-export type LandingAssessment={status:"candidate";candidate:LandingCandidate;tested:number;scanTime:number}|{status:"hold";reason:"insufficient-observations"|"uncertainty"|"no-eligible-patch";tested:number;scanTime:number};
+export type LandingAssessment={status:"candidate";candidate:LandingCandidate;tested:number;scanTime:number}|{status:"hold";reason:"insufficient-observations"|"stale-observations"|"uncertainty"|"no-eligible-patch";tested:number;scanTime:number};
 const CELL=.5,SIDE=25,HALF=(SIDE-1)*CELL/2;
 export class LandingSurvey{
  private count=new Uint16Array(SIDE*SIDE);
  private sum=new Float64Array(SIDE*SIDE);
  private minimum=new Float32Array(SIDE*SIDE).fill(Infinity);
  private maximum=new Float32Array(SIDE*SIDE).fill(-Infinity);
- scanTime=0;
+ private lastDepthScanTime: number | undefined;
  constructor(readonly origin:{x:number;z:number}){}
  observe(x:number,y:number,z:number){
-  if(![x,y,z].every(Number.isFinite))return;
+  if(![x,y,z].every(Number.isFinite))return false;
   const i=Math.round((x-this.origin.x+HALF)/CELL),j=Math.round((z-this.origin.z+HALF)/CELL);
-  if(i<0||j<0||i>=SIDE||j>=SIDE)return;
+  if(i<0||j<0||i>=SIDE||j>=SIDE)return false;
   const k=j*SIDE+i;if(this.count[k]<65535){this.count[k]++;this.sum[k]+=y;}
   this.minimum[k]=Math.min(this.minimum[k],y);this.maximum[k]=Math.max(this.maximum[k],y);
+  return true;
  }
  /** North-aligned down camera; reconstruct using estimated translation only.
   * Axial depth is simulated geometry, not a calibrated range image. */
  observeDownDepth(depth:Float32Array,width:number,height:number,fovDeg:number,pose:{x:number;y:number;z:number},time:number){
-  if(depth.length!==width*height)return;
+  if(!Number.isInteger(width)||!Number.isInteger(height)||width<=0||height<=0||depth.length!==width*height)return;
+  if(![fovDeg,pose.x,pose.y,pose.z,time].every(Number.isFinite)||fovDeg<=0||fovDeg>=180||time<0||
+     (this.lastDepthScanTime!==undefined&&time<=this.lastDepthScanTime))return;
+  let observed=false;
   const t=Math.tan(fovDeg*Math.PI/360),aspect=width/height;
   for(let y=0;y<height;y+=2)for(let x=0;x<width;x+=2){
    const d=depth[y*width+x];if(!Number.isFinite(d)||d<=0)continue;
-   this.observe(pose.x+(2*(x+.5)/width-1)*t*aspect*d,pose.y-d,pose.z-(2*(y+.5)/height-1)*t*d);
+   if(this.observe(pose.x+(2*(x+.5)/width-1)*t*aspect*d,pose.y-d,pose.z-(2*(y+.5)/height-1)*t*d))observed=true;
   }
-  this.scanTime=time;
+  if(observed)this.lastDepthScanTime=time;
  }
- assess(uncertaintyM:number):LandingAssessment{
-  const hold=(reason:"insufficient-observations"|"uncertainty"|"no-eligible-patch",tested=0):LandingAssessment=>({status:"hold",reason,tested,scanTime:this.scanTime});
+ assess(uncertaintyM:number,freshness?:{now:number;maxAge:number}):LandingAssessment{
+  const scanTime=this.lastDepthScanTime??0;
+  const hold=(reason:"insufficient-observations"|"stale-observations"|"uncertainty"|"no-eligible-patch",tested=0):LandingAssessment=>({status:"hold",reason,tested,scanTime});
   if(!Number.isFinite(uncertaintyM)||uncertaintyM<0||uncertaintyM>.65)return hold("uncertainty");
   if(!this.count.some(n=>n>0))return hold("insufficient-observations");
+  if(freshness){
+   const {now,maxAge}=freshness;
+   const age=now-scanTime;
+   if(this.lastDepthScanTime===undefined||!Number.isFinite(age)||!Number.isFinite(maxAge)||age<0||maxAge<0||age>maxAge)return hold("stale-observations");
+  }
   const radius=1.5+uncertaintyM+CELL/Math.sqrt(2),r=Math.ceil(radius/CELL);
   let best:LandingCandidate|undefined,tested=0;
   for(let j=6;j<=18;j++)for(let i=6;i<=18;i++){
@@ -52,6 +62,6 @@ export class LandingSurvey{
    const candidate={x:this.origin.x+x,z:this.origin.z+z,coverage:known/total,slopeDeg,reliefM,uncertaintyM,clearanceM:radius-CELL/Math.sqrt(2),score};
    if(!best||score>best.score)best=candidate;
   }
-  return best?{status:"candidate",candidate:best,tested,scanTime:this.scanTime}:hold("no-eligible-patch",tested);
+  return best?{status:"candidate",candidate:best,tested,scanTime}:hold("no-eligible-patch",tested);
  }
 }
