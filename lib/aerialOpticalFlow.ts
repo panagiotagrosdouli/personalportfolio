@@ -94,3 +94,23 @@ export function predictedImageShift(previous:{x:number;y:number;z:number},curren
  if(height<=.5||focalPixels<=0||![height,focalPixels,previous.x,previous.z,current.x,current.z].every(Number.isFinite))return;
  return {x:-(current.x-previous.x)*focalPixels/height,y:(current.z-previous.z)*focalPixels/height};
 }
+
+/** A two-level bounded recovery search for displacement beyond the local
+ * full-resolution window. The coarse result only proposes a search centre;
+ * every returned track must pass full-resolution matching and cycle checks. */
+export function trackImageTranslationMultiscale(previous:GrayFrame,current:GrayFrame,predictedX=0,predictedY=0):FlowResult|undefined{
+ const direct=trackImageTranslation(previous,current,predictedX,predictedY,true);
+ if(direct)return direct;
+ if(previous.width!==current.width||previous.height!==current.height||previous.width<64||previous.height<64||
+    !Number.isSafeInteger(previous.width)||!Number.isSafeInteger(previous.height)||
+    previous.pixels.length!==previous.width*previous.height||current.pixels.length!==current.width*current.height||
+    !Number.isFinite(predictedX)||!Number.isFinite(predictedY))return;
+ const half=(f:GrayFrame):GrayFrame=>{
+  const width=Math.floor(f.width/2),height=Math.floor(f.height/2),pixels=new Uint8Array(width*height);
+  for(let y=0;y<height;y++)for(let x=0;x<width;x++){const i=2*y*f.width+2*x;pixels[y*width+x]=Math.round((f.pixels[i]+f.pixels[i+1]+f.pixels[i+f.width]+f.pixels[i+f.width+1])/4);}
+  return {width,height,pixels};
+ };
+ const a=half(previous),b=half(current);
+ const coarse=trackImageTranslation(a,b,predictedX/2,predictedY/2,true)??(Math.hypot(predictedX,predictedY)>4?trackImageTranslation(a,b,0,0,true):undefined);
+ return coarse?trackImageTranslation(previous,current,2*coarse.dx,2*coarse.dy,true):undefined;
+}
