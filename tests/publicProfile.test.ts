@@ -20,6 +20,7 @@ describe("public portfolio source integrity",()=>{
   expect(publicThesisSummary.title).toBe(thesis.title);
   expect(publicThesisSummary.scientificQuestion).toBe(thesis.scientificQuestion);
   expect(publicThesisSummary.technicalContribution).toBe(thesis.technicalContribution);
+  for(const contribution of publicThesisSummary.contributions)expect(thesis.implemented).toContain(contribution);
  });
  it("exposes exactly the approved routes through the public navigation index",()=>{
   const links=publicNavigation.map(item=>item.href);
