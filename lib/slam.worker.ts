@@ -1,3 +1,4 @@
+import {GROUND_SCENARIOS} from "./groundScenario";
 import {createCourtyardSimulation,advanceCourtyardSimulation,type CourtyardSimulation} from "./portfolioSlam";
 import {snapshotSimulation,type SlamWorkerRequest,type SlamWorkerResponse} from "./slamWorkerProtocol";
 const scope=self as unknown as {onmessage:((event:MessageEvent<SlamWorkerRequest>)=>void)|null;postMessage:(message:SlamWorkerResponse,transfer?:Transferable[])=>void};
@@ -5,7 +6,8 @@ let simulation:CourtyardSimulation|undefined;
 scope.onmessage=event=>{
  const message=event.data;
  if(message.type==="init"){
-  simulation=createCourtyardSimulation(2026,1.2,true,message.prior);
+  const scenario=message.scenario??GROUND_SCENARIOS.nominal;
+  simulation=createCourtyardSimulation(scenario.seed,scenario.rangeSigmaUnits,true,message.prior,scenario.friction);
   scope.postMessage({type:"ready"});return;
  }
  if(!simulation)return;

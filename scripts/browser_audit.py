@@ -494,7 +494,9 @@ def main() -> int:
                 };
                 const missionMap=document.querySelector('canvas[data-live-observations]');
                 if(visible(missionMap)&&missionMap.dataset.estimatedPose==='available'&&Number(missionMap.dataset.liveObservations)>0)evidence.liveMissionMap={returns:Number(missionMap.dataset.liveObservations),estimatedPose:true};
-                const sensorFrame=document.querySelector('canvas[data-sensor-frame]');
+                const sensorFrame=document.querySelector('canvas[aria-label="Simulated downward-facing camera"]');
+                const forwardSensor=document.querySelector('canvas[aria-label="Simulated body-fixed forward camera"]');
+                if(forwardSensor?.dataset.sensorFrame==='available')evidence.forwardCameraReadback=true;
                 if(sensorFrame?.dataset.sensorFrame==='available')evidence.sensorCameraReadback=true;
                 const rangeRaster=document.querySelector('canvas[aria-label="Measured LiDAR ranges in four interleaved acquisition channels"]');
                 if(visible(rangeRaster)&&Number(rangeRaster.dataset.validReturns)>0)evidence.aerialRangeReadback=true;
@@ -709,6 +711,9 @@ def main() -> int:
                 performance["sensor_camera_readback_available"]=bool(evidence.get("sensorCameraReadback"))
                 if not evidence.get("sensorCameraReadback"):
                     failures.append("cinematic [flight] no real simulated downward-camera readback")
+                performance["forward_camera_readback_available"]=bool(evidence.get("forwardCameraReadback"))
+                if not evidence.get("forwardCameraReadback"):
+                    failures.append("cinematic [flight] no real simulated forward-camera readback")
                 performance["humanoid_map_decision"]=decision
                 performance["humanoid_map_known_cells"]=int(final.get("finaleKnownCells","0"))
                 visibility=evidence.get("slamVisibility",{})
@@ -900,6 +905,13 @@ def main() -> int:
                     link=assistant.get_by_role("link",name=label,exact=False)
                     if not link.is_visible() or not link.get_attribute("href"):
                         failures.append(f"cinematic [assistant] missing navigation action: {label}")
+                with cinematic.expect_download() as downloaded:
+                    assistant.get_by_role("button",name="Export recorded mission JSON").click()
+                mission_file = TARGET / "07-mission-export.json"
+                downloaded.value.save_as(str(mission_file))
+                exported = json.loads(mission_file.read_text(encoding="utf-8"))
+                if exported.get("schema")!="pg-robotics-mission/1" or len(exported.get("map",[]))!=18000 or not exported.get("metrics"):
+                    failures.append("cinematic [assistant] incomplete versioned mission export")
                 cinematic.screenshot(path=str(TARGET / "06-research-assistant.png"),full_page=False)
                 assistant.get_by_role("button",name="Dismiss research assistant").click()
                 assistant.wait_for(state="hidden")

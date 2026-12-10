@@ -10,6 +10,7 @@ import type {SimulationBatch,SlamWorkerRequest,SlamWorkerResponse} from "@/lib/s
 import {CINEMATIC_PREVIEW_TIME_SCALE,simulationElapsed,acceptSimulationDemand,completedMapHoldElapsed,SLAM_COMPLETION_HOLD_SECONDS} from "@/lib/experienceTiming";
 import {drawCampusSurvey,surveyReplayScan} from "@/lib/campusSurvey";
 import {selectHumanoidCorridor,drawHumanoidHandoff,type HumanoidHandoff} from "@/lib/humanoidHandoff";
+import {GROUND_SCENARIOS,type GroundScenarioId} from "@/lib/groundScenario";
 import {AutonomousGroundMission} from "@/lib/autonomousGroundMission";
 import {BoundedExploration,FRONTIER_BUDGET_SECONDS} from "@/lib/boundedExploration";
 import {MISSION_RESULT_EVENT,retainMissionResult,groundMetrics} from "@/lib/missionResult";
@@ -62,6 +63,8 @@ export function RobotIntro({initialMode="flight"}:{initialMode?:"flight"|"slam"|
   useEffect(()=>{const ctx=finaleMap.current?.getContext("2d");if(stage===3&&ctx&&finaleEvidence)drawHumanoidHandoff(ctx,finaleEvidence.map,finaleEvidence.decision);},[stage,finaleEvidence]);
   const [manual, setManual] = useState(false);
   const explorationRef=useRef(false);
+  const scenarioRef=useRef(GROUND_SCENARIOS.nominal);
+  const [scenarioId,setScenarioId]=useState<GroundScenarioId>("nominal");
   const [exploring,setExploring]=useState(false);
   const [runtime,setRuntime]=useState({fps:0,uncertainty:0,backend:"main thread",traction:0,torque:0,slip:0,wallTime:0,realTimeFactor:0,debt:0});
   const [engineering, setEngineering] = useState(false);
@@ -194,7 +197,8 @@ export function RobotIntro({initialMode="flight"}:{initialMode?:"flight"|"slam"|
     const context = element?.getContext("2d");
     if (!element || !context) return;
 
-    let sim=createCourtyardSimulation(2026,1.2,true,aerialPriorRef.current);
+    const scenario=scenarioRef.current;
+    let sim=createCourtyardSimulation(scenario.seed,scenario.rangeSigmaUnits,true,aerialPriorRef.current,scenario.friction);
     const map=sim.map;
     const pressed = keys.current;
     const cameraCanvas = document.createElement("canvas");
@@ -237,7 +241,7 @@ export function RobotIntro({initialMode="flight"}:{initialMode?:"flight"|"slam"|
       worker.terminate();worker=undefined;workerReady=false;
       if(pending){accumulator+=pending.steps*SLAM_DT;pending=undefined;}
       // Restore the exact deterministic state for short/normal sessions.
-      const restored=createCourtyardSimulation(2026,1.2,true,aerialPriorRef.current);
+      const restored=createCourtyardSimulation(scenario.seed,scenario.rangeSigmaUnits,true,aerialPriorRef.current,scenario.friction);
       if(replayable)for(const batch of batches)for(let i=0;i<batch.steps;i++)advanceCourtyardSimulation(restored,batch.command);
       map.set(restored.map);restored.map=map;sim=restored;
       if(!replayable){setGoalStatus("Worker unavailable · mapping restarted on main thread");independent=undefined;autoExploration=undefined;autoMessage="";lastPlan=-Infinity;lastTelemetry=-1;}
@@ -261,7 +265,7 @@ export function RobotIntro({initialMode="flight"}:{initialMode?:"flight"|"slam"|
         };
         worker.onerror=event=>{event.preventDefault();if(worker===sessionWorker)fallbackWorker();};
         worker.onmessageerror=()=>{if(worker===sessionWorker)fallbackWorker();};
-        const request:SlamWorkerRequest={type:"init",prior:aerialPriorRef.current};
+        const request:SlamWorkerRequest={type:"init",prior:aerialPriorRef.current,scenario};
         worker.postMessage(request);
       }catch{fallbackWorker();}
     }
@@ -295,7 +299,7 @@ export function RobotIntro({initialMode="flight"}:{initialMode?:"flight"|"slam"|
       const decision=selectHumanoidCorridor(frozen,sim.odometry);
       setFinaleEvidence({map:frozen,decision});
       if(autoExploration?.reason){
-        const result=retainMissionResult({map:frozen,decision,trail:sim.trail,aerial:aerialEvidenceRef.current,groundPose:mapToScene(sim.odometry.x,sim.odometry.y),scans:sim.scans,observedCells:map.reduce((n,v)=>n+Number(Math.abs(v)>.2),0),priorCells:aerialPriorRef.current?.reduce((n,v)=>n+Number(v!==0),0)??0,loops:sim.loopClosures,rmse:simulationDiagnostics(sim).positionRmse,metrics:groundMetrics(sim),simTime:sim.time,explorationEnd:autoExploration.reason});
+        const result=retainMissionResult({map:frozen,decision,trail:sim.trail,aerial:aerialEvidenceRef.current,groundPose:mapToScene(sim.odometry.x,sim.odometry.y),scans:sim.scans,observedCells:map.reduce((n,v)=>n+Number(Math.abs(v)>.2),0),priorCells:aerialPriorRef.current?.reduce((n,v)=>n+Number(v!==0),0)??0,loops:sim.loopClosures,rmse:simulationDiagnostics(sim).positionRmse,metrics:groundMetrics(sim),scenario,simTime:sim.time,explorationEnd:autoExploration.reason});
         window.dispatchEvent(new CustomEvent(MISSION_RESULT_EVENT,{detail:result}));
       }
       setStage(3);worker?.terminate();worker=undefined;
@@ -385,7 +389,7 @@ export function RobotIntro({initialMode="flight"}:{initialMode?:"flight"|"slam"|
         independentRetained=true;
         const evidence=independent.evidence(sim.time,sim.odometry);
         const frozen=map.slice();
-        const result=retainMissionResult({map:frozen,decision:{status:"hold",distanceM:0,clearanceM:.42,knownCells:0},trail:sim.trail,aerial:aerialEvidenceRef.current,groundPose:mapToScene(sim.odometry.x,sim.odometry.y),scans:sim.scans,observedCells:map.reduce((n,v)=>n+Number(Math.abs(v)>.2),0),priorCells:aerialPriorRef.current?.reduce((n,v)=>n+Number(v!==0),0)??0,loops:sim.loopClosures,rmse:simulationDiagnostics(sim).positionRmse,metrics:groundMetrics(sim),simTime:sim.time,explorationEnd:evidence.explorationEnd??"no-eligible-frontier",independent:evidence});
+        const result=retainMissionResult({map:frozen,decision:{status:"hold",distanceM:0,clearanceM:.42,knownCells:0},trail:sim.trail,aerial:aerialEvidenceRef.current,groundPose:mapToScene(sim.odometry.x,sim.odometry.y),scans:sim.scans,observedCells:map.reduce((n,v)=>n+Number(Math.abs(v)>.2),0),priorCells:aerialPriorRef.current?.reduce((n,v)=>n+Number(v!==0),0)??0,loops:sim.loopClosures,rmse:simulationDiagnostics(sim).positionRmse,metrics:groundMetrics(sim),scenario,simTime:sim.time,explorationEnd:evidence.explorationEnd??"no-eligible-frontier",independent:evidence});
         window.dispatchEvent(new CustomEvent(MISSION_RESULT_EVENT,{detail:result}));
       }
       const routeDone=courtyardRouteComplete(sim);
@@ -542,17 +546,18 @@ export function RobotIntro({initialMode="flight"}:{initialMode?:"flight"|"slam"|
     setAutomatic(false);
     manualRef.current = enabled;
     doneAtRef.current = 0;
-    if(!enabled){setStage(0);setRun(value=>value+1);setStats({scans:0,cells:0,error:0,drift:0,edges:0,velocity:0,limited:false,rmse:0,baselineRmse:0,headingRmse:0,loops:0,rpe:0,waypoint:0,simTime:0,blocked:0,support:0,observability:0,recovery:0,recovering:false,routeComplete:false,missionComplete:false,routeBenchmarkSeconds:0,frontierSeconds:0,frontierEnd:"",frontierSettleSeconds:0});}
+    if(!enabled){scenarioRef.current=GROUND_SCENARIOS.nominal;setScenarioId("nominal");setStage(0);setRun(value=>value+1);setStats({scans:0,cells:0,error:0,drift:0,edges:0,velocity:0,limited:false,rmse:0,baselineRmse:0,headingRmse:0,loops:0,rpe:0,waypoint:0,simTime:0,blocked:0,support:0,observability:0,recovery:0,recovering:false,routeComplete:false,missionComplete:false,routeBenchmarkSeconds:0,frontierSeconds:0,frontierEnd:"",frontierSettleSeconds:0});}
     setManual(enabled);
     keys.current.clear();
   };
 
-  const startExploration=()=>{
-    if(explorationRef.current){setManualMode(true);return;}
+  const startIndependentScenario=(id:GroundScenarioId)=>{
+    scenarioRef.current=GROUND_SCENARIOS[id];setScenarioId(id);
     setAutomatic(false);manualRef.current=false;setManual(false);doneAtRef.current=0;
     explorationRef.current=true;setExploring(true);goalRef.current=null;setGoalMode(false);setGoalStatus("Finding reachable frontiers · no preset route…");
     keys.current.clear();setStage(0);setRun(value=>value+1);
   };
+  const startExploration=()=>{if(explorationRef.current){setManualMode(true);return;}startIndependentScenario("nominal");};
 
   useEffect(()=>{
     if(!flight&&!active&&!summary)return;
@@ -629,7 +634,7 @@ export function RobotIntro({initialMode="flight"}:{initialMode?:"flight"|"slam"|
       </div>
       }{(goalMode||exploring||(!manual&&stage!==3&&goalStatus))&&<p role="status" className="pg-sim-legend">{goalStatus}</p>}
       {engineering && <>
-
+        {stage!==3&&<div className="pg-sim-legend" aria-label="Reproducible ground scenarios"><strong>Ground experiment · {GROUND_SCENARIOS[scenarioId].label} · seed {GROUND_SCENARIOS[scenarioId].seed}</strong><p>Restart independent exploration with a different simulated sensor or contact condition.</p>{(Object.keys(GROUND_SCENARIOS) as GroundScenarioId[]).map(id=><button type="button" key={id} style={{margin:"4px 8px 4px 0"}} onClick={()=>startIndependentScenario(id)}>{GROUND_SCENARIOS[id].label}</button>)}</div>}
         <div className="pg-telemetry" aria-label="Live simulation diagnostics">
           <div><span>SLAM BACKEND</span><strong>{runtime.backend}</strong></div>
           <div><span>SIM / WALL TIME</span><strong>{stats.simTime.toFixed(1)} / {runtime.wallTime.toFixed(1)} s</strong></div>
@@ -653,7 +658,7 @@ export function RobotIntro({initialMode="flight"}:{initialMode?:"flight"|"slam"|
           <div><span>SHAFT / CONTACT SLIP</span><strong>{runtime.slip.toFixed(3)} m/s*</strong></div>
           <div><span>LiDAR BRAKING</span><strong>{stats.limited ? "LIMITING" : "CLEAR"}</strong></div>
           <div><span>ROUTE PROGRESS</span><strong>{stats.waypoint}/{route.length-1}</strong></div>
-          <div><span>CONTACT STOPS</span><strong>{stats.blocked}</strong></div>
+          <div><span>BLOCKED PHYSICS TICKS</span><strong>{stats.blocked}</strong></div>
           <div><span>SCAN–MAP SUPPORT</span><strong>{(stats.support*100).toFixed(1)}%</strong></div>
           <div title="Normalized local translational information eigenvalue ratio; not a calibrated covariance"><span>SCAN OBSERVABILITY</span><strong>{stats.observability.toFixed(3)}</strong></div>
           <div><span>RECOVERY ATTEMPTS</span><strong>{stats.recovery}{stats.recovering ? " · TURNING" : ""}</strong></div>

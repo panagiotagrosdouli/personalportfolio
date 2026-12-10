@@ -1,3 +1,4 @@
+import type {GroundScenario} from "./groundScenario";
 import type {CourtyardSimulation,DriveCommand} from "./portfolioSlam";
 
 export function snapshotSimulation(sim:CourtyardSimulation,scanned:boolean){
@@ -13,5 +14,5 @@ export function snapshotSimulation(sim:CourtyardSimulation,scanned:boolean){
  };
 }
 export type SimulationBatch={steps:number;command?:DriveCommand};
-export type SlamWorkerRequest={type:"init";prior?:Float32Array}|{type:"advance";batch:SimulationBatch};
+export type SlamWorkerRequest={type:"init";prior?:Float32Array;scenario?:GroundScenario}|{type:"advance";batch:SimulationBatch};
 export type SlamWorkerResponse={type:"ready"}|{type:"state";scanned:boolean;snapshot:ReturnType<typeof snapshotSimulation>};
