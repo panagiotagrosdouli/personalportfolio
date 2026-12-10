@@ -3,7 +3,8 @@ import {CELL,NX,NY,SCENE_SCALE,sceneToMap,index} from "./portfolioSlam";
 export type AerialMapSource="rgbd"|"range";
 type CellEvidence={ground:number;raised:number;overhead:number;sourceMask:number;first:number;last:number;maxPose2SigmaM:number};
 export type RegisteredAerialMapReport={schema:"pg-aerial-map/1";registration:{kind:"launch-area-schematic";x:number;z:number;uncertaintyCalibrated:false;assumedMarginM:number};cellSizeM:number;cols:number;rows:number;cells:{index:number;state:"ground-return"|"elevated-return"|"ambiguous";evidence:CellEvidence}[];unknownCells:number;weakPriorCells:number;excludedPriorCells:number;scope:string};
-const RES=.5,COLS=Math.ceil(NX*CELL*SCENE_SCALE/RES),ROWS=Math.ceil(NY*CELL*SCENE_SCALE/RES),MARGIN=.3;
+// Align coarse columns to the exact fine UGV lattice (eight cells).
+const STRIDE=8,RES=STRIDE*CELL*SCENE_SCALE,COLS=Math.ceil(NX/STRIDE),ROWS=Math.ceil(NY/STRIDE),MARGIN=.3;
 const MAX_SIGMA=.65;
 const state=(c:CellEvidence):"ground-return"|"elevated-return"|"ambiguous"=>c.overhead>0||c.ground>0&&c.raised>0?"ambiguous":c.raised>0?"elevated-return":"ground-return";
 /** A sparse, versioned record of registered surface observations. The launch
@@ -13,9 +14,8 @@ export class RegisteredAerialMap{
  private cells=new Map<number,CellEvidence>();
  constructor(readonly origin:{x:number;z:number}){}
  private coords(x:number,z:number){
-  const u=x-this.origin.x+NX*CELL*SCENE_SCALE/2,v=z-this.origin.z+NY*CELL*SCENE_SCALE/2;
-  if(u<0||v<0||u>=NX*CELL*SCENE_SCALE||v>=NY*CELL*SCENE_SCALE)return;
-  return {i:Math.floor(u/RES),j:Math.floor(v/RES)};
+  const k=registeredPriorIndex(this.origin,{x,z});if(k<0)return;
+  return {i:Math.floor((k%NX)/STRIDE),j:Math.floor(Math.floor(k/NX)/STRIDE)};
  }
  observe(p:FlightVector,time:number,pose2SigmaM:number,source:AerialMapSource){
   if(![p.x,p.y,p.z,time,pose2SigmaM].every(Number.isFinite)||time<0||pose2SigmaM<0||pose2SigmaM>MAX_SIGMA||p.y<-.18)return;
@@ -34,7 +34,7 @@ export class RegisteredAerialMap{
   if(prior.length===filtered.length)for(let k=0;k<prior.length;k++){
    if(!Number.isFinite(prior[k])||prior[k]>=0)continue;
    const i=k%NX,j=Math.floor(k/NX),u=(i+.5)*CELL*SCENE_SCALE,v=(j+.5)*CELL*SCENE_SCALE;
-   const ci=Math.floor(u/RES),cj=Math.floor(v/RES),e=this.cells.get(cj*COLS+ci);
+   const ci=Math.floor(i/STRIDE),cj=Math.floor(j/STRIDE),e=this.cells.get(cj*COLS+ci);
    const nearby=unsafe.some(([id,ob])=>Math.hypot(Math.max(0,Math.abs((id%COLS+.5)*RES-u)-RES/2),Math.max(0,Math.abs((Math.floor(id/COLS)+.5)*RES-v)-RES/2))<=MARGIN+ob.maxPose2SigmaM);
    if(!e||state(e)!=="ground-return"||nearby){excludedPriorCells++;continue;}
    filtered[k]=Math.max(-.18,prior[k]);weakPriorCells++;
@@ -44,4 +44,4 @@ export class RegisteredAerialMap{
  }
 }
 /** Helper for independent tests and audit references. */
-export function registeredPriorIndex(origin:{x:number;z:number},p:{x:number;z:number}){const q=sceneToMap(p.x-origin.x,p.z-origin.z);return index(q.x,q.y);}
+export function registeredPriorIndex(origin:{x:number;z:number},p:{x:number;z:number}){const q=sceneToMap(p.x-origin.x,p.z-origin.z);const stable=(v:number)=>{const boundary=Math.round(v/CELL)*CELL;return Math.abs(v-boundary)<=1e-9?boundary:v;};return index(stable(q.x),stable(q.y));}
