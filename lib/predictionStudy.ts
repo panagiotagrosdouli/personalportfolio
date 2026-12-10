@@ -10,7 +10,8 @@ const TIMES=Array.from({length:13},(_,i)=>i*.25),RADIUS=.6;
 function randomStream(seed:number){let x=seed>>>0;return ()=>{x=(Math.imul(x,1664525)+1013904223)>>>0;return (x+.5)/4294967296;};}
 function normal(random:()=>number){return Math.sqrt(-2*Math.log(random()))*Math.cos(2*Math.PI*random());}
 const distance=(a:Point,b:Point)=>Math.hypot(a.x-b.x,a.y-b.y);
-export function createStudyCase(scenario:StudyScenario,seed:number){
+export function createStudyCase(scenario:StudyScenario,seed:number,duration=3){
+ const times=duration===3?TIMES:Array.from({length:Math.round(duration/.25)+1},(_,i)=>i*.25);
  const random=randomStream(seed),sigma=scenario==="noisy"?.25:.05;
  const offset=(random()-.5)*.8,speed=1.2+.6*random();
  const reference=(t:number,agent:number):Point=>{
@@ -29,9 +30,9 @@ export function createStudyCase(scenario:StudyScenario,seed:number){
    if(scenario==="occlusion"&&i>=6||scenario==="noisy"&&i>0&&i<8&&random()<.25)continue;
    const p=reference(t,a);h.push({t,x:p.x+sigma*normal(random),y:p.y+sigma*normal(random)});
   }
-  history.push(h);truth.push(TIMES.map(t=>reference(t,a)));
+  history.push(h);truth.push(times.map(t=>reference(t,a)));
  }
- return {history,truth,times:[...TIMES],sigma};
+ return {history,truth,times:[...times],sigma};
 }
 /** Least squares with actual timestamps. Neither future positions nor simulator
  * scenario labels enter the forecast. Returns undefined for singular history. */
