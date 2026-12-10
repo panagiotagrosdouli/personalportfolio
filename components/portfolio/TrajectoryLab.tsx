@@ -1,7 +1,8 @@
 "use client";
 import { useState } from "react";
-import { forecastExample, SCENARIOS, type Scenario } from "@/lib/trajectoryDemo";
+import { forecastExample, SCENARIOS, FORECAST_DT, type Scenario } from "@/lib/trajectoryDemo";
 import styles from "./TrajectoryLab.module.css";
+import {comparePredictionDecisions} from "@/lib/predictionDecision";
 
 const labels: Record<Scenario, string> = { straight: "Straight motion", turn: "Turning", brake: "Braking" };
 export function TrajectoryLab() {
@@ -10,6 +11,7 @@ export function TrajectoryLab() {
   const [noise, setNoise] = useState(0.25);
   const [showTruth, setShowTruth] = useState(true);
   const result = forecastExample(scenario, horizon, noise);
+  const decisions=comparePredictionDecisions(result.history,result.times,result.truth,FORECAST_DT,noise);
   const x = (v: number) => 180 + v * 31;
   const y = (v: number) => 170 - v * 24;
   const points = (p: readonly { x: number; y: number }[]) => p.map(v => x(v.x) + "," + y(v.y)).join(" ");
@@ -21,6 +23,7 @@ export function TrajectoryLab() {
     anchor.href = url; anchor.download = "synthetic-trajectory-" + scenario + ".csv"; anchor.click();
     window.setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
+  function exportDecisions(){const csv=["policy,decision,predicted_margin_m,executed_reference_clearance_m,reference_conflict,executed_conflict,ade_m,fde_m",...decisions.rows.map(r=>[r.policy,r.decision,r.minimumMargin,r.executedClearance,r.referenceConflict,r.executedConflict,r.ade,r.fde].join(","))].join("\n");const url=URL.createObjectURL(new Blob([csv],{type:"text/csv"}));const a=document.createElement("a");a.href=url;a.download="synthetic-prediction-decisions-"+scenario+".csv";a.click();window.setTimeout(()=>URL.revokeObjectURL(url),1000);}
   return <div className={styles.lab}>
     <div className={styles.top}><span>INTERACTIVE / COMPUTATIONAL DEMONSTRATION</span><span>01 — MOTION FORECASTING</span></div>
     <p className={styles.note}>A constant-velocity baseline compared with generated straight, turning or braking motion. Change the scenario to examine the failure of a constant-velocity assumption. No thesis data, trained model or real-world performance claims.</p>
@@ -54,6 +57,7 @@ export function TrajectoryLab() {
       <div><dt>Final displacement error</dt><dd>{result.fde.toFixed(3)} <small>m</small></dd></div>
       <div><dt>Final assumed σ</dt><dd>{result.sigma.at(-1)?.toFixed(2)} <small>m</small></dd></div>
     </dl>
+    <section aria-labelledby="prediction-decision-title"><h4 id="prediction-decision-title">Prediction-informed crossing decision</h4><p className={styles.note}>Three policies use the same observed positions. A synthetic robot follows a crossing line or holds its initial position if predicted clearance is insufficient. The uncertainty-aware variant inflates a 0.6 m combined exclusion radius by 2σ; this is a heuristic, not a calibrated collision probability or real-world safety guarantee. Reference clearance is evaluated after the decision at 0.25 s samples; conflicts between samples are not excluded.</p><div className="pg-experiment-scroll" role="region" aria-label="Prediction decision comparison" tabIndex={0}><table className="pg-experiment-table"><thead><tr>{["Policy","Decision","Margin (m)","Executed clearance (m)","Sampled conflict","ADE (m)"].map(h=><th key={h} scope="col">{h}</th>)}</tr></thead><tbody>{decisions.rows.map(r=><tr key={r.policy}><th scope="row">{r.policy}</th><td>{r.decision}</td><td>{r.minimumMargin.toFixed(3)}</td><td>{r.executedClearance.toFixed(3)}</td><td>{r.executedConflict?"Yes":"No"}</td><td>{r.ade.toFixed(3)}</td></tr>)}</tbody></table></div><button type="button" className="pg-guide-button" onClick={exportDecisions}>Export decision comparison CSV</button></section>
     <p className={styles.note}>Sample interval: 0.25 s. ADE and FDE compare the baseline against the generated reference. Uncertainty is an assumed isotropic velocity standard deviation propagated linearly in time; changing it does not change the point forecast or its errors. Not a calibrated confidence region.</p>
   </div>;
 }

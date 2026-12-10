@@ -20,16 +20,26 @@ export function simulateGyro(filter:PoseFilter,trueTurn:number,dt:number){
 }
 /** SE(2) EKF motion prediction with independent encoder and gyro increments.
  * Encoder/gyro heading increments are fused by inverse-variance weighting. */
+export function poseMotion(pose:Pose,distance:number,turn:number){
+ const half=turn/2,scale=Math.abs(half)<1e-8?1:Math.sin(half)/half;
+ const dx=distance*scale*Math.cos(pose.a+half),dy=distance*scale*Math.sin(pose.a+half);
+ return {pose:{x:pose.x+dx,y:pose.y+dy,a:pose.a+turn},jacobian:[[1,0,-dy],[0,1,dx],[0,0,1]]};
+}
+/** Dimensionless quadratic consistency statistic; undefined for singular/invalid covariance.
+ * NIS uses innovation covariance; NEES uses state-error covariance in the same frame and units. */
+export function normalizedSquaredError(error:readonly number[],covariance:number[][]){
+ if(error.length!==3||!error.every(Number.isFinite)||covariance.length!==3||covariance.some(r=>r.length!==3||!r.every(Number.isFinite)))return;
+ const x=solveLinear(covariance,[...error]);if(!x)return;
+ const v=x.reduce((n,q,i)=>n+q*error[i],0);return Number.isFinite(v)&&v>=0?v:undefined;
+}
 export function predictPose(filter:PoseFilter,pose:Pose,distance:number,wheelTurn:number,gyroTurn:number,dt:number):Pose{
  const wheelVar=(.0004+.025*Math.abs(wheelTurn))**2,gyroVar=(.025*dt)**2+.0002**2;
  const turn=(wheelTurn*gyroVar+gyroTurn*wheelVar)/(wheelVar+gyroVar);
- const half=turn/2,scale=Math.abs(half)<1e-8?1:Math.sin(half)/half;
- const dx=distance*scale*Math.cos(pose.a+half),dy=distance*scale*Math.sin(pose.a+half);
- const f=[[1,0,-dy],[0,1,dx],[0,0,1]];
+ const motion=poseMotion(pose,distance,turn),f=motion.jacobian;
  // Process floor accounts for unmodeled wheel slip and correlation in the synthetic world.
  const translationVar=(.35+.02*Math.abs(distance))**2,angleVar=wheelVar*gyroVar/(wheelVar+gyroVar)+.0007**2;
  filter.covariance=add(multiply(multiply(f,filter.covariance),transpose(f)),diagonal(translationVar,translationVar,angleVar));
- return {x:pose.x+dx,y:pose.y+dy,a:pose.a+turn};
+ return motion.pose;
 }
 /** Scan matching supplies a pose observation, not ground truth. R increases
  * in poorly observed scenes. This is an illustrative covariance model. */
