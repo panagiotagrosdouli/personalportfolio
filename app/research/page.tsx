@@ -4,7 +4,7 @@ import Link from "next/link";
 import Image from "next/image";
 import { SiteNav } from "@/components/portfolio/SiteNav";
 import { Footer } from "@/components/portfolio/Footer";
-import { projectMap } from "@/data/projects";
+
 import { publicThesisSummary } from "@/data/publicThesisSummary";
 
 export const metadata: Metadata = { alternates:{canonical:canonical("research")},
@@ -12,7 +12,7 @@ export const metadata: Metadata = { alternates:{canonical:canonical("research")}
   description: "Vulnerable road-user trajectory prediction, research interests and future research directions.",
 };
 
-const thesis = projectMap["diploma-thesis"];
+const thesis = publicThesisSummary;
 const base=process.env.GITHUB_ACTIONS==="true"?"/personalportfolio":"";
 
 export default function ResearchPage() {

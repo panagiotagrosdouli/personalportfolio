@@ -1,3 +1,5 @@
+import {projectMap} from "../data/projects";
+import {publicThesisSummary} from "../data/publicThesisSummary";
 import {describe,it,expect} from "vitest";
 import {publicProfile,professionalTitle,emailHref,pdfPath} from "../data/publicProfile";
 import {publicRoutes} from "../data/publicRoutes";
@@ -12,6 +14,12 @@ describe("public portfolio source integrity",()=>{
   expect(flightNarrative[3].text).toContain(String(publicProfile.graduation));
   expect(emailHref).toBe("mailto:"+publicProfile.contact.email);
   expect(pdfPath.endsWith(".pdf")).toBe(true);
+ });
+ it("keeps public thesis facts aligned with the academic record",()=>{
+  const thesis=projectMap["diploma-thesis"];
+  expect(publicThesisSummary.title).toBe(thesis.title);
+  expect(publicThesisSummary.scientificQuestion).toBe(thesis.scientificQuestion);
+  expect(publicThesisSummary.technicalContribution).toBe(thesis.technicalContribution);
  });
  it("exposes exactly the approved routes through the public navigation index",()=>{
   const links=publicNavigation.map(item=>item.href);

@@ -1,3 +1,4 @@
+import { publicThesisSummary } from "@/data/publicThesisSummary";
 import { publicProfile, professionalTitle, pdfPath } from "@/data/publicProfile";
 import type { Metadata } from "next";
 import Image from "next/image";
@@ -7,7 +8,7 @@ import { Footer } from "@/components/portfolio/Footer";
 import { ExperienceController } from "@/components/portfolio/ExperienceController";
 import { canonical } from "@/lib/siteMetadata";
 import { WorldLaunch } from "@/components/portfolio/WorldLaunch";
-import { projectMap } from "@/data/projects";
+
 
 export const metadata: Metadata = {
   title: { absolute: professionalTitle },
@@ -15,7 +16,7 @@ export const metadata: Metadata = {
   description: "Electrical and Computer Engineer, Integrated MEng 2026. Research and engineering in robotics, machine learning and computer vision.",
 };
 const base = process.env.GITHUB_ACTIONS === "true" ? "/personalportfolio" : "";
-const thesis = projectMap["diploma-thesis"];
+const thesis = publicThesisSummary;
 
 export default function Home() {
   return (
