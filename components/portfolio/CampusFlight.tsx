@@ -2,8 +2,9 @@
 
 import { useEffect, useRef, useState } from "react";
 import { drawMissionMinimap, copySensorImage, humanoidMapCommand } from "@/lib/cooperativeMission";
+import {createLinearDepthMaterial,renderLinearDepth,drawDepthImage,detectVisitorMarker} from "@/lib/simulatedDepth";
 import {drawAerialRangeRaster} from "@/lib/aerialRangeDisplay";
-import {mountHumanoidCamera,observeVirtualVisitor,VirtualVisitorTracker,HUMANOID_SENSOR_EVENT,type HumanoidSensorFrame} from "@/lib/humanoidPerception";
+import {mountHumanoidCamera,VirtualVisitorTracker,HUMANOID_SENSOR_EVENT,type HumanoidSensorFrame} from "@/lib/humanoidPerception";
 import type { HumanoidHandoff } from "@/lib/humanoidHandoff";
 import missionStyles from "./MissionSensorPanel.module.css";
 import { flightNarrative, flightNarrativeIndex, missionExplanation } from "@/data/flightNarrative";
@@ -75,7 +76,7 @@ export function CampusFlight({
 }) {
   const host = useRef<HTMLDivElement>(null);
   const missionMap=useRef<HTMLCanvasElement>(null),sensorCamera=useRef<HTMLCanvasElement>(null),sensorState=useRef<HTMLSpanElement>(null);
-  const forwardSensor=useRef<HTMLCanvasElement>(null),forwardState=useRef<HTMLSpanElement>(null);
+  const forwardSensor=useRef<HTMLCanvasElement>(null),forwardState=useRef<HTMLSpanElement>(null),aerialDepth=useRef<HTMLCanvasElement>(null);
   const rangeCanvas=useRef<HTMLCanvasElement>(null),rangeState=useRef<HTMLSpanElement>(null),navigationState=useRef<HTMLSpanElement>(null);
   const finish = useRef(onComplete);
   const unavailableCallback=useRef(onUnavailable);
@@ -1455,6 +1456,18 @@ export function CampusFlight({
     flowCamera.up.set(0,0,-1);
     const flowTarget=new THREE.WebGLRenderTarget(flowWidth,flowHeight,{depthBuffer:true});
     const flowPixels=new Uint8Array(flowWidth*flowHeight*4);
+    const depthMaterial=createLinearDepthMaterial(),depthPacked=new Uint8Array(flowPixels.length),depthPixels=new Float32Array(flowWidth*flowHeight);
+    let lastDepthFrame=-Infinity,depthFailed=false;
+    // A sensor-visible synthetic avatar with a high-contrast chest fiducial.
+    // The target position belongs to the scene simulator, never the RGB-D detector.
+    const visitorAvatar=new THREE.Group();visitorAvatar.visible=false;visitorAvatar.name="Synthetic visitor RGB-D target";
+    const visitorClothing=new THREE.MeshStandardMaterial({color:0x344c61,roughness:.9});
+    const visitorSkin=new THREE.MeshStandardMaterial({color:0xb39176,roughness:.85});
+    const visitorMarker=new THREE.MeshBasicMaterial({color:0xff00ff,toneMapped:false});
+    const torso=new THREE.Mesh(new THREE.CapsuleGeometry(.22,.39,4,8),visitorClothing);torso.position.y=1.25;visitorAvatar.add(torso);
+    const headMesh=new THREE.Mesh(new THREE.SphereGeometry(.12,12,8),visitorSkin);headMesh.position.y=1.72;visitorAvatar.add(headMesh);
+    for(const side of [-1,1]){const leg=new THREE.Mesh(new THREE.CapsuleGeometry(.085,.61,4,8),visitorClothing);leg.position.set(side*.105,.43,0);visitorAvatar.add(leg);const arm=new THREE.Mesh(new THREE.CapsuleGeometry(.065,.42,4,8),visitorClothing);arm.position.set(side*.28,1.18,0);visitorAvatar.add(arm);}
+    const marker=new THREE.Mesh(new THREE.BoxGeometry(.23,.23,.035),visitorMarker);marker.position.set(0,1.42,.235);visitorAvatar.add(marker);scene.add(visitorAvatar);
     // Reuse the optical target after flight; no second WebGL context.
     const headCamera=new THREE.PerspectiveCamera(65,flowWidth/flowHeight,.04,30);
     const headRaycaster=new THREE.Raycaster();headRaycaster.far=8;
@@ -2082,6 +2095,13 @@ export function CampusFlight({
             }
           }
           previousFlow=reducedResolution?undefined:current;
+          if(!depthFailed&&lastFlowTime-lastDepthFrame>=(reducedResolution?4:2)){
+            lastDepthFrame=lastFlowTime;
+            try{
+              renderLinearDepth(renderer,scene,flowCamera,flowTarget,depthMaterial,depthPacked,depthPixels);
+              const ctx=aerialDepth.current?.getContext("2d");if(ctx)drawDepthImage(ctx,depthPixels,flowWidth,flowHeight,80);
+            }catch{depthFailed=true;}
+          }
           // Independent body-fixed front optics, sharing the bounded render target.
           // It never feeds the downward optical-flow estimator.
           if(!forwardFailed&&lastFlowTime-lastForwardFrame>=(reducedResolution?3:1)){
@@ -2502,12 +2522,8 @@ export function CampusFlight({
           lastHeadFrame=now;mountHumanoidCamera(head,headCamera);scene.updateMatrixWorld(true);
           const visibleSurfaces=surfaces.filter(surface=>{for(let node:THREE.Object3D|null=surface;node;node=node.parent)if(!node.visible)return false;return true;});
           const proxy=camera.position.clone().add(new THREE.Vector3(visitorOffsetRef.current*.9,0,0).applyQuaternion(camera.quaternion));
-          const observation=observeVirtualVisitor(headCamera,proxy,(origin,direction,range)=>{
-            headRaycaster.set(origin,direction);headHits.length=0;headRaycaster.intersectObjects(visibleSurfaces,false,headHits);
-            return Boolean(headHits[0]&&headHits[0].distance<range-.08);
-          });
-          visitorTracker.update(androidPortraitClock,observation);
-          element.dataset.humanoidVisitorTracking=visitorTracker.status;
+          visitorAvatar.position.set(proxy.x,0,proxy.z);
+          visitorAvatar.rotation.y=Math.atan2(headCamera.position.x-proxy.x,headCamera.position.z-proxy.z);
           headRanges.fill(NaN);
           for(let k=0;k<headRanges.length;k++){
             headDirection.set((Math.floor(k/3)/7-.5)*1.1,(k%3-1)*.32,-1).normalize().applyQuaternion(headCamera.quaternion);
@@ -2517,13 +2533,19 @@ export function CampusFlight({
           const target=renderer.getRenderTarget(),viewport=renderer.getViewport(new THREE.Vector4()),scissor=renderer.getScissor(new THREE.Vector4()),scissorTest=renderer.getScissorTest(),autoClear=renderer.autoClear,shadow=renderer.shadowMap.needsUpdate;
           const visible=humanoid.root.visible;
           try{
-            humanoid.root.visible=false;renderer.shadowMap.needsUpdate=false;renderer.setRenderTarget(flowTarget);renderer.setScissorTest(false);renderer.autoClear=true;
+            humanoid.root.visible=false;visitorAvatar.visible=true;renderer.shadowMap.needsUpdate=false;renderer.setRenderTarget(flowTarget);renderer.setScissorTest(false);renderer.autoClear=true;
             renderer.render(scene,headCamera);renderer.readRenderTargetPixels(flowTarget,0,0,flowWidth,flowHeight,flowPixels);
-            const detail:HumanoidSensorFrame={rgba:flowPixels,width:flowWidth,height:flowHeight,ranges:headRanges,channels:3,maxRange:headRaycaster.far,behavior:element.dataset.humanoidBehavior??"unavailable",visitor:`Simulation-assisted virtual visitor · ${visitorTracker.status}${visitorTracker.range===undefined?"":` · ${visitorTracker.range.toFixed(2)} m observed range`}`};
+            let depth:Float32Array|undefined;
+            try{depth=renderLinearDepth(renderer,scene,headCamera,flowTarget,depthMaterial,depthPacked,depthPixels);}catch{/* RGB remains available */}
+            const observation=depth?detectVisitorMarker(flowPixels,depth,flowWidth,flowHeight,headCamera):undefined;
+            visitorTracker.update(androidPortraitClock,observation);
+            element.dataset.humanoidVisitorTracking=visitorTracker.status;
+            element.dataset.humanoidMarkerPixels=String(observation?.pixels??0);
+            const detail:HumanoidSensorFrame={rgba:flowPixels,width:flowWidth,height:flowHeight,ranges:headRanges,channels:3,maxRange:headRaycaster.far,depth,behavior:element.dataset.humanoidBehavior??"unavailable",visitor:`RGB-D synthetic marker · ${visitorTracker.status}${visitorTracker.range===undefined?"":` · ${visitorTracker.range.toFixed(2)} m observed range`}`};
             window.dispatchEvent(new CustomEvent(HUMANOID_SENSOR_EVENT,{detail}));
             element.dataset.humanoidSensorFrame="available";
           }catch{headSensorFailed=true;element.dataset.humanoidSensorFrame="unavailable";}
-          finally{humanoid.root.visible=visible;renderer.setRenderTarget(target);renderer.setViewport(viewport);renderer.setScissor(scissor);renderer.setScissorTest(scissorTest);renderer.autoClear=autoClear;renderer.shadowMap.needsUpdate=shadow;}
+          finally{visitorAvatar.visible=false;humanoid.root.visible=visible;renderer.setRenderTarget(target);renderer.setViewport(viewport);renderer.setScissor(scissor);renderer.setScissorTest(scissorTest);renderer.autoClear=autoClear;renderer.shadowMap.needsUpdate=shadow;}
         }
       }
       // Expensive postprocessing is opt-in and disabled on constrained GPUs.
@@ -2645,7 +2667,7 @@ export function CampusFlight({
         mat.dispose();
       });
       environmentTexture?.dispose();
-      flowTarget.dispose();
+      flowTarget.dispose();depthMaterial.dispose();
       cinematicRenderer?.dispose();
       renderer.dispose();
       // This renderer owns its canvas. Release its GPU context immediately
@@ -2663,7 +2685,7 @@ export function CampusFlight({
       aria-hidden={intro ? "false" : "true"}
     >
       <div className="pg-campus-render" ref={host} />
-      {intro&&<aside className={missionStyles.sensorPanel} aria-label="Live simulated aerial sensors"><figure><canvas ref={missionMap} width={220} height={180} aria-label="Planned campus route, estimated drone position and reconstructed range observations"/><figcaption><strong>LIVE SURVEY MAP</strong>Dashed: planned · teal: estimated · dotted amber: truth · points: returns</figcaption></figure><figure><div className={missionStyles.dualCamera}><div><canvas ref={sensorCamera} className={missionStyles.camera} width={128} height={96} data-sensor-frame="unavailable" aria-label="Simulated downward-facing camera"/><div className={missionStyles.cameraCaption}><strong>ROBOT VISION</strong><span ref={sensorState}>Camera awaiting altitude</span></div></div><div><canvas ref={forwardSensor} className={missionStyles.camera} width={128} height={96} data-sensor-frame="unavailable" aria-label="Simulated body-fixed forward camera"/><div className={missionStyles.cameraCaption}><strong>FORWARD RGB</strong><span ref={forwardState}>Awaiting altitude</span></div></div></div><canvas ref={rangeCanvas} width={128} height={24} className={missionStyles.range} aria-label="Measured LiDAR ranges in four interleaved acquisition channels"/><figcaption><strong>LiDAR RANGE · NEAR BRIGHT / MISS DARK</strong><span ref={rangeState}>Awaiting scan</span></figcaption><figcaption><span ref={navigationState}>Awaiting navigation estimate</span></figcaption></figure></aside>}
+      {intro&&<aside className={missionStyles.sensorPanel} aria-label="Live simulated aerial sensors"><figure><canvas ref={missionMap} width={220} height={180} aria-label="Planned campus route, estimated drone position and reconstructed range observations"/><figcaption><strong>LIVE SURVEY MAP</strong>Dashed: planned · teal: estimated · dotted amber: truth · points: returns</figcaption></figure><figure><div className={missionStyles.dualCamera}><div><canvas ref={sensorCamera} className={missionStyles.camera} width={128} height={96} data-sensor-frame="unavailable" aria-label="Simulated downward-facing camera"/><div className={missionStyles.cameraCaption}><strong>ROBOT VISION</strong><span ref={sensorState}>Camera awaiting altitude</span></div></div><div><canvas ref={forwardSensor} className={missionStyles.camera} width={128} height={96} data-sensor-frame="unavailable" aria-label="Simulated body-fixed forward camera"/><div className={missionStyles.cameraCaption}><strong>FORWARD RGB</strong><span ref={forwardState}>Awaiting altitude</span></div></div></div><canvas ref={aerialDepth} width={128} height={96} style={{maxHeight:48,objectFit:"contain"}} aria-label="Downward dense simulated axial depth"/><figcaption><strong>AXIAL DEPTH · 128 × 96</strong></figcaption><canvas ref={rangeCanvas} width={128} height={24} className={missionStyles.range} aria-label="Measured LiDAR ranges in four interleaved acquisition channels"/><figcaption><strong>LiDAR RANGE · NEAR BRIGHT / MISS DARK</strong><span ref={rangeState}>Awaiting scan</span></figcaption><figcaption><span ref={navigationState}>Awaiting navigation estimate</span></figcaption></figure></aside>}
       <div className="pg-campus-caption">
         <span ref={storyMarker}>{flightNarrative[0].label}</span>
         <strong ref={storyTitle}>{flightNarrative[0].title}</strong>
