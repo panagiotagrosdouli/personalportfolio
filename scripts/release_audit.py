@@ -146,6 +146,8 @@ def main() -> int:
                                 failures.append(f"{engine} {route} {width}: heading, language or overflow issue: {data}")
                             if not data["description"] or not data["canonical"] or not data["og"]:
                                 failures.append(f"{engine} {route} {width}: missing SEO metadata")
+                            elif data["canonical"] != BASE + route:
+                                failures.append(f"{engine} {route} {width}: unexpected canonical {data['canonical']}")
                             if route == "/" and data["og"]:
                                 path=urlparse(data["og"]).path
                                 if path.startswith("/personalportfolio/"):
@@ -204,7 +206,22 @@ def main() -> int:
                             if result.get("score") == 0:
                                 failures.append(f"Lighthouse {surface}/{preset}: failed essential audit {key}")
                         lcp_items=report["audits"].get("largest-contentful-paint-element",{}).get("details",{}).get("items",[])
-                        lighthouse.append({"surface":surface,"preset":preset,"scores":scores,"lab_metrics":metrics,"lcp_element":lcp_items})
+                        # Report actual failing accessibility audits rather than relying on an aggregate score.
+                        accessibility_issues=[]
+                        for ref in report["categories"].get("accessibility",{}).get("auditRefs",[]):
+                            audit=report["audits"].get(ref["id"],{})
+                            score=audit.get("score")
+                            if score is not None and score<1 and ref.get("weight",0)>0:
+                                nodes=[{"selector":item.get("node",{}).get("selector"),"summary":item.get("node",{}).get("failureSummary")} for item in audit.get("details",{}).get("items",[]) if item.get("node")]
+                                accessibility_issues.append({"id":ref["id"],"score":score,"title":audit.get("title"),"nodes":nodes[:10]})
+                        # Non-blocking engineering targets; retain all deficits in the report.
+                        targets={"performance":.9,"accessibility":.95,"seo":.95,"largest-contentful-paint":2500,"cumulative-layout-shift":.1,"total-blocking-time":200}
+                        gaps=[]
+                        for key,limit in targets.items():
+                            value=scores.get(key) if key in scores else metrics.get(key)
+                            if value is None or (value<limit if key in scores else value>limit):
+                                gaps.append({"metric":key,"value":value,"target":limit})
+                        lighthouse.append({"surface":surface,"preset":preset,"scores":scores,"lab_metrics":metrics,"lcp_element":lcp_items,"accessibility_issues":accessibility_issues,"engineering_target_gaps":gaps})
                     except Exception as exc:
                         failures.append(f"Lighthouse {surface}/{preset}: {exc}")
         # A contact URL can be correct even if an external platform blocks
