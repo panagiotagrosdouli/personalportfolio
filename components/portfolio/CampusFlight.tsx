@@ -13,7 +13,7 @@ import Image from "next/image";
 import MappedEceView from "./MappedEceView";
 import { campusFrameDistance, findClearCameraAltitude } from "@/lib/campusFraming";
 import * as THREE from "three";
-import {renderPixelRatio} from "@/lib/renderBudget";
+import {sharpCampusPixelRatio} from "@/lib/renderBudget";
 import { ECE_ELEVATION, facadeOutwardNormal, matchConnectorAnchors } from "@/lib/campusArchitecture";
 import { createSurfaceMaps, applySurfaceMaps } from "@/lib/campusMaterials";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
@@ -150,16 +150,18 @@ export function CampusFlight({
     const compactPreview=acceleratedPreview&&window.innerWidth<700;
     let renderer: THREE.WebGLRenderer;
     try {
-      renderer = new THREE.WebGLRenderer({ antialias: !acceleratedPreview, alpha: false, powerPreference: compactPreview?"low-power":"high-performance" });
+      renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false, powerPreference: compactPreview?"low-power":"high-performance" });
     } catch {
       let frame=0;
       const tick=()=>{element.dataset.graphicsStatus="unavailable";unavailableCallback.current?.();if(introMode.current)finish.current();};
       frame=requestAnimationFrame(tick);
       return ()=>cancelAnimationFrame(frame);
     }
-    let rasterCeiling=acceleratedPreview?(compactPreview?.85:1):window.innerWidth<700?1:1.35;
-    const rasterBudget=acceleratedPreview?(compactPreview?250_000:700_000):2_400_000;
-    renderer.setPixelRatio(renderPixelRatio(element.clientWidth,element.clientHeight,window.devicePixelRatio,rasterCeiling,rasterBudget));
+    let rasterCeiling=acceleratedPreview?1.5:2;
+    const rasterBudget=acceleratedPreview?2_400_000:4_000_000;
+    renderer.setPixelRatio(sharpCampusPixelRatio(element.clientWidth,element.clientHeight,window.devicePixelRatio,rasterCeiling,rasterBudget));
+    element.dataset.rasterRatio=renderer.getPixelRatio().toFixed(3);
+    element.dataset.campusClarity="sharp-no-fog-no-defocus";
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.setClearColor(0xb9cbd4);
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -208,7 +210,7 @@ export function CampusFlight({
     scene.environment=environmentTexture;scene.environmentIntensity=.65;
     element.dataset.environmentReady="true";
     element.dataset.environmentSource="procedural-outdoor-sky";
-    scene.fog = new THREE.Fog(0xb9cbd4, 75, 170);
+    scene.fog = null;
     const camera = new THREE.PerspectiveCamera(60, 1, 0.1, 180);
     camera.position.set(0, 3.8, 11);
     camera.lookAt(0, 1.3, 0);
@@ -663,7 +665,7 @@ export function CampusFlight({
     let regionalTerrainReady=false;
     const applyRegionalVisibility=()=>{
       camera.far=Math.max(camera.far,2600);camera.updateProjectionMatrix();
-      scene.fog=new THREE.Fog(0xb9cbd4,500,2300);
+      scene.fog=null;
     };
     element.dataset.terrainGeometry="loading";
     void fetch(basePath+"/media/duth-ece-terrain.json",{signal:footprintAbort.signal})
@@ -1051,7 +1053,7 @@ export function CampusFlight({
         const jointsGeo=new THREE.BufferGeometry();jointsGeo.setAttribute("position",new THREE.Float32BufferAttribute(joints,3));
         scene.add(new THREE.LineSegments(jointsGeo,new THREE.LineBasicMaterial({color:0x8c8a83,transparent:true,opacity:.48})));
         camera.far=Math.max(180,groundExtent*2);camera.updateProjectionMatrix();
-        scene.fog=new THREE.Fog(0xb9cbd4,Math.max(75,groundExtent*.65),Math.max(170,groundExtent*1.6));
+        scene.fog=null;
         if(regionalTerrainReady)applyRegionalVisibility();
 
         const mappedBounds=new THREE.Box3().setFromObject(buildingGroup).union(new THREE.Box3().setFromObject(facadeGroup));
@@ -1550,7 +1552,7 @@ export function CampusFlight({
       const width = element.clientWidth;
       const height = element.clientHeight;
       if (!width || !height) return;
-      const ratio=renderPixelRatio(width,height,window.devicePixelRatio,rasterCeiling,rasterBudget);
+      const ratio=sharpCampusPixelRatio(width,height,window.devicePixelRatio,rasterCeiling,rasterBudget);
       if(Math.abs(renderer.getPixelRatio()-ratio)>.001)renderer.setPixelRatio(ratio);
       renderer.setSize(width, height, false);
       element.dataset.rasterRatio=ratio.toFixed(3);
@@ -1727,7 +1729,7 @@ export function CampusFlight({
       const cameraDt=Math.min(.20,frameMs/1000);
       if (frameMs > 50) slowFrames += 1; else slowFrames = Math.max(0, slowFrames - 1);
       if (!reducedResolution && slowFrames >= 3) {
-        reducedResolution = true; rasterCeiling=Math.min(rasterCeiling,.85); resize();
+        reducedResolution = true; rasterCeiling=Math.min(rasterCeiling,1.5); resize();
         // Software rendering or a constrained GPU: prioritize interaction over dynamic shadows.
         // Keep the cached shadow map on constrained GPUs; update it less often below.
         renderer.shadowMap.needsUpdate=true;
@@ -1735,7 +1737,7 @@ export function CampusFlight({
       }
       if(reducedResolution&&!essentialResolution&&slowFrames>=6&&frameMs>180){
         essentialResolution=true;renderer.shadowMap.enabled=false;
-        rasterCeiling=Math.min(rasterCeiling,.5);resize();
+        rasterCeiling=Math.min(rasterCeiling,1.5);resize();
         element.dataset.renderQuality="adaptive-essential";
       }
       frameHistory[frameHistoryIndex]=frameMs;frameHistoryIndex=(frameHistoryIndex+1)%frameHistory.length;frameHistoryCount=Math.min(frameHistoryCount+1,frameHistory.length);
@@ -2716,8 +2718,8 @@ export function CampusFlight({
       if(cinematicRenderer&&(!effectsAllowed||cinematicFailed)){cinematicRenderer.dispose();cinematicRenderer=undefined;}
       if(cinematicRenderer){
         try{
-          cinematicRenderer.render(dt,portraitActive,Math.max(.2,camera.position.distanceTo(cinematicTarget)),mappingOverlay);
-          element.dataset.cinematicEffects=mappingOverlay?"mapping-safe":portraitActive?"ssao + depth of field":"ssao";
+          cinematicRenderer.render(dt,mappingOverlay);
+          element.dataset.cinematicEffects=mappingOverlay?"mapping-safe":"ssao";
         }catch{
           cinematicFailed=true;cinematicRenderer.dispose();cinematicRenderer=undefined;
           renderer.setRenderTarget(null);renderer.render(scene,camera);element.dataset.cinematicEffects="fallback";

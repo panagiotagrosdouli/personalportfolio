@@ -339,7 +339,7 @@ html[data-profile-handoff="true"] .pg-narrative-hero{opacity:0;transform:transla
 .clean-portfolio .pg-intro-bottom>div{display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end}
 .clean-portfolio .pg-intro-bottom button:focus-visible,.clean-portfolio .pg-drive-controls button:focus-visible,.clean-portfolio .pg-flight-skip:focus-visible{outline:2px solid #c4ad87;outline-offset:3px}
 .clean-portfolio .pg-intro-bottom button{font:11px/1.4 var(--font-inter),Arial,sans-serif;letter-spacing:0}
-@media(max-width:600px){.clean-portfolio .pg-intro-bottom{align-items:flex-start;flex-direction:column}.clean-portfolio .pg-intro-bottom>div{width:100%;justify-content:space-between}.clean-portfolio .pg-intro-overlay{backdrop-filter:blur(1px)}}
+@media(max-width:600px){.clean-portfolio .pg-intro-bottom{align-items:flex-start;flex-direction:column}.clean-portfolio .pg-intro-bottom>div{width:100%;justify-content:space-between}.clean-portfolio .pg-intro-overlay{backdrop-filter:none}}
 
 /* Preserve the physical robot view around the optional SLAM map. */
 .clean-portfolio .pg-intro-overlay{background:transparent!important;backdrop-filter:none}
@@ -978,3 +978,7 @@ body:has(.pg-intro-overlay) .pg-skip-link{visibility:hidden}
 .pg-signature-home .pg-narrative-hero>.pg-hero-media{grid-area:portrait}
 .pg-signature-home .pg-narrative-hero>.pg-experience-choice{grid-area:modes;margin-top:0;padding-top:0}
 @media(max-width:760px){.clean-portfolio.pg-signature-home .pg-narrative-hero{grid-template-areas:"copy" "portrait" "modes";row-gap:16px}}
+
+/* Simulation imagery must remain in focus at every viewport. UI panels use solid translucent fills, not backdrop blur. */
+.pg-campus-render,.pg-campus-render canvas{filter:none;backdrop-filter:none;image-rendering:auto}
+.clean-portfolio .pg-intro-overlay,.clean-portfolio .pg-intro-reveal,.clean-portfolio .pg-live-map,.pg-flight-console{backdrop-filter:none}
