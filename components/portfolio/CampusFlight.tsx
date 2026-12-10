@@ -1810,6 +1810,7 @@ export function CampusFlight({
         if (!start && photoFinished && modelReady && (element.dataset.campusGeometry!=="loading" || now-ambientStart>20000) && (element.dataset.environmentReady !== "loading" || now - ambientStart > 4000) && (element.dataset.terrainGeometry!=="loading"||now-ambientStart>20000)) {
           if(element.dataset.campusGeometry==="loading"){element.dataset.campusGeometry="illustrative-fallback";element.dataset.campusGeometryError="Footprint request timed out before takeoff";}
           if(element.dataset.terrainGeometry==="loading")element.dataset.terrainGeometry="unavailable";
+          if(cooperativeRef.current&&!aerialExploration){element.dataset.aerialExplorationState="hold";element.dataset.aerialExplorationReason="unregistered-launch";pilotRef.current=true;setPilot(true);setRecoveryNotice("No registered launch area. Automatic exploration is not authorized.");}
           surveyLength=surveyLapLength(surveyRoute);surveyCruise=cooperativeRef.current?2:Math.min(SURVEY_GENTLE_CRUISE,timedSurveyCruise(surveyLength));
           element.dataset.surveyLengthM=surveyLength.toFixed(2);element.dataset.surveyTargetSeconds=String(Math.max(SURVEY_TARGET_SECONDS,Math.ceil(surveyLength/(surveyCruise*.8)+14)));
           element.dataset.surveyCruiseMps=surveyCruise.toFixed(2);
@@ -1875,10 +1876,11 @@ export function CampusFlight({
                 const axis=(v:number)=>Math.max(-.4,Math.min(.4,v));
                 holdControl={velocityTarget:p&&h?{x:axis(h.x-p.x),y:axis(h.y-p.y),z:axis(h.z-p.z)}:{x:0,y:0,z:0},accelerationFeedforward:{x:0,y:0,z:0},yawTarget:guidance.yawReference??flightBody.yaw};
                 element.dataset.aerialExplorationState="hold";element.dataset.aerialExplorationReason=reason;
-                if(flightBody.simulationTime-explorationHoldSince>=6){
+                if(flightBody.simulationTime-(explorationHoldSince??flightBody.simulationTime)>=6){
                   pilotRef.current=true;setPilot(true);setRecoveryNotice("Exploration hold: "+reason+". No automatic route authorized. Fly manually or exit.");
                 }
               };
+              if(cooperativeRef.current&&!landingCommitted&&(!aerialExploration||!aerialEstimate)){holdExploration("unregistered-or-unlocalized");}
               if(cooperativeRef.current&&!landingCommitted&&aerialExploration&&aerialEstimate){
                 const time=flightBody.simulationTime,uncertaintyM=2*Math.sqrt(Math.max(aerialEstimate.covariance[0][0],aerialEstimate.covariance[2][0]));
                 if(guidance.index===surveyRoute.length-1){
@@ -2284,7 +2286,6 @@ export function CampusFlight({
               const ctx=aerialDepth.current?.getContext("2d");if(ctx)drawDepthImage(ctx,depthPixels,flowWidth,flowHeight,80);
               const observed=reconstructDownwardDepth(depthPixels,flowWidth,flowHeight,flowCamera.fov,pose,p=>{
                 aerialExploration?.observe(p,capturedAt);
-                aerialExploration?.observe(p,lastFlowTime);
                 const slot=insertVoxelReturn(voxelMap,p.x,p.y,p.z);if(slot<0)return;
                 pointColor.setHSL(.55-.43*THREE.MathUtils.clamp(pointPositions[slot*3+1]/18,0,1),.65,.59);pointColors.set([pointColor.r,pointColor.g,pointColor.b],slot*3);
                 if(campusEvidence.localRegistration&&accumulateRegisteredGroundReturn(retainedLocalPrior,p.x,p.y,p.z,campusEvidence.localRegistration)){retainedLocalCells++;campusEvidence.depthPriorCells=(campusEvidence.depthPriorCells??0)+1;}
@@ -2345,6 +2346,7 @@ export function CampusFlight({
               if(current){current.depth=depthPixels.slice();current.depthAnchor=regularDepth&&!pairedDepth;}
               const ctx=aerialDepth.current?.getContext("2d");if(ctx)drawDepthImage(ctx,depthPixels,flowWidth,flowHeight,80);
               const observed=reconstructDownwardDepth(depthPixels,flowWidth,flowHeight,flowCamera.fov,aerialEstimate.position,p=>{
+                aerialExploration?.observe(p,lastFlowTime);
                 const slot=insertVoxelReturn(voxelMap,p.x,p.y,p.z);if(slot<0)return;
                 pointColor.setHSL(.55-.43*THREE.MathUtils.clamp(pointPositions[slot*3+1]/18,0,1),.65,.59);pointColors.set([pointColor.r,pointColor.g,pointColor.b],slot*3);
                 if(campusEvidence.localRegistration&&accumulateRegisteredGroundReturn(retainedLocalPrior,p.x,p.y,p.z,campusEvidence.localRegistration)){retainedLocalCells++;campusEvidence.depthPriorCells=(campusEvidence.depthPriorCells??0)+1;}
