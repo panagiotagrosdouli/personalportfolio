@@ -59,7 +59,7 @@ export default function Home() {
           <div><dt>Industry</dt><dd>{publicProfile.internship.organization} <small>Computer vision · {publicProfile.internship.year}</small></dd></div>
         </dl>
         <section className="pg-engineering-story" aria-labelledby="engineering-story-title">
-          <div className="pg-engineering-story-heading"><p className="clean-label">RESEARCH DIRECTION</p><h2 id="engineering-story-title">From perception to autonomous intelligence</h2><p>What interests me is the connection between what a robot observes, what it can infer, and what it should do next.</p></div>
+          <div className="pg-engineering-story-heading"><p className="clean-label">RESEARCH DIRECTION</p><h2 id="engineering-story-title">From perception to autonomous intelligence</h2><p>What interests me is the connection between what a robot observes, what it can infer, and what it should do next.</p><Link prefetch={false} href="/research#directions-heading" className="clean-link">Explore my research questions ↗</Link></div>
           <ol className="pg-engineering-sequence" aria-label="Engineering concept and research direction">
             <li><span>01 · SIMULATED</span><strong>Aerial perception</strong><p>Range observations and a tentative local map prior.</p></li>
             <li><span>02 · SIMULATED</span><strong>Localization &amp; mapping</strong><p>Ground LiDAR, odometry and pose estimation refine local occupancy.</p></li>
