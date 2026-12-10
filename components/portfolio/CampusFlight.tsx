@@ -1798,7 +1798,7 @@ export function CampusFlight({
           if(liveProgress.current)liveProgress.current.style.width=(100*progress).toFixed(1)+"%";
         }
         if(!pilotRef.current){
-          if(previouslyManual){surveyVelocity.copy(pilotVelocity);resetSurveyLeg(guidance,surveyIndex);previouslyManual=false;}
+          if(previouslyManual){surveyVelocity.copy(pilotVelocity);resetSurveyLeg(guidance,surveyIndex);guidance.yawReference=flightBody.yaw;previouslyManual=false;}
           if(start && motionAllowed && !referenceDialog.current?.open && flightElapsed > 400 && surveyIndex < surveyRoute.length){
             // Subdivide long render frames so steering and swept collision checks
             // use bounded integration steps, even on a constrained renderer.
@@ -1853,9 +1853,9 @@ export function CampusFlight({
             }
           }
           const descending=mappedReady&&surveyIndex===surveyRoute.length-1;
-          if(mappedReady&&surveyIndex>=surveyRoute.length&&!landed&&cooperativeRef.current){
-             const selected=selectedLanding;
-             landingContactVerified=!!selected&&campusEvidence.landing?.status==="candidate"&&touchdownEligible(flightBody.position,flightBody.velocity,totalTilt(flightBody.roll,flightBody.pitch),flightBody.groundNormalForce,selected);
+          if(mappedReady&&surveyIndex>=surveyRoute.length&&!landed){
+             const selected=cooperativeRef.current?selectedLanding:surveyRoute[surveyRoute.length-1];
+             landingContactVerified=!!selected&&(!cooperativeRef.current||campusEvidence.landing?.status==="candidate")&&touchdownEligible(flightBody.position,flightBody.velocity,totalTilt(flightBody.roll,flightBody.pitch),flightBody.groundNormalForce,selected);
              if(!landingContactVerified){resetSurveyLeg(guidance,surveyRoute.length-1);surveyIndex=guidance.index;campusEvidence.landingExecuted=false;}
            }
            if(mappedReady&&surveyIndex>=surveyRoute.length&&!landed){
@@ -1872,7 +1872,7 @@ export function CampusFlight({
             element.dataset.flightProgress="1.000";
             element.dataset.touchdownPosition=drone.position.toArray().map(v=>v.toFixed(3)).join(",");
           }
-          element.dataset.missionPhase=landed?"landed":descending?"landing":"aerial-survey";
+          element.dataset.missionPhase=landed?"landed":!mappedReady&&surveyIndex>=surveyRoute.length?"survey-ended-airborne":descending?"landing":"aerial-survey";
           element.dataset.surveyWaypoint=String(surveyIndex-1);
           element.dataset.surveyBlocked=String(surveyBlocked);
         }else if(photoFinished&&modelReady&&!referenceDialog.current?.open){
@@ -1945,7 +1945,7 @@ export function CampusFlight({
           element.dataset.touchdownHoldSeconds=touchdownHold.toFixed(3);
           element.dataset.landingHandoffReady=String(settledLanding);
         }
-        const missionPhase=landed?(settledLanding?"Survey complete · Ground mission ready":"Touchdown · Motors slowing"):element.dataset.missionPhase==="landing"?"Returning to land":progress<.08?"Takeoff · Aerial sensing":"Aerial survey · Collecting observations";
+        const missionPhase=landed?(settledLanding?"Survey complete · Ground mission ready":"Touchdown · Motors slowing"):element.dataset.missionPhase==="survey-ended-airborne"?"Illustrative survey ended · No touchdown":element.dataset.missionPhase==="landing"?"Returning to land":progress<.08?"Takeoff · Aerial sensing":"Aerial survey · Collecting observations";
         if(liveMissionPhase.current&&liveMissionPhase.current.textContent!==missionPhase)liveMissionPhase.current.textContent=missionPhase;
         if (progress >= 0.48 && modelReady) element.dataset.perceptionPosition = drone.position.toArray().map(value => value.toFixed(2)).join(",");
 
