@@ -75,10 +75,14 @@ jobs:
           python -m pip install --no-input playwright==1.56.0
           python -m playwright install --with-deps chromium firefox webkit
       - name: Production audit and generate downloadable CV
+        id: production_audit
         env:
           TESTED_COMMIT: ${{ github.event.pull_request.head.sha || github.sha }}
         run: python -u scripts/release_audit.py
       - name: Audit routes and capture real browser screenshots
+        # Collect mission evidence even when Lighthouse or another release audit fails.
+        # The failed production step still fails the job and blocks Pages deployment.
+        if: ${{ !cancelled() && steps.production_audit.outcome != 'skipped' && steps.production_audit.outcome != '' }}
         env:
           TESTED_COMMIT: ${{ github.event.pull_request.head.sha || github.sha }}
         run: python -u scripts/browser_audit.py

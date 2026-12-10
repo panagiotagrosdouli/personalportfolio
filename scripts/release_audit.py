@@ -39,7 +39,7 @@ def main() -> int:
             if (OUT / "projects" / slug).exists():
                 failures.append(f"Excluded project still exported: {slug}")
         with sync_playwright() as pw:
-            chromium = pw.chromium.launch(headless=True, args=["--no-sandbox", "--disable-dev-shm-usage"])
+            chromium = pw.chromium.launch(headless=True, executable_path=os.environ.get("CHROMIUM_EXECUTABLE_PATH"), args=["--no-sandbox", "--disable-dev-shm-usage"])
             cv = chromium.new_page(viewport={"width": 794, "height": 1123}, color_scheme="light", reduced_motion="reduce")
             cv.goto(origin + "/cv/", wait_until="networkidle", timeout=30000)
             cv.emulate_media(media="print", color_scheme="light", reduced_motion="reduce")
@@ -62,7 +62,8 @@ def main() -> int:
             # Firefox and WebKit supplement the existing Chromium five-viewport matrix.
             # WebKit is an engine check, not a claim of testing physical iOS Safari.
             for engine in ("chromium", "firefox", "webkit"):
-                browser = getattr(pw, engine).launch(headless=True)
+                options = {"executable_path": os.environ["CHROMIUM_EXECUTABLE_PATH"]} if engine == "chromium" and os.environ.get("CHROMIUM_EXECUTABLE_PATH") else {}
+                browser = getattr(pw, engine).launch(headless=True, **options)
                 for route in routes:
                     for width in (390, 1280):
                         page = browser.new_page(viewport={"width":width,"height":860}, reduced_motion="reduce")
@@ -167,44 +168,45 @@ def main() -> int:
 
             # Pin a known release. Lighthouse records lab LCP/CLS/TBT and audits;
             # it does not measure real-user INP, nor certify WCAG compliance.
-            env=dict(os.environ,CHROME_PATH=pw.chromium.executable_path)
-            for preset in ("mobile","desktop"):
-                target=TARGET/f"lighthouse-{preset}.json"
-                args=["npx","--yes","lighthouse@12.8.2",origin+"/","--quiet","--chrome-flags=--headless --no-sandbox --disable-dev-shm-usage","--only-categories=performance,accessibility,best-practices,seo","--output=json",f"--output-path={target}"]
-                if preset=="desktop":
-                    args.append("--preset=desktop")
-                try:
-                    # Retry a transient Chrome/DevTools failure once with a fresh report.
-                    # Keep the same URL, preset, throttling and mandatory audits.
-                    for attempt in range(2):
-                        target.unlink(missing_ok=True)
-                        try:
-                            result=subprocess.run(args,env=env,check=True,timeout=240,capture_output=True,text=True)
-                            report=json.loads(target.read_text())
-                            if report.get("runtimeError"):
-                                raise RuntimeError(report["runtimeError"])
-                            break
-                        except (subprocess.CalledProcessError,subprocess.TimeoutExpired,RuntimeError,FileNotFoundError,json.JSONDecodeError) as exc:
-                            stderr=getattr(exc,"stderr",None) or ""
-                            if isinstance(stderr,bytes):
-                                stderr=stderr.decode(errors="replace")
-                            print(f"Lighthouse {preset} attempt {attempt+1}/2 failed: {exc}; {stderr[-2000:]}",flush=True)
-                            if attempt==1:
-                                raise
-                            # Do not retry a genuine failed audit score: those are checked below.
+            env=dict(os.environ,CHROME_PATH=os.environ.get("CHROMIUM_EXECUTABLE_PATH") or pw.chromium.executable_path)
+            for surface, path in (("entry", "/"), ("professional", "/?view=portfolio")):
+                for preset in ("mobile","desktop"):
+                    target=TARGET/f"lighthouse-{surface}-{preset}.json"
+                    args=["npx","--yes","lighthouse@12.8.2",origin+path,"--quiet","--chrome-flags=--headless --no-sandbox --disable-dev-shm-usage","--only-categories=performance,accessibility,best-practices,seo","--output=json",f"--output-path={target}"]
+                    if preset=="desktop":
+                        args.append("--preset=desktop")
+                    try:
+                        # Retry a transient Chrome/DevTools failure once with a fresh report.
+                        # Keep the same URL, preset, throttling and mandatory audits.
+                        for attempt in range(2):
+                            target.unlink(missing_ok=True)
+                            try:
+                                result=subprocess.run(args,env=env,check=True,timeout=240,capture_output=True,text=True)
+                                report=json.loads(target.read_text())
+                                if report.get("runtimeError"):
+                                    raise RuntimeError(report["runtimeError"])
+                                break
+                            except (subprocess.CalledProcessError,subprocess.TimeoutExpired,RuntimeError,FileNotFoundError,json.JSONDecodeError) as exc:
+                                stderr=getattr(exc,"stderr",None) or ""
+                                if isinstance(stderr,bytes):
+                                    stderr=stderr.decode(errors="replace")
+                                print(f"Lighthouse {surface}/{preset} attempt {attempt+1}/2 failed: {exc}; {stderr[-2000:]}",flush=True)
+                                if attempt==1:
+                                    raise
+                                # Do not retry a genuine failed audit score: those are checked below.
                     
-                    metrics={key:report["audits"].get(key,{}).get("numericValue") for key in ("largest-contentful-paint","cumulative-layout-shift","total-blocking-time","first-contentful-paint")}
-                    scores={k:v.get("score") for k,v in report["categories"].items()}
-                    if any(value is None for value in metrics.values()):
-                        failures.append(f"Lighthouse {preset}: required lab metric missing")
-                    for key in ("document-title","html-has-lang","image-alt","link-name","button-name"):
-                        result=report["audits"].get(key,{})
-                        if result.get("score") == 0:
-                            failures.append(f"Lighthouse {preset}: failed essential audit {key}")
-                    lcp_items=report["audits"].get("largest-contentful-paint-element",{}).get("details",{}).get("items",[])
-                    lighthouse.append({"preset":preset,"scores":scores,"lab_metrics":metrics,"lcp_element":lcp_items})
-                except Exception as exc:
-                    failures.append(f"Lighthouse {preset}: {exc}")
+                        metrics={key:report["audits"].get(key,{}).get("numericValue") for key in ("largest-contentful-paint","cumulative-layout-shift","total-blocking-time","first-contentful-paint")}
+                        scores={k:v.get("score") for k,v in report["categories"].items()}
+                        if any(value is None for value in metrics.values()):
+                            failures.append(f"Lighthouse {surface}/{preset}: required lab metric missing")
+                        for key in ("document-title","html-has-lang","image-alt","link-name","button-name"):
+                            result=report["audits"].get(key,{})
+                            if result.get("score") == 0:
+                                failures.append(f"Lighthouse {surface}/{preset}: failed essential audit {key}")
+                        lcp_items=report["audits"].get("largest-contentful-paint-element",{}).get("details",{}).get("items",[])
+                        lighthouse.append({"surface":surface,"preset":preset,"scores":scores,"lab_metrics":metrics,"lcp_element":lcp_items})
+                    except Exception as exc:
+                        failures.append(f"Lighthouse {surface}/{preset}: {exc}")
         # A contact URL can be correct even if an external platform blocks
         # automated clients. Record the status rather than inventing reachability.
         for url in ("https://github.com/panagiotagrosdouli","https://www.linkedin.com/in/panagiota-g-b468b0201/"):

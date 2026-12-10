@@ -7,7 +7,7 @@ import { Footer } from "@/components/portfolio/Footer";
 import { ExperienceController } from "@/components/portfolio/ExperienceController";
 import { canonical } from "@/lib/siteMetadata";
 import { WorldLaunch } from "@/components/portfolio/WorldLaunch";
-import { MissionWelcome } from "@/components/portfolio/MissionWelcome";
+import { publicThesisSummary } from "@/data/publicThesisSummary";
 
 
 export const metadata: Metadata = {
@@ -24,7 +24,6 @@ export default function Home() {
       <div id="main-content" tabIndex={-1} className="clean-wrap">
         <section id="professional-profile" className="clean-intro cinematic-hero pg-narrative-hero">
           <div className="pg-hero-copy">
-            <p className="clean-label pg-edition">ROBOTICS / INTELLIGENT SYSTEMS</p>
             <h1>{publicProfile.name}</h1>
             <p className="clean-lead">{publicProfile.role}</p>
             <p className="pg-hero-degree">{publicProfile.degree} · {publicProfile.university} · {publicProfile.graduation}</p>
@@ -40,7 +39,7 @@ export default function Home() {
               <a href={publicProfile.contact.github} target="_blank" rel="noopener noreferrer">GitHub ↗</a>
               <Link prefetch={false} href="/contact">Contact ↗</Link>
             </div>
-            <div className="pg-experience-choice"><MissionWelcome/><WorldLaunch /></div>
+            <div className="pg-experience-choice"><WorldLaunch /></div>
           </div>
           <div className="pg-hero-media">
           
@@ -55,20 +54,17 @@ export default function Home() {
             <div className="clean-thesis-image"><Image src={base + "/datasets/imptc/sample_01_overview.jpg"} alt="Smart-intersection dataset sample used in the diploma thesis" fill sizes="(max-width: 760px) 90vw, 460px" /></div>
             <div className="clean-thesis-copy">
               <p className="clean-label">2026 · {publicProfile.thesisGrade}</p>
-              <h3>Vulnerable road-user trajectory prediction</h3>
+              <h3>{publicThesisSummary.title}</h3>
               <p>Smart intersections · IMPTC dataset</p>
-              <span className="clean-link">Thesis overview ↗</span>
             </div>
           </Link>
         </section>
 
-        <section className="clean-section clean-experience pg-experience-record"><div><p className="clean-label">INDUSTRY / 2025</p><h2 className="font-serif text-3xl font-semibold">Experience</h2></div><div><h3 className="text-base font-semibold">{publicProfile.internship.organization}</h3><p className="mt-1 text-sm text-[var(--clean-muted)]">{publicProfile.internship.role} · {publicProfile.internship.period}</p><p className="mt-3 text-sm leading-7 text-[var(--clean-muted)]">YOLO-based semantic segmentation for autonomous delivery robots. <Link prefetch={false} className="clean-link" href="/cv">Experience &amp; CV ↗</Link></p></div></section>
+        <section className="clean-section clean-experience pg-experience-record"><div><h2 className="font-serif text-3xl font-semibold">Experience</h2></div><div><h3 className="text-base font-semibold">{publicProfile.internship.organization}</h3><p className="mt-1 text-sm text-[var(--clean-muted)]">{publicProfile.internship.role} · {publicProfile.internship.period}</p><p className="mt-3 text-sm leading-7 text-[var(--clean-muted)]">YOLO-based semantic segmentation for autonomous delivery robots.</p></div></section>
 
-        <section className="clean-section" aria-labelledby="practice-heading"><div className="clean-section-title"><h2 id="practice-heading">Technical skills</h2></div><p className="text-sm leading-7 text-[var(--clean-muted)]">Python · C/C++ · Computer vision · Machine learning · Robotic perception</p></section>
-        <section className="clean-section pg-contact-band"><div><h2>Research &amp; engineering opportunities</h2></div><Link prefetch={false} href="/contact" className="clean-primary">Get in touch ↗</Link></section>
       </div>
       <Footer />
-      <ExperienceController />
+      <ExperienceController autoStart />
     </main>
   );
 }

@@ -53,13 +53,28 @@ export function drawDepthImage(ctx:CanvasRenderingContext2D,depth:Float32Array,w
  * This intentionally recognizes a magenta marker on a simulated avatar,
  * not general human appearance or the real visitor's webcam. */
 export function detectVisitorMarker(rgba:Uint8Array,depth:Float32Array,width:number,height:number,camera:THREE.PerspectiveCamera,maxRange=8){
- if(rgba.length!==width*height*4||depth.length!==width*height)return;
- const samples:{x:number;y:number;z:number}[]=[];
- for(let y=0;y<height;y++)for(let x=0;x<width;x++){
-  const k=y*width+x,i=k*4,z=depth[k],r=rgba[i],g=rgba[i+1],b=rgba[i+2];
-  if(r>170&&b>170&&g<85&&r-g>100&&b-g>100&&Number.isFinite(z)&&z>=camera.near&&z<=maxRange)samples.push({x,y,z});
+ if(!Number.isInteger(width)||!Number.isInteger(height)||width<1||height<1||rgba.length!==width*height*4||depth.length!==width*height)return;
+ // Disconnected color speckles must not accumulate into a fictitious target.
+ // A depth-consistent connected component supplies each candidate.
+ const mask=new Uint8Array(depth.length);
+ for(let k=0;k<depth.length;k++){
+  const i=k*4,z=depth[k],r=rgba[i],g=rgba[i+1],b=rgba[i+2];
+  if(r>170&&b>170&&g<85&&r-g>100&&b-g>100&&Number.isFinite(z)&&z>=camera.near&&z<=maxRange)mask[k]=1;
  }
- if(samples.length<4)return;
+ let best:number[]=[],second=0;
+ for(let k=0;k<mask.length;k++){
+  if(!mask[k])continue;
+  const component=[k];mask[k]=0;
+  for(let i=0;i<component.length;i++){
+   const p=component[i],x=p%width;
+   const neighbors=[x>0?p-1:-1,x+1<width?p+1:-1,p-width,p+width];
+   for(const q of neighbors)if(q>=0&&q<mask.length&&mask[q]&&Math.abs(depth[q]-depth[p])<.20){mask[q]=0;component.push(q);}
+  }
+  if(component.length>best.length){second=best.length;best=component;}else second=Math.max(second,component.length);
+ }
+ // Similar-sized competing components are ambiguous. A single fiducial is assumed.
+ if(best.length<4||second>=4&&second>=best.length*.75)return;
+ const samples=best.map(k=>({x:k%width,y:Math.floor(k/width),z:depth[k]}));
  const zs=samples.map(p=>p.z).sort((a,b)=>a-b),median=zs[Math.floor(zs.length/2)];
  const inliers=samples.filter(p=>Math.abs(p.z-median)<.20);
  if(inliers.length<4)return;

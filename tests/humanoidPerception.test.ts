@@ -25,6 +25,13 @@ describe("simulation-assisted visitor perception",()=>{
   expect(observeVirtualVisitor(camera,new THREE.Vector3(4,0,-3),visible)).toBeUndefined();
   expect(observeVirtualVisitor(camera,new THREE.Vector3(0,0,-3),()=>true)).toBeUndefined();
  });
+ it("rejects out-of-order frames and reacquires after a real observation gap",()=>{
+  const camera=new THREE.PerspectiveCamera(60,4/3,.04,30),tracker=new VirtualVisitorTracker();
+  tracker.update(2,observeVirtualVisitor(camera,new THREE.Vector3(0,0,-3),()=>false));
+  tracker.update(1,observeVirtualVisitor(camera,new THREE.Vector3(0,0,-6),()=>false));expect(tracker.range).toBeCloseTo(3);
+  tracker.update(4,undefined);expect(tracker.range).toBeUndefined();
+  tracker.update(5,observeVirtualVisitor(camera,new THREE.Vector3(0,0,-5),()=>false));expect(tracker.range).toBeCloseTo(5);
+ });
  it("expires the tracked proxy after a bounded loss of observations",()=>{
   const camera=new THREE.PerspectiveCamera(60,4/3,.04,30),tracker=new VirtualVisitorTracker();
   tracker.update(0,observeVirtualVisitor(camera,new THREE.Vector3(0,0,-3),()=>false));

@@ -1,6 +1,6 @@
 import {describe,expect,it} from "vitest";
 import {LandingSurvey} from "../lib/landingAssessment";
-function plane(s:LandingSurvey,gradient=0){for(let z=-6;z<=6;z+=.5)for(let x=-6;x<=6;x+=.5)s.observe(x,gradient*x,z);}
+function plane(s:LandingSurvey,gradient=0,time?:number){for(let z=-6;z<=6;z+=.5)for(let x=-6;x<=6;x+=.5)s.observe(x,gradient*x,z,time);}
 describe("landing patch from reconstructed observations",()=>{
  it("selects a flat fully observed patch, accounting for uncertainty",()=>{
   const s=new LandingSurvey({x:0,z:0});plane(s);const a=s.assess(.2);
@@ -9,6 +9,29 @@ describe("landing patch from reconstructed observations",()=>{
  it("holds for unknown, steep or uncertain patches",()=>{
   const a=new LandingSurvey({x:0,z:0});expect(a.assess(.1).status).toBe("hold");a.observe(0,0,0);expect(a.assess(.1).status).toBe("hold");
   const b=new LandingSurvey({x:0,z:0});plane(b,.3);expect(b.assess(.1).status).toBe("hold");expect(b.assess(1).status).toBe("hold");
+ });
+ it("holds after depth dropout and rejects invalid or out-of-order frames",()=>{
+  const survey=new LandingSurvey({x:0,z:0});
+  plane(survey,0,5);
+  const pose={x:0,y:2,z:0}, depth=Float32Array.of(2);
+  survey.observeDownDepth(depth,1,1,60,pose,5);
+  expect(survey.assess(.1,{now:7,maxAge:4})).toMatchObject({status:"candidate",scanTime:5});
+  survey.observeDownDepth(Float32Array.of(NaN),1,1,60,pose,8);
+  survey.observeDownDepth(depth,1,1,60,{...pose,x:100},8);
+  survey.observeDownDepth(depth,1,1,60,pose,4);
+  expect(survey.assess(.1,{now:10,maxAge:4})).toMatchObject({status:"hold",reason:"stale-observations",scanTime:5});
+  survey.observeDownDepth(depth,1,1,60,pose,10);
+  expect(survey.assess(.1,{now:10,maxAge:4})).toMatchObject({status:"hold",reason:"stale-observations",scanTime:10});
+  plane(survey,0,10);
+  expect(survey.assess(.1,{now:10,maxAge:4})).toMatchObject({status:"candidate",scanTime:10});
+ });
+ it("revalidates only the selected site and rejects partial recent coverage",()=>{
+  const s=new LandingSurvey({x:0,z:0});plane(s,0,2);s.observeDownDepth(Float32Array.of(2),1,1,60,{x:0,y:2,z:0},2);
+  expect(s.assess(.1,{now:3,maxAge:4},{x:0,z:0}).status).toBe("candidate");
+  s.observeDownDepth(Float32Array.of(2),1,1,60,{x:0,y:2,z:0},7);
+  expect(s.assess(.1,{now:7,maxAge:4},{x:0,z:0}).status).toBe("hold");
+  plane(s,0,7);s.observe(0,.8,0,7);
+  expect(s.assess(.1,{now:7,maxAge:4},{x:0,z:0}).status).toBe("hold");
  });
  it("rejects elevated returns across the entire candidate region",()=>{
   const a=new LandingSurvey({x:0,z:0});plane(a);for(let z=-4;z<=4;z+=.5)for(let x=-4;x<=4;x+=.5)a.observe(x,.8,z);
