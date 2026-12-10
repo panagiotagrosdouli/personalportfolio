@@ -508,6 +508,7 @@ def main() -> int:
                 const headDepth=document.querySelector('canvas[aria-label="Humanoid simulated axial depth or sparse range fallback"]');
                 if(Number(headDepth?.dataset.depthPixels)>0)evidence.headDepthPixels=Math.max(evidence.headDepthPixels??0,Number(headDepth.dataset.depthPixels));
                 if(Number(d.humanoidMarkerPixels)>0)evidence.visitorMarkerPixels=Math.max(evidence.visitorMarkerPixels??0,Number(d.humanoidMarkerPixels));
+                if(d.humanoidMarkerTrack){const m=JSON.parse(d.humanoidMarkerTrack);evidence.markerTrackFrames??=[];const previous=evidence.markerTrackFrames.at(-1);if(evidence.markerTrackFrames.length<256&&(!previous||previous.observedFrames!==m.observedFrames||previous.rejectedFrames!==m.rejectedFrames||previous.state!==m.state))evidence.markerTrackFrames.push(m);}
                 if(sensorFrame?.dataset.sensorFrame==='available')evidence.sensorCameraReadback=true;
                 const rangeRaster=document.querySelector('canvas[aria-label="Measured LiDAR ranges in four interleaved acquisition channels"]');
                 if(visible(rangeRaster)&&Number(rangeRaster.dataset.validReturns)>0)evidence.aerialRangeReadback=true;
@@ -926,6 +927,11 @@ def main() -> int:
                 cinematic.screenshot(path=str(TARGET / "05-professional-homepage.png"), full_page=False)
                 performance["humanoid_depth_pixels"]=evidence.get("headDepthPixels",0)
                 performance["humanoid_visitor_marker_pixels"]=evidence.get("visitorMarkerPixels",0)
+                marker_frames=evidence.get("markerTrackFrames",[])
+                (TARGET / "humanoid-marker-tracking.json").write_text(json.dumps(marker_frames,indent=2))
+                performance["humanoid_marker_observations"]=max((m["observedFrames"] for m in marker_frames),default=0)
+                if performance["humanoid_marker_observations"] < 2 or not any(m.get("prediction") for m in marker_frames):
+                    failures.append("cinematic [humanoid] no repeated RGB-D marker observations with bounded prediction")
                 if not evidence.get("headDepthPixels"):
                     failures.append("cinematic [humanoid] no real dense depth readback")
                 if not evidence.get("aerialRangeReadback") or not evidence.get("humanoidSensorReadback"):
