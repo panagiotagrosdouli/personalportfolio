@@ -1,4 +1,4 @@
-// Owner selected the older version in 748b5ad on 2026-12-10; preserve verbatim.
+// Canonical personal narrative, restored from revision 748b5ad; preserve verbatim.
 // Keep runtime captions in one place; the browser acceptance snapshot is intentionally independent.
 export const flightNarrative = [
   {

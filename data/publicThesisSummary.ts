@@ -1,6 +1,7 @@
-// Only thesis facts used by the public browser-based portfolio guide.
+// Canonical, public-facing thesis facts shared by the portfolio and methodology page.
 export const publicThesisSummary={
   "title": "Trajectory Prediction of Vulnerable Road Users at Smart Intersections for Road Safety and Autonomous Driving Applications",
+  "scientificQuestion": "Can multimodal context—motion, distance, traffic-light state, and spatial grids—improve VRU trajectory prediction over historical trajectory alone?",
   "overview": "Trajectory forecasting for pedestrians, cyclists, scooter riders and motorcyclists using the IMPTC dataset.",
   "technicalContribution": "Comparison of recurrent, attention-based, graph-based, state-space, and probabilistic trajectory prediction models, including contextual features and temporal sampling.",
   "methodology": [

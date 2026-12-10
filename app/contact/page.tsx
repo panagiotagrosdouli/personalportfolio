@@ -1,3 +1,4 @@
+import { publicProfile, emailHref } from "@/data/publicProfile";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { canonical } from "@/lib/siteMetadata";
@@ -5,9 +6,9 @@ import { SiteNav } from "@/components/portfolio/SiteNav";
 import { Footer } from "@/components/portfolio/Footer";
 export const metadata: Metadata = { alternates:{canonical:canonical("contact")}, title:"Contact", description:"Contact Panagiota Grosdouli about robotics research, AI engineering and collaboration." };
 const channels = [
-  {title:"Email",label:"p.g2a15@gmail.com",href:"mailto:p.g2a15@gmail.com"},
-  {title:"LinkedIn",label:"Professional profile",href:"https://www.linkedin.com/in/panagiota-g-b468b0201/"},
-  {title:"GitHub",label:"Open-source work",href:"https://github.com/panagiotagrosdouli"},
+  {title:"Email",label:publicProfile.contact.email,href:emailHref},
+  {title:"LinkedIn",label:"Professional profile",href:publicProfile.contact.linkedin},
+  {title:"GitHub",label:"Open-source work",href:publicProfile.contact.github},
 ];
 export default function ContactPage(){
  return <main className="folio clean-portfolio clean-document pg-inner pg-contact"><SiteNav/>
