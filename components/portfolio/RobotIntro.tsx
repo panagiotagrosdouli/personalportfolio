@@ -463,7 +463,7 @@ export function RobotIntro({initialMode="flight"}:{initialMode?:"flight"|"slam"|
       if(sim.pedestrian?.forecast){
         const f=sim.pedestrian.forecast;context.save();context.strokeStyle="#f2a4c7";context.fillStyle="rgba(242,164,199,.09)";context.lineWidth=1.5;context.setLineDash([4,3]);context.beginPath();
         f.points.forEach((p,i)=>i?context.lineTo(p.x/SCENE_SCALE,p.y/SCENE_SCALE):context.moveTo(p.x/SCENE_SCALE,p.y/SCENE_SCALE));context.stroke();context.setLineDash([]);
-        f.points.forEach((p,i)=>{if(i%2!==0)return;const r=Math.min(3,f.radii[i])/SCENE_SCALE;context.beginPath();context.arc(p.x/SCENE_SCALE,p.y/SCENE_SCALE,Math.max(3,r),0,Math.PI*2);context.fill();context.stroke();});
+        f.points.forEach((p,i)=>{if(i%2!==0)return;const r=f.radii[i]/SCENE_SCALE;context.beginPath();context.arc(p.x/SCENE_SCALE,p.y/SCENE_SCALE,Math.max(3,r),0,Math.PI*2);context.fill();context.stroke();});
         context.restore();
       }
       // Keep diagnostic trajectories distinct from occupancy probabilities.
