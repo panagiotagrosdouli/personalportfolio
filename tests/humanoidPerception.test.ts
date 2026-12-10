@@ -1,6 +1,6 @@
 import {describe,it,expect} from "vitest";
 import * as THREE from "three";
-import {mountHumanoidCamera,virtualCameraAttention} from "../lib/humanoidPerception";
+import {mountHumanoidCamera,virtualCameraAttention,observeVirtualVisitor,VirtualVisitorTracker} from "../lib/humanoidPerception";
 describe("head-mounted camera geometry",()=>{
  it("tracks the joint world position and authored positive-Z optical direction",()=>{
   const root=new THREE.Group(),head=new THREE.Group(),camera=new THREE.PerspectiveCamera();
@@ -14,5 +14,22 @@ describe("head-mounted camera geometry",()=>{
   const root=new THREE.Group();
   expect(virtualCameraAttention(root,new THREE.Vector3(0,1.696,3)).horizontal).toBeCloseTo(0);
   expect(virtualCameraAttention(root,new THREE.Vector3(3,1.696,0)).horizontal).toBe(1);
+ });
+});
+
+describe("simulation-assisted visitor perception",()=>{
+ it("rejects targets behind the camera, outside the frustum or occluded",()=>{
+  const camera=new THREE.PerspectiveCamera(60,4/3,.04,30),visible=()=>false;
+  expect(observeVirtualVisitor(camera,new THREE.Vector3(0,0,-3),visible)?.range).toBeCloseTo(3);
+  expect(observeVirtualVisitor(camera,new THREE.Vector3(0,0,3),visible)).toBeUndefined();
+  expect(observeVirtualVisitor(camera,new THREE.Vector3(4,0,-3),visible)).toBeUndefined();
+  expect(observeVirtualVisitor(camera,new THREE.Vector3(0,0,-3),()=>true)).toBeUndefined();
+ });
+ it("expires the tracked proxy after a bounded loss of observations",()=>{
+  const camera=new THREE.PerspectiveCamera(60,4/3,.04,30),tracker=new VirtualVisitorTracker();
+  tracker.update(0,observeVirtualVisitor(camera,new THREE.Vector3(0,0,-3),()=>false));
+  expect(tracker.status).toBe("proxy tracked");
+  tracker.update(1,undefined);expect(tracker.status).toBe("proxy tracked");
+  tracker.update(2,undefined);expect(tracker.status).toContain("not visible");
  });
 });

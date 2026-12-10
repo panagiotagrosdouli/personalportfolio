@@ -54,7 +54,7 @@ export function RobotIntro({initialMode="flight"}:{initialMode?:"flight"|"slam"|
       const data=(event as CustomEvent<HumanoidSensorFrame>).detail;
       const rgb=headImage.current?.getContext("2d"),range=headRange.current?.getContext("2d");
       if(rgb)copySensorImage(rgb,data.rgba,data.width,data.height);
-      if(range){const summary=drawAerialRangeRaster(range,data.ranges,data.channels,data.maxRange);if(headStatus.current)headStatus.current.textContent=`${data.behavior} · ${summary.hits}/${data.ranges.length} range hits`;}
+      if(range){const summary=drawAerialRangeRaster(range,data.ranges,data.channels,data.maxRange);if(headStatus.current)headStatus.current.textContent=`${data.behavior} · ${summary.hits}/${data.ranges.length} range hits${data.visitor?` · ${data.visitor}`:""}`;}
     };
     window.addEventListener(HUMANOID_SENSOR_EVENT,frame);return()=>window.removeEventListener(HUMANOID_SENSOR_EVENT,frame);
   },[stage]);

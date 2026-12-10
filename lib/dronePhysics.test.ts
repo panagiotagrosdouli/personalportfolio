@@ -1,6 +1,6 @@
 import { describe,it,expect } from "vitest";
 import { Vector3 } from "three";
-import { createQuadrotorDynamicsState, createRotorMotorState, limitVelocityStep, ROTOR_MAX_ANGULAR_SPEED, stepQuadrotorDynamics, stepRotorMotor } from "./dronePhysics";
+import { createQuadrotorDynamicsState, createRotorMotorState, limitVelocityStep, modeledRotorPower, ROTOR_MAX_ANGULAR_SPEED, stepQuadrotorDynamics, stepRotorMotor } from "./dronePhysics";
 describe("illustrative drone acceleration",()=>{
  it("bounds vector acceleration in any direction",()=>{const v=new Vector3();limitVelocityStep(v,new Vector3(3,4,0),.1,10);expect(v.length()).toBeCloseTo(1);expect(v.x).toBeCloseTo(.6);});
  it("does not overshoot a target or advance at zero dt",()=>{const v=new Vector3(1,0,0),t=new Vector3(2,0,0);limitVelocityStep(v,t,0,10);expect(v.x).toBe(1);limitVelocityStep(v,t,1,10);expect(v.equals(t)).toBe(true);});
@@ -76,5 +76,22 @@ describe("manual quadrotor dynamics",()=>{
    expect(at30.velocity[key]).toBeCloseTo(at60.velocity[key],6);
   }
   expect(at30.yaw).toBeCloseTo(at60.yaw,6);
+ });
+});
+
+describe("illustrative rotor electrical energy",()=>{
+ it("uses a cubic speed-power law with electronics idle load",()=>{
+  const motors=Array.from({length:4},()=>createRotorMotorState());
+  expect(modeledRotorPower(motors)).toBe(12);
+  for(const motor of motors)motor.angularVelocity=ROTOR_MAX_ANGULAR_SPEED/2;
+  expect(modeledRotorPower(motors)).toBe(102);
+ });
+ it("integrates Wh at the physics step independently of rendering",()=>{
+  const a=createQuadrotorDynamicsState(),b=createQuadrotorDynamicsState();
+  const control={forward:0,right:0,climb:0,yaw:0};
+  for(let i=0;i<30;i++)stepQuadrotorDynamics(a,control,1/30);
+  for(let i=0;i<60;i++)stepQuadrotorDynamics(b,control,1/60);
+  expect(a.energyUsedWh).toBeGreaterThan(0);
+  expect(a.energyUsedWh).toBeCloseTo(b.energyUsedWh,8);
  });
 });
