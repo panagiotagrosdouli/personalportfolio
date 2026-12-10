@@ -2439,6 +2439,7 @@ export function CampusFlight({
       campusEvidence.localizationEvaluation=summarizeAerialEvaluation(aerialEvaluation);
       element.dataset.aerialLocalizationEvaluation=JSON.stringify(campusEvidence.localizationEvaluation);
       element.dataset.visualUpdates=String(aerialEstimate?.visualUpdates??0);campusEvidence.visualUpdates=aerialEstimate?.visualUpdates??0;campusEvidence.rgbdTranslationPairs=rgbdTranslationPairs;campusEvidence.rgbdVelocityUpdates=rgbdVelocityUpdates;
+      campusEvidence.visualPairsProcessed=visionPairs;campusEvidence.visualMatchedPairs=visionMatchedPairs;campusEvidence.visualLate=visionLate;campusEvidence.visualInnovationRejected=visionInnovationRejected;campusEvidence.visualInvalid=visionInvalid;
       if (introMode.current && modelReady && aerialEstimate && !landed && (pointCloud.visible || (mappedReady && flightBody.simulationTime>0 && drone.position.y>.45)) && flightBody.simulationTime - lastScan > (reducedResolution ? 0.5 : 0.12) && (motionAllowed || pointCount === 0)) {
         // Raycasting needs current world transforms only when a scan is due.
         scene.updateMatrixWorld(true);
