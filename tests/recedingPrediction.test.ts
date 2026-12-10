@@ -11,7 +11,9 @@ describe("bounded prediction-aware receding horizon",()=>{
    }));
    const bound=acceleratedClearance(start,end,obstacle,obstacle);
    expect(bound).toBeLessThanOrEqual(reference+1e-12);
-   expect(reference-bound).toBeLessThan(.0005);
+   const chordError=.25*CONTROL_DT/(8*4**2);
+   const sampleError=CONTROL_DT*Math.hypot(1,.125)/(2*4096);
+   expect(reference-bound).toBeLessThanOrEqual(2*chordError+sampleError+1e-12);
   }
   const contact={x:.125,y:.0078125};
   expect(acceleratedClearance(start,end,contact,contact)).toBe(0);
