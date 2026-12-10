@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { flightNarrative } from "@/data/flightNarrative";
 import Image from "next/image";
 import MappedEceView from "./MappedEceView";
 import { campusFrameDistance, findClearCameraAltitude } from "@/lib/campusFraming";
@@ -1605,13 +1606,7 @@ export function CampusFlight({
     let touchdownHold=0,settledLanding=false;
     let landed=false;
     let lastStoryChapter=-1;
-    const originalFlightStory=[
-      {at:0,label:"01 / THE BEGINNING",title:"Where curiosity became engineering.",text:"My journey began at Democritus University of Thrace (DUTH), where I studied Electrical and Computer Engineering in Xanthi."},
-      {at:.20,label:"02 / DISCOVERY",title:"Teaching machines to perceive.",text:"Robotics, computer vision and artificial intelligence connect perception with intelligent motion."},
-      {at:.43,label:"03 / ENGINEERING IN PRACTICE",title:"Turning knowledge into action.",text:"At OZZIE Robotics in 2025, I worked on computer vision for autonomous delivery robots."},
-      {at:.65,label:"04 / RESEARCH",title:"Understanding motion. Anticipating the future.",text:"My Integrated MEng diploma thesis explores trajectory prediction for vulnerable road users."},
-      {at:.85,label:"05 / THE NEXT CHAPTER",title:"From perception to intelligent motion.",text:"The simulated drone returns and lands before the ground robot begins local SLAM."}
-    ];
+
     let lastHudUpdate=-Infinity,lastStoryScale=-1;
     const motionPreference = window.matchMedia("(prefers-reduced-motion: reduce)");
     let motionAllowed = !motionPreference.matches;
@@ -1713,7 +1708,7 @@ export function CampusFlight({
         element.dataset.cameraSubject = "drone";
         if (drone.visible && progress < 0.48 && !element.dataset.takeoffPosition) element.dataset.takeoffPosition = drone.position.toArray().map(value => value.toFixed(2)).join(",");
         const scale=pilotRef.current?1:timeScaleRef.current;
-        const flightStory=originalFlightStory;
+        const flightStory=flightNarrative;
         const chapter=flightStory.reduce((current,item,i)=>progress>=item.at?i:current,0);
         if(chapter!==lastStoryChapter||lastStoryScale!==scale){
           lastStoryScale=scale;
@@ -2552,9 +2547,9 @@ export function CampusFlight({
     >
       <div className="pg-campus-render" ref={host} />
       <div className="pg-campus-caption">
-        <span ref={storyMarker}>01 / THE BEGINNING</span>
-        <strong ref={storyTitle}>Where curiosity became engineering.</strong>
-        <p ref={storyText} aria-live="polite">My journey began at Democritus University of Thrace (DUTH), where I studied Electrical and Computer Engineering in Xanthi.</p>
+        <span ref={storyMarker}>{flightNarrative[0].label}</span>
+        <strong ref={storyTitle}>{flightNarrative[0].title}</strong>
+        <p ref={storyText} aria-live="polite">{flightNarrative[0].text}</p>
         <div className="pg-flight-hud" aria-label="Live synthetic flight telemetry"><span>120 Hz dynamics</span><span>Waypoint <b ref={liveWaypoint}>Preparing</b></span><span>LiDAR <b ref={liveLidar}>Awaiting returns</b></span></div><div className="pg-flight-progress" aria-hidden="true"><span ref={liveProgress}/></div><small>Illustrative campus reconstruction · synthetic sensor data</small>
       </div>
       {intro && <dialog ref={referenceDialog} aria-labelledby="campus-reference-title" onClose={()=>flightKeys.current.clear()} style={{width:"min(92vw, 900px)",maxHeight:"86dvh",overflow:"auto",background:"#f5f4ef",color:"#222",border:"1px solid #aaa",borderRadius:8,padding:20}}>

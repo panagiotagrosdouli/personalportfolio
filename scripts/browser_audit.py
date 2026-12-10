@@ -23,6 +23,35 @@ ROOT = Path(__file__).resolve().parents[1]
 OUT = ROOT / "out"
 TARGET = ROOT / "docs" / "screenshots"
 SIZES = {"small-mobile": 320, "mobile": 390, "tablet": 768, "laptop": 1280, "desktop": 1440}
+# Independent acceptance snapshot of dac39598, not a claim of owner approval.
+# Do not generate this from the runtime data; change only against confirmed copy.
+EXPECTED_FLIGHT_NARRATIVE = [
+  {
+    "label": "01 / THE BEGINNING",
+    "title": "Where curiosity became engineering.",
+    "text": "My journey began at Democritus University of Thrace (DUTH), where I studied Electrical and Computer Engineering in Xanthi."
+  },
+  {
+    "label": "02 / DISCOVERY",
+    "title": "Teaching machines to perceive.",
+    "text": "Robotics, computer vision and artificial intelligence connect perception with intelligent motion."
+  },
+  {
+    "label": "03 / ENGINEERING IN PRACTICE",
+    "title": "Turning knowledge into action.",
+    "text": "At OZZIE Robotics in 2025, I worked on computer vision for autonomous delivery robots."
+  },
+  {
+    "label": "04 / RESEARCH",
+    "title": "Understanding motion. Anticipating the future.",
+    "text": "My Integrated MEng diploma thesis explores trajectory prediction for vulnerable road users."
+  },
+  {
+    "label": "05 / THE NEXT CHAPTER",
+    "title": "From perception to intelligent motion.",
+    "text": "The simulated drone returns and lands before the ground robot begins local SLAM."
+  }
+]
 CAPTURE = {
     "/": "home",
     "/projects/": "projects",
@@ -406,7 +435,7 @@ def main() -> int:
             # Record actual rendered states in the page, independently of slow CI
             # screenshots and Playwright round trips. Each checkpoint is retained.
             cinematic_context.add_init_script("""(() => {
-              const evidence = window.__auditScenes = {rotorSamples:[], flightSamples:[], slamVisibility:{frames:0,occluded:0,clipped:0,overlap:0,examples:[]}};
+              const evidence = window.__auditScenes = {narrativeChapters:{}, narrativeOrder:[], rotorSamples:[], flightSamples:[], slamVisibility:{frames:0,occluded:0,clipped:0,overlap:0,examples:[]}};
               let previousFlightTimestamp = null;
               let startedAt;
               let previousRotorPhase = null;
@@ -464,6 +493,20 @@ def main() -> int:
                   evidence.photo = {src: image.currentSrc, width: image.naturalWidth, height: image.naturalHeight, elapsed:(performance.now()-startedAt)/1000};
                 }
                 const caption = host.closest('.pg-campus-flight')?.querySelector('.pg-campus-caption p');
+                const chapterBox = caption?.closest('.pg-campus-caption');
+                const chapterLabel = chapterBox?.querySelector(':scope > span');
+                const chapterTitle = chapterBox?.querySelector(':scope > strong');
+                const chapterNumber = d.narrativeChapter;
+                if (event?.type === 'pg-rendered-frame' && chapterNumber &&
+                    visible(chapterLabel) && visible(chapterTitle) && visible(caption)) {
+                  const rendered = {label:chapterLabel.textContent, title:chapterTitle.textContent, text:caption.textContent};
+                  if (!evidence.narrativeChapters[chapterNumber]) {
+                    evidence.narrativeChapters[chapterNumber] = [];
+                    evidence.narrativeOrder.push(chapterNumber);
+                  }
+                  const versions = evidence.narrativeChapters[chapterNumber];
+                  if (!versions.some(v => JSON.stringify(v) === JSON.stringify(rendered))) versions.push(rendered);
+                }
                 if (d.storyScene === 'takeoff' && visible(skip) && visible(caption) &&
                     caption.textContent.includes('Democritus University of Thrace')) save('caption');
                 if (d.campusGeometryError) evidence.campusGeometryError = d.campusGeometryError;
@@ -580,6 +623,13 @@ def main() -> int:
                 (TARGET / "cinematic-checkpoints.json").write_text(json.dumps(evidence, indent=2), encoding="utf-8")
                 if "caption" not in evidence:
                     failures.append("cinematic [scene 1] DUTH introduction caption is missing")
+                expected_order = [str(i) for i in range(1, len(EXPECTED_FLIGHT_NARRATIVE) + 1)]
+                if evidence.get("narrativeOrder") != expected_order:
+                    failures.append(f"cinematic [narrative] expected all five ordered chapters: {evidence.get('narrativeOrder')}")
+                for chapter, expected in zip(expected_order, EXPECTED_FLIGHT_NARRATIVE):
+                    actual = evidence.get("narrativeChapters", {}).get(chapter, [])
+                    if actual != [expected]:
+                        failures.append(f"cinematic [narrative {chapter}] exact rendered text differs or is missing: {actual!r}; expected {expected!r}")
                 takeoff_position = evidence["takeoff"]["takeoffPosition"]
                 flight_position = evidence["perception"]["perceptionPosition"]
                 takeoff=evidence["takeoff"]
