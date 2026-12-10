@@ -44,3 +44,12 @@
  .sensorPanel .camera{max-height:40px;object-fit:contain}
  .sensorPanel{scrollbar-width:thin;scrollbar-color:#a6e2d9 #101b22}
 }
+
+/* Prioritize the actual downward camera and capture-aligned color tracks. */
+.sensorPanel .groundVision{grid-column:1/-1;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px 8px;align-items:start}
+.groundVision canvas:first-of-type{grid-column:1;grid-row:1}
+.groundVision canvas:nth-of-type(2){grid-column:2;grid-row:1}
+.groundVision figcaption:first-of-type{grid-column:1;grid-row:2}
+.groundVision figcaption:nth-of-type(2){grid-column:2;grid-row:2}
+.sensorPanel .groundVision canvas{width:100%;height:auto;max-height:none;object-fit:contain;image-rendering:auto}
+@media(max-width:700px){.sensorPanel .groundVision{grid-template-columns:minmax(0,1fr)}.groundVision canvas:first-of-type,.groundVision canvas:nth-of-type(2),.groundVision figcaption:first-of-type,.groundVision figcaption:nth-of-type(2){grid-column:1;grid-row:auto}.sensorPanel .groundVision canvas{max-height:92px}}
