@@ -1,8 +1,7 @@
 import {relocalize,type ReferenceGrid} from "./relocalization";
 import {createMotionMonitor,simulateGroundSpeed,observeGroundMotion,boundedGroundCommand,SAFE_BRAKING_UNITS} from "./groundRobustness";
 import type {LandingAssessment} from "./landingAssessment";
-import type {StudyPolicy} from "./predictionStudy";
-import {createGroundPedestrian,observeGroundPedestrian,limitForPedestrian,pedestrianClearance,pedestrianContact,recordPedestrianContact} from "./groundPedestrian";
+import {type GroundPedestrianPolicy,createGroundPedestrian,observeGroundPedestrian,limitForPedestrian,pedestrianClearance,pedestrianContact,recordPedestrianContact} from "./groundPedestrian";
 import type {FlightEvidence} from "./flightDiagnostics";
 import type {RegisteredAerialMapReport} from "./registeredAerialMap";
 import {detectRevisit,relativeError,relativePose,optimizePoseGraph,applyGraphCorrection,type Keyframe,type ScanGraphConstraint} from "./slamGraph";
@@ -334,7 +333,7 @@ export function stepGroundDrive(drive:ReturnType<typeof createGroundDrive>,speed
  return {linear:(drive.contactLeft+drive.contactRight)/2,angular:(drive.contactLeft-drive.contactRight)/(2*halfTrack),encoderDistance:(drive.left+drive.right)*dt/2,encoderTurn:(drive.left-drive.right)*dt/(2*halfTrack)};
 }
 
-export type GroundExperimentOptions={robust?:boolean;pedestrianPolicy?:StudyPolicy;world?:GroundWorld;dropout?:number;initialOffset?:Pose;speedDropout?:number;initialReference?:ReferenceGrid;mappedProcessNoise?:boolean;correlationAware?:boolean};
+export type GroundExperimentOptions={robust?:boolean;pedestrianPolicy?:GroundPedestrianPolicy;world?:GroundWorld;dropout?:number;initialOffset?:Pose;speedDropout?:number;initialReference?:ReferenceGrid;mappedProcessNoise?:boolean;correlationAware?:boolean};
 export function createCourtyardSimulation(seed=2026,rangeSigma=1.2,enableLoopClosure=true,aerialPrior?:Float32Array,friction=DEFAULT_FRICTION,options:GroundExperimentOptions={}) {
   const truth:Pose={...route[0],a:-1.2};
   const pedestrian=options.pedestrianPolicy?createGroundPedestrian(seed):undefined;
@@ -375,8 +374,10 @@ export function advanceCourtyardSimulation(sim:CourtyardSimulation,command?:Driv
   speed=safeVelocity(sim.beams,speed,sim.monitor?SAFE_BRAKING_UNITS:440);
   if(sim.pedestrian&&sim.options.pedestrianPolicy){
     observeGroundPedestrian(sim.pedestrian,sim.time,sim.truth,sim.odometry,SCENE_SCALE,(bearing,range)=>{const b=ray(sim.truth,bearing,sim.options.world?.segments);return !b.hit||b.r>=range;});
-    const limited=limitForPedestrian(sim.pedestrian,sim.time,sim.odometry,sim.monitor?.speed??0,{speed,turn},uncertaintyEllipse(sim.filter).major*SCENE_SCALE,SCENE_SCALE,sim.options.pedestrianPolicy);
-    speed=limited.speed;turn=limited.turn;
+    if(sim.options.pedestrianPolicy!=="unprotected"){
+      const limited=limitForPedestrian(sim.pedestrian,sim.time,sim.odometry,sim.monitor?.speed??0,{speed,turn},uncertaintyEllipse(sim.filter).major*SCENE_SCALE,SCENE_SCALE,sim.options.pedestrianPolicy);
+      speed=limited.speed;turn=limited.turn;
+    }
   }
   if(sim.monitor&&sim.monitor.missing>=12){speed=0;turn=0;sim.recoveryTicks=0;sim.stalledTicks=0;}
   else if(!command && sim.waypoint<route.length){
