@@ -1,0 +1,59 @@
+"use client";
+import { useState } from "react";
+import { forecastExample, SCENARIOS, type Scenario } from "@/lib/trajectoryDemo";
+import styles from "./TrajectoryLab.module.css";
+
+const labels: Record<Scenario, string> = { straight: "Straight motion", turn: "Turning", brake: "Braking" };
+export function TrajectoryLab() {
+  const [scenario, setScenario] = useState<Scenario>("turn");
+  const [horizon, setHorizon] = useState(3);
+  const [noise, setNoise] = useState(0.25);
+  const [showTruth, setShowTruth] = useState(true);
+  const result = forecastExample(scenario, horizon, noise);
+  const x = (v: number) => 180 + v * 31;
+  const y = (v: number) => 170 - v * 24;
+  const points = (p: readonly { x: number; y: number }[]) => p.map(v => x(v.x) + "," + y(v.y)).join(" ");
+  function exportCsv() {
+    const rows = result.times.map((t, i) => [t, result.prediction[i].x, result.prediction[i].y, result.truth[i].x, result.truth[i].y, result.sigma[i]].join(","));
+    const csv = ["time_s,pred_x_m,pred_y_m,synthetic_truth_x_m,assumed_sigma_m", ...rows].join("\n");
+    const url = URL.createObjectURL(new Blob([csv], { type: "text/csv" }));
+    const anchor = document.createElement("a");
+    anchor.href = url; anchor.download = "synthetic-trajectory-" + scenario + ".csv"; anchor.click();
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+  return <div className={styles.lab}>
+    <div className={styles.top}><span>INTERACTIVE / COMPUTATIONAL DEMONSTRATION</span><span>01 — MOTION FORECASTING</span></div>
+    <p className={styles.note}>A constant-velocity baseline compared with generated straight, turning or braking motion. Change the scenario to examine the failure of a constant-velocity assumption. No thesis data, trained model or real-world performance claims.</p>
+    <div className={styles.layout}>
+      <div className={styles.controls}>
+        <label>Motion scenario<select value={scenario} onChange={e => setScenario(e.target.value as Scenario)}>{SCENARIOS.map(s => <option key={s} value={s}>{labels[s]}</option>)}</select></label>
+        <label>Forecast horizon: <strong>{horizon.toFixed(2)} s</strong><input type="range" min="1" max="4" step="0.25" value={horizon} onChange={e => setHorizon(Number(e.target.value))}/></label>
+        <label>Assumed velocity uncertainty: <strong>{noise.toFixed(2)} m/s</strong><input type="range" min="0" max="0.6" step="0.05" value={noise} onChange={e => setNoise(Number(e.target.value))}/></label>
+        <label className={styles.check}><input type="checkbox" checked={showTruth} onChange={e => setShowTruth(e.target.checked)}/> Show synthetic reference</label>
+        <button type="button" className="pg-guide-button" onClick={exportCsv}>Export CSV ↗</button>
+      </div>
+      <figure className={styles.figure}>
+        <svg viewBox="0 0 470 320" role="img" aria-label="Observed trajectory, constant velocity forecast, assumed uncertainty and optional synthetic reference in metres">
+          <rect x="1" y="1" width="468" height="318" rx="8" fill="var(--pg-diagram-bg)" stroke="var(--world-border)"/>
+          {Array.from({ length: 12 }, (_, i) => i - 4).map(v => <g key={v}><path d={"M"+x(v)+" 15V292"} stroke="var(--world-border)" strokeWidth=".7"/><text x={x(v)} y="307" fontSize="10" textAnchor="middle" fill="currentColor">{v}</text></g>)}
+          {Array.from({ length: 12 }, (_, i) => i - 5).map(v => <g key={v}><path d={"M35 "+y(v)+"H455"} stroke="var(--world-border)" strokeWidth=".7"/><text x="27" y={y(v)+3} fontSize="10" textAnchor="end" fill="currentColor">{v}</text></g>)}
+          <path d={"M35 "+y(0)+"H455 M"+x(0)+" 15V292"} stroke="currentColor" opacity=".35"/>
+          {result.prediction.map((p,i) => <ellipse key={i} cx={x(p.x)} cy={y(p.y)} rx={result.sigma[i]*31} ry={result.sigma[i]*24} fill="var(--pg-prediction)" opacity=".10"/>)}
+          <polyline points={points(result.history)} stroke="var(--teal)" fill="none" strokeWidth="3" strokeLinecap="round"/>
+          {result.history.map((p,i) => <circle key={i} cx={x(p.x)} cy={y(p.y)} r="3" fill="var(--teal)"/>)}
+          <polyline points={points([result.origin,...result.prediction])} stroke="var(--pg-prediction)" fill="none" strokeWidth="3" strokeDasharray="7 5"/>
+          {showTruth && <polyline points={points([result.origin,...result.truth])} stroke="currentColor" fill="none" strokeWidth="2.5" strokeDasharray="2 4"/>}
+          <circle cx={x(0)} cy={y(0)} r="5" fill="var(--paper)" stroke="currentColor" strokeWidth="2"/>
+          <text x="44" y="22" fontSize="11" fill="currentColor">y (m)</text><text x="448" y="307" fontSize="11" fill="currentColor">x (m)</text>
+        </svg>
+        <figcaption className={styles.legend}><span>● Observations</span><span>– – CV forecast</span><span>··· Synthetic reference</span><span>Shaded: assumed 1σ</span></figcaption>
+      </figure>
+    </div>
+    <dl className={styles.metrics} aria-live="polite">
+      <div><dt>Average displacement error</dt><dd>{result.ade.toFixed(3)} <small>m</small></dd></div>
+      <div><dt>Final displacement error</dt><dd>{result.fde.toFixed(3)} <small>m</small></dd></div>
+      <div><dt>Final assumed σ</dt><dd>{result.sigma.at(-1)?.toFixed(2)} <small>m</small></dd></div>
+    </dl>
+    <p className={styles.note}>Sample interval: 0.25 s. ADE and FDE compare the baseline against the generated reference. Uncertainty is an assumed isotropic velocity standard deviation propagated linearly in time; changing it does not change the point forecast or its errors. Not a calibrated confidence region.</p>
+  </div>;
+}

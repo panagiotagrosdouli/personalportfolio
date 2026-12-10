@@ -703,6 +703,8 @@ def main() -> int:
                     failures.append("cinematic [flight] no visible live survey map with estimated pose and reconstructed observations")
                 performance["live_mission_map"]=evidence.get("liveMissionMap")
                 performance["sensor_camera_readback_available"]=bool(evidence.get("sensorCameraReadback"))
+                if not evidence.get("sensorCameraReadback"):
+                    failures.append("cinematic [flight] no real simulated downward-camera readback")
                 performance["humanoid_map_decision"]=decision
                 performance["humanoid_map_known_cells"]=int(final.get("finaleKnownCells","0"))
                 visibility=evidence.get("slamVisibility",{})

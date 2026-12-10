@@ -12,7 +12,7 @@ The homepage provides immediate access to the profile, research and CV. Both the
 
 | Stage | Code | Input → output | Model boundary |
 |---|---|---|---|
-| Aerial perception | `dronePhysics`, `flightTrajectory`, `aerialLocalization`, `aerialVoxelMap`, `CampusFlight` | Simulated dynamics and range measurements → retained aerial observations | Fixed-step 120 Hz integration; synthetic sensors and approximate scene; live route/estimated-pose/return minimap and optional downward camera readback |
+| Aerial perception | `dronePhysics`, `flightTrajectory`, `aerialLocalization`, `aerialVoxelMap`, `CampusFlight` | Simulated dynamics and range measurements → retained aerial observations | Fixed-step 120 Hz integration; synthetic sensors and approximate scene; live route/estimated-pose/return minimap and downward camera readback, sampled at reduced rate under render load |
 | Ground mapping | `portfolioSlam`, `slamFusion`, `slamGraph`, `slam.worker`, `RobotIntro` | Weak translated launch-area prior, noisy range and encoder observations → occupancy map and pose estimate | 60 Hz simulation; schematic local geometry and registration |
 | Motion assessment | `humanoidHandoff` | Frozen occupancy map and final estimated ground pose → candidate or hold | 0.54 m candidate, 0.42 m planar clearance radius, conservative cell-intersection test; not full-body collision validation |
 | Humanoid presentation | `humanoidBalance`, `androidModel`, `CampusFlight` | Candidate/hold → reduced-order gait or stationary greeting | LIPM/ZMP reference and inverse kinematics; selected start and heading transformed into the shared schematic local scene; not hardware dynamics |
