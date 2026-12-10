@@ -34,6 +34,7 @@ import {clearView,findSlamEye} from "@/lib/slamCamera";
 import {rotorExposure} from "@/lib/rotorExposure";
 import {SURVEY_TARGET_SECONDS,surveyLapLength,timedSurveyCruise} from "@/lib/timedSurvey";
 import {createSurveyGuidance,resetSurveyLeg,surveyGuidance} from "@/lib/flightTrajectory";
+import {createFlightDiagnostics,sampleFlight,summarizeFlight} from "@/lib/flightDiagnostics";
 import {reconstructDownwardDepth} from "@/lib/depthReconstruction";
 import {createAerialVoxelMap,insertVoxelReturn,buildObservedSurface} from "@/lib/aerialVoxelMap";
 import {grayscaleRGBA,flowVelocity,type GrayFrame,type FlowResult} from "@/lib/aerialOpticalFlow";
@@ -1602,7 +1603,7 @@ export function CampusFlight({
     let pilotOrbit=0;
     let lastHud=0;
     const pilotVelocity=new THREE.Vector3();
-    const flightBody=createQuadrotorDynamicsState();
+    const flightBody=createQuadrotorDynamicsState(),flightDiagnostics=createFlightDiagnostics();
     let aerialSensors:AerialSensors|undefined,aerialEstimate:AerialEstimator|undefined,lastSensorTime=0;
     // One in-flight image pair at a time. No queue of stale frames, no scene
     // coordinates in the tracker, and no main-thread patch-search fallback.
@@ -1861,6 +1862,7 @@ export function CampusFlight({
               surveyIndex=guidance.index;
               if(cooperativeRef.current&&!landingCommitted&&surveyIndex===surveyRoute.length-1&&oldIndex!==surveyIndex){resetSurveyLeg(guidance,surveyIndex);continue;}
               if(surveyIndex>=surveyRoute.length)break;
+              const before={position:{...flightBody.position},velocity:{...flightBody.velocity},simulationTime:flightBody.simulationTime};
               stepQuadrotorDynamics(flightBody,{forward:0,right:0,climb:0,yaw:0,...control,environment:{wind:campusWind(flightBody.position,flightBody.simulationTime),groundHeight:.18}},surveyStep);
               if(flightBody.position.y<.18){flightBody.position.y=.18;flightBody.velocity.y=Math.max(0,flightBody.velocity.y);}
               pilotCandidate.set(flightBody.position.x,flightBody.position.y,flightBody.position.z);
@@ -1875,6 +1877,7 @@ export function CampusFlight({
               surveyBlocked=obstacles.some(obstacle=>!(oldIndex===1&&obstacle.name==="takeoff-pad-roof")&&intersectsObstacle(pilotBounds,obstacle));
               if(!surveyBlocked){drone.position.copy(pilotCandidate);surveyBlockedTime=0;}
               else {stopDynamics();resetSurveyLeg(guidance,oldIndex);surveyIndex=oldIndex;surveyBlockedTime+=surveyStep;}
+              sampleFlight(flightDiagnostics,before,flightBody,control.velocityTarget,surveyRoute[surveyIndex-1],surveyRoute[surveyIndex],surveyBlocked);
               updateAerialLocalization();
               surveyVelocity.set(flightBody.velocity.x,flightBody.velocity.y,flightBody.velocity.z);
               drone.rotation.set(flightBody.pitch,flightBody.yaw,-flightBody.roll);
@@ -1947,7 +1950,7 @@ export function CampusFlight({
         element.dataset.flightSpeed=velocity.length().toFixed(2);
         element.dataset.flightYaw=THREE.MathUtils.radToDeg(drone.rotation.y).toFixed(1);
         element.dataset.flightTilt=THREE.MathUtils.radToDeg(totalTilt(flightBody.roll,flightBody.pitch)).toFixed(3);
-        if(now-lastHud>250){lastHud=now;setFlightHud(`Altitude ${drone.position.y.toFixed(1)} u · Speed ${velocity.length().toFixed(1)} u/s · Yaw ${THREE.MathUtils.radToDeg(drone.rotation.y).toFixed(0)}°`);}
+        if(now-lastHud>250){lastHud=now;campusEvidence.flight=summarizeFlight(flightDiagnostics,flightBody.energyUsedWh,landed&&settledLanding&&landingContactVerified);element.dataset.flightPeakTilt=campusEvidence.flight.peakTiltDeg.toFixed(2);element.dataset.flightPeakYawRate=campusEvidence.flight.peakYawRateDegS.toFixed(2);setFlightHud(`Altitude ${drone.position.y.toFixed(1)} u · Speed ${velocity.length().toFixed(1)} u/s · Yaw ${THREE.MathUtils.radToDeg(drone.rotation.y).toFixed(0)}°`);}
         element.dataset.flightController="four-motor-fixed-step-dynamics";
         element.dataset.simulationTimeScale=String(pilotRef.current?1:timeScaleRef.current);
         if(aerialEstimate){
@@ -2758,7 +2761,7 @@ export function CampusFlight({
         element.dataset.gpuGeometries=String(renderer.info.memory.geometries);
         element.dataset.gpuTextures=String(renderer.info.memory.textures);
       }
-      if (introMode.current && !pilotRef.current && surveyIndex >= surveyRoute.length && !completed && (!mappedReady||(landed&&settledLanding))) { completed = true; finish.current(landed?retainedLocalPrior.slice():undefined,landed?campusEvidence:undefined); }
+      if (introMode.current && !pilotRef.current && surveyIndex >= surveyRoute.length && !completed && (!mappedReady||(landed&&settledLanding))) { completed = true;campusEvidence.flight=summarizeFlight(flightDiagnostics,flightBody.energyUsedWh,landed&&settledLanding&&landingContactVerified);finish.current(landed?retainedLocalPrior.slice():undefined,campusEvidence); }
       if (document.visibilityState === "visible" && (motionAllowed || !modelReady)) frame = requestAnimationFrame(draw);
     };
 
