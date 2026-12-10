@@ -1970,7 +1970,7 @@ export function CampusFlight({
         element.dataset.humanoidGreeting = greeting ? "true" : "false";
         if (humanoid.root.visible) {
           const command=humanoidMapCommand(finaleDecisionRef.current);
-          if(!androidApproachOrigin&&command){humanoid.root.position.set(command.start.x,0,command.start.z);humanoid.root.rotation.y=command.yaw;element.dataset.humanoidMapStart=[command.start.x,command.start.z].join(",");element.dataset.humanoidMapGoal=[command.goal.x,command.goal.z].join(",");}
+          if(!androidApproachOrigin){if(command){humanoid.root.position.set(command.start.x,0,command.start.z);humanoid.root.rotation.y=command.yaw;element.dataset.humanoidMapStart=[command.start.x,command.start.z].join(",");element.dataset.humanoidMapGoal=[command.goal.x,command.goal.z].join(",");}else{delete element.dataset.humanoidMapStart;delete element.dataset.humanoidMapGoal;}}
           const greetingPhase=!androidGreetingRendered;
           androidApproachOrigin??=humanoid.root.position.clone();
           const approachAuthorized=motionAllowed&&finaleDecisionRef.current?.status==="candidate";
