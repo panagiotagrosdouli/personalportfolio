@@ -15,5 +15,5 @@ export function snapshotSimulation(sim:CourtyardSimulation,scanned:boolean){
  };
 }
 export type SimulationBatch={steps:number;command?:DriveCommand};
-export type SlamWorkerRequest={type:"init";prior?:Float32Array;scenario?:GroundScenario;robust?:boolean;pedestrianPolicy?:import("./predictionStudy").StudyPolicy}|{type:"advance";batch:SimulationBatch};
+export type SlamWorkerRequest={type:"init";prior?:Float32Array;scenario?:GroundScenario;robust?:boolean;pedestrianPolicy?:import("./groundPedestrian").GroundPedestrianPolicy}|{type:"advance";batch:SimulationBatch};
 export type SlamWorkerResponse={type:"ready"}|{type:"state";scanned:boolean;snapshot:ReturnType<typeof snapshotSimulation>};
