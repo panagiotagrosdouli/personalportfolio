@@ -1,5 +1,5 @@
 import {describe,it,expect} from "vitest";
-import {trackImageTranslation,flowVelocity,previewCameraChannel,predictedImageShift,type GrayFrame} from "../lib/aerialOpticalFlow";
+import {trackImageTranslation,trackImageTranslationMultiscale,flowVelocity,previewCameraChannel,predictedImageShift,type GrayFrame} from "../lib/aerialOpticalFlow";
 function frame(dx=0,dy=0):GrayFrame{
  const width=128,height=96,pixels=new Uint8Array(width*height);let seed=2026;
  const base=new Uint8Array(width*height);for(let i=0;i<base.length;i++){seed=(Math.imul(seed,1664525)+1013904223)>>>0;base[i]=seed>>>24;}
@@ -30,5 +30,16 @@ describe("capture-time image pairing",()=>{
   expect(predictedImageShift({x:1,y:5,z:2},{x:1.4,y:5,z:1.7},50)?.x).toBeCloseTo(-4);
   expect(predictedImageShift({x:1,y:5,z:2},{x:1.4,y:5,z:1.7},50)?.y).toBeCloseTo(-3);
   expect(predictedImageShift({x:1,y:0,z:2},{x:1,y:0,z:2},50)).toBeUndefined();
+ });
+});
+
+describe("bounded multiscale image correspondence",()=>{
+ it("recovers a known shift outside the single-scale search window without an exact prior",()=>{
+  const r=trackImageTranslationMultiscale(frame(),frame(14,-10),0,0);
+  expect(r).toBeDefined();expect(r!.dx).toBeCloseTo(14,0);expect(r!.dy).toBeCloseTo(-10,0);expect(r!.tracks).toBeGreaterThanOrEqual(5);
+ });
+ it("does not synthesize tracks in a flat scene",()=>{
+  const f={width:128,height:96,pixels:new Uint8Array(128*96).fill(100)};
+  expect(trackImageTranslationMultiscale(f,f,0,0)).toBeUndefined();
  });
 });
