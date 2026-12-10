@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { flightNarrative } from "@/data/flightNarrative";
+import { flightNarrative, flightNarrativeIndex } from "@/data/flightNarrative";
 import Image from "next/image";
 import MappedEceView from "./MappedEceView";
 import { campusFrameDistance, findClearCameraAltitude } from "@/lib/campusFraming";
@@ -1709,7 +1709,7 @@ export function CampusFlight({
         if (drone.visible && progress < 0.48 && !element.dataset.takeoffPosition) element.dataset.takeoffPosition = drone.position.toArray().map(value => value.toFixed(2)).join(",");
         const scale=pilotRef.current?1:timeScaleRef.current;
         const flightStory=flightNarrative;
-        const chapter=flightStory.reduce((current,item,i)=>progress>=item.at?i:current,0);
+        const chapter=flightNarrativeIndex(progress);
         if(chapter!==lastStoryChapter||lastStoryScale!==scale){
           lastStoryScale=scale;
           lastStoryChapter=chapter;

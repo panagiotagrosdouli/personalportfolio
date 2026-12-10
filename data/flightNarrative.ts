@@ -32,3 +32,9 @@ export const flightNarrative = [
     "text": "The simulated drone returns and lands before the ground robot begins local SLAM."
   }
 ] as const;
+
+/** Chapter selection uses normalized mission progress, never wall-clock time. */
+export function flightNarrativeIndex(progress: number): number {
+  const normalized = Number.isFinite(progress) ? Math.min(1, Math.max(0, progress)) : 0;
+  return flightNarrative.reduce((index, chapter, i) => normalized >= chapter.at ? i : index, 0);
+}

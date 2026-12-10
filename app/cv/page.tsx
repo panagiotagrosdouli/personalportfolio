@@ -50,7 +50,7 @@ export default function CVPage() {
 
           <Section label="Profile">
             <p className="max-w-3xl text-base leading-8 text-[var(--muted)]">
-              Electrical and Computer Engineer (Integrated MEng, 2026), with experience in machine learning, computer vision and robotic perception.
+              Electrical and Computer Engineer (Integrated MEng, 2026), with academic research in trajectory forecasting and industry internship experience in computer vision for autonomous delivery robots.
             </p>
           </Section>
 

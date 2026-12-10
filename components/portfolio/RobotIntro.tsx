@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { flightNarrative } from "@/data/flightNarrative";
 import { createCourtyardSimulation, advanceCourtyardSimulation, courtyardRouteComplete, SLAM_DT, SCENE_SCALE, simulationDiagnostics, occupancyProbability, route, cameraFrame, mapToScene, type CampusEvidence, W, H, NX, NY } from "@/lib/portfolioSlam";
 import dynamic from "next/dynamic";
 import {planKnownPath,followKnownPath,planFrontier,type Goal,type FrontierPlan} from "@/lib/slamNavigation";
@@ -322,7 +323,7 @@ export function RobotIntro({initialMode="flight"}:{initialMode?:"flight"|"slam"|
           if(!explorationRef.current&&!manualRef.current&&!engineeringRef.current&&courtyardRouteComplete(sim))break;
         }
       }
-      const {truth,estimate,rawOdometry:biasedOdometry,beams,trail}=sim;
+      const {truth,estimate,rawOdometry,beams,trail}=sim;
       window.dispatchEvent(new CustomEvent("pg-slam-motion",{detail:{...truth}}));
       window.dispatchEvent(new CustomEvent("pg-slam-wheels",{detail:{left:sim.leftWheel,right:sim.rightWheel}}));
       // Keep each range scan fixed at its own acquisition pose.
@@ -352,7 +353,7 @@ export function RobotIntro({initialMode="flight"}:{initialMode?:"flight"|"slam"|
         setRuntime({fps,uncertainty:uncertaintyEllipse(sim.filter).major*SCENE_SCALE,backend:workerReady?"web worker":"main thread",traction:Math.abs(sim.drive.leftTraction)+Math.abs(sim.drive.rightTraction),torque:Math.max(Math.abs(sim.drive.leftTorque),Math.abs(sim.drive.rightTorque)),slip:Math.max(Math.abs(sim.drive.left-sim.drive.contactLeft),Math.abs(sim.drive.right-sim.drive.contactRight))*SCENE_SCALE,wallTime,realTimeFactor:wallTime>0?sim.time/wallTime:0,debt:Math.max(0,accumulator)+(pending?.steps??0)*SLAM_DT});
         setGroundPose(mapToScene(sim.odometry.x,sim.odometry.y));
         const diagnostics=simulationDiagnostics(sim);
-        setStats({scans:sim.scans,cells:observedCells,error:Math.hypot(estimate.x-sim.scanPose.x,estimate.y-sim.scanPose.y),drift:Math.hypot(biasedOdometry.x-truth.x,biasedOdometry.y-truth.y),edges:edgeCount,velocity:sim.linearVelocity,limited:sim.limited,rmse:diagnostics.positionRmse,baselineRmse:diagnostics.rawOdometryRmse,headingRmse:diagnostics.headingRmseDeg,loops:sim.loopClosures,rpe:diagnostics.rpeMeters,waypoint:Math.min(sim.waypoint-1,route.length-1),simTime:sim.time,blocked:sim.blockedSteps,support:sim.scanSupport,observability:sim.observability,recovery:sim.recoveryAttempts,recovering:sim.recoveryTicks>0,routeComplete:routeDone});
+        setStats({scans:sim.scans,cells:observedCells,error:Math.hypot(estimate.x-sim.scanPose.x,estimate.y-sim.scanPose.y),drift:Math.hypot(rawOdometry.x-truth.x,rawOdometry.y-truth.y),edges:edgeCount,velocity:sim.linearVelocity,limited:sim.limited,rmse:diagnostics.positionRmse,baselineRmse:diagnostics.rawOdometryRmse,headingRmse:diagnostics.headingRmseDeg,loops:sim.loopClosures,rpe:diagnostics.rpeMeters,waypoint:Math.min(sim.waypoint-1,route.length-1),simTime:sim.time,blocked:sim.blockedSteps,support:sim.scanSupport,observability:sim.observability,recovery:sim.recoveryAttempts,recovering:sim.recoveryTicks>0,routeComplete:routeDone});
       }
 
       if(!complete&&!mapDirty&&paintedSteps===sim.steps&&paintedEngineering===engineeringRef.current&&paintedGoal===goal&&paintedStage===nextStage){animationFrame=requestAnimationFrame(draw);return;}
@@ -431,11 +432,11 @@ export function RobotIntro({initialMode="flight"}:{initialMode?:"flight"|"slam"|
         context.drawImage(edgeCanvas, 744, 363, 134, 80);
         context.fillText(`Pixel processing · ${edgeCount} edge pixels`, 595, 463);
       }
-      // Ground truth and the exaggerated legacy baseline are diagnostics, never the main map.
+      // Ground truth and matched-input raw odometry are diagnostics, never the main map.
       if(engineeringRef.current){
         context.strokeStyle="#f3b77b";context.setLineDash([4,4]);context.beginPath();
-        context.moveTo(truth.x,truth.y);context.lineTo(biasedOdometry.x,biasedOdometry.y);context.stroke();context.setLineDash([]);
-        context.strokeRect(biasedOdometry.x-5,biasedOdometry.y-5,10,10);
+        context.moveTo(truth.x,truth.y);context.lineTo(rawOdometry.x,rawOdometry.y);context.stroke();context.setLineDash([]);
+        context.strokeRect(rawOdometry.x-5,rawOdometry.y-5,10,10);
         context.strokeStyle="#e5eef5";context.beginPath();context.arc(truth.x,truth.y,7,0,Math.PI*2);context.stroke();
       }
       context.save();context.fillStyle="#0c171fe8";context.fillRect(10,H-40,scaleBarLength+26,30);
@@ -566,9 +567,9 @@ export function RobotIntro({initialMode="flight"}:{initialMode?:"flight"|"slam"|
           setGoalStatus("Planning from observed map…");
         }}/></div></div>
         <div className="pg-intro-scan-label" role="status"><i />{completing?"Local map completed":phases[stage]}</div>
-        {stage!==3&&<p className="pg-slam-view-legend">{graphicsUnavailable?"2D mapping remains available. ":""}<span><i className="pg-map-key pg-map-key--unknown"/>Unknown</span><span><i className="pg-map-key pg-map-key--free"/>Observed free</span><span><i className="pg-map-key pg-map-key--occupied"/>Occupied</span><span><i className="pg-map-key pg-map-key--path"/>Estimated path</span><span><i className="pg-map-key pg-map-key--pose"/>Current pose</span><span><i className="pg-map-key pg-map-key--hit"/>LiDAR hit</span></p>}
+        {stage!==3&&<p className="pg-slam-view-legend">{graphicsUnavailable?"2D mapping remains available. ":""}<span><i className="pg-map-key pg-map-key--unknown"/>Unknown</span><span><i className="pg-map-key pg-map-key--free"/>Observed free</span><span><i className="pg-map-key pg-map-key--occupied"/>Occupied</span><span><i className="pg-map-key pg-map-key--path"/>Estimated path</span><span><i className="pg-map-key pg-map-key--pose"/>Estimated pose</span><span><i className="pg-map-key pg-map-key--hit"/>LiDAR hit</span></p>}
         {stage===3&&<div className="pg-humanoid-finale">
-          <div className="pg-finale-caption"><strong>Panagiota Grosdouli</strong><span>Electrical &amp; Computer Engineer · From perception to intelligent motion.</span><button ref={finaleEnter} type="button" onClick={finish}>Continue now ↗</button></div>
+          <div className="pg-finale-caption"><strong>Panagiota Grosdouli</strong><span>Electrical &amp; Computer Engineer · Integrated MEng, DUTH</span><button ref={finaleEnter} type="button" onClick={finish}>Continue now ↗</button></div>
         </div>}
       </div>
       {stage!==3&&<div className="pg-intro-bottom">
@@ -592,11 +593,11 @@ export function RobotIntro({initialMode="flight"}:{initialMode?:"flight"|"slam"|
           <div><span>RENDER FPS</span><strong>{runtime.fps.toFixed(1)}</strong></div>
           <div title="Illustrative covariance, not a calibrated confidence interval"><span>2σ POSITION MAJOR AXIS</span><strong>{runtime.uncertainty.toFixed(3)} m*</strong></div>
           <div><span>MAP OBSERVED</span><strong>{(stats.cells / (NX * NY) * 100).toFixed(1)}%</strong></div>
-          <div><span>SLAM POSITION ERROR</span><strong>{(stats.error*SCENE_SCALE).toFixed(3)} m*</strong></div>
-          <div><span>ODOMETRY BASELINE ERROR</span><strong>{(stats.drift*SCENE_SCALE).toFixed(3)} m*</strong></div>
+          <div><span>LAST-SCAN POSITION ERROR</span><strong>{(stats.error*SCENE_SCALE).toFixed(3)} m*</strong></div>
+          <div><span>RAW ODOMETRY POSITION ERROR</span><strong>{(stats.drift*SCENE_SCALE).toFixed(3)} m*</strong></div>
           <div><span>SOBEL EDGE PIXELS</span><strong>{stats.edges}</strong></div>
           <div><span>SLAM POSITION RMSE</span><strong>{stats.scans?`${stats.rmse.toFixed(3)} m*`:"—"}</strong></div>
-           <div><span>ODOMETRY POSITION RMSE</span><strong>{stats.scans?`${stats.baselineRmse.toFixed(3)} m*`:"—"}</strong></div>
+           <div><span>RAW ODOMETRY RMSE</span><strong>{stats.scans?`${stats.baselineRmse.toFixed(3)} m*`:"—"}</strong></div>
            <div><span>ACCEPTED LOOP CONSTRAINTS</span><strong>{stats.loops}</strong></div>
            <div><span>ADJACENT-SCAN RPE</span><strong>{stats.scans?`${stats.rpe.toFixed(3)} m*`:"—"}</strong></div>
            <div><span>HEADING RMSE</span><strong>{stats.scans?`${stats.headingRmse.toFixed(2)}°`:"—"}</strong></div>
@@ -613,7 +614,7 @@ export function RobotIntro({initialMode="flight"}:{initialMode?:"flight"|"slam"|
           <div><span>RECOVERY ATTEMPTS</span><strong>{stats.recovery}{stats.recovering ? " · TURNING" : ""}</strong></div>
           <div><span>SIMULATION TIME</span><strong>{stats.simTime.toFixed(1)} s</strong></div>
         </div>
-        <p className="pg-sim-legend">Map and pose marker: SLAM estimate · white outline: simulated ground truth · amber: uncorrected odometry baseline. * Metres use the illustrative rendering scale (1 u = 0.012 m), not surveyed distances. Forces and torques use an illustrative 3 kg differential-drive model, not measured TurtleBot specifications. RMSE is sampled at scan updates in the known initial frame. The uncorrected odometry baseline integrates the same biased encoder increments as the scan-corrected estimator, without scan updates. Dashed white and amber paths indicate simulated truth and uncorrected odometry. Wheel odometry and a separately simulated gyroscope feed an EKF; coarse-to-fine matching is refined with robust point-to-line ICP when map support improves. Loop constraints use bounded nonlinear SE(2) graph optimization with retained scan replay. Violet ellipse: modeled 2σ position uncertainty (not calibrated against hardware). Online RMSE is not retrospectively aligned. RPE uses adjacent scan poses. Camera imagery is synthetic. The 3D TurtleBot shows simulated ground truth; the map marker shows the estimated pose. Cyan 3D rays show noisy LiDAR measurements in the shared courtyard geometry, inspired by a campus photograph; dimensions are illustrative.</p>
+        <p className="pg-sim-legend">Map and pose marker: SLAM estimate · white outline: simulated ground truth · amber: uncorrected odometry baseline. * Metres use the illustrative rendering scale (1 u = 0.012 m), not surveyed distances. Forces and torques use an illustrative 3 kg differential-drive model, not measured TurtleBot specifications. RMSE is sampled at scan updates in the known initial frame. The raw-odometry baseline integrates the same measured wheel-encoder increments without SLAM or gyroscope corrections; it is not the separately exaggerated legacy baseline. Dashed white and amber paths indicate simulated truth and uncorrected odometry. Wheel odometry and a separately simulated gyroscope feed an EKF; coarse-to-fine matching is refined with robust point-to-line ICP when map support improves. Loop constraints use bounded nonlinear SE(2) graph optimization with retained scan replay. Violet ellipse: modeled 2σ position uncertainty (not calibrated against hardware). Online RMSE is not retrospectively aligned. RPE uses adjacent scan poses. Camera imagery is synthetic. The 3D TurtleBot shows simulated ground truth; the map marker shows the estimated pose. Cyan 3D rays show noisy LiDAR measurements in the shared courtyard geometry, inspired by a campus photograph; dimensions are illustrative.</p>
       </>}
       {stage!==3 && !completing && (!automatic||engineering) && <div className="pg-camera-panel" aria-label="SLAM camera controls">
         <span>CAMERA VIEW</span>
@@ -636,11 +637,9 @@ export function RobotIntro({initialMode="flight"}:{initialMode?:"flight"|"slam"|
         <p className="clean-label">A reduced-motion introduction</p>
         <h2 id="reduced-story-title">A journey through robotics</h2>
         <ol>
-          <li><strong>Where it all began.</strong> The journey begins in Xanthi, Greece, in a simulated environment inspired by the engineering campus of Democritus University of Thrace (DUTH).</li>
-          <li><strong>Perceive.</strong> Geometric range observations reveal the surrounding architecture.</li>
-          <li><strong>Understand.</strong> A mobile robot builds a map and estimates its position.</li>
-          <li><strong>Meet Panagiota.</strong> A robot waves before the professional homepage opens.</li>
+          {flightNarrative.map(chapter => <li key={chapter.label} data-narrative-chapter={chapter.label.slice(0,2)}><span className="pg-transcript-label">{chapter.label}</span><strong>{chapter.title}</strong><p>{chapter.text}</p></li>)}
         </ol>
+        <p className="pg-transcript-note">The interactive version illustrates aerial sensing, local SLAM and an articulated humanoid greeting. The sensor observations and robot dynamics are simulated, not hardware measurements.</p>
         <button ref={summaryClose} type="button" onClick={finish}>Continue to portfolio</button>
       </div>
     </div>}

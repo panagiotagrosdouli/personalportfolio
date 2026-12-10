@@ -879,6 +879,20 @@ def main() -> int:
                 reduced.get_by_role("dialog", name="A journey through robotics").wait_for(state="visible", timeout=8000)
                 if reduced.locator(".pg-campus-render, .pg-campus-flight").count():
                     failures.append("cinematic [reduced-motion] 3D renderer started despite reduced-motion preference")
+                transcript = reduced.locator(".pg-reduced-summary li").evaluate_all("""items => items.map(item => ({
+                    label:item.querySelector('.pg-transcript-label').textContent,
+                    title:item.querySelector('strong').textContent,
+                    text:item.querySelector('p').textContent
+                }))""")
+                if transcript != EXPECTED_FLIGHT_NARRATIVE:
+                    failures.append(f"cinematic [reduced-motion] exact transcript mismatch: {transcript!r}")
+                transcript_panel = reduced.locator(".pg-reduced-summary > div")
+                if not transcript_panel.evaluate("el => el.scrollWidth <= el.clientWidth + 3"):
+                    failures.append("cinematic [reduced-motion] transcript horizontally overflows")
+                reduced.get_by_role("button", name="Continue to portfolio").scroll_into_view_if_needed()
+                if not reduced.get_by_role("button", name="Continue to portfolio").is_visible():
+                    failures.append("cinematic [reduced-motion] continuation is not visible")
+                transcript_panel.evaluate("el => {el.scrollTop=0}")
                 reduced.screenshot(path=str(TARGET / "06-reduced-motion-introduction.png"), full_page=False)
                 reduced.get_by_role("button", name="Continue to portfolio").click()
                 reduced.get_by_role("dialog", name="A journey through robotics").wait_for(state="hidden")

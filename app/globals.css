@@ -879,3 +879,12 @@ body:has(.pg-intro-overlay) .pg-skip-link{visibility:hidden}
  @keyframes pg-mission-reveal{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
  html[data-welcome-handoff="greeting-complete"] .pg-signature-home:not(:has(.pg-intro-overlay,.pg-campus-flight))>#main-content{animation:pg-mission-reveal .55s ease-out both}
 }
+
+/* Keep the complete transcript scrollable on phones and at browser zoom. */
+.pg-reduced-summary{display:flex;align-items:safe center;justify-content:center;overflow-y:auto;overscroll-behavior:contain;padding:max(16px,env(safe-area-inset-top)) 16px max(16px,env(safe-area-inset-bottom))}
+.pg-reduced-summary>div{flex:none;width:min(720px,100%);max-height:100%;overflow:auto;overscroll-behavior:contain}
+.pg-reduced-summary li{padding-block:3px;overflow-wrap:anywhere}
+.pg-reduced-summary li strong,.pg-reduced-summary li p,.pg-transcript-label{display:block}
+.pg-transcript-label{font-size:10px;letter-spacing:.08em;color:#a8cfca;margin-bottom:3px}
+.pg-transcript-note{font-size:12px;line-height:1.55;color:#c5d6d3;margin-bottom:12px}
+.pg-reduced-summary button{min-height:44px}

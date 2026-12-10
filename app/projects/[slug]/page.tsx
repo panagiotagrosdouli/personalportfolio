@@ -26,7 +26,7 @@ export default async function ProjectDetailPage({params}:{params:Promise<{slug:s
   return <main className="folio clean-portfolio pg-inner pg-thesis-study"><SiteNav />
       <article id="main-content" tabIndex={-1} className="clean-wrap clean-projects-body">
         <header className="clean-projects-head">
-          <Link href="/projects" className="clean-link">← Selected engineering</Link>
+          <Link href="/projects" className="clean-link">← Selected projects</Link>
           <p className="clean-label mt-8">Diploma thesis · 2026 · Democritus University of Thrace</p>
           <h1 className="font-serif text-4xl font-semibold leading-tight tracking-tight md:text-5xl mt-4 max-w-4xl">{project.title}</h1>
           <p className="mt-5 max-w-3xl text-sm leading-7 text-[var(--clean-muted)]">Trajectory forecasting for pedestrians, cyclists, scooter riders and motorcyclists using the IMPTC dataset.</p>

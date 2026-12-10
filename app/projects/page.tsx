@@ -18,6 +18,7 @@ export default function ProjectsPage() {
         <header className="clean-projects-head">
           
           <p className="clean-label pg-edition">SELECTED WORK</p><h1 className="clean-page-title">Projects</h1>
+          <p className="mt-4 max-w-3xl text-sm leading-7 text-[var(--clean-muted)]">Completed academic work. The interactive campus mission on the homepage is an illustrative engineering simulation, not an additional research case study.</p>
           
         </header>
         <section className="clean-section" aria-label="Diploma thesis">
