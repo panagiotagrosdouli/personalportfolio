@@ -978,3 +978,12 @@ body:has(.pg-intro-overlay) .pg-skip-link{visibility:hidden}
 .pg-signature-home .pg-narrative-hero>.pg-hero-media{grid-area:portrait}
 .pg-signature-home .pg-narrative-hero>.pg-experience-choice{grid-area:modes;margin-top:0;padding-top:0}
 @media(max-width:760px){.clean-portfolio.pg-signature-home .pg-narrative-hero{grid-template-areas:"copy" "portrait" "modes";row-gap:16px}}
+
+/* Mode choices are separate, readable actions, not a row of speed badges. */
+.clean-portfolio.pg-signature-home .pg-experience-choice>div.pg-mode-picker{grid-template-columns:repeat(2,minmax(0,1fr));width:100%;gap:8px;grid-column:1/-1}
+.pg-mode-picker .pg-mode-heading,.pg-mode-picker .pg-mode-note{grid-column:1/-1;margin:0}
+.clean-portfolio.pg-signature-home .pg-experience-choice .pg-mode-picker .pg-signature-launch{width:100%;justify-content:space-between;align-items:center;text-align:left;border-radius:8px;min-height:64px;gap:8px}
+.pg-mode-copy{display:grid;min-width:0;gap:3px;white-space:normal}
+.pg-mode-copy strong{font-weight:600;line-height:1.35}
+.pg-mode-copy small{font-size:11px;line-height:1.4;font-weight:400;opacity:.82}
+@media(max-width:480px){.clean-portfolio.pg-signature-home .pg-experience-choice>div.pg-mode-picker{grid-template-columns:1fr}}
