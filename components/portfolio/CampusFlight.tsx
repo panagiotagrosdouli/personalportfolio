@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { drawMissionMinimap, copySensorImage, humanoidMapCommand } from "@/lib/cooperativeMission";
+import {LandingSurvey} from "@/lib/landingAssessment";
 import {createLinearDepthMaterial,renderLinearDepth,drawDepthImage,detectVisitorMarker} from "@/lib/simulatedDepth";
 import {drawAerialRangeRaster} from "@/lib/aerialRangeDisplay";
 import {mountHumanoidCamera,VirtualVisitorTracker,HUMANOID_SENSOR_EVENT,type HumanoidSensorFrame} from "@/lib/humanoidPerception";
@@ -61,6 +62,7 @@ export function CampusFlight({
   timeScale,
   finaleDecision,
   visitorOffset=0,
+  cooperative=false,
   onComplete,
   onSkip,
   onUnavailable,
@@ -70,6 +72,7 @@ export function CampusFlight({
   timeScale: number;
   finaleDecision?: HumanoidHandoff;
   visitorOffset?:number;
+  cooperative?:boolean;
   onComplete: (prior?:Float32Array,evidence?:CampusEvidence) => void;
   onSkip: () => void;
   onUnavailable?: () => void;
@@ -84,6 +87,7 @@ export function CampusFlight({
   const timeScaleRef=useRef(timeScale);
   const finaleDecisionRef=useRef(finaleDecision);
   const visitorOffsetRef=useRef(visitorOffset);
+  const cooperativeRef=useRef(cooperative);
   const skipButton = useRef<HTMLButtonElement>(null);
   const storyMarker = useRef<HTMLSpanElement>(null);
   const storyTitle = useRef<HTMLElement>(null);
@@ -125,6 +129,7 @@ export function CampusFlight({
   useEffect(() => { timeScaleRef.current = timeScale; }, [timeScale]);
   useEffect(() => { finaleDecisionRef.current=finaleDecision; },[finaleDecision]);
   useEffect(()=>{visitorOffsetRef.current=visitorOffset;},[visitorOffset]);
+  useEffect(()=>{cooperativeRef.current=cooperative;},[cooperative]);
   useEffect(() => { if (intro) skipButton.current?.focus(); }, [intro]);
   useEffect(()=>()=>{audioRef.current?.close();audioRef.current=null;},[]);
 
@@ -1416,6 +1421,7 @@ export function CampusFlight({
     const robotQuaternion = new THREE.Quaternion();
 
     const campusEvidence=createCampusEvidence();
+    let landingSurvey:LandingSurvey|undefined,landingCommitted=false;
     const retainedLocalPrior=new Float32Array(NX*NY);let retainedLocalCells=0;
     const voxelMap=createAerialVoxelMap(32000,.3);
     const maxPoints=voxelMap.capacity;
@@ -1782,7 +1788,18 @@ export function CampusFlight({
             const surveyStep=surveyDt/surveySteps;
             for(let step=0;step<surveySteps&&surveyIndex<surveyRoute.length&&!pilotRef.current;step++){
               initializeDynamics();
-              const oldIndex=guidance.index;
+              if(cooperativeRef.current&&mappedReady&&!landingCommitted&&guidance.index===surveyRoute.length-1){
+                 const uncertainty=aerialEstimate?2*Math.sqrt(Math.max(aerialEstimate.covariance[0][0],aerialEstimate.covariance[2][0])):Infinity;
+                 const assessment=landingSurvey?.assess(uncertainty)??{status:"hold" as const,reason:"insufficient-observations" as const,tested:0,scanTime:0};
+                 campusEvidence.landing=assessment;
+                 if(assessment.status!=="candidate"){
+                   pilotRef.current=true;setPilot(true);setRecoveryNotice("Landing assessment: "+assessment.reason+". Automatic descent not authorized. Resume to reassess or exit.");break;
+                 }
+                 const c=assessment.candidate,hover=surveyRoute[surveyRoute.length-2];
+                 if(Math.hypot(c.x-hover.x,c.z-hover.z)>.1)surveyRoute.splice(surveyRoute.length-1,1,new THREE.Vector3(c.x,hover.y,c.z),new THREE.Vector3(c.x,.18,c.z));
+                 landingCommitted=true;
+               }
+               const oldIndex=guidance.index;
               const control=surveyGuidance(guidance,surveyRoute,flightBody.position,flightBody.velocity,flightBody.yaw,surveyCruise,surveyStep);
               surveyIndex=guidance.index;
               if(surveyIndex>=surveyRoute.length)break;
@@ -2100,6 +2117,11 @@ export function CampusFlight({
             try{
               renderLinearDepth(renderer,scene,flowCamera,flowTarget,depthMaterial,depthPacked,depthPixels);
               const ctx=aerialDepth.current?.getContext("2d");if(ctx)drawDepthImage(ctx,depthPixels,flowWidth,flowHeight,80);
+              const registration=campusEvidence.localRegistration;
+              if(registration){
+                landingSurvey??=new LandingSurvey(registration);
+                if(Math.hypot(aerialEstimate.position.x-registration.x,aerialEstimate.position.z-registration.z)<12)landingSurvey.observeDownDepth(depthPixels,flowWidth,flowHeight,flowCamera.fov,aerialEstimate.position,lastFlowTime);
+              }
             }catch{depthFailed=true;}
           }
           // Independent body-fixed front optics, sharing the bounded render target.
@@ -2194,7 +2216,8 @@ export function CampusFlight({
           if(estimatedTrack.length>1200){estimatedTrack.shift();truthTrack.shift();}
         }
         const ctx=missionMap.current?.getContext("2d");if(ctx)drawMissionMinimap(ctx,surveyRoute,surveyIndex,aerialEstimate?.position,pointPositions,pointCount,campusEvidence.footprint?.points,estimatedTrack,truthTrack);
-        if(navigationState.current&&aerialEstimate){const p=aerialEstimate.position;navigationState.current.textContent=`Pose error ${Math.hypot(p.x-drone.position.x,p.y-drone.position.y,p.z-drone.position.z).toFixed(2)} m · modeled 2σ ${ (2*Math.sqrt(Math.max(...aerialEstimate.covariance.map(p=>p[0])))).toFixed(2)} m · modeled ${flightBody.electricalPowerW.toFixed(0)} W / ${flightBody.energyUsedWh.toFixed(2)} Wh · ${Math.max(0,100*(1-flightBody.energyUsedWh/MODEL_BATTERY_WH)).toFixed(1)}% of assumed 75 Wh`;}
+        if(landingSurvey&&aerialEstimate&&!landingCommitted&&Math.hypot(aerialEstimate.position.x-landingSurvey.origin.x,aerialEstimate.position.z-landingSurvey.origin.z)<12&&lastDepthFrame===lastFlowTime){campusEvidence.landing=landingSurvey.assess(2*Math.sqrt(Math.max(aerialEstimate.covariance[0][0],aerialEstimate.covariance[2][0])));}
+         if(navigationState.current&&aerialEstimate){const p=aerialEstimate.position;navigationState.current.textContent=`Pose error ${Math.hypot(p.x-drone.position.x,p.y-drone.position.y,p.z-drone.position.z).toFixed(2)} m · modeled 2σ ${ (2*Math.sqrt(Math.max(...aerialEstimate.covariance.map(p=>p[0])))).toFixed(2)} m · modeled ${flightBody.electricalPowerW.toFixed(0)} W / ${flightBody.energyUsedWh.toFixed(2)} Wh · ${Math.max(0,100*(1-flightBody.energyUsedWh/MODEL_BATTERY_WH)).toFixed(1)}% of assumed 75 Wh · landing ${campusEvidence.landing?.status??"awaiting evidence"}${cooperativeRef.current?" (selection enabled)":" (advisory)"}`;}
       }
       if (introMode.current && pilotRef.current) {
         const mode=cameraRef.current;
