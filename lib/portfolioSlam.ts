@@ -260,7 +260,7 @@ export function correctScanHistory(history:Keyframe[],anchorScan:number,endScan:
 // Campus-scale observed-return raster in the same simulated metre frame.
 export const CAMPUS_GRID_SIZE=256,CAMPUS_GRID_RESOLUTION=1;
 export type CampusFootprint={way:468190902;version?:number;points:ReadonlyArray<readonly [number,number]>};
-export type CampusEvidence={ground:Uint8Array;elevated:Uint8Array;firstGroundScan:Uint16Array;firstElevatedScan:Uint16Array;scanCount:number;landing?:LandingAssessment;footprint?:CampusFootprint;localRegistration?:{x:number;z:number;kind:"launch-area-schematic"}};
+export type CampusEvidence={ground:Uint8Array;elevated:Uint8Array;firstGroundScan:Uint16Array;firstElevatedScan:Uint16Array;scanCount:number;landing?:LandingAssessment;landingExecuted?:boolean;landingEndpointErrorM?:number;footprint?:CampusFootprint;localRegistration?:{x:number;z:number;kind:"launch-area-schematic"}};
 export function campusCell(x:number,z:number){
   const i=Math.floor(x/CAMPUS_GRID_RESOLUTION+CAMPUS_GRID_SIZE/2);
   const j=Math.floor(z/CAMPUS_GRID_RESOLUTION+CAMPUS_GRID_SIZE/2);

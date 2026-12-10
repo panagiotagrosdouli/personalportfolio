@@ -8,6 +8,8 @@ describe("guarded cooperative handoff",()=>{
   const aerial=createCampusEvidence();expect(cooperativeAuthorization(aerial,2,ground,50).allowed).toBe(false);
   aerial.localRegistration={x:0,z:0,kind:"launch-area-schematic"};
   aerial.landing={status:"candidate",tested:1,scanTime:40,candidate:{x:0,z:0,coverage:1,slopeDeg:0,reliefM:0,uncertaintyM:.1,clearanceM:1.6,score:.9}};
+  expect(cooperativeAuthorization(aerial,2,ground,50).allowed).toBe(false);
+  aerial.landingExecuted=true;
   expect(cooperativeAuthorization(aerial,0,ground,50).allowed).toBe(false);
   expect(cooperativeAuthorization(aerial,2,{...ground,returnOutcome:"return-stalled"},50).allowed).toBe(false);
   expect(cooperativeAuthorization(aerial,2,ground,5).allowed).toBe(false);

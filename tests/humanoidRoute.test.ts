@@ -1,4 +1,6 @@
 import {describe,expect,it} from "vitest";
+import * as THREE from "three";
+import {createAndroid,applyHumanoidRoute} from "../lib/androidModel";
 import {assessHumanoidCorridor} from "../lib/humanoidHandoff";
 import {NX,NY} from "../lib/portfolioSlam";
 import {BALANCE_DT,COM_HEIGHT,GRAVITY} from "../lib/humanoidBalance";
@@ -28,4 +30,17 @@ describe("map-constrained multi-step humanoid reference",()=>{
   const map=new Float32Array(NX*NY).fill(-.18),seed=assessHumanoidCorridor(map,{x:250,y:250},{x:295,y:250});
   expect(planHumanoidRoute(map,seed)).toBeUndefined();
  });
+});
+
+it("applies the world-frame reference to the actual ankle joints at sampled times",()=>{
+ const plan=buildHumanoidRoute([{x:250,y:250},{x:295,y:250},{x:295,y:295}]);if(!plan)throw Error("route");
+ const rig=createAndroid();
+ for(let i=0;i<=Math.floor(plan.duration/.12);i++){
+  const p=applyHumanoidRoute(rig,plan,i*.12);rig.root.updateMatrixWorld(true);
+  for(const [k,side] of ["l","r"].entries()){
+   const ankle=rig.joints.get(side+"_ankle")!.node.getWorldPosition(new THREE.Vector3());
+   expect(ankle.x).toBeCloseTo(p.feet[k].x,5);expect(ankle.z).toBeCloseTo(p.feet[k].z,5);
+   expect(ankle.y).toBeCloseTo(.12+p.lift[k],5);
+  }
+ }
 });

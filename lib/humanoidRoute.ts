@@ -114,13 +114,16 @@ export function planHumanoidRoute(map:Float32Array,seed:HumanoidHandoff){
   for(let i=0;i<plan.comX.length;i++){
    const p=sampleHumanoidRoute(plan,i*BALANCE_DT);
    if(p.hipHeight<.68||!p.legs.every(validLeg)){valid=false;break;}
-   let nearest=Infinity;
-   for(let j=1;j<path.length;j++){
-    const a=mapToScene(path[j-1].x,path[j-1].y),b=mapToScene(path[j].x,path[j].y),dx=b.x-a.x,dz=b.z-a.z;
-    const t=Math.max(0,Math.min(1,((p.center.x-a.x)*dx+(p.center.z-a.z)*dz)/(dx*dx+dz*dz)));
-    nearest=Math.min(nearest,Math.hypot(p.center.x-a.x-t*dx,p.center.z-a.z-t*dz));
-   }
-   if(nearest>APPROACH_CLEARANCE_M-.30){valid=false;break;}
+   const clearance=(q:XZ)=>{
+    let nearest=Infinity;
+    for(let j=1;j<path.length;j++){
+     const a=mapToScene(path[j-1].x,path[j-1].y),b=mapToScene(path[j].x,path[j].y),dx=b.x-a.x,dz=b.z-a.z;
+     const t=Math.max(0,Math.min(1,((q.x-a.x)*dx+(q.z-a.z)*dz)/(dx*dx+dz*dz)));
+     nearest=Math.min(nearest,Math.hypot(q.x-a.x-t*dx,q.z-a.z-t*dz));
+    }
+    return nearest;
+   };
+   if(clearance(p.center)>APPROACH_CLEARANCE_M-.30||p.feet.some(f=>clearance(f)>APPROACH_CLEARANCE_M-.20)){valid=false;break;}
   }
   if(valid)return plan;
  }

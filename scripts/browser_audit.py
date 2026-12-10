@@ -497,6 +497,11 @@ def main() -> int:
                 const sensorFrame=document.querySelector('canvas[aria-label="Simulated downward-facing camera"]');
                 const forwardSensor=document.querySelector('canvas[aria-label="Simulated body-fixed forward camera"]');
                 if(forwardSensor?.dataset.sensorFrame==='available')evidence.forwardCameraReadback=true;
+                const aerialDepth=document.querySelector('canvas[aria-label="Downward dense simulated axial depth"]');
+                if(Number(aerialDepth?.dataset.depthPixels)>0)evidence.aerialDepthPixels=Math.max(evidence.aerialDepthPixels??0,Number(aerialDepth.dataset.depthPixels));
+                const headDepth=document.querySelector('canvas[aria-label="Humanoid simulated axial depth or sparse range fallback"]');
+                if(Number(headDepth?.dataset.depthPixels)>0)evidence.headDepthPixels=Math.max(evidence.headDepthPixels??0,Number(headDepth.dataset.depthPixels));
+                if(Number(d.humanoidMarkerPixels)>0)evidence.visitorMarkerPixels=Math.max(evidence.visitorMarkerPixels??0,Number(d.humanoidMarkerPixels));
                 if(sensorFrame?.dataset.sensorFrame==='available')evidence.sensorCameraReadback=true;
                 const rangeRaster=document.querySelector('canvas[aria-label="Measured LiDAR ranges in four interleaved acquisition channels"]');
                 if(visible(rangeRaster)&&Number(rangeRaster.dataset.validReturns)>0)evidence.aerialRangeReadback=true;
@@ -714,6 +719,9 @@ def main() -> int:
                 performance["forward_camera_readback_available"]=bool(evidence.get("forwardCameraReadback"))
                 if not evidence.get("forwardCameraReadback"):
                     failures.append("cinematic [flight] no real simulated forward-camera readback")
+                performance["aerial_depth_pixels"]=evidence.get("aerialDepthPixels",0)
+                if not evidence.get("aerialDepthPixels"):
+                    failures.append("cinematic [flight] no real dense depth readback")
                 performance["humanoid_map_decision"]=decision
                 performance["humanoid_map_known_cells"]=int(final.get("finaleKnownCells","0"))
                 visibility=evidence.get("slamVisibility",{})
@@ -895,6 +903,10 @@ def main() -> int:
                 if cinematic.locator(".pg-campus-flight,.pg-live-map,.pg-intro-overlay,.pg-robot-slot,.pg-robot-companion").count():
                     failures.append("cinematic [handoff] unexpected persistent simulation or companion")
                 cinematic.screenshot(path=str(TARGET / "05-professional-homepage.png"), full_page=False)
+                performance["humanoid_depth_pixels"]=evidence.get("headDepthPixels",0)
+                performance["humanoid_visitor_marker_pixels"]=evidence.get("visitorMarkerPixels",0)
+                if not evidence.get("headDepthPixels"):
+                    failures.append("cinematic [humanoid] no real dense depth readback")
                 if not evidence.get("aerialRangeReadback") or not evidence.get("humanoidSensorReadback"):
                     failures.append("cinematic [sensors] missing live aerial range raster or humanoid camera readback")
                 assistant = cinematic.get_by_role("complementary", name="Research assistant")

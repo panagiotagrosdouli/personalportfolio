@@ -1427,7 +1427,7 @@ export function CampusFlight({
     const robotQuaternion = new THREE.Quaternion();
 
     const campusEvidence=createCampusEvidence();
-    let landingSurvey:LandingSurvey|undefined,landingCommitted=false;
+    let landingSurvey:LandingSurvey|undefined,landingCommitted=false,lastLandingAssessmentScan=-Infinity;
     const retainedLocalPrior=new Float32Array(NX*NY);let retainedLocalCells=0;
     const voxelMap=createAerialVoxelMap(32000,.3);
     const maxPoints=voxelMap.capacity;
@@ -1835,6 +1835,11 @@ export function CampusFlight({
           if(mappedReady&&surveyIndex>=surveyRoute.length&&!landed){
             stopDynamics();surveyVelocity.set(0,0,0);
             landed=true;touchdownHold=0;
+             if(cooperativeRef.current&&landingCommitted&&campusEvidence.landing?.status==="candidate"){
+               const selected=campusEvidence.landing.candidate;
+               campusEvidence.landingEndpointErrorM=Math.hypot(drone.position.x-selected.x,drone.position.z-selected.z);
+               campusEvidence.landingExecuted=campusEvidence.landingEndpointErrorM<=.10;
+             }
             flightKeys.current.clear();setFlightReady(false);
             element.dataset.surveyActualSeconds=(flightElapsed/1000).toFixed(2);
             surveyProgress=1;progress=1;
@@ -2162,7 +2167,7 @@ export function CampusFlight({
         }
       }else if(reducedResolution||!introMode.current||aerialEstimate&&aerialEstimate.position.y<=2.2){previousFlow=undefined;flowTracks=0;}
       if(landed||!motionAllowed||referenceDialog.current?.open){previousFlow=undefined;flowTracks=0;}
-      if(introMode.current&&(flowFailed||landed||!aerialEstimate||aerialEstimate.position.y<=2.2)){const front=forwardSensor.current;if(front&&front.dataset.sensorFrame!=="unavailable"){front.getContext("2d")?.clearRect(0,0,front.width,front.height);front.dataset.sensorFrame="unavailable";}if(forwardState.current)forwardState.current.textContent=landed?"Landed":flowFailed?"Front camera unavailable":"Awaiting altitude";const c=sensorCamera.current;if(c&&c.dataset.sensorFrame!=="unavailable"){c.getContext("2d")?.clearRect(0,0,c.width,c.height);c.dataset.sensorFrame="unavailable";}if(sensorState.current)sensorState.current.textContent=flowFailed?"Camera unavailable":landed?"Landed":"Camera awaiting altitude";}
+      if(introMode.current&&(flowFailed||landed||!aerialEstimate||aerialEstimate.position.y<=2.2)){const depth=aerialDepth.current;if(depth&&depth.dataset.depthPixels!=="0"){depth.getContext("2d")?.clearRect(0,0,depth.width,depth.height);depth.dataset.depthPixels="0";}const front=forwardSensor.current;if(front&&front.dataset.sensorFrame!=="unavailable"){front.getContext("2d")?.clearRect(0,0,front.width,front.height);front.dataset.sensorFrame="unavailable";}if(forwardState.current)forwardState.current.textContent=landed?"Landed":flowFailed?"Front camera unavailable":"Awaiting altitude";const c=sensorCamera.current;if(c&&c.dataset.sensorFrame!=="unavailable"){c.getContext("2d")?.clearRect(0,0,c.width,c.height);c.dataset.sensorFrame="unavailable";}if(sensorState.current)sensorState.current.textContent=flowFailed?"Camera unavailable":landed?"Landed":"Camera awaiting altitude";}
       element.dataset.visualTracking=flowFailed?"unavailable":reducedResolution?"adaptive-disabled":flowTracks>0?"tracked":"waiting-for-texture";
       element.dataset.visualTracks=String(flowTracks);
       element.dataset.visualUpdates=String(aerialEstimate?.visualUpdates??0);
@@ -2235,7 +2240,7 @@ export function CampusFlight({
           if(estimatedTrack.length>1200){estimatedTrack.shift();truthTrack.shift();}
         }
         const ctx=missionMap.current?.getContext("2d");if(ctx)drawMissionMinimap(ctx,surveyRoute,surveyIndex,aerialEstimate?.position,pointPositions,pointCount,campusEvidence.footprint?.points,estimatedTrack,truthTrack);
-        if(landingSurvey&&aerialEstimate&&!landingCommitted&&Math.hypot(aerialEstimate.position.x-landingSurvey.origin.x,aerialEstimate.position.z-landingSurvey.origin.z)<12&&lastDepthFrame===lastFlowTime){campusEvidence.landing=landingSurvey.assess(2*Math.sqrt(Math.max(aerialEstimate.covariance[0][0],aerialEstimate.covariance[2][0])));}
+        if(landingSurvey&&aerialEstimate&&!landingCommitted&&Math.hypot(aerialEstimate.position.x-landingSurvey.origin.x,aerialEstimate.position.z-landingSurvey.origin.z)<12&&lastDepthFrame===lastFlowTime&&lastDepthFrame!==lastLandingAssessmentScan){lastLandingAssessmentScan=lastDepthFrame;campusEvidence.landing=landingSurvey.assess(2*Math.sqrt(Math.max(aerialEstimate.covariance[0][0],aerialEstimate.covariance[2][0])));}
          if(navigationState.current&&aerialEstimate){const p=aerialEstimate.position;navigationState.current.textContent=`Pose error ${Math.hypot(p.x-drone.position.x,p.y-drone.position.y,p.z-drone.position.z).toFixed(2)} m · modeled 2σ ${ (2*Math.sqrt(Math.max(...aerialEstimate.covariance.map(p=>p[0])))).toFixed(2)} m · modeled ${flightBody.electricalPowerW.toFixed(0)} W / ${flightBody.energyUsedWh.toFixed(2)} Wh · ${Math.max(0,100*(1-flightBody.energyUsedWh/MODEL_BATTERY_WH)).toFixed(1)}% of assumed 75 Wh · landing ${campusEvidence.landing?.status??"awaiting evidence"}${cooperativeRef.current?" (selection enabled)":" (advisory)"}`;}
       }
       if (introMode.current && pilotRef.current) {
