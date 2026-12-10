@@ -1,6 +1,8 @@
 import {relocalize,type ReferenceGrid} from "./relocalization";
 import {createMotionMonitor,simulateGroundSpeed,observeGroundMotion,boundedGroundCommand,SAFE_BRAKING_UNITS} from "./groundRobustness";
 import type {LandingAssessment} from "./landingAssessment";
+import type {StudyPolicy} from "./predictionStudy";
+import {createGroundPedestrian,observeGroundPedestrian,limitForPedestrian,pedestrianClearance,pedestrianContact,recordPedestrianContact} from "./groundPedestrian";
 import type {FlightEvidence} from "./flightDiagnostics";
 import type {RegisteredAerialMapReport} from "./registeredAerialMap";
 import {detectRevisit,relativeError,relativePose,optimizePoseGraph,applyGraphCorrection,type Keyframe,type ScanGraphConstraint} from "./slamGraph";
@@ -332,7 +334,7 @@ export function stepGroundDrive(drive:ReturnType<typeof createGroundDrive>,speed
  return {linear:(drive.contactLeft+drive.contactRight)/2,angular:(drive.contactLeft-drive.contactRight)/(2*halfTrack),encoderDistance:(drive.left+drive.right)*dt/2,encoderTurn:(drive.left-drive.right)*dt/(2*halfTrack)};
 }
 
-export type GroundExperimentOptions={robust?:boolean;world?:GroundWorld;dropout?:number;initialOffset?:Pose;speedDropout?:number;initialReference?:ReferenceGrid;mappedProcessNoise?:boolean;correlationAware?:boolean};
+export type GroundExperimentOptions={robust?:boolean;pedestrianPolicy?:StudyPolicy;world?:GroundWorld;dropout?:number;initialOffset?:Pose;speedDropout?:number;initialReference?:ReferenceGrid;mappedProcessNoise?:boolean;correlationAware?:boolean};
 export function createCourtyardSimulation(seed=2026,rangeSigma=1.2,enableLoopClosure=true,aerialPrior?:Float32Array,friction=DEFAULT_FRICTION,options:GroundExperimentOptions={}) {
   const truth:Pose={...route[0],a:-1.2};
   const filter=createPoseFilter(seed),encoder=createWheelEncoder(),drive=createGroundDrive(friction),monitor=options.robust?createMotionMonitor(seed):undefined;
@@ -345,7 +347,7 @@ export function createCourtyardSimulation(seed=2026,rangeSigma=1.2,enableLoopClo
   const initial=initialization?.status==="accepted"?initialization.pose:assumed;
   if(initialization?.status==="accepted")filter.covariance=[[25,0,0],[0,25,0],[0,0,.0025]]; // illustrative initialization uncertainty, not calibrated
   if(initialization?.status!=="hold")integrate(map,initial,beams); // do not contaminate map after rejected localization
-  return {truth,options,monitor,initialization,estimate:{...initial},odometry:{...initial},biasedOdometry:{...initial},rawOdometry:{...initial},truthTrail:[{...truth}] as Pose[],rawTrail:[{...initial}] as Pose[],rawSquaredError:0,
+  return {truth,options,monitor,initialization,pedestrian:options.pedestrianPolicy?createGroundPedestrian(seed):undefined,estimate:{...initial},odometry:{...initial},biasedOdometry:{...initial},rawOdometry:{...initial},truthTrail:[{...truth}] as Pose[],rawTrail:[{...initial}] as Pose[],rawSquaredError:0,
     scanPose:{...truth},map,beams,random,rangeSigma,enableLoopClosure,prefixMap,filter,encoder,drive,graphConstraints:[] as ScanGraphConstraint[],scanHistory:[{pose:{...initial},beams,scan:0}] as Keyframe[],keyframes:[{pose:{...initial},beams,scan:0}] as Keyframe[],loopClosures:0,lastLoopScan:-60,rpeSquared:0,rpeAngleSquared:0,rpeSamples:0,trail:[{...initial}] as Pose[],
     waypoint:1,scans:0,steps:0,time:0,truthTravelMeters:0,onlineEstimateTravelMeters:0,squaredError:0,baselineSquaredError:0,headingSquaredError:0,nisSum:0,nisSamples:0,neesSum:0,neesSamples:0,linearVelocity:0,
     angularVelocity:0,leftWheel:0,rightWheel:0,blockedSteps:0,limited:false,
@@ -370,6 +372,11 @@ export function advanceCourtyardSimulation(sim:CourtyardSimulation,command?:Driv
   const requested=speed;
   if(sim.monitor){const limited=boundedGroundCommand(sim.monitor,speed,turn,dt);speed=limited.speed;turn=limited.turn;}
   speed=safeVelocity(sim.beams,speed,sim.monitor?SAFE_BRAKING_UNITS:440);
+  if(sim.pedestrian&&sim.options.pedestrianPolicy){
+    observeGroundPedestrian(sim.pedestrian,sim.time,sim.truth,sim.odometry,SCENE_SCALE,(bearing,range)=>{const b=ray(sim.truth,bearing,sim.options.world?.segments);return !b.hit||b.r>=range;});
+    const limited=limitForPedestrian(sim.pedestrian,sim.time,sim.odometry,sim.monitor?.speed??0,{speed,turn},uncertaintyEllipse(sim.filter).major*SCENE_SCALE,SCENE_SCALE,sim.options.pedestrianPolicy);
+    speed=limited.speed;turn=limited.turn;
+  }
   if(sim.monitor&&sim.monitor.missing>=12){speed=0;turn=0;sim.recoveryTicks=0;sim.stalledTicks=0;}
   else if(!command && sim.waypoint<route.length){
     sim.stalledTicks=requested>20&&Math.abs(speed)<5?sim.stalledTicks+1:0;
@@ -387,8 +394,11 @@ export function advanceCourtyardSimulation(sim:CourtyardSimulation,command?:Driv
   sim.linearVelocity=motion.linear;sim.angularVelocity=motion.angular;
   const yawDelta=sim.angularVelocity*dt,requestedDistance=sim.linearVelocity*dt;
   const next=advancePose(sim.truth,requestedDistance,yawDelta);
-  const moved=canMove(next,sim.options.world)&&canMove(advancePose(sim.truth,requestedDistance/2,yawDelta/2),sim.options.world);
+  const before=sim.truth;
+  const dynamicBlocked=!!sim.pedestrian&&pedestrianContact(pedestrianClearance(before,next,sim.time,dt,SCENE_SCALE));
+  const moved=!dynamicBlocked&&canMove(next,sim.options.world)&&canMove(advancePose(sim.truth,requestedDistance/2,yawDelta/2),sim.options.world);
   sim.truth=moved?next:advancePose(sim.truth,0,yawDelta);
+  if(sim.pedestrian)recordPedestrianContact(sim.pedestrian,pedestrianClearance(before,sim.truth,sim.time,dt,SCENE_SCALE),dynamicBlocked);
   if(!moved){sim.linearVelocity=0;sim.drive.left=0;sim.drive.right=0;sim.drive.contactLeft=0;sim.drive.contactRight=0;sim.blockedSteps++;}
   const distance=moved?requestedDistance:0;
   sim.truthTravelMeters+=Math.abs(distance)*SCENE_SCALE;
