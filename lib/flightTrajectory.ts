@@ -11,6 +11,13 @@ export function minimumJerkProgress(elapsed:number,duration:number){
  const d=Math.max(1e-6,duration),t=clamp(elapsed/d,0,1);
  return {position:t*t*t*(10+t*(-15+6*t)),velocity:30*t*t*(1-t)*(1-t)/d,acceleration:60*t*(1-t)*(1-2*t)/(d*d)};
 }
+/** Minimum duration of a rest-to-rest quintic reference under analytic
+ * peak speed, acceleration and jerk bounds. These constrain the reference,
+ * not the sampled physical acceleration of the closed-loop aircraft. */
+export function minimumJerkDuration(distance:number,maxSpeed:number,maxAcceleration:number,maxJerk:number){
+ if(![distance,maxSpeed,maxAcceleration,maxJerk].every(Number.isFinite)||distance<0||maxSpeed<=0||maxAcceleration<=0||maxJerk<=0)return Infinity;
+ return Math.max(2,1.875*distance/maxSpeed,Math.sqrt(5.78*distance/maxAcceleration),Math.cbrt(60*distance/maxJerk));
+}
 export type SurveyGuidance={index:number;legElapsed:number;legOrigin:FlightVector|null;legDuration:number;yawReference?:number;};
 export function createSurveyGuidance(index=1):SurveyGuidance{return {index,legElapsed:0,legOrigin:null,legDuration:0};}
 export function resetSurveyLeg(state:SurveyGuidance,index=state.index){state.index=index;state.legElapsed=0;state.legOrigin=null;state.legDuration=0;}
@@ -28,7 +35,7 @@ export function surveyHeading(state:SurveyGuidance,yaw:number,direction:FlightVe
  state.yawReference=current+clamp(error,-SURVEY_YAW_RATE*dt,SURVEY_YAW_RATE*dt);
  return state.yawReference;
 }
-export function surveyGuidance(state:SurveyGuidance,route:readonly FlightVector[],position:FlightVector,velocity:FlightVector,yaw:number,cruise:number,dt:number){
+export function surveyGuidance(state:SurveyGuidance,route:readonly FlightVector[],position:FlightVector,velocity:FlightVector,yaw:number,cruise:number,dt:number,pointToPoint=false){
  const zero={x:0,y:0,z:0};
  for(let attempt=0;attempt<2;attempt++){
   if(state.index>=route.length)return {velocityTarget:zero,accelerationFeedforward:zero,yawTarget:yaw};
@@ -38,10 +45,10 @@ export function surveyGuidance(state:SurveyGuidance,route:readonly FlightVector[
   const gate=!next||Math.abs(leg.y)>1||Math.abs(next.y-waypoint.y)>1;
   const reversal=next&&dot(unit(leg),unit(difference(next,waypoint)))<.35;
   const blend=!gate&&!reversal;
-  if(vertical){
+  if(vertical||pointToPoint){
    if(!state.legOrigin){state.legOrigin={...position};const d=length(difference(waypoint,state.legOrigin));
-    const maxSpeed=i===route.length-1?SURVEY_LANDING_SPEED:SURVEY_MAX_VERTICAL_SPEED;
-    state.legDuration=Math.max(2,1.875*d/maxSpeed,Math.sqrt(5.78*d/2.5),Math.cbrt(60*d/8));
+    const maxSpeed=pointToPoint?Math.min(2,Math.max(.5,cruise)):i===route.length-1?SURVEY_LANDING_SPEED:SURVEY_MAX_VERTICAL_SPEED;
+    state.legDuration=minimumJerkDuration(d,maxSpeed,pointToPoint?1.5:2.5,pointToPoint?4:8);
    }
    state.legElapsed+=dt;
    const landing=i===route.length-1;
@@ -52,6 +59,7 @@ export function surveyGuidance(state:SurveyGuidance,route:readonly FlightVector[
    // After the planned descent, command gentle downward contact instead of
    // declaring touchdown while hovering within the waypoint tolerance.
    if(landing&&state.legElapsed>=state.legDuration&&position.y>waypoint.y+.001)desired.y=Math.min(desired.y,-.12);
+   if(pointToPoint){const cap=Math.min(2,Math.max(.5,cruise)),horizontal=Math.hypot(desired.x,desired.z),k=Math.min(1,cap/Math.max(1e-9,horizontal));const target={x:k*desired.x,y:clamp(desired.y,-.5,.5),z:k*desired.z};return {velocityTarget:target,accelerationFeedforward:scale(span,q.acceleration),yawTarget:surveyHeading(state,yaw,target,Math.hypot(target.x,target.z),dt)};}
    return {velocityTarget:{x:clamp(desired.x,-1.5,1.5),y:clamp(desired.y,-SURVEY_MAX_VERTICAL_SPEED,SURVEY_MAX_VERTICAL_SPEED),z:clamp(desired.z,-1.5,1.5)},accelerationFeedforward:scale(span,q.acceleration),yawTarget:surveyHeading(state,yaw,zero,0,dt)};
   }
   const along=dot(difference(position,previous),unit(leg)),cross=length(difference(difference(position,previous),scale(unit(leg),along)));
