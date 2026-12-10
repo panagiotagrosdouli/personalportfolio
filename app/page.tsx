@@ -48,6 +48,30 @@ export default function Home() {
           </div>
           <div className="pg-experience-choice"><WorldLaunch /></div>
         </section>
+        <section className="clean-section" aria-labelledby="engineering-focus-heading">
+          <div className="clean-section-title"><h2 id="engineering-focus-heading">Research &amp; engineering focus</h2></div>
+          <div className="grid gap-4 md:grid-cols-3">
+            <article className="min-w-0 rounded-lg border border-[var(--world-border)] p-5">
+              <p className="clean-label">ACADEMIC RESEARCH</p>
+              <h3 className="mt-2 font-serif text-xl font-semibold">Human-motion forecasting</h3>
+              <p className="mt-3 text-sm leading-7 text-[var(--clean-muted)]">Context-aware trajectory prediction, deterministic and probabilistic models, and evaluation using ADE, FDE and NLL.</p>
+              <Link prefetch={false} href="/projects/diploma-thesis" className="clean-link mt-4 inline-block">Thesis methodology ↗</Link>
+            </article>
+            <article className="min-w-0 rounded-lg border border-[var(--world-border)] p-5">
+              <p className="clean-label">INDUSTRY EXPERIENCE</p>
+              <h3 className="mt-2 font-serif text-xl font-semibold">Robotic scene understanding</h3>
+              <p className="mt-3 text-sm leading-7 text-[var(--clean-muted)]">Dataset preparation, annotation, training and evaluation of YOLO-based semantic segmentation at OZZIE Robotics.</p>
+              <Link prefetch={false} href="/about#industry-heading" className="clean-link mt-4 inline-block">Internship experience ↗</Link>
+            </article>
+            <article className="min-w-0 rounded-lg border border-[var(--world-border)] p-5">
+              <p className="clean-label">FUTURE RESEARCH</p>
+              <h3 className="mt-2 font-serif text-xl font-semibold">Uncertainty-aware autonomy</h3>
+              <p className="mt-3 text-sm leading-7 text-[var(--clean-muted)]">Research interests in perception, estimation, prediction and safe decision-making in environments shared with humans.</p>
+              <Link prefetch={false} href="/research#directions-heading" className="clean-link mt-4 inline-block">Research directions ↗</Link>
+            </article>
+          </div>
+          <p className="mt-4 text-xs leading-6 text-[var(--clean-muted)]">The interactive robotics simulation is an AI-assisted educational demonstration, separate from completed academic research and professional experience.</p>
+        </section>
         <section className="clean-section" aria-labelledby="thesis-heading">
           <div className="clean-section-title"><h2 id="thesis-heading">Diploma thesis</h2></div>
           <Link prefetch={false} className="clean-thesis" href="/projects/diploma-thesis">
