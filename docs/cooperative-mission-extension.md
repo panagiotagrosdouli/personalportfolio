@@ -14,3 +14,6 @@ The current multi-channel noisy raycast now also produces a compact acquisition-
 
 ## Humanoid perception
 A sampled head camera uses the neck pitch joint's actual world transform and authored visor orientation; the optical target is reused after flight. The body is excluded from its own image. Sparse rays intersect visible scene geometry at the same acquisition pose. Head attention tracks the virtual cinematic camera position only. The existing map corridor, fixed-distance gait and greeting acceptance remain unchanged. This is not human detection, dense depth, a full autonomous humanoid state machine or hardware validation.
+
+## Audit contract
+The original 14–25 simulated-second benchmark limit is preserved for the actual original route phase, with separate measured frontier and settling bounds. Collision, map freeze, greeting and existing screenshot assertions remain in place. The browser audit additionally requires the aerial range raster and humanoid camera readback, assistant results and navigation links. Exact-head results remain pending.

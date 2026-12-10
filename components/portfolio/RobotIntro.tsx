@@ -79,7 +79,7 @@ export function RobotIntro({initialMode="flight"}:{initialMode?:"flight"|"slam"|
   const goalRef=useRef<Goal|null>(null);
   const [goalMode,setGoalMode]=useState(false);
   const [goalStatus,setGoalStatus]=useState("");
-  const [stats, setStats] = useState({ scans: 0, cells: 0, error: 0, drift: 0, edges: 0, velocity: 0, limited: false, rmse: 0, baselineRmse: 0, headingRmse: 0, loops:0, rpe:0, waypoint: 0, simTime: 0, blocked: 0, support: 0, observability: 0, recovery: 0, recovering: false, routeComplete:false,missionComplete:false });
+  const [stats, setStats] = useState({ scans: 0, cells: 0, error: 0, drift: 0, edges: 0, velocity: 0, limited: false, rmse: 0, baselineRmse: 0, headingRmse: 0, loops:0, rpe:0, waypoint: 0, simTime: 0, blocked: 0, support: 0, observability: 0, recovery: 0, recovering: false, routeComplete:false,missionComplete:false,routeBenchmarkSeconds:0,frontierSeconds:0,frontierEnd:"",frontierSettleSeconds:0 });
   const completing=stage!==3&&stats.missionComplete&&!manual&&!engineering&&!exploring;
   const mappedSurvey=Boolean(campusEvidence?.footprint&&campusEvidence.scanCount>0);
   const mappingSource=aerialPriorCells>0?"aerial-prior":mappedSurvey?"retained-only":"independent";
@@ -138,7 +138,7 @@ export function RobotIntro({initialMode="flight"}:{initialMode?:"flight"|"slam"|
       doneAtRef.current = 0;
       setManual(false);
       setEngineering(false);
-      setStats({ scans: 0, cells: 0, error: 0, drift: 0, edges: 0, velocity: 0, limited: false, rmse: 0, baselineRmse: 0, headingRmse: 0, loops:0, rpe:0, waypoint: 0, simTime: 0, blocked: 0, support: 0, observability: 0, recovery: 0, recovering: false, routeComplete:false,missionComplete:false });
+      setStats({ scans: 0, cells: 0, error: 0, drift: 0, edges: 0, velocity: 0, limited: false, rmse: 0, baselineRmse: 0, headingRmse: 0, loops:0, rpe:0, waypoint: 0, simTime: 0, blocked: 0, support: 0, observability: 0, recovery: 0, recovering: false, routeComplete:false,missionComplete:false,routeBenchmarkSeconds:0,frontierSeconds:0,frontierEnd:"",frontierSettleSeconds:0 });
       setStage(0);
       keys.current.clear();
       setSummary(false);
@@ -166,7 +166,7 @@ export function RobotIntro({initialMode="flight"}:{initialMode?:"flight"|"slam"|
       setManual(true);
       setEngineering(false);
       keys.current.clear();
-      setStats({ scans: 0, cells: 0, error: 0, drift: 0, edges: 0, velocity: 0, limited: false, rmse: 0, baselineRmse: 0, headingRmse: 0, loops:0, rpe:0, waypoint: 0, simTime: 0, blocked: 0, support: 0, observability: 0, recovery: 0, recovering: false, routeComplete:false,missionComplete:false });
+      setStats({ scans: 0, cells: 0, error: 0, drift: 0, edges: 0, velocity: 0, limited: false, rmse: 0, baselineRmse: 0, headingRmse: 0, loops:0, rpe:0, waypoint: 0, simTime: 0, blocked: 0, support: 0, observability: 0, recovery: 0, recovering: false, routeComplete:false,missionComplete:false,routeBenchmarkSeconds:0,frontierSeconds:0,frontierEnd:"",frontierSettleSeconds:0 });
       setStage(0);
       setSummary(false);
       setFlight(false);
@@ -396,7 +396,7 @@ export function RobotIntro({initialMode="flight"}:{initialMode?:"flight"|"slam"|
         setRuntime({fps,uncertainty:uncertaintyEllipse(sim.filter).major*SCENE_SCALE,backend:workerReady?"web worker":"main thread",traction:Math.abs(sim.drive.leftTraction)+Math.abs(sim.drive.rightTraction),torque:Math.max(Math.abs(sim.drive.leftTorque),Math.abs(sim.drive.rightTorque)),slip:Math.max(Math.abs(sim.drive.left-sim.drive.contactLeft),Math.abs(sim.drive.right-sim.drive.contactRight))*SCENE_SCALE,wallTime,realTimeFactor:wallTime>0?sim.time/wallTime:0,debt:Math.max(0,accumulator)+(pending?.steps??0)*SLAM_DT});
         setGroundPose(mapToScene(sim.odometry.x,sim.odometry.y));
         const diagnostics=simulationDiagnostics(sim);
-        setStats({scans:sim.scans,cells:observedCells,error:Math.hypot(estimate.x-sim.scanPose.x,estimate.y-sim.scanPose.y),drift:Math.hypot(rawOdometry.x-truth.x,rawOdometry.y-truth.y),edges:edgeCount,velocity:sim.linearVelocity,limited:sim.limited,rmse:diagnostics.positionRmse,baselineRmse:diagnostics.rawOdometryRmse,headingRmse:diagnostics.headingRmseDeg,loops:sim.loopClosures,rpe:diagnostics.rpeMeters,waypoint:Math.min(sim.waypoint-1,route.length-1),simTime:sim.time,blocked:sim.blockedSteps,support:sim.scanSupport,observability:sim.observability,recovery:sim.recoveryAttempts,recovering:sim.recoveryTicks>0,routeComplete:routeDone,missionComplete:complete});
+        setStats({scans:sim.scans,cells:observedCells,error:Math.hypot(estimate.x-sim.scanPose.x,estimate.y-sim.scanPose.y),drift:Math.hypot(rawOdometry.x-truth.x,rawOdometry.y-truth.y),edges:edgeCount,velocity:sim.linearVelocity,limited:sim.limited,rmse:diagnostics.positionRmse,baselineRmse:diagnostics.rawOdometryRmse,headingRmse:diagnostics.headingRmseDeg,loops:sim.loopClosures,rpe:diagnostics.rpeMeters,waypoint:Math.min(sim.waypoint-1,route.length-1),simTime:sim.time,blocked:sim.blockedSteps,support:sim.scanSupport,observability:sim.observability,recovery:sim.recoveryAttempts,recovering:sim.recoveryTicks>0,routeComplete:routeDone,missionComplete:complete,routeBenchmarkSeconds:autoExploration?.startTime??0,frontierSeconds:autoExploration?Math.max(0,(autoExploration.endTime??sim.time)-autoExploration.startTime):0,frontierEnd:autoExploration?.reason??"",frontierSettleSeconds:autoExploration?.endTime===undefined?0:Math.max(0,sim.time-autoExploration.endTime)});
       }
 
       if(!complete&&!mapDirty&&paintedSteps===sim.steps&&paintedEngineering===engineeringRef.current&&paintedGoal===goal&&paintedStage===nextStage){animationFrame=requestAnimationFrame(draw);return;}
@@ -536,7 +536,7 @@ export function RobotIntro({initialMode="flight"}:{initialMode?:"flight"|"slam"|
     setAutomatic(false);
     manualRef.current = enabled;
     doneAtRef.current = 0;
-    if(!enabled){setStage(0);setRun(value=>value+1);setStats({scans:0,cells:0,error:0,drift:0,edges:0,velocity:0,limited:false,rmse:0,baselineRmse:0,headingRmse:0,loops:0,rpe:0,waypoint:0,simTime:0,blocked:0,support:0,observability:0,recovery:0,recovering:false,routeComplete:false,missionComplete:false});}
+    if(!enabled){setStage(0);setRun(value=>value+1);setStats({scans:0,cells:0,error:0,drift:0,edges:0,velocity:0,limited:false,rmse:0,baselineRmse:0,headingRmse:0,loops:0,rpe:0,waypoint:0,simTime:0,blocked:0,support:0,observability:0,recovery:0,recovering:false,routeComplete:false,missionComplete:false,routeBenchmarkSeconds:0,frontierSeconds:0,frontierEnd:"",frontierSettleSeconds:0});}
     setManual(enabled);
     keys.current.clear();
   };
@@ -584,7 +584,7 @@ export function RobotIntro({initialMode="flight"}:{initialMode?:"flight"|"slam"|
       onSkip={finish}
       onUnavailable={()=>setGraphicsUnavailable(true)}
     />}
-    {active && <div className="pg-intro-overlay" data-presentation={automatic&&!engineering?"preview":"research"} data-stage={stage} data-campus-survey={mappedSurvey?"osm-468190902":"unavailable"} data-mapping-source={mappingSource} data-local-registration={campusEvidence?.localRegistration?.kind??"unavailable"} data-aerial-prior-cells={aerialPriorCells} data-map-completed={completing} data-finale-decision={stage===3?finaleEvidence?.decision.status:undefined} data-finale-distance={stage===3?finaleEvidence?.decision.distanceM:undefined} data-finale-clearance={stage===3?finaleEvidence?.decision.clearanceM:undefined} data-finale-known-cells={stage===3?finaleEvidence?.decision.knownCells:undefined} data-waypoint={stats.waypoint} data-sim-time={stats.simTime.toFixed(2)} data-wall-time={runtime.wallTime.toFixed(2)} data-real-time-factor={runtime.realTimeFactor.toFixed(2)} data-blocked-steps={stats.blocked} data-route-complete={stats.routeComplete} data-exploration={exploring} data-slam-backend={runtime.backend} data-preview-complete={automatic&&stage===3&&stats.missionComplete} role="dialog" aria-labelledby="beyond-map-title" aria-modal="true">
+    {active && <div className="pg-intro-overlay" data-presentation={automatic&&!engineering?"preview":"research"} data-stage={stage} data-campus-survey={mappedSurvey?"osm-468190902":"unavailable"} data-mapping-source={mappingSource} data-local-registration={campusEvidence?.localRegistration?.kind??"unavailable"} data-aerial-prior-cells={aerialPriorCells} data-map-completed={completing} data-finale-decision={stage===3?finaleEvidence?.decision.status:undefined} data-finale-distance={stage===3?finaleEvidence?.decision.distanceM:undefined} data-finale-clearance={stage===3?finaleEvidence?.decision.clearanceM:undefined} data-finale-known-cells={stage===3?finaleEvidence?.decision.knownCells:undefined} data-waypoint={stats.waypoint} data-sim-time={stats.simTime.toFixed(2)} data-wall-time={runtime.wallTime.toFixed(2)} data-real-time-factor={runtime.realTimeFactor.toFixed(2)} data-blocked-steps={stats.blocked} data-route-complete={stats.routeComplete} data-route-benchmark-seconds={stats.routeBenchmarkSeconds.toFixed(3)} data-frontier-seconds={stats.frontierSeconds.toFixed(3)} data-frontier-end={stats.frontierEnd} data-frontier-settle-seconds={stats.frontierSettleSeconds.toFixed(3)} data-exploration={exploring} data-slam-backend={runtime.backend} data-preview-complete={automatic&&stage===3&&stats.missionComplete} role="dialog" aria-labelledby="beyond-map-title" aria-modal="true">
       <div className="pg-intro-top">
         <div className="pg-chapter-heading"><span className="pg-chapter-kicker">{stage===3?"03 / 03 · WELCOME":"02 / 03 · LOCALIZATION & MAPPING"}</span><h2 id="beyond-map-title">{stage===3?"From map to motion":mappedSurvey?"Mapping the DUTH campus":"Mapping the unseen"}</h2></div>
         {stage!==3&&<button ref={slamExit} type="button" className="pg-experience-exit" onClick={finish}>Exit SLAM · Continue to portfolio</button>}

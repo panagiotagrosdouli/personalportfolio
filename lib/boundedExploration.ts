@@ -8,6 +8,7 @@ const stop:DriveCommand={speed:0,turn:0};
 export class BoundedExploration {
   frontier:FrontierPlan|undefined;
   reason:ExplorationEnd|undefined;
+  endTime:number|undefined;
   readonly excluded:Goal[]=[];
   private lastPlan=-Infinity;
   private lastPosition:Goal;
@@ -17,7 +18,7 @@ export class BoundedExploration {
   }
   update(time:number,map:Float32Array,pose:Pose,contacts:number):DriveCommand {
     if(this.reason)return stop;
-    if(time-this.startTime>=FRONTIER_BUDGET_SECONDS){this.reason="budget";this.frontier=undefined;return stop;}
+    if(time-this.startTime>=FRONTIER_BUDGET_SECONDS){this.reason="budget";this.endTime=time;this.frontier=undefined;return stop;}
     const reached=this.frontier&&Math.hypot(pose.x-this.frontier.goal.x,pose.y-this.frontier.goal.y)<10;
     const due=time-this.lastPlan>=4,contact=contacts>this.lastContact;
     if(reached||due||contact){
@@ -30,7 +31,7 @@ export class BoundedExploration {
       }
       this.frontier??=planFrontier(map,pose,this.excluded);
       this.lastPlan=time;this.lastPosition={...pose};this.lastContact=contacts;
-      if(!this.frontier){this.reason="no-eligible-frontier";return stop;}
+      if(!this.frontier){this.reason="no-eligible-frontier";this.endTime=time;return stop;}
     }
     return this.frontier?followKnownPath(pose,this.frontier.path):stop;
   }

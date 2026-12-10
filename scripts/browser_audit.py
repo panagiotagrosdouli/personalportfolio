@@ -496,6 +496,10 @@ def main() -> int:
                 if(visible(missionMap)&&missionMap.dataset.estimatedPose==='available'&&Number(missionMap.dataset.liveObservations)>0)evidence.liveMissionMap={returns:Number(missionMap.dataset.liveObservations),estimatedPose:true};
                 const sensorFrame=document.querySelector('canvas[data-sensor-frame]');
                 if(sensorFrame?.dataset.sensorFrame==='available')evidence.sensorCameraReadback=true;
+                const rangeRaster=document.querySelector('canvas[aria-label="Measured LiDAR ranges in four interleaved acquisition channels"]');
+                if(visible(rangeRaster)&&Number(rangeRaster.dataset.validReturns)>0)evidence.aerialRangeReadback=true;
+                const headSensor=document.querySelector('canvas[aria-label="Actual simulated humanoid head camera"]');
+                if(visible(headSensor)&&headSensor.dataset.sensorFrame==='available')evidence.humanoidSensorReadback=true;
                 const photo = document.querySelector('.pg-campus-real-photo');
                 const image = photo?.querySelector('img');
                 if (photo?.dataset.visible === 'true' && visible(photo) && image?.complete && image.naturalWidth > 0 && !evidence.photo) {
@@ -844,8 +848,22 @@ def main() -> int:
                     failures.append(f"cinematic [preview] full autonomous mapping demonstration did not finish safely: {final}")
                 sim_time = float(final.get("simTime", "0"))
                 performance["courtyard_simulated_seconds"] = sim_time
-                if not 14 <= sim_time <= 25:
-                    failures.append(f"cinematic [simulation duration] full route took {sim_time:.1f}s")
+                route_time = float(final.get("routeBenchmarkSeconds","0"))
+                frontier_time = float(final.get("frontierSeconds","-1"))
+                settle_time = float(final.get("frontierSettleSeconds","-1"))
+                frontier_end = final.get("frontierEnd")
+                performance["route_benchmark_seconds"] = route_time
+                performance["frontier_exploration_seconds"] = frontier_time
+                performance["frontier_settle_seconds"] = settle_time
+                # Preserve the original benchmark bound, independently of the new phase.
+                if not 14 <= route_time <= 25:
+                    failures.append(f"cinematic [simulation duration] full route took {route_time:.1f}s")
+                if not 0 <= frontier_time <= 12.25 or frontier_end not in ("budget", "no-eligible-frontier"):
+                    failures.append(f"cinematic [frontier] invalid exploration termination: {frontier_time}, {frontier_end}")
+                if not 0 <= settle_time <= 3 or abs(sim_time-route_time-frontier_time-settle_time) > .03:
+                    failures.append(f"cinematic [frontier] invalid settling/time accounting: {final}")
+                if frontier_end == "budget" and frontier_time < 12:
+                    failures.append("cinematic [frontier] budget termination reported early")
                 # The first-visit tour wall time includes reference-dialog
                 # inspection and software-rendered CI. Keep the simulated-time
                 # bound above and the bounded checkpoint waits as correctness gates.\n                # Full-loop safety remains independently checked by slamFullRoute.test.ts.
@@ -872,6 +890,19 @@ def main() -> int:
                 if cinematic.locator(".pg-campus-flight,.pg-live-map,.pg-intro-overlay,.pg-robot-slot,.pg-robot-companion").count():
                     failures.append("cinematic [handoff] unexpected persistent simulation or companion")
                 cinematic.screenshot(path=str(TARGET / "05-professional-homepage.png"), full_page=False)
+                if not evidence.get("aerialRangeReadback") or not evidence.get("humanoidSensorReadback"):
+                    failures.append("cinematic [sensors] missing live aerial range raster or humanoid camera readback")
+                assistant = cinematic.get_by_role("complementary", name="Research assistant")
+                assistant.wait_for(state="visible",timeout=10000)
+                assistant.get_by_role("button",name="Research assistant · Inspect results").click()
+                assistant.get_by_label("Frozen SLAM occupancy and estimated trajectory").wait_for(state="visible")
+                for label in ("Explore my diploma thesis", "Explore my research interests", "View my CV", "Explore robotics projects"):
+                    link=assistant.get_by_role("link",name=label,exact=False)
+                    if not link.is_visible() or not link.get_attribute("href"):
+                        failures.append(f"cinematic [assistant] missing navigation action: {label}")
+                cinematic.screenshot(path=str(TARGET / "06-research-assistant.png"),full_page=False)
+                assistant.get_by_role("button",name="Dismiss research assistant").click()
+                assistant.wait_for(state="hidden")
                 if cinematic_errors:
                     failures.append(f"cinematic [desktop] JavaScript errors: {cinematic_errors[:3]}")
             except Exception as exc:
