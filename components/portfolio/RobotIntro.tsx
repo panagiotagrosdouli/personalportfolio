@@ -98,6 +98,9 @@ export function RobotIntro({initialMode="flight"}:{initialMode?:"flight"|"slam"|
   const manualRef = useRef(false);
   const summaryClose = useRef<HTMLButtonElement>(null);
   const finaleEnter=useRef<HTMLButtonElement>(null);
+  const [interactionHold,setInteractionHold]=useState(false);
+  const interactionHoldRef=useRef(false);
+  const [visitorOffset,setVisitorOffset]=useState(0);
   const slamExit=useRef<HTMLButtonElement>(null);
   const summaryReturnFocus = useRef(false);
 
@@ -105,6 +108,7 @@ export function RobotIntro({initialMode="flight"}:{initialMode?:"flight"|"slam"|
   useEffect(() => { playbackScaleRef.current=playbackScale; }, [playbackScale]);
 
   const finish = () => {
+    interactionHoldRef.current=false;setInteractionHold(false);setVisitorOffset(0);
     explorationRef.current=false;setExploring(false);
     goalRef.current=null;setGoalMode(false);setGoalStatus("");
     flightPending.current = false;
@@ -128,6 +132,7 @@ export function RobotIntro({initialMode="flight"}:{initialMode?:"flight"|"slam"|
 
   useEffect(() => {
     const launchFlight = (preview:boolean) => {
+      scenarioRef.current=GROUND_SCENARIOS.nominal;setScenarioId("nominal");
       explorationRef.current=false;setExploring(false);
       aerialPriorRef.current=undefined;setAerialPriorCells(0);setCampusEvidence(undefined);aerialEvidenceRef.current=undefined;
       goalRef.current=null;setGoalMode(false);setGoalStatus("");
@@ -154,6 +159,7 @@ export function RobotIntro({initialMode="flight"}:{initialMode?:"flight"|"slam"|
     const launch = () => launchFlight(true);
     const launchResearch = () => launchFlight(false);
     const launchSlam = () => {
+      scenarioRef.current=GROUND_SCENARIOS.nominal;setScenarioId("nominal");
       explorationRef.current=false;setExploring(false);
       aerialPriorRef.current=undefined;setAerialPriorCells(0);setCampusEvidence(undefined);aerialEvidenceRef.current=undefined;
       goalRef.current=null;setGoalMode(false);setGoalStatus("");
@@ -519,7 +525,7 @@ export function RobotIntro({initialMode="flight"}:{initialMode?:"flight"|"slam"|
     let visibleTime=0,hold=0,last=performance.now(),finished=false;
     const advance=()=>{
       const now=performance.now(),dt=Math.min(.25,Math.max(0,(now-last)/1000));last=now;
-      if(document.hidden||finished)return;
+      if(document.hidden||finished||interactionHoldRef.current)return;
       visibleTime+=dt;
       const host=document.querySelector<HTMLElement>(".pg-campus-render");
       if(host?.dataset.humanoidGreetingComplete==="true")hold+=dt;
@@ -581,6 +587,7 @@ export function RobotIntro({initialMode="flight"}:{initialMode?:"flight"|"slam"|
       intro={flight}
       timeScale={automatic?CINEMATIC_PREVIEW_TIME_SCALE:1}
       finaleDecision={stage===3?finaleEvidence?.decision:undefined}
+      visitorOffset={visitorOffset}
       onComplete={(prior,evidence) => {
         if (!flightPending.current) return;
         setCampusEvidence(evidence);aerialEvidenceRef.current=evidence;
@@ -619,7 +626,7 @@ export function RobotIntro({initialMode="flight"}:{initialMode?:"flight"|"slam"|
         {stage!==3&&<p className="pg-slam-view-legend">{graphicsUnavailable?"2D mapping remains available. ":""}<span><i className="pg-map-key pg-map-key--unknown"/>Unknown</span>{aerialPriorCells>0&&<span><i className="pg-map-key pg-map-key--prior"/>Weak aerial prior</span>}<span><i className="pg-map-key pg-map-key--free"/>Observed free</span><span><i className="pg-map-key pg-map-key--occupied"/>Occupied</span><span><i className="pg-map-key pg-map-key--path"/>Estimated path</span><span><i className="pg-map-key pg-map-key--pose"/>Estimated pose</span><span><i className="pg-map-key pg-map-key--hit"/>LiDAR hit</span></p>}
         {stage===3&&<div className="pg-humanoid-finale">
           {finaleEvidence&&<figure className="pg-finale-map" aria-label="Frozen local occupancy map and candidate motion corridor"><canvas ref={finaleMap} width={NX} height={NY} aria-label="Completed local occupancy map"/><figcaption>{finaleEvidence.decision.status==="candidate"?"Selected 0.54 m approach · estimated free corridor":"No observed free corridor · hold"}<span>{stats.scans} ground scans · {stats.cells} observed cells</span><span>{finaleEvidence.decision.status==="candidate"?`${finaleEvidence.decision.knownCells} corridor cells checked`:"Unknown or insufficient free space"}</span></figcaption><div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:4,marginTop:6}}><canvas ref={headImage} width={128} height={96} data-sensor-frame="unavailable" aria-label="Actual simulated humanoid head camera"/><canvas ref={headRange} width={128} height={96} aria-label="Geometry-derived humanoid range samples"/></div><figcaption>Head RGB / sparse range · <span ref={headStatus}>Awaiting sensor frame</span></figcaption></figure>}
-          <div className="pg-finale-caption"><strong>Panagiota Grosdouli</strong><span>Electrical &amp; Computer Engineer · Integrated MEng, DUTH</span><p className="pg-finale-decision">{finaleEvidence?.decision.status==="candidate"?"Ground map → humanoid command: a 0.54 m observed-free approach. LIPM / inverse kinematics.":"Ground map → hold: insufficient observed free space. Stationary greeting."}</p><p className="pg-finale-direction">Aerial observations → ground SLAM → motion decision. The selected start and heading use the local map frame; the gait is a reduced-order simulation.</p><p className="pg-finale-vision">{missionExplanation.direction}</p><button ref={finaleEnter} type="button" onClick={finish}>Continue now ↗</button></div>
+          <div className="pg-finale-caption"><strong>Panagiota Grosdouli</strong><span>Electrical &amp; Computer Engineer · Integrated MEng, DUTH</span><p className="pg-finale-decision">{finaleEvidence?.decision.status==="candidate"?"Ground map → humanoid command: a 0.54 m observed-free approach. LIPM / inverse kinematics.":"Ground map → hold: insufficient observed free space. Stationary greeting."}</p><p className="pg-finale-direction">Aerial observations → ground SLAM → motion decision. The selected start and heading use the local map frame; the gait is a reduced-order simulation.</p><p className="pg-finale-vision">{missionExplanation.direction}</p>{!automatic&&!graphicsUnavailable&&<div style={{display:"flex",flexWrap:"wrap",gap:6,marginBottom:8}}><button type="button" aria-pressed={interactionHold} onClick={()=>{const hold=!interactionHoldRef.current;interactionHoldRef.current=hold;setInteractionHold(hold);}}>{interactionHold?"Resume automatic handoff":"Stay with robot"}</button>{interactionHold&&<><span style={{flexBasis:"100%",fontSize:12}}>Move the simulated visitor proxy (not a real-person detector).</span>{[-1,0,1].map(offset=><button type="button" key={offset} aria-pressed={visitorOffset===offset} onClick={()=>setVisitorOffset(offset)}>{offset<0?"Visitor left":offset>0?"Visitor right":"Visitor center"}</button>)}</>}</div>}<button ref={finaleEnter} type="button" onClick={finish}>Continue now ↗</button></div>
         </div>}
       </div>
       {stage!==3&&<div className="pg-intro-bottom">

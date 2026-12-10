@@ -59,6 +59,7 @@ export function CampusFlight({
   intro,
   timeScale,
   finaleDecision,
+  visitorOffset=0,
   onComplete,
   onSkip,
   onUnavailable,
@@ -67,6 +68,7 @@ export function CampusFlight({
   intro: boolean;
   timeScale: number;
   finaleDecision?: HumanoidHandoff;
+  visitorOffset?:number;
   onComplete: (prior?:Float32Array,evidence?:CampusEvidence) => void;
   onSkip: () => void;
   onUnavailable?: () => void;
@@ -80,6 +82,7 @@ export function CampusFlight({
   const introMode = useRef(intro);
   const timeScaleRef=useRef(timeScale);
   const finaleDecisionRef=useRef(finaleDecision);
+  const visitorOffsetRef=useRef(visitorOffset);
   const skipButton = useRef<HTMLButtonElement>(null);
   const storyMarker = useRef<HTMLSpanElement>(null);
   const storyTitle = useRef<HTMLElement>(null);
@@ -120,6 +123,7 @@ export function CampusFlight({
   useEffect(() => { introMode.current = intro; }, [intro]);
   useEffect(() => { timeScaleRef.current = timeScale; }, [timeScale]);
   useEffect(() => { finaleDecisionRef.current=finaleDecision; },[finaleDecision]);
+  useEffect(()=>{visitorOffsetRef.current=visitorOffset;},[visitorOffset]);
   useEffect(() => { if (intro) skipButton.current?.focus(); }, [intro]);
   useEffect(()=>()=>{audioRef.current?.close();audioRef.current=null;},[]);
 
@@ -232,7 +236,6 @@ export function CampusFlight({
     applySurfaceMaps(road,asphaltMaps,3,.012);
     applySurfaceMaps(grass,grassMaps,5,.008);
     applySurfaceMaps(roof,concreteMaps,5,.018);
-    applySurfaceMaps(concrete,concreteMaps,1,.006);
     const box = (
       width: number,
       height: number,
@@ -285,7 +288,7 @@ export function CampusFlight({
     continuousGround.receiveShadow=true;scene.add(continuousGround);
     element.dataset.groundSurface="single-flat";
     // Ground UVs already encode world scale. Do not multiply by another 90.
-    for(const tex of [grass.map,grass.bumpMap])if(tex){tex.repeat.set(5,5);tex.needsUpdate=true;}
+    for(const tex of [grass.map,grass.bumpMap,grass.roughnessMap])if(tex){tex.repeat.set(5,5);tex.needsUpdate=true;}
     grass.bumpScale=.002;
     // These are fallback-only roads and paving, not part of the mapped ECE site.
     const fallbackGroundDetails=new THREE.Group();
@@ -330,7 +333,7 @@ export function CampusFlight({
     concreteTexture.repeat.set(4, 2);
     const labWall = new THREE.MeshStandardMaterial({ color: 0xffffff, map: concreteTexture, bumpMap: concreteTexture, bumpScale: 0.006, roughness: 0.83 });
     applySurfaceMaps(concrete,concreteMaps,6,.012);
-    for(const maps of [concreteMaps,asphaltMaps,grassMaps]){maps.color.dispose();maps.height.dispose();}
+    for(const maps of [concreteMaps,asphaltMaps,grassMaps]){maps.color.dispose();maps.height.dispose();maps.roughness.dispose();}
     const labFloor = new THREE.MeshStandardMaterial({ color: 0x929996, map: concreteTexture, bumpMap: concreteTexture, bumpScale: 0.012, metalness: 0.08, roughness: 0.72 });
     const labGlass = new THREE.MeshPhysicalMaterial({ color: 0x45646a, metalness: 0.24, roughness: 0.18, transmission: 0, transparent: true, opacity: 0.7, side: THREE.DoubleSide });
     const facadeGlass = new THREE.MeshPhysicalMaterial({ color: 0x7f989b, metalness: 0.34, roughness: 0.21, transmission: 0, transparent: true, opacity: 0.78 });
@@ -997,7 +1000,7 @@ export function CampusFlight({
         roadGeometry.setAttribute("position",new THREE.Float32BufferAttribute(roadVertices,3));
         roadGeometry.setAttribute("uv",new THREE.Float32BufferAttribute(roadUV,2));
         roadGeometry.setIndex(roadIndices);roadGeometry.computeVertexNormals();
-        const accessRoad=new THREE.Mesh(roadGeometry,new THREE.MeshStandardMaterial({color:0x777873,roughness:.97,side:THREE.DoubleSide,map:road.map,bumpMap:road.bumpMap,bumpScale:.025}));
+        const accessRoad=new THREE.Mesh(roadGeometry,new THREE.MeshStandardMaterial({color:0x777873,roughness:.97,side:THREE.DoubleSide,map:road.map,bumpMap:road.bumpMap,roughnessMap:road.roughnessMap,bumpScale:.025}));
         accessRoad.name="Illustrative road alignment from official site diagram";
         accessRoad.receiveShadow=true;scene.add(accessRoad);surfaces.push(accessRoad);
         // The official study-guide photo shows a marked parking strip beside
@@ -2498,7 +2501,8 @@ export function CampusFlight({
         if(head){
           lastHeadFrame=now;mountHumanoidCamera(head,headCamera);scene.updateMatrixWorld(true);
           const visibleSurfaces=surfaces.filter(surface=>{for(let node:THREE.Object3D|null=surface;node;node=node.parent)if(!node.visible)return false;return true;});
-          const observation=observeVirtualVisitor(headCamera,camera.position,(origin,direction,range)=>{
+          const proxy=camera.position.clone().add(new THREE.Vector3(visitorOffsetRef.current*.9,0,0).applyQuaternion(camera.quaternion));
+          const observation=observeVirtualVisitor(headCamera,proxy,(origin,direction,range)=>{
             headRaycaster.set(origin,direction);headHits.length=0;headRaycaster.intersectObjects(visibleSurfaces,false,headHits);
             return Boolean(headHits[0]&&headHits[0].distance<range-.08);
           });
