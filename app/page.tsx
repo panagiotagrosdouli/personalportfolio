@@ -39,7 +39,6 @@ export default function Home() {
               <a href={publicProfile.contact.github} target="_blank" rel="noopener noreferrer">GitHub ↗</a>
               <Link prefetch={false} href="/contact">Contact ↗</Link>
             </div>
-            <div className="pg-experience-choice"><WorldLaunch /></div>
           </div>
           <div className="pg-hero-media">
           
@@ -47,6 +46,7 @@ export default function Home() {
             <picture><source type="image/webp" srcSet={`${base}/profile-320.webp 320w, ${base}/profile-480.webp 480w, ${base}/profile-640.webp 640w, ${base}/profile-960.webp 960w, ${base}/profile-1448.webp 1448w`} sizes="(max-width: 480px) calc(100vw - 36px), (max-width: 760px) 440px, (max-width: 1200px) 40vw, 500px"/><Image src={base + "/profile-640.webp"} alt="Portrait of Panagiota Grosdouli" width={640} height={480} loading="eager" fetchPriority="high" /></picture>
           </figure>
           </div>
+          <div className="pg-experience-choice"><WorldLaunch /></div>
         </section>
         <section className="clean-section" aria-labelledby="thesis-heading">
           <div className="clean-section-title"><h2 id="thesis-heading">Diploma thesis</h2></div>

@@ -529,8 +529,8 @@ html[data-profile-handoff="true"] .pg-narrative-hero{opacity:0;transform:transla
 @media print{.clean-portfolio .clean-wrap{width:100%}}
 
 /* PG signature: a personal introduction and an intentionally quiet research language. */
-.clean-portfolio.pg-signature-home .pg-hero-copy .pg-signature-launch{margin:0;min-height:50px;padding:14px 22px;background:var(--ink);color:var(--paper);border:1px solid var(--ink);font-weight:600;letter-spacing:0;display:inline-flex;align-items:center;gap:26px}
-.clean-portfolio.pg-signature-home .pg-hero-copy .pg-signature-launch:hover{background:var(--teal);border-color:var(--teal);color:#fff}
+.clean-portfolio.pg-signature-home .pg-experience-choice .pg-signature-launch{margin:0;min-height:50px;padding:14px 22px;background:var(--ink);color:var(--paper);border:1px solid var(--ink);font-weight:600;letter-spacing:0;display:inline-flex;align-items:center;gap:26px}
+.clean-portfolio.pg-signature-home .pg-experience-choice .pg-signature-launch:hover{background:var(--teal);border-color:var(--teal);color:#fff}
 .pg-signature-home .pg-experience-note{font-size:11px;line-height:1.55;color:var(--clean-muted);margin-top:14px}
 .clean-portfolio.pg-signature-home .pg-narrative-hero{align-items:center;grid-template-columns:minmax(0,1.1fr) minmax(0,.9fr)}
 .clean-portfolio.pg-signature-home .pg-narrative-hero h1{max-width:11ch;text-wrap:initial}
@@ -544,7 +544,7 @@ html[data-profile-handoff="true"] .pg-narrative-hero{opacity:0;transform:transla
 .pg-evidence-note{max-width:720px;padding:16px 0;border-block:1px solid var(--world-border);color:var(--clean-muted);font-size:13px;line-height:1.7}
 .pg-evidence-note strong{color:var(--ink);font-weight:600}
 .pg-evidence-note p{margin:6px 0 0}
-@media(max-width:760px){.clean-portfolio.pg-signature-home .pg-narrative-hero{grid-template-columns:1fr}.clean-portfolio.pg-signature-home .pg-narrative-hero h1{max-width:none}.clean-portfolio.pg-signature-home .pg-hero-copy .pg-signature-launch{width:auto}.pg-history-diagram{padding:10px}.pg-history-diagram figcaption{font-size:11px}}
+@media(max-width:760px){.clean-portfolio.pg-signature-home .pg-narrative-hero{grid-template-columns:1fr}.clean-portfolio.pg-signature-home .pg-narrative-hero h1{max-width:none}.clean-portfolio.pg-signature-home .pg-experience-choice .pg-signature-launch{width:auto}.pg-history-diagram{padding:10px}.pg-history-diagram figcaption{font-size:11px}}
 
 /* PG editorial system — inner pages share the same scale, rhythm and evidence language. */
 .clean-portfolio .clean-projects-body{padding-block:clamp(38px,6vw,84px) clamp(48px,7vw,100px)}
@@ -769,8 +769,8 @@ body:has(.pg-opening-cover),body:has(.pg-campus-flight){overflow:hidden}
 .pg-hero-social{display:flex;flex-wrap:wrap;gap:0 20px;margin-top:4px;font-size:13px;font-weight:600;color:var(--teal)}
 .pg-hero-social a:hover{text-decoration:underline;text-underline-offset:4px}
 .clean-portfolio.pg-signature-home .pg-experience-choice{grid-template-columns:minmax(0,1fr) auto;align-items:center;margin-top:12px;padding-top:14px;gap:12px}
-.clean-portfolio.pg-signature-home .pg-hero-copy .pg-signature-launch{background:transparent;color:var(--ink);border-color:var(--world-border);font-size:12px;min-height:44px;padding:10px 12px;gap:8px}
-.clean-portfolio.pg-signature-home .pg-hero-copy .pg-signature-launch:hover{background:var(--mode-button);color:var(--mode-button-ink);border-color:var(--mode-button)}
+.clean-portfolio.pg-signature-home .pg-experience-choice .pg-signature-launch{background:transparent;color:var(--ink);border-color:var(--world-border);font-size:12px;min-height:44px;padding:10px 12px;gap:8px}
+.clean-portfolio.pg-signature-home .pg-experience-choice .pg-signature-launch:hover{background:var(--mode-button);color:var(--mode-button-ink);border-color:var(--mode-button)}
 .clean-portfolio.pg-signature-home .pg-hero-media .pg-profile-portrait img{aspect-ratio:4/4.2;object-position:50% 40%}
 .clean-portfolio.pg-signature-home .pg-companion-entry{min-height:0;padding:12px;gap:8px}
 .clean-portfolio .creative-grid .creative-media{height:clamp(140px,18vw,200px);background:#f8f8f4;border-bottom:1px solid var(--world-border)}
@@ -969,5 +969,12 @@ body:has(.pg-intro-overlay) .pg-skip-link{visibility:hidden}
 @media(max-width:600px){
  .clean-portfolio .folio-nav-wrap{backdrop-filter:none;background:var(--paper)}
  .clean-portfolio.pg-signature-home .pg-experience-choice>div.pg-preview-actions{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
- .clean-portfolio.pg-signature-home .pg-hero-copy .pg-signature-launch{width:100%;justify-content:space-between;padding:8px;line-height:1.35;gap:4px;overflow-wrap:anywhere}
+ .clean-portfolio.pg-signature-home .pg-experience-choice .pg-signature-launch{width:100%;justify-content:space-between;padding:8px;line-height:1.35;gap:4px;overflow-wrap:anywhere}
 }
+
+/* Put the already prioritized portrait before replay controls on narrow screens. */
+.clean-portfolio.pg-signature-home .pg-narrative-hero{grid-template-areas:"copy portrait" "modes portrait";row-gap:12px}
+.pg-signature-home .pg-narrative-hero>.pg-hero-copy{grid-area:copy}
+.pg-signature-home .pg-narrative-hero>.pg-hero-media{grid-area:portrait}
+.pg-signature-home .pg-narrative-hero>.pg-experience-choice{grid-area:modes;margin-top:0;padding-top:0}
+@media(max-width:760px){.clean-portfolio.pg-signature-home .pg-narrative-hero{grid-template-areas:"copy" "portrait" "modes";row-gap:16px}}

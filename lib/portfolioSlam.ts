@@ -352,7 +352,7 @@ export function createCourtyardSimulation(seed=2026,rangeSigma=1.2,enableLoopClo
 export type CourtyardSimulation=ReturnType<typeof createCourtyardSimulation>;
 export function advanceCourtyardSimulation(sim:CourtyardSimulation,command?:DriveCommand) {
   const dt=SLAM_DT;
-  if(sim.initialization?.status==="hold"){sim.steps++;sim.time+=dt;sim.limited=true;return;}
+  if(sim.initialization?.status==="hold"){sim.steps++;sim.time+=dt;sim.limited=true;return false;}
   let speed=0,turn=0;
   if(command){speed=Number.isFinite(command.speed)?command.speed:0;turn=Number.isFinite(command.turn)?command.turn:0;}
   else if(sim.waypoint<route.length){

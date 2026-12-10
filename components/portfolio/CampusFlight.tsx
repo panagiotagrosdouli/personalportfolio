@@ -638,6 +638,10 @@ export function CampusFlight({
     contactTexture.needsUpdate=true;contactTexture.minFilter=THREE.LinearFilter;contactTexture.magFilter=THREE.LinearFilter;
     const mobileContact=new THREE.Mesh(new THREE.PlaneGeometry(.88,.82),new THREE.MeshBasicMaterial({map:contactTexture,transparent:true,opacity:.30,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-1}));
     mobileContact.rotation.x=-Math.PI/2;mobileContact.visible=false;scene.add(mobileContact);
+    // Presentation-only soft shadow on the schematic courtyard plane. Never
+    // used as contact or balance evidence, and excluded from sensor rendering.
+    const humanoidContact=new THREE.Mesh(new THREE.PlaneGeometry(.72,.60),new THREE.MeshBasicMaterial({map:contactTexture,transparent:true,opacity:.32,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-1}));
+    humanoidContact.rotation.x=-Math.PI/2;humanoidContact.visible=false;scene.add(humanoidContact);
     let modelReady = false;
     let disposed = false;
     let droneLocalBounds: THREE.Box3 | undefined;
@@ -2043,7 +2047,8 @@ export function CampusFlight({
       if(portraitActive){
         if(androidPortraitStart<0){androidPortraitStart=now;androidPortraitClock=0;}
         else if(motionAllowed)androidPortraitClock+=portraitClockStep(frameMs/1000);
-      }else{androidPortraitStart=-1;androidPortraitClock=0;androidGreetingRendered=false;androidApproachOrigin=undefined;routeReportSent=false;routeExecutionVerified=false;routeSamples=0;maxAnkleError=0;maxStanceError=0;sampledSteps.clear();if(visitorTracker.range!==undefined)visitorTracker=new VirtualVisitorTracker();}
+      }else{androidPortraitStart=-1;androidPortraitClock=0;androidGreetingRendered=false;androidApproachOrigin=undefined;routeReportSent=false;routeExecutionVerified=false;delete element.dataset.humanoidExecutionVerified;routeSamples=0;maxAnkleError=0;maxStanceError=0;sampledSteps.clear();if(visitorTracker.range!==undefined)visitorTracker=new VirtualVisitorTracker();}
+      humanoidContact.visible=false;
       if (humanoid) {
         humanoid.root.visible = portraitActive;
         const elapsed = androidPortraitClock;
@@ -2087,6 +2092,7 @@ export function CampusFlight({
         }
         if(portraitActive){
           const p=humanoid.root.position;
+          humanoidContact.position.set(p.x,.052,p.z);humanoidContact.visible=true;
           portraitKey.position.set(p.x+1.6,p.y+2.35,p.z+2.0);
           portraitTarget.position.set(p.x,p.y+1.30,p.z);
           portraitFill.position.set(p.x-1.25,p.y+1.55,p.z+1.4);
@@ -2639,9 +2645,9 @@ export function CampusFlight({
             if(headHits[0])headRanges[k]=headHits[0].distance;
           }
           const target=renderer.getRenderTarget(),viewport=renderer.getViewport(new THREE.Vector4()),scissor=renderer.getScissor(new THREE.Vector4()),scissorTest=renderer.getScissorTest(),autoClear=renderer.autoClear,shadow=renderer.shadowMap.needsUpdate;
-          const visible=humanoid.root.visible;
+          const visible=humanoid.root.visible,contactVisible=humanoidContact.visible;
           try{
-            humanoid.root.visible=false;visitorAvatar.visible=true;renderer.shadowMap.needsUpdate=false;renderer.setRenderTarget(flowTarget);renderer.setScissorTest(false);renderer.autoClear=true;
+            humanoidContact.visible=false;humanoid.root.visible=false;visitorAvatar.visible=true;renderer.shadowMap.needsUpdate=false;renderer.setRenderTarget(flowTarget);renderer.setScissorTest(false);renderer.autoClear=true;
             renderer.render(scene,headCamera);renderer.readRenderTargetPixels(flowTarget,0,0,flowWidth,flowHeight,flowPixels);
             let depth:Float32Array|undefined;
             try{depth=renderLinearDepth(renderer,scene,headCamera,flowTarget,depthMaterial,depthPacked,depthPixels);}catch{/* RGB remains available */}
@@ -2653,7 +2659,7 @@ export function CampusFlight({
             window.dispatchEvent(new CustomEvent(HUMANOID_SENSOR_EVENT,{detail}));
             element.dataset.humanoidSensorFrame="available";
           }catch{headSensorFailed=true;element.dataset.humanoidSensorFrame="unavailable";}
-          finally{visitorAvatar.visible=false;humanoid.root.visible=visible;renderer.setRenderTarget(target);renderer.setViewport(viewport);renderer.setScissor(scissor);renderer.setScissorTest(scissorTest);renderer.autoClear=autoClear;renderer.shadowMap.needsUpdate=shadow;headSensorCpuMs=performance.now()-headStart;}
+          finally{visitorAvatar.visible=false;humanoid.root.visible=visible;humanoidContact.visible=contactVisible;renderer.setRenderTarget(target);renderer.setViewport(viewport);renderer.setScissor(scissor);renderer.setScissorTest(scissorTest);renderer.autoClear=autoClear;renderer.shadowMap.needsUpdate=shadow;headSensorCpuMs=performance.now()-headStart;}
         }
       }
       // Expensive postprocessing is opt-in and disabled on constrained GPUs.
@@ -2796,7 +2802,7 @@ export function CampusFlight({
       aria-hidden={intro ? "false" : "true"}
     >
       <div className="pg-campus-render" ref={host} />
-      {intro&&<aside className={missionStyles.sensorPanel} tabIndex={0} aria-label="Live simulated aerial sensors"><figure><canvas ref={missionMap} width={220} height={180} aria-label="Planned campus route, estimated drone position and reconstructed range observations"/><figcaption><strong>LIVE SURVEY MAP</strong>Dashed: planned · teal: estimated · dotted amber: truth · points: returns</figcaption></figure><figure><div className={missionStyles.dualCamera}><div><canvas ref={sensorCamera} className={missionStyles.camera} width={128} height={96} data-sensor-frame="unavailable" aria-label="Simulated downward-facing camera"/><div className={missionStyles.cameraCaption}><strong>ROBOT VISION</strong><span ref={sensorState}>Camera awaiting altitude</span></div></div><div><canvas ref={forwardSensor} className={missionStyles.camera} width={128} height={96} data-sensor-frame="unavailable" aria-label="Simulated body-fixed forward camera"/><div className={missionStyles.cameraCaption}><strong>FORWARD RGB</strong><span ref={forwardState}>Awaiting altitude</span></div></div></div><canvas ref={aerialDepth} width={128} height={96} style={{maxHeight:48,objectFit:"contain"}} aria-label="Downward dense simulated axial depth"/><figcaption><strong>AXIAL DEPTH · 128 × 96</strong></figcaption><canvas ref={rangeCanvas} width={128} height={24} className={missionStyles.range} aria-label="Measured LiDAR ranges in four interleaved acquisition channels"/><figcaption><strong>LiDAR RANGE · NEAR BRIGHT / MISS DARK</strong><span ref={rangeState}>Awaiting scan</span></figcaption><figcaption><span ref={navigationState}>Awaiting navigation estimate</span></figcaption></figure></aside>}
+      {intro&&<aside className={missionStyles.sensorPanel} tabIndex={0} aria-label="Live simulated aerial sensors; scroll to inspect all channels"><div className={missionStyles.scrollHint}>Live sensors · scroll ↓</div><figure><canvas ref={missionMap} width={220} height={180} aria-label="Planned campus route, estimated drone position and reconstructed range observations"/><figcaption><strong>LIVE SURVEY MAP</strong>Dashed: planned · teal: estimated · dotted amber: truth · points: returns</figcaption></figure><figure><div className={missionStyles.dualCamera}><div><canvas ref={sensorCamera} className={missionStyles.camera} width={128} height={96} data-sensor-frame="unavailable" aria-label="Simulated downward-facing camera"/><div className={missionStyles.cameraCaption}><strong>ROBOT VISION</strong><span ref={sensorState}>Camera awaiting altitude</span></div></div><div><canvas ref={forwardSensor} className={missionStyles.camera} width={128} height={96} data-sensor-frame="unavailable" aria-label="Simulated body-fixed forward camera"/><div className={missionStyles.cameraCaption}><strong>FORWARD RGB</strong><span ref={forwardState}>Awaiting altitude</span></div></div></div><canvas ref={aerialDepth} width={128} height={96} style={{maxHeight:48,objectFit:"contain"}} aria-label="Downward dense simulated axial depth"/><figcaption><strong>AXIAL DEPTH · 128 × 96</strong></figcaption><canvas ref={rangeCanvas} width={128} height={24} className={missionStyles.range} aria-label="Measured LiDAR ranges in four interleaved acquisition channels"/><figcaption><strong>LiDAR RANGE · NEAR BRIGHT / MISS DARK</strong><span ref={rangeState}>Awaiting scan</span></figcaption><figcaption><span ref={navigationState}>Awaiting navigation estimate</span></figcaption></figure></aside>}
       <div className="pg-campus-caption">
         <span ref={storyMarker}>{flightNarrative[0].label}</span>
         <strong ref={storyTitle}>{flightNarrative[0].title}</strong>
