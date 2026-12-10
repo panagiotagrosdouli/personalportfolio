@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { drawMissionMinimap, copySensorImage, humanoidMapCommand } from "@/lib/cooperativeMission";
-import {LandingSurvey} from "@/lib/landingAssessment";
+import {LandingSurvey,touchdownEligible} from "@/lib/landingAssessment";
 import {createLinearDepthMaterial,renderLinearDepth,drawDepthImage,detectVisitorMarker} from "@/lib/simulatedDepth";
 import {drawAerialRangeRaster} from "@/lib/aerialRangeDisplay";
 import {mountHumanoidCamera,VirtualVisitorTracker,HUMANOID_SENSOR_EVENT,type HumanoidSensorFrame} from "@/lib/humanoidPerception";
@@ -1429,6 +1429,9 @@ export function CampusFlight({
     const campusEvidence=createCampusEvidence();
     let landingSurvey:LandingSurvey|undefined,landingCommitted=false,lastLandingAssessmentScan=-Infinity;
     let selectedLanding:{x:number;z:number}|undefined;
+    let lastLandingRange=-Infinity,landingContactVerified=false;
+    const landingRangeNoise=createRangeNoise(2031,.02),landingRayOrigin=new THREE.Vector3(),landingRayEstimate=new THREE.Vector3(),landingRayDirection=new THREE.Vector3(),landingPlanePoint=new THREE.Vector3();
+    const landingRayHits:THREE.Intersection[]=[];
     const retainedLocalPrior=new Float32Array(NX*NY);let retainedLocalCells=0;
     const voxelMap=createAerialVoxelMap(32000,.3);
     const maxPoints=voxelMap.capacity;
@@ -1843,13 +1846,18 @@ export function CampusFlight({
             }
           }
           const descending=mappedReady&&surveyIndex===surveyRoute.length-1;
-          if(mappedReady&&surveyIndex>=surveyRoute.length&&!landed){
+          if(mappedReady&&surveyIndex>=surveyRoute.length&&!landed&&cooperativeRef.current){
+             const selected=selectedLanding;
+             landingContactVerified=!!selected&&campusEvidence.landing?.status==="candidate"&&touchdownEligible(flightBody.position,flightBody.velocity,totalTilt(flightBody.roll,flightBody.pitch),flightBody.groundNormalForce,selected);
+             if(!landingContactVerified){resetSurveyLeg(guidance,surveyRoute.length-1);surveyIndex=guidance.index;campusEvidence.landingExecuted=false;}
+           }
+           if(mappedReady&&surveyIndex>=surveyRoute.length&&!landed){
             stopDynamics();surveyVelocity.set(0,0,0);
             landed=true;touchdownHold=0;
              if(cooperativeRef.current&&landingCommitted&&campusEvidence.landing?.status==="candidate"){
                const selected=campusEvidence.landing.candidate;
                campusEvidence.landingEndpointErrorM=Math.hypot(drone.position.x-selected.x,drone.position.z-selected.z);
-               campusEvidence.landingExecuted=campusEvidence.landingEndpointErrorM<=.10;
+               campusEvidence.landingExecuted=false; // only the settled, contact-verified handoff can set true
              }
             flightKeys.current.clear();setFlightReady(false);
             element.dataset.surveyActualSeconds=(flightElapsed/1000).toFixed(2);
@@ -1926,6 +1934,7 @@ export function CampusFlight({
         if(landed){
           if(landedBeforeFrame&&motionAllowed&&!referenceDialog.current?.open&&document.visibilityState==="visible")touchdownHold=landingHoldElapsed(touchdownHold,dt);
           settledLanding=landingHandoffReady(touchdownHold,rotorParts.map(({motor})=>motor.angularVelocity));
+           if(cooperativeRef.current&&settledLanding)campusEvidence.landingExecuted=landingContactVerified&&campusEvidence.landing?.status==="candidate";
           element.dataset.touchdownHoldSeconds=touchdownHold.toFixed(3);
           element.dataset.landingHandoffReady=String(settledLanding);
         }
@@ -2246,7 +2255,29 @@ export function CampusFlight({
         rayGeometry.setDrawRange(0,activeBeams*2);
         rayGeometry.attributes.position.needsUpdate = true;
       }
-      if(introMode.current&&now-lastMissionMap>=200){
+      // Independent simulated north-aligned range scan of the selected footprint.
+       if(introMode.current&&cooperativeRef.current&&landingCommitted&&selectedLanding&&landingSurvey&&aerialEstimate&&!landed&&motionAllowed&&flightBody.simulationTime-lastLandingRange>=.5){
+        lastLandingRange=flightBody.simulationTime;
+        scene.updateMatrixWorld(true);
+        const uncertainty=2*Math.sqrt(Math.max(aerialEstimate.covariance[0][0],aerialEstimate.covariance[2][0]));
+        const targets=landingSurvey.footprintCenters(selectedLanding,uncertainty);
+        const visibleSurfaces=surfaces.filter(surface=>{for(let node:THREE.Object3D|null=surface;node;node=node.parent)if(!node.visible)return false;return true;});
+        landingRayOrigin.copy(drone.position);landingRayOrigin.y+=.24;
+        landingRayEstimate.set(aerialEstimate.position.x,aerialEstimate.position.y+.24,aerialEstimate.position.z);
+        const returns:{x:number;y:number;z:number}[]=[];
+        for(const target of targets){
+         landingRayDirection.set(target.x-landingRayEstimate.x,-landingRayEstimate.y,target.z-landingRayEstimate.z).normalize();
+         raycaster.set(landingRayOrigin,landingRayDirection);landingRayHits.length=0;
+         const mesh=raycaster.intersectObjects(visibleSurfaces,false,landingRayHits)[0],plane=raycaster.ray.intersectPlane(groundPlane,landingPlanePoint);
+         const groundDistance=plane?landingRayOrigin.distanceTo(plane):Infinity,range=Math.min(mesh?.distance??Infinity,groundDistance);
+         if(!Number.isFinite(range)||range<.12||range>8)continue;
+         const measured=range+landingRangeNoise();if(measured<.12||measured>8)continue;
+         returns.push({x:landingRayEstimate.x+landingRayDirection.x*measured,y:landingRayEstimate.y+landingRayDirection.y*measured,z:landingRayEstimate.z+landingRayDirection.z*measured});
+        }
+        landingSurvey.observeRangeFrame(returns,lastLandingRange);
+        element.dataset.landingRangeReturns=String(returns.length);
+       }
+       if(introMode.current&&now-lastMissionMap>=200){
         lastMissionMap=now;
         if(aerialEstimate&&flightBody.simulationTime-lastTrackTime>=.2){
           lastTrackTime=flightBody.simulationTime;
