@@ -335,7 +335,7 @@ export function createCourtyardSimulation(seed=2026,rangeSigma=1.2,enableLoopClo
   integrate(map,truth,beams); // known initial pose, not subsequent ground truth
   return {truth,estimate:{...truth},odometry:{...truth},biasedOdometry:{...truth},rawOdometry:{...truth},truthTrail:[{...truth}] as Pose[],rawTrail:[{...truth}] as Pose[],rawSquaredError:0,
     scanPose:{...truth},map,beams,random,rangeSigma,enableLoopClosure,prefixMap,filter,encoder,drive,graphConstraints:[] as ScanGraphConstraint[],scanHistory:[{pose:{...truth},beams,scan:0}] as Keyframe[],keyframes:[{pose:{...truth},beams,scan:0}] as Keyframe[],loopClosures:0,lastLoopScan:-60,rpeSquared:0,rpeAngleSquared:0,rpeSamples:0,trail:[{...truth}] as Pose[],
-    waypoint:1,scans:0,steps:0,time:0,squaredError:0,baselineSquaredError:0,headingSquaredError:0,linearVelocity:0,
+    waypoint:1,scans:0,steps:0,time:0,truthTravelMeters:0,onlineEstimateTravelMeters:0,squaredError:0,baselineSquaredError:0,headingSquaredError:0,linearVelocity:0,
     angularVelocity:0,leftWheel:0,rightWheel:0,blockedSteps:0,limited:false,
     scanSupport:0,scanHits:0,observability:0,stalledTicks:0,recoveryTicks:0,recoveryAttempts:0,recoveryTurn:1};
 }
@@ -376,6 +376,7 @@ export function advanceCourtyardSimulation(sim:CourtyardSimulation,command?:Driv
   sim.truth=moved?next:advancePose(sim.truth,0,yawDelta);
   if(!moved){sim.linearVelocity=0;sim.drive.left=0;sim.drive.right=0;sim.drive.contactLeft=0;sim.drive.contactRight=0;sim.blockedSteps++;}
   const distance=moved?requestedDistance:0;
+  sim.truthTravelMeters+=Math.abs(distance)*SCENE_SCALE;
   sim.biasedOdometry=advancePose(sim.biasedOdometry,distance*1.045,yawDelta*1.06);
   const measuredWheels=measureWheelEncoder(sim.encoder,(moved?motion.encoderDistance:0)*1.012,motion.encoderTurn*1.018);
   sim.rawOdometry=advancePose(sim.rawOdometry,measuredWheels.distance,measuredWheels.turn);
@@ -395,7 +396,7 @@ export function advanceCourtyardSimulation(sim:CourtyardSimulation,command?:Driv
   sim.observability=scanObservability(sim.map,sim.estimate,sim.beams);
   // Evaluate adjacent scan relative error before any retrospective correction.
   const prev=sim.trail.at(-1),prevTruth=sim.truthTrail.at(-1);
-  if(prev&&prevTruth){const e=relativeError(prev,sim.estimate,prevTruth,sim.truth);sim.rpeSquared+=e.translation**2;sim.rpeAngleSquared+=e.rotation**2;sim.rpeSamples++;}
+  if(prev&&prevTruth){sim.onlineEstimateTravelMeters+=Math.hypot(sim.estimate.x-prev.x,sim.estimate.y-prev.y)*SCENE_SCALE;const e=relativeError(prev,sim.estimate,prevTruth,sim.truth);sim.rpeSquared+=e.translation**2;sim.rpeAngleSquared+=e.rotation**2;sim.rpeSamples++;}
   // Match loop candidates only against poses still inside the correctable window.
   if(sim.scans%2===0){
     const candidates=sim.keyframes.filter(k=>k.scan>=sim.scanHistory[0].scan);

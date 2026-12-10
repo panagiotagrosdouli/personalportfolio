@@ -8,3 +8,5 @@
 @media(max-height:520px){.sensorPanel{top:65px;width:116px}.sensorPanel figure:nth-child(2){display:none}}
 
 .range{margin-top:5px;max-height:24px;image-rendering:pixelated}
+
+.dualCamera{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px}.dualCamera>div{min-width:0}

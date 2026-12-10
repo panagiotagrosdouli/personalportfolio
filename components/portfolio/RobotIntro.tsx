@@ -12,7 +12,7 @@ import {drawCampusSurvey,surveyReplayScan} from "@/lib/campusSurvey";
 import {selectHumanoidCorridor,drawHumanoidHandoff,type HumanoidHandoff} from "@/lib/humanoidHandoff";
 import {AutonomousGroundMission} from "@/lib/autonomousGroundMission";
 import {BoundedExploration,FRONTIER_BUDGET_SECONDS} from "@/lib/boundedExploration";
-import {MISSION_RESULT_EVENT,retainMissionResult} from "@/lib/missionResult";
+import {MISSION_RESULT_EVENT,retainMissionResult,groundMetrics} from "@/lib/missionResult";
 import {HUMANOID_SENSOR_EVENT,type HumanoidSensorFrame} from "@/lib/humanoidPerception";
 import {copySensorImage} from "@/lib/cooperativeMission";
 import {drawAerialRangeRaster} from "@/lib/aerialRangeDisplay";
@@ -295,7 +295,7 @@ export function RobotIntro({initialMode="flight"}:{initialMode?:"flight"|"slam"|
       const decision=selectHumanoidCorridor(frozen,sim.odometry);
       setFinaleEvidence({map:frozen,decision});
       if(autoExploration?.reason){
-        const result=retainMissionResult({map:frozen,decision,trail:sim.trail,aerial:aerialEvidenceRef.current,groundPose:mapToScene(sim.odometry.x,sim.odometry.y),scans:sim.scans,observedCells:map.reduce((n,v)=>n+Number(Math.abs(v)>.2),0),priorCells:aerialPriorRef.current?.reduce((n,v)=>n+Number(v!==0),0)??0,loops:sim.loopClosures,rmse:simulationDiagnostics(sim).positionRmse,simTime:sim.time,explorationEnd:autoExploration.reason});
+        const result=retainMissionResult({map:frozen,decision,trail:sim.trail,aerial:aerialEvidenceRef.current,groundPose:mapToScene(sim.odometry.x,sim.odometry.y),scans:sim.scans,observedCells:map.reduce((n,v)=>n+Number(Math.abs(v)>.2),0),priorCells:aerialPriorRef.current?.reduce((n,v)=>n+Number(v!==0),0)??0,loops:sim.loopClosures,rmse:simulationDiagnostics(sim).positionRmse,metrics:groundMetrics(sim),simTime:sim.time,explorationEnd:autoExploration.reason});
         window.dispatchEvent(new CustomEvent(MISSION_RESULT_EVENT,{detail:result}));
       }
       setStage(3);worker?.terminate();worker=undefined;
@@ -343,9 +343,11 @@ export function RobotIntro({initialMode="flight"}:{initialMode?:"flight"|"slam"|
         turn:(pressed.has("ArrowRight")||pressed.has("d")?2.3:0)-(pressed.has("ArrowLeft")||pressed.has("a")?2.3:0)
       }:doneAtRef.current?{speed:0,turn:0}:undefined);
       const finishedAutonomously=autonomous&&Boolean(autoExploration?.reason)&&courtyardRouteComplete(sim);
+      const independentSettled=Boolean(independent?.terminal)&&Math.abs(sim.linearVelocity)<2&&Math.abs(sim.angularVelocity)<.05;
+      if(independentSettled&&!pending)accumulator=0;
       let scanned=workerScanned;workerScanned=false;
       if(worker){
-        if(!finishedAutonomously&&!doneAtRef.current&&workerReady&&!pending&&accumulator+1e-9>=2*SLAM_DT){
+        if(!finishedAutonomously&&!independentSettled&&!doneAtRef.current&&workerReady&&!pending&&accumulator+1e-9>=2*SLAM_DT){
           pending={steps:Math.min(15,Math.floor((accumulator+1e-9)/SLAM_DT)),command};
           accumulator-=pending.steps*SLAM_DT;
           const request:SlamWorkerRequest={type:"advance",batch:pending};
@@ -354,7 +356,7 @@ export function RobotIntro({initialMode="flight"}:{initialMode?:"flight"|"slam"|
         }
       }else{
         let mainThreadSteps=0;
-        while(!finishedAutonomously&&!doneAtRef.current&&accumulator+1e-9>=SLAM_DT&&mainThreadSteps<15){
+        while(!finishedAutonomously&&!independentSettled&&!doneAtRef.current&&accumulator+1e-9>=SLAM_DT&&mainThreadSteps<15){
           scanned=advanceCourtyardSimulation(sim,command)||scanned;
           accumulator-=SLAM_DT;
           mainThreadSteps++;
@@ -379,11 +381,11 @@ export function RobotIntro({initialMode="flight"}:{initialMode?:"flight"|"slam"|
           if(live){live.drawImage(cameraCanvas,0,0);live.drawImage(edgeCanvas,160,0);const depth=live.createImageData(160,80);depth.data.set(image.range);live.putImageData(depth,320,0);}
         }
       }
-      if(independent?.terminal&&!independentRetained&&!pending&&Math.abs(sim.linearVelocity)<2&&Math.abs(sim.angularVelocity)<.05){
+      if(independent?.terminal&&!independentRetained&&!pending&&independentSettled){
         independentRetained=true;
         const evidence=independent.evidence(sim.time,sim.odometry);
         const frozen=map.slice();
-        const result=retainMissionResult({map:frozen,decision:{status:"hold",distanceM:0,clearanceM:.42,knownCells:0},trail:sim.trail,aerial:aerialEvidenceRef.current,groundPose:mapToScene(sim.odometry.x,sim.odometry.y),scans:sim.scans,observedCells:map.reduce((n,v)=>n+Number(Math.abs(v)>.2),0),priorCells:aerialPriorRef.current?.reduce((n,v)=>n+Number(v!==0),0)??0,loops:sim.loopClosures,rmse:simulationDiagnostics(sim).positionRmse,simTime:sim.time,explorationEnd:evidence.explorationEnd??"no-eligible-frontier",independent:evidence});
+        const result=retainMissionResult({map:frozen,decision:{status:"hold",distanceM:0,clearanceM:.42,knownCells:0},trail:sim.trail,aerial:aerialEvidenceRef.current,groundPose:mapToScene(sim.odometry.x,sim.odometry.y),scans:sim.scans,observedCells:map.reduce((n,v)=>n+Number(Math.abs(v)>.2),0),priorCells:aerialPriorRef.current?.reduce((n,v)=>n+Number(v!==0),0)??0,loops:sim.loopClosures,rmse:simulationDiagnostics(sim).positionRmse,metrics:groundMetrics(sim),simTime:sim.time,explorationEnd:evidence.explorationEnd??"no-eligible-frontier",independent:evidence});
         window.dispatchEvent(new CustomEvent(MISSION_RESULT_EVENT,{detail:result}));
       }
       const routeDone=courtyardRouteComplete(sim);

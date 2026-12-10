@@ -1,12 +1,13 @@
 "use client";
 import {useEffect,useRef,useState} from "react";
 import Link from "next/link";
-import {CELL,NX,NY} from "@/lib/portfolioSlam";
+import {CELL,NX,NY,SCENE_SCALE} from "@/lib/portfolioSlam";
 import {drawHumanoidHandoff} from "@/lib/humanoidHandoff";
 import {drawCampusSurvey} from "@/lib/campusSurvey";
-import type {MissionResult} from "@/lib/missionResult";
+import {serializeMissionResult,type MissionResult} from "@/lib/missionResult";
 export function ResearchAssistant({result,onDismiss}:{result:MissionResult;onDismiss:()=>void}){
  const [open,setOpen]=useState(false),mapRef=useRef<HTMLCanvasElement>(null),aerialRef=useRef<HTMLCanvasElement>(null);
+ const download=()=>{const url=URL.createObjectURL(new Blob([serializeMissionResult(result)],{type:"application/json"}));const a=document.createElement("a");a.href=url;a.download="robotics-mission.json";a.click();window.setTimeout(()=>URL.revokeObjectURL(url),1000);};
  useEffect(()=>{
   if(!open)return;
   const ctx=mapRef.current?.getContext("2d");if(ctx){
@@ -21,7 +22,10 @@ export function ResearchAssistant({result,onDismiss}:{result:MissionResult;onDis
   {open&&<div id="pg-assistant-results" style={{display:"grid",gap:10,paddingTop:12}}>
    <p>Recorded browser simulation · no AI backend or hardware validation.</p>
    <div><strong>{result.scans} ground scans · {result.loops} accepted loop constraints</strong><p>{(100*result.observedCells/(NX*NY)).toFixed(1)}% observed grid · {result.priorCells} prior cells · {result.rmse.toFixed(3)} m online position RMSE (illustrative scale)</p><p>{result.simTime.toFixed(1)} simulated seconds · {result.explorationEnd==="budget"?"Frontier time budget reached":"No eligible reachable frontier"}</p></div>
-   <figure style={{margin:0}}><canvas ref={mapRef} width={NX} height={NY} style={{width:"100%",imageRendering:"pixelated"}} aria-label="Frozen SLAM occupancy and estimated trajectory"/><figcaption>Estimated trajectory (cyan) · {result.decision.status==="candidate"?"Selected observed-free corridor (amber)":"Safe hold"}. A selected corridor is not evidence that gait completed.</figcaption></figure>
+   {result.independent&&<p>Independent ground mission · {result.independent.returnOutcome} · {result.independent.frontiersReached} frontiers reached / {result.independent.frontiersRejected} rejected. Estimated home error {(result.independent.homeErrorUnits*SCENE_SCALE).toFixed(2)} m. No humanoid handoff requested in this mode.</p>}
+   {result.metrics&&<dl style={{display:"grid",gridTemplateColumns:"1fr auto",gap:4,margin:0}}><dt>Simulated ground-truth travel</dt><dd>{result.metrics.truthTravelMeters.toFixed(2)} m</dd><dt>Online estimated scan travel</dt><dd>{result.metrics.onlineEstimateTravelMeters.toFixed(2)} m</dd><dt>Adjacent scan RPE</dt><dd>{result.metrics.rpeMeters.toFixed(3)} m</dd><dt>Heading RMSE</dt><dd>{result.metrics.headingRmseDeg.toFixed(2)}°</dd><dt>Modeled position uncertainty</dt><dd>{result.metrics.uncertaintyMajorMeters.toFixed(3)} m</dd><dt>Blocked physics ticks (not collision events)</dt><dd>{result.metrics.blockedTicks}</dd></dl>}
+   <button type="button" onClick={download}>Export recorded mission JSON</button>
+   <figure style={{margin:0}}><canvas ref={mapRef} width={NX} height={NY} style={{width:"100%",imageRendering:"pixelated"}} aria-label="Frozen SLAM occupancy and estimated trajectory"/><figcaption>Estimated trajectory (cyan) · {result.independent?"No humanoid handoff":result.decision.status==="candidate"?"Selected observed-free corridor (amber)":"Safe hold"}. A selected corridor is not evidence that gait completed.</figcaption></figure>
    {result.aerial&&<figure style={{margin:0}}><canvas ref={aerialRef} width={320} height={320} style={{width:"100%"}} aria-label="Retained aerial range observations"/><figcaption>Retained aerial observations, schematic registration · <a href="https://www.openstreetmap.org/copyright">OSM contributors (ODbL)</a>.</figcaption></figure>}
    <nav aria-label="Research assistant navigation" style={{display:"grid",gap:8}}>
     <Link href="/projects/diploma-thesis">Explore my diploma thesis ↗</Link><Link href="/research">Explore my research interests ↗</Link><Link href="/cv">View my CV ↗</Link><Link href="/projects">Explore robotics projects ↗</Link>
