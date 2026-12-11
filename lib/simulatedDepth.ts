@@ -33,13 +33,16 @@ export function decodeLinearDepth(rgba:Uint8Array,near:number,far:number,output:
 /** Caller owns render target, viewport and visibility; this restores all
  * scene and clear-state changes made by the range pass even on failure. */
 function captureLinearDepth<T>(renderer:THREE.WebGLRenderer,scene:THREE.Scene,camera:THREE.PerspectiveCamera,target:THREE.WebGLRenderTarget,material:THREE.ShaderMaterial,read:()=>T){
- const oldMaterial=scene.overrideMaterial,background=scene.background,clearColor=renderer.getClearColor(new THREE.Color()),alpha=renderer.getClearAlpha(),oldTarget=renderer.getRenderTarget();
+ const oldMaterial=scene.overrideMaterial,background=scene.background,clearColor=renderer.getClearColor(new THREE.Color()),alpha=renderer.getClearAlpha(),oldTarget=renderer.getRenderTarget(),oldAutoClear=renderer.autoClear;
  try{
   material.uniforms.clipNear.value=camera.near;material.uniforms.clipFar.value=camera.far;
   scene.overrideMaterial=material;scene.background=null;renderer.setClearColor(0,0);renderer.setRenderTarget(target);renderer.clear(true,true,true);
+  // The range pass has explicitly cleared every attachment. Avoid a second
+  // automatic clear in WebGLRenderer.render, without changing sensor pixels.
+  renderer.autoClear=false;
   renderer.render(scene,camera);
   return read();
- }finally{scene.overrideMaterial=oldMaterial;scene.background=background;renderer.setClearColor(clearColor,alpha);renderer.setRenderTarget(oldTarget);}
+ }finally{scene.overrideMaterial=oldMaterial;scene.background=background;renderer.setClearColor(clearColor,alpha);renderer.setRenderTarget(oldTarget);renderer.autoClear=oldAutoClear;}
 }
 export function renderLinearDepth(renderer:THREE.WebGLRenderer,scene:THREE.Scene,camera:THREE.PerspectiveCamera,target:THREE.WebGLRenderTarget,material:THREE.ShaderMaterial,packed:Uint8Array,output:Float32Array){
  return captureLinearDepth(renderer,scene,camera,target,material,()=>{

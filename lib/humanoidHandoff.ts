@@ -48,10 +48,15 @@ export function selectHumanoidCorridor(map:Float32Array,pose:Point,uncertaintyM=
  return hold;
 }
 export function drawHumanoidHandoff(ctx:CanvasRenderingContext2D,map:Float32Array,result:HumanoidHandoff){
- const image=ctx.createImageData(NX,NY);
+ const image=ctx.createImageData(NX,NY),pixels=image.data;
+ // Write directly to the image buffer rather than allocate two arrays per cell.
  for(let k=0;k<map.length;k++){
-  const v=map[k],rgb=v<=FREE_LOG_ODDS?[52,103,105]:v>.2?[219,229,224]:Math.abs(v+.18)<1e-5?[89,78,115]:[14,25,32];
-  image.data.set([...rgb,255],k*4);
+  const v=map[k],i=k*4;
+  if(v<=FREE_LOG_ODDS){pixels[i]=52;pixels[i+1]=103;pixels[i+2]=105;}
+  else if(v>.2){pixels[i]=219;pixels[i+1]=229;pixels[i+2]=224;}
+  else if(Math.abs(v+.18)<1e-5){pixels[i]=89;pixels[i+1]=78;pixels[i+2]=115;}
+  else{pixels[i]=14;pixels[i+1]=25;pixels[i+2]=32;}
+  pixels[i+3]=255;
  }
  ctx.putImageData(image,0,0);
  if(result.status!=="candidate")return;

@@ -11,6 +11,9 @@ describe("guarded cooperative handoff",()=>{
   expect(routeExecutionAccepted(plan,{...measured,observedStepIndices:4})).toBe(false);
   expect(routeExecutionAccepted(plan,{...measured,maxAnkleErrorM:-1})).toBe(false);
   expect(routeExecutionAccepted(plan,{...measured,maxStanceErrorM:.02})).toBe(false);
+  for(const samples of [Infinity,NaN,4.5])expect(routeExecutionAccepted(plan,{...measured,samples})).toBe(false);
+  expect(routeExecutionAccepted(plan,{...measured,observedStepIndices:6})).toBe(false);
+  expect(routeExecutionAccepted({...plan,plannedDuration:-1},measured)).toBe(false);
  });
  it("requires selected landing, registered prior and successful estimated return",()=>{
   const aerial=createCampusEvidence();expect(cooperativeAuthorization(aerial,2,ground,50,.1).allowed).toBe(false);
@@ -26,6 +29,8 @@ describe("guarded cooperative handoff",()=>{
   aerial.aerialTransfer={schema:"pg-aerial-map/1",registration:{kind:"launch-area-schematic",x:0,z:0,uncertaintyCalibrated:false,assumedMarginM:.3},cellSizeM:.5,cols:22,rows:12,cells:[],unknownCells:264,weakPriorCells:2,excludedPriorCells:0,scope:"test fixture"};
   expect(cooperativeAuthorization(aerial,3,ground,50,.1).allowed).toBe(false);
   expect(cooperativeAuthorization(aerial,2,ground,50,.1).allowed).toBe(true);
+  for(const scans of [NaN,Infinity,12.5])expect(cooperativeAuthorization(aerial,2,ground,scans,.1).allowed).toBe(false);
+  expect(cooperativeAuthorization(aerial,2,{...ground,homeErrorUnits:-1},50,.1).allowed).toBe(false);
   expect(cooperativeAuthorization(aerial,2,ground,50,.3).allowed).toBe(false);
   expect(cooperativeAuthorization(aerial,2,{...ground,homeErrorUnits:4},50,.1).allowed).toBe(false);
   expect(cooperativeEvidence(aerial,2,ground,50,40,undefined).humanoid).toBe("hold");
