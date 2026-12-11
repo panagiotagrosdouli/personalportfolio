@@ -46,12 +46,42 @@ jobs:
       - name: Build
         run: npm run build
 
+  dependency-security:
+    name: Production dependency security audit
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Confirm exact revision
+        env:
+          TESTED_COMMIT: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: test "$(git rev-parse HEAD)" = "$TESTED_COMMIT"
+      - name: Audit production dependency lockfile
+        run: |
+          mkdir -p docs/screenshots
+          npm audit --omit=dev --audit-level=high --json > docs/screenshots/npm-production-audit.json
+      - name: Retain audit report even when findings block release
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: portfolio-dependency-security
+          path: docs/screenshots/npm-production-audit.json
+          if-no-files-found: error
+          retention-days: 14
+
   browser:
     name: Browser audit (all routes, five viewports)
     needs: quality
     # Build and test the exact static artifact that will be deployed.
     runs-on: ubuntu-24.04
-    timeout-minutes: 60
+    timeout-minutes: 75
     permissions:
       contents: read
     steps:
@@ -119,7 +149,7 @@ jobs:
 
   deploy:
     if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
-    needs: [quality, browser]
+    needs: [quality, browser, dependency-security]
     runs-on: ubuntu-latest
     permissions:
       contents: read

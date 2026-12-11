@@ -38,6 +38,6 @@ export function runFlightTrial(scenario:FlightCase,windScale:number,policy:Headi
   sampleFlight(d,before,body,v,a,b,false);peakAltitude=Math.max(peakAltitude,body.position.y);
  }
  const goal=route[route.length-1];
- return {scenario,windScale,policy,outcome:contact?"contact-verified":"timeout",iterations,waypointsReached:Math.min(g.index-1,route.length-1),peakAltitudeM:peakAltitude,peakReferenceYawRateDegS:peakReferenceYawRate*180/Math.PI,endpointErrorM:Math.hypot(body.position.x-goal.x,body.position.y-goal.y,body.position.z-goal.z),...summarizeFlight(d,body.energyUsedWh,contact),computeMs:performance.now()-start};
+ return {scenario,windScale,policy,outcome:contact?"contact-verified":"timeout",iterations,waypointsReached:Math.min(g.index-1,route.length-1),peakAltitudeM:peakAltitude,peakReferenceYawRateDegS:peakReferenceYawRate*180/Math.PI,endpointErrorM:Math.hypot(body.position.x-goal.x,body.position.y-goal.y,body.position.z-goal.z),...summarizeFlight(d,body.energyUsedWh,contact,body.contactTelemetry),computeMs:performance.now()-start};
 }
 export function runFlightStudy(){return FLIGHT_CASES.flatMap(c=>[0,1,2].flatMap(w=>(["previous-reference","rate-limited"] as const).map(p=>runFlightTrial(c,w,p))));}

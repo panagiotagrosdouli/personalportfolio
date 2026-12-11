@@ -1988,7 +1988,7 @@ export function CampusFlight({
         element.dataset.flightSpeed=velocity.length().toFixed(2);
         element.dataset.flightYaw=THREE.MathUtils.radToDeg(drone.rotation.y).toFixed(1);
         element.dataset.flightTilt=THREE.MathUtils.radToDeg(totalTilt(flightBody.roll,flightBody.pitch)).toFixed(3);
-        if(now-lastHud>250){lastHud=now;campusEvidence.flight=summarizeFlight(flightDiagnostics,flightBody.energyUsedWh,landed&&settledLanding&&landingContactVerified);element.dataset.flightPeakTilt=campusEvidence.flight.peakTiltDeg.toFixed(2);element.dataset.flightPeakYawRate=campusEvidence.flight.peakYawRateDegS.toFixed(2);setFlightHud(`Altitude ${drone.position.y.toFixed(1)} u · Speed ${velocity.length().toFixed(1)} u/s · Yaw ${THREE.MathUtils.radToDeg(drone.rotation.y).toFixed(0)}°`);}
+        if(now-lastHud>250){lastHud=now;campusEvidence.flight=summarizeFlight(flightDiagnostics,flightBody.energyUsedWh,landed&&settledLanding&&landingContactVerified,flightBody.contactTelemetry);element.dataset.flightPeakTilt=campusEvidence.flight.peakTiltDeg.toFixed(2);element.dataset.flightPeakYawRate=campusEvidence.flight.peakYawRateDegS.toFixed(2);setFlightHud(`Altitude ${drone.position.y.toFixed(1)} u · Speed ${velocity.length().toFixed(1)} u/s · Yaw ${THREE.MathUtils.radToDeg(drone.rotation.y).toFixed(0)}°`);}
         element.dataset.flightController="four-motor-fixed-step-dynamics";
         element.dataset.simulationTimeScale=String(pilotRef.current?1:timeScaleRef.current);
         if(aerialEstimate){
@@ -2930,7 +2930,7 @@ export function CampusFlight({
         element.dataset.gpuGeometries=String(renderer.info.memory.geometries);
         element.dataset.gpuTextures=String(renderer.info.memory.textures);
       }
-      if (introMode.current && !pilotRef.current && surveyIndex >= surveyRoute.length && !completed && (!mappedReady||(landed&&settledLanding))) { completed = true;campusEvidence.flight=summarizeFlight(flightDiagnostics,flightBody.energyUsedWh,landed&&settledLanding&&landingContactVerified);const transfer=landed&&registeredAerialMap?registeredAerialMap.finish(retainedLocalPrior):undefined;if(transfer)campusEvidence.aerialTransfer=transfer.report;finish.current(landed?(transfer?transfer.filtered:retainedLocalPrior.slice()):undefined,campusEvidence); }
+      if (introMode.current && !pilotRef.current && surveyIndex >= surveyRoute.length && !completed && (!mappedReady||(landed&&settledLanding))) { completed = true;campusEvidence.flight=summarizeFlight(flightDiagnostics,flightBody.energyUsedWh,landed&&settledLanding&&landingContactVerified,flightBody.contactTelemetry);const transfer=landed&&registeredAerialMap?registeredAerialMap.finish(retainedLocalPrior):undefined;if(transfer)campusEvidence.aerialTransfer=transfer.report;finish.current(landed?(transfer?transfer.filtered:retainedLocalPrior.slice()):undefined,campusEvidence); }
       if (document.visibilityState === "visible" && (motionAllowed || !modelReady)) frame = requestAnimationFrame(draw);
     };
 

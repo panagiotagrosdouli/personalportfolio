@@ -34,6 +34,7 @@ export function stepRotorMotor(
 
 export type FlightVector={x:number;y:number;z:number};
 export type FlightEnvironment={wind?:FlightVector;groundHeight?:number};
+export type GroundContactTelemetry={clearedGround:boolean;firstTouchdownSpeedMps:number|null;firstTouchdownNormalImpulseNs:number|null;peakNormalForceN:number|null;peakPostLiftoffNormalForceN:number|null};
 export type FlightControls = { environment?:FlightEnvironment; forward:number; right:number; climb:number; yaw:number; brake?:boolean; velocityTarget?:FlightVector; yawTarget?:number; accelerationFeedforward?:FlightVector };
 export type QuadrotorDynamicsState = {
   position:{x:number;y:number;z:number};
@@ -47,6 +48,7 @@ export type QuadrotorDynamicsState = {
   thrustForce:number;bodyTorque:FlightVector;groundNormalForce:number;
   /** Monotonic contact substep count; diagnostic only. */
   groundContactSteps:number;
+  contactTelemetry:GroundContactTelemetry;
   electricalPowerW:number;energyUsedWh:number;
 };
 
@@ -78,7 +80,7 @@ export function createQuadrotorDynamicsState(position={x:0,y:1.8,z:0},yaw=0):Qua
     rollRate:0,pitchRate:0,yawRate:0,throttle:0,accumulator:0,simulationTime:0,motor:createRotorMotorState(),
     velocityIntegral:{x:0,y:0,z:0},accelerationCommand:{x:0,y:0,z:0},
     motors:Array.from({length:4},()=>createRotorMotorState()),motorsInitialized:false,
-    thrustForce:0,bodyTorque:{x:0,y:0,z:0},groundNormalForce:0,groundContactSteps:0,electricalPowerW:12,energyUsedWh:0,
+    thrustForce:0,bodyTorque:{x:0,y:0,z:0},groundNormalForce:0,groundContactSteps:0,contactTelemetry:{clearedGround:false,firstTouchdownSpeedMps:null,firstTouchdownNormalImpulseNs:null,peakNormalForceN:null,peakPostLiftoffNormalForceN:null},electricalPowerW:12,energyUsedWh:0,
   };
 }
 
@@ -176,10 +178,19 @@ export function stepQuadrotorDynamics(state:QuadrotorDynamicsState,controls:Flig
     const az=(-sinYaw*localUpX+cosYaw*localUpZ)*thrust-(state.velocity.z-wind.z)*drag;
     state.velocity.x+=ax*h;state.velocity.y+=ay*h;state.velocity.z+=az*h;
     state.position.x+=state.velocity.x*h;state.position.y+=state.velocity.y*h;state.position.z+=state.velocity.z*h;
+    // A real clearance excursion distinguishes landing impact from initial
+    // supported motor spool-up. Values are measured before impulse projection.
+    if(environment?.groundHeight!==undefined&&state.position.y-environment.groundHeight>.05)state.contactTelemetry.clearedGround=true;
     if(environment?.groundHeight!==undefined&&state.position.y<environment.groundHeight){
       state.position.y=environment.groundHeight;
       const contact=groundContact(state.velocity);state.velocity=contact.velocity;state.groundContactSteps++;
       state.groundNormalForce=AIRFRAME_MASS*contact.normalImpulse/h;
+      const telemetry=state.contactTelemetry;
+      telemetry.peakNormalForceN=Math.max(telemetry.peakNormalForceN??0,state.groundNormalForce);
+      if(telemetry.clearedGround){
+        telemetry.peakPostLiftoffNormalForceN=Math.max(telemetry.peakPostLiftoffNormalForceN??0,state.groundNormalForce);
+        if(telemetry.firstTouchdownSpeedMps===null&&contact.normalImpulse>0){telemetry.firstTouchdownSpeedMps=contact.normalImpulse;telemetry.firstTouchdownNormalImpulseNs=AIRFRAME_MASS*contact.normalImpulse;}
+      }
     }
     state.simulationTime+=h;
     state.accumulator-=h;

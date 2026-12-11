@@ -1,4 +1,4 @@
-import {totalTilt,type FlightVector,type QuadrotorDynamicsState} from "./dronePhysics";
+import {totalTilt,type FlightVector,type QuadrotorDynamicsState,type GroundContactTelemetry} from "./dronePhysics";
 const norm=(a:FlightVector)=>Math.hypot(a.x,a.y,a.z);
 const sub=(a:FlightVector,b:FlightVector)=>({x:a.x-b.x,y:a.y-b.y,z:a.z-b.z});
 const scale=(a:FlightVector,k:number)=>({x:a.x*k,y:a.y*k,z:a.z*k});
@@ -6,7 +6,7 @@ const dot=(a:FlightVector,b:FlightVector)=>a.x*b.x+a.y*b.y+a.z*b.z;
 export function segmentDistance(p:FlightVector,a:FlightVector,b:FlightVector){
  const v=sub(b,a),d=sub(p,a),u=Math.max(0,Math.min(1,dot(d,v)/Math.max(1e-12,dot(v,v))));return norm(sub(d,scale(v,u)));
 }
-export type FlightEvidence={samples:number;blockedSteps:number;simulatedSeconds:number;distanceM:number;routeCrossTrackRmseM:number|null;velocityTargetRmseMps:number|null;peakTiltDeg:number;peakYawRateDegS:number;peakSampledAccelerationMps2:number;peakSampledJerkMps3:number;energyWh:number;contactVerified:boolean;contactSamples?:number;freeFlightJerkSamples?:number;contactAdjacentJerkSamples?:number;peakFreeFlightSampledJerkMps3?:number|null;peakContactAdjacentSampledJerkMps3?:number|null;peakCommandSampledJerkMps3?:number|null};
+export type FlightEvidence={samples:number;blockedSteps:number;simulatedSeconds:number;distanceM:number;routeCrossTrackRmseM:number|null;velocityTargetRmseMps:number|null;peakTiltDeg:number;peakYawRateDegS:number;peakSampledAccelerationMps2:number;peakSampledJerkMps3:number;energyWh:number;contactVerified:boolean;contactSamples?:number;freeFlightJerkSamples?:number;contactAdjacentJerkSamples?:number;peakFreeFlightSampledJerkMps3?:number|null;peakContactAdjacentSampledJerkMps3?:number|null;peakCommandSampledJerkMps3?:number|null;contactTelemetry?:GroundContactTelemetry};
 export function createFlightDiagnostics(){return {samples:0,blockedSteps:0,simulatedSeconds:0,distanceM:0,crossTrackSum:0,velocityErrorSum:0,peakTiltDeg:0,peakYawRateDegS:0,peakSampledAccelerationMps2:0,peakSampledJerkMps3:0,previousAcceleration:undefined as FlightVector|undefined,previousInterval:0,previousContact:false,contactSamples:0,freeFlightJerkSamples:0,contactAdjacentJerkSamples:0,peakFreeFlightSampledJerkMps3:null as number|null,peakContactAdjacentSampledJerkMps3:null as number|null,peakCommandSampledJerkMps3:null as number|null};}
 export type FlightDiagnostics=ReturnType<typeof createFlightDiagnostics>;
 /** Samples integrated state, not the presentation camera. Cross-track error
@@ -34,6 +34,6 @@ export function sampleFlight(d:FlightDiagnostics,before:{position:FlightVector;v
  }
  d.previousAcceleration=acceleration;d.previousInterval=dt;d.previousContact=contact;
 }
-export function summarizeFlight(d:FlightDiagnostics,energyWh:number,contactVerified:boolean):FlightEvidence{
- return {samples:d.samples,blockedSteps:d.blockedSteps,simulatedSeconds:d.simulatedSeconds,distanceM:d.distanceM,routeCrossTrackRmseM:d.samples?Math.sqrt(d.crossTrackSum/d.samples):null,velocityTargetRmseMps:d.samples?Math.sqrt(d.velocityErrorSum/d.samples):null,peakTiltDeg:d.peakTiltDeg,peakYawRateDegS:d.peakYawRateDegS,peakSampledAccelerationMps2:d.peakSampledAccelerationMps2,peakSampledJerkMps3:d.peakSampledJerkMps3,energyWh,contactVerified,contactSamples:d.contactSamples,freeFlightJerkSamples:d.freeFlightJerkSamples,contactAdjacentJerkSamples:d.contactAdjacentJerkSamples,peakFreeFlightSampledJerkMps3:d.peakFreeFlightSampledJerkMps3,peakContactAdjacentSampledJerkMps3:d.peakContactAdjacentSampledJerkMps3,peakCommandSampledJerkMps3:d.peakCommandSampledJerkMps3};
+export function summarizeFlight(d:FlightDiagnostics,energyWh:number,contactVerified:boolean,contactTelemetry?:GroundContactTelemetry):FlightEvidence{
+ return {samples:d.samples,blockedSteps:d.blockedSteps,simulatedSeconds:d.simulatedSeconds,distanceM:d.distanceM,routeCrossTrackRmseM:d.samples?Math.sqrt(d.crossTrackSum/d.samples):null,velocityTargetRmseMps:d.samples?Math.sqrt(d.velocityErrorSum/d.samples):null,peakTiltDeg:d.peakTiltDeg,peakYawRateDegS:d.peakYawRateDegS,peakSampledAccelerationMps2:d.peakSampledAccelerationMps2,peakSampledJerkMps3:d.peakSampledJerkMps3,energyWh,contactVerified,contactSamples:d.contactSamples,freeFlightJerkSamples:d.freeFlightJerkSamples,contactAdjacentJerkSamples:d.contactAdjacentJerkSamples,peakFreeFlightSampledJerkMps3:d.peakFreeFlightSampledJerkMps3,peakContactAdjacentSampledJerkMps3:d.peakContactAdjacentSampledJerkMps3,peakCommandSampledJerkMps3:d.peakCommandSampledJerkMps3,contactTelemetry:contactTelemetry?{...contactTelemetry}:undefined};
 }
