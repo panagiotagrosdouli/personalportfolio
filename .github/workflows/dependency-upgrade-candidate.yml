@@ -1,0 +1,56 @@
+name: Verified dependency upgrade candidate
+on:
+  push:
+    branches: [perf/launch-showcase-100-target-20261211]
+    paths: ['.github/workflows/dependency-upgrade-candidate.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  candidate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Generate real registry-resolved candidate lockfile
+        run: |
+          npm install --global npm@11.6.2
+          npm install --package-lock-only --ignore-scripts --legacy-peer-deps --save-exact next@16.5.1 @next/mdx@16.5.1
+          npm install --package-lock-only --ignore-scripts --legacy-peer-deps --save-dev --save-exact eslint-config-next@16.5.1
+          npm update --package-lock-only --ignore-scripts --legacy-peer-deps postcss sharp baseline-browser-mapping
+      - name: Record actual package changes and lockfile hashes
+        run: |
+          mkdir -p /tmp/pg-dependency-candidate
+          cp package.json package-lock.json /tmp/pg-dependency-candidate/
+          git diff -- package.json package-lock.json > /tmp/pg-dependency-candidate/dependencies.patch
+          git rev-parse HEAD > /tmp/pg-dependency-candidate/base-commit.txt
+          sha256sum package.json package-lock.json
+          git diff --stat -- package.json package-lock.json
+          cat /tmp/pg-dependency-candidate/dependencies.patch
+      - name: Audit the candidate without weakening the production threshold
+        run: |
+          status=0
+          npm audit --omit=dev --audit-level=high --json > /tmp/pg-dependency-candidate/audit.json || status=$?
+          node -e 'const r=require("/tmp/pg-dependency-candidate/audit.json");console.log(JSON.stringify({metadata:r.metadata,error:r.error,findings:Object.entries(r.vulnerabilities??{}).map(([name,v])=>({name,severity:v.severity,range:v.range,fixAvailable:v.fixAvailable}))},null,2))'
+          exit "$status"
+      - name: Clean install with the candidate lockfile
+        run: npm ci --legacy-peer-deps
+      - name: Lint, typecheck, unit tests and build
+        run: |
+          npm run lint
+          npm run typecheck
+          npm test
+          npm run build
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: dependency-upgrade-candidate
+          path: /tmp/pg-dependency-candidate/
+          if-no-files-found: error
+          retention-days: 14

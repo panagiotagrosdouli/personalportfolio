@@ -5,6 +5,7 @@ import { drawMissionMinimap, copySensorImage, humanoidMapCommand } from "@/lib/c
 import {LandingSurvey,touchdownEligible} from "@/lib/landingAssessment";
 import {createLinearDepthMaterial,renderLinearDepth,renderLinearDepthAsync,drawDepthImage,detectVisitorMarker} from "@/lib/simulatedDepth";
 import {freezeSensorSceneMatrices} from "@/lib/sensorSceneSnapshot";
+import {StaticBoxGeometryPool} from "@/lib/staticBoxGeometryPool";
 import {drawAerialRangeRaster} from "@/lib/aerialRangeDisplay";
 import {mountHumanoidCamera,virtualCameraAttention,HUMANOID_SENSOR_EVENT,type HumanoidSensorFrame} from "@/lib/humanoidPerception";
 import {MarkerMotionTracker} from "@/lib/markerMotionTracking";
@@ -264,6 +265,9 @@ export function CampusFlight({
     applySurfaceMaps(road,asphaltMaps,3,.012);
     applySurfaceMaps(grass,grassMaps,5,.008);
     applySurfaceMaps(roof,concreteMaps,5,.018);
+    // Repeated architectural dimensions share identical immutable buffers.
+    // Mesh transforms, material, visibility, raycasts and triangle geometry remain unchanged.
+    const staticBoxes=new StaticBoxGeometryPool();
     const box = (
       width: number,
       height: number,
@@ -274,7 +278,7 @@ export function CampusFlight({
       mat: THREE.Material,
       parent: THREE.Object3D = scene,
     ) => {
-      const mesh = new THREE.Mesh(new THREE.BoxGeometry(width, height, depth), mat);
+      const mesh = new THREE.Mesh(staticBoxes.get(width,height,depth), mat);
       mesh.position.set(x, y, z);
       mesh.castShadow = height > 0.1;
       mesh.receiveShadow = true;
@@ -2928,6 +2932,7 @@ export function CampusFlight({
         element.dataset.drawCalls=String(renderer.info.render.calls);
         element.dataset.triangles=String(renderer.info.render.triangles);
         element.dataset.gpuGeometries=String(renderer.info.memory.geometries);
+        element.dataset.staticBoxMeshes=String(staticBoxes.requests);element.dataset.staticBoxGeometries=String(staticBoxes.size);
         element.dataset.gpuTextures=String(renderer.info.memory.textures);
       }
       if (introMode.current && !pilotRef.current && surveyIndex >= surveyRoute.length && !completed && (!mappedReady||(landed&&settledLanding))) { completed = true;campusEvidence.flight=summarizeFlight(flightDiagnostics,flightBody.energyUsedWh,landed&&settledLanding&&landingContactVerified,flightBody.contactTelemetry);const transfer=landed&&registeredAerialMap?registeredAerialMap.finish(retainedLocalPrior):undefined;if(transfer)campusEvidence.aerialTransfer=transfer.report;finish.current(landed?(transfer?transfer.filtered:retainedLocalPrior.slice()):undefined,campusEvidence); }
@@ -2986,6 +2991,9 @@ export function CampusFlight({
           (Array.isArray(object.material) ? object.material : [object.material]).forEach((mat) => materials.add(mat));
         }
       });
+      // The pool owns these buffers, including any geometry removed before teardown.
+      for(const geometry of staticBoxes.geometries())geometries.delete(geometry);
+      staticBoxes.dispose();
       geometries.forEach((geometry) => geometry.dispose());
       materials.forEach((mat) => {
         for (const value of Object.values(mat)) if (value instanceof THREE.Texture) value.dispose();
