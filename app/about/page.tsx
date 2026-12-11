@@ -28,7 +28,7 @@ export default function AboutPage() {
         <ol className="pg-career-timeline">
           <li><time>{publicProfile.studyStart}</time><div><h3>Electrical &amp; Computer Engineering</h3><p>Started studies at Democritus University of Thrace, Xanthi.</p></div></li>
           <li><time>{publicProfile.internship.year}</time><div><h3>Computer vision in industry</h3><p>July–August internship at OZZIE Robotics, working on semantic segmentation for autonomous delivery robots.</p></div></li>
-          <li><time>{publicProfile.graduation}</time><div><h3>Integrated MEng &amp; diploma thesis</h3><p>Completed research on vulnerable road-user trajectory prediction. <Link href="/projects/diploma-thesis" className="clean-link">Explore the thesis ↗</Link></p></div></li>
+          <li><time>{publicProfile.graduation}</time><div><h3>Integrated MEng &amp; diploma thesis</h3><p>Completed research on vulnerable road-user trajectory prediction. <Link prefetch={false} href="/projects/diploma-thesis" className="clean-link">Explore the thesis ↗</Link></p></div></li>
         </ol>
       </section>
       <section className="clean-section" aria-labelledby="industry-heading">

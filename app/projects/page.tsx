@@ -23,7 +23,7 @@ export default function ProjectsPage() {
           
         </header>
         <section className="clean-section" aria-label="Diploma thesis">
-          <Link className="clean-thesis" href="/projects/diploma-thesis">
+          <Link prefetch={false} className="clean-thesis" href="/projects/diploma-thesis">
             <div className="clean-thesis-image">
               <Image src={base + "/datasets/imptc/sample_01_overview.jpg"} alt="Smart-intersection dataset sample used in the diploma thesis" fill sizes="(max-width: 760px) 90vw, 460px" />
             </div>
