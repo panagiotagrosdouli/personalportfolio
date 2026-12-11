@@ -1,0 +1,9 @@
+# Launch metadata verification
+
+Baseline: a01806ead17765fe98467571395f3bf24263f362. The existing release audit checked nonempty metadata and route canonicals; the deployment verifier checked revision, route content and PDF signature, but neither fetched the Open Graph PNG and validated its advertised dimensions, sitemap membership and robots configuration together on the deployed artifact. The PNG is generated from the existing SVG during asset optimization; its absence from source is not evidence that the built asset is missing.
+
+This focused change adds a dependency-free check to both pre-deployment export verification and post-deployment verification, plus eight regression tests. No existing gates, visuals, simulations, academic claims or performance thresholds are removed or modified. The PNG check validates its signature and IHDR dimensions, not full decoding or visual readability. Robots checks cover the project's generated file, not domain-root crawler policy. A LinkedIn Post Inspector review remains necessary; Vercel and physical devices are separate verification scopes.
+
+Prior successful CI 48729843657 (4550c23146db214d108c4056796671143b38b5f8) logged 48 cross-browser pages and an 89,764-byte CV; entry mobile performance 41, LCP 4,951.94 ms, TBT 20,936.5 ms; entry desktop 59; professional mobile 80 and TBT 51 ms; professional desktop 99 and TBT 0 ms. These are historical observations, not results from this patch. No speedup is asserted.
+
+Acceptance: new regression tests, unchanged quality and browser audits, followed by exact-commit deployment verification. No merge until required checks finish successfully.

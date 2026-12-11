@@ -13,6 +13,7 @@ from urllib.parse import urlparse
 from urllib.request import Request, urlopen
 from urllib.error import HTTPError, URLError
 from playwright.sync_api import sync_playwright
+from verify_launch_metadata import verify_launch_metadata
 from browser_audit import ROOT, OUT, TARGET, LocalHandler, routes_from_sitemap
 
 CV = OUT / "media" / "Panagiota_Grosdouli_CV.pdf"
@@ -41,6 +42,13 @@ def main() -> int:
     origin = f"http://127.0.0.1:{server.server_port}/personalportfolio"
     routes = routes_from_sitemap()
     try:
+        # Validate the actual generated static files before the release marker is written.
+        try:
+            def read_export(path):
+                return (OUT / (path.lstrip("/") + ("index.html" if path.endswith("/") else ""))).read_bytes()
+            verify_launch_metadata(BASE, read_export)
+        except Exception as exc:
+            failures.append(f"Launch metadata verification: {exc}")
         # A removed case study must not exist in the actual static export.
         if set(r for r in routes if r.startswith("/projects/") and r != "/projects/") != {"/projects/diploma-thesis/"}:
             failures.append("Public sitemap does not contain only the approved thesis case study")
