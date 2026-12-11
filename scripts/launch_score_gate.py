@@ -12,15 +12,23 @@ def numeric(value):
     return type(value) in (int, float) and isfinite(value)
 
 
-def perfect_lighthouse_target(runs):
-    if not isinstance(runs, list) or len(runs) != len(SURFACES):
+def perfect_lighthouse_target(runs, repeats=1):
+    if type(repeats) is not int or repeats < 1:
+        return False
+    expected = {(surface, preset, repeat) for surface, preset in SURFACES
+                for repeat in range(1, repeats + 1)}
+    if not isinstance(runs, list) or len(runs) != len(expected):
         return False
     seen = set()
     for run in runs:
         if not isinstance(run, dict):
             return False
-        pair = (run.get("surface"), run.get("preset"))
-        if pair not in SURFACES or pair in seen:
+        surface, preset = run.get("surface"), run.get("preset")
+        repeat = run.get("repeat", 1 if repeats == 1 else None)
+        if not isinstance(surface, str) or not isinstance(preset, str) or type(repeat) is not int:
+            return False
+        pair = (surface, preset, repeat)
+        if pair not in expected or pair in seen:
             return False
         seen.add(pair)
         scores, metrics = run.get("scores"), run.get("lab_metrics")
@@ -34,4 +42,4 @@ def perfect_lighthouse_target(runs):
             value = metrics.get(key)
             if not numeric(value) or not 0 <= value <= limit:
                 return False
-    return seen == SURFACES
+    return seen == expected

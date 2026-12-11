@@ -35,6 +35,25 @@ class LaunchScoreGateTests(unittest.TestCase):
             rows[0]["lab_metrics"]["total-blocking-time"] = value
             self.assertFalse(perfect_lighthouse_target(rows))
 
+    def test_all_repeats_are_required(self):
+        rows = [dict(row, repeat=i) for i in (1, 2) for row in reports()]
+        self.assertTrue(perfect_lighthouse_target(rows, 2))
+        self.assertFalse(perfect_lighthouse_target(rows[:-1], 2))
+        bad = [dict(row, scores=dict(row["scores"])) for row in rows]
+        bad[-1]["scores"]["performance"] = .99
+        self.assertFalse(perfect_lighthouse_target(bad, 2))
+        rows[-1]["repeat"] = 1
+        self.assertFalse(perfect_lighthouse_target(rows, 2))
+
+    def test_malformed_identity(self):
+        for value in ([], {}, 1, None):
+            rows = reports()
+            rows[0]["surface"] = value
+            self.assertFalse(perfect_lighthouse_target(rows))
+        rows = reports()
+        rows[0]["repeat"] = True
+        self.assertFalse(perfect_lighthouse_target(rows))
+
     def test_boolean_score(self):
         rows = reports()
         rows[0]["scores"]["accessibility"] = True

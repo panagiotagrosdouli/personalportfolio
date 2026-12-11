@@ -18,6 +18,12 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      - name: Confirm exact revision
+        env:
+          TESTED_COMMIT: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: test "$(git rev-parse HEAD)" = "$TESTED_COMMIT"
       - name: Setup Node
         uses: actions/setup-node@v4
         with:
@@ -45,12 +51,18 @@ jobs:
     needs: quality
     # Build and test the exact static artifact that will be deployed.
     runs-on: ubuntu-24.04
-    timeout-minutes: 45
+    timeout-minutes: 60
     permissions:
       contents: read
     steps:
       - name: Checkout tested commit
         uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      - name: Confirm exact revision
+        env:
+          TESTED_COMMIT: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: test "$(git rev-parse HEAD)" = "$TESTED_COMMIT"
       - name: Setup Node
         uses: actions/setup-node@v4
         with:
@@ -82,6 +94,7 @@ jobs:
         id: production_audit
         env:
           REQUIRE_PERFECT_LIGHTHOUSE: '1'
+          LIGHTHOUSE_REPEATS: '2'
           TESTED_COMMIT: ${{ github.event.pull_request.head.sha || github.sha }}
         run: python -u scripts/release_audit.py
       - name: Audit routes and capture real browser screenshots

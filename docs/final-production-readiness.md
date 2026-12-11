@@ -33,3 +33,7 @@ Separate sampled physical jerk in free flight from jerk adjoining contact interv
 - Full real-device, accessibility manual and visual screenshot review; no hardware claim.
 - Security/dependency review and exact final integration revision checks.
 - Owner approval, final consolidated merge, exact production deployment verification and LinkedIn preview; Vercel configuration unverified.
+
+## Follow-up validation hardening
+
+The strict release job now runs two independent Lighthouse passes per surface/preset (eight reports total), retains actual configuration/environment and bounded diagnostic rows from each raw report, and rejects missing, duplicated or imperfect repeats. Both quality and browser jobs explicitly checkout and verify the exact head revision instead of labeling an implicit PR merge checkout with the head SHA. The browser job timeout increases to accommodate the additional audits, not to change browser timing or metric limits. Existing production audit failure remains a blocker; the browser job retains evidence after a failed production gate. This is validation infrastructure, not an improvement to measured performance. The previous strict production step failed; full logs were unavailable while the job was still running. All new changes remain unverified until their own exact-head CI.
