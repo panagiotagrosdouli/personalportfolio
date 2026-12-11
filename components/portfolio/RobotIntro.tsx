@@ -629,7 +629,9 @@ export function RobotIntro({initialMode="flight"}:{initialMode?:"flight"|"slam"|
         if(cooperative){explorationRef.current=true;setExploring(true);manualRef.current=false;setManual(false);setGoalStatus("Cooperative experiment · evaluating mapped frontiers");}
         // Never seed ground SLAM with an unverified landing/registration. The
         // independent ground mission can still operate on its own measurements.
-        const transferred=landed&&registered?prior:undefined;
+        // In cooperative mode the complete acceptance contract is stronger than
+        // contact and nonempty registration alone. Never seed with a rejected prior.
+        const transferred=accepted?prior:undefined;
         aerialPriorRef.current=transferred;setAerialPriorCells(transferred?.reduce((n,v)=>n+Number(v!==0),0)??0);
         flightPending.current = false;
         setFlight(false);

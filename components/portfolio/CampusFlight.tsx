@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { drawMissionMinimap, copySensorImage, humanoidMapCommand } from "@/lib/cooperativeMission";
 import {LandingSurvey,touchdownEligible} from "@/lib/landingAssessment";
 import {createLinearDepthMaterial,renderLinearDepth,renderLinearDepthAsync,drawDepthImage,detectVisitorMarker} from "@/lib/simulatedDepth";
+import {freezeSensorSceneMatrices} from "@/lib/sensorSceneSnapshot";
 import {drawAerialRangeRaster} from "@/lib/aerialRangeDisplay";
 import {mountHumanoidCamera,virtualCameraAttention,HUMANOID_SENSOR_EVENT,type HumanoidSensorFrame} from "@/lib/humanoidPerception";
 import {MarkerMotionTracker} from "@/lib/markerMotionTracking";
@@ -2230,8 +2231,11 @@ export function CampusFlight({
         const oldTarget=renderer.getRenderTarget(),oldShadow=renderer.shadowMap.needsUpdate,oldAutoClear=renderer.autoClear;
         const oldViewport=renderer.getViewport(new THREE.Vector4()),oldScissor=renderer.getScissor(new THREE.Vector4()),oldScissorTest=renderer.getScissorTest();
         const droneVisible=drone.visible,cloudVisible=pointCloud.visible,beamVisible=beams.visible,surfaceVisible=surfaceMesh.visible;
+        let restoreSceneMatrices:(()=>void)|undefined;
         try{
           drone.visible=false;pointCloud.visible=false;beams.visible=false;surfaceMesh.visible=false;
+          // All optical passes in this synchronous submission batch share one scene pose.
+          restoreSceneMatrices=freezeSensorSceneMatrices(scene);
           flowCamera.position.copy(drone.position);flowCamera.lookAt(drone.position.x,drone.position.y-1,drone.position.z);
           renderer.shadowMap.needsUpdate=false;
           renderer.setRenderTarget(flowTarget);renderer.setScissorTest(false);renderer.autoClear=true;
@@ -2255,7 +2259,7 @@ export function CampusFlight({
             // estimated pose, velocity and timestamps across asynchronous readback.
             if(depthDue){
               lastDepthFrame=capturedAt;
-              queuePreviewRead(renderLinearDepthAsync(renderer,scene,flowCamera,flowTarget,depthMaterial,depthPacked,depthPixels),()=>{
+              queuePreviewRead(renderLinearDepthAsync(renderer,scene,flowCamera,flowTarget,depthMaterial,depthPacked,depthPixels,[sky]),()=>{
               const ctx=aerialDepth.current?.getContext("2d");if(ctx)drawDepthImage(ctx,depthPixels,flowWidth,flowHeight,80);
               const observed=reconstructDownwardDepth(depthPixels,flowWidth,flowHeight,flowCamera.fov,pose,p=>{
                 aerialExploration?.observe(p,capturedAt);
@@ -2285,7 +2289,7 @@ export function CampusFlight({
               let paired:Float32Array|undefined,pairedFailed=false;
               // Same simulation tick, independent targets, one bounded asynchronous batch.
               // Depth read failure must not discard the RGB frame.
-              const pairRead=!forwardDue&&!depthFailed&&!!visionWorker?renderLinearDepthAsync(renderer,scene,flowCamera,flowDepthTarget,depthMaterial,depthPacked,depthPixels).then(depth=>{paired=depth.slice();}).catch(()=>{pairedFailed=true;}):Promise.resolve();
+              const pairRead=!forwardDue&&!depthFailed&&!!visionWorker?renderLinearDepthAsync(renderer,scene,flowCamera,flowDepthTarget,depthMaterial,depthPacked,depthPixels,[sky]).then(depth=>{paired=depth.slice();}).catch(()=>{pairedFailed=true;}):Promise.resolve();
               queuePreviewRead(Promise.allSettled([rgbRead,pairRead]).then(([rgb])=>{if(rgb.status==="rejected")throw rgb.reason;}),()=>{
                 if(pairedFailed)depthFailed=true;
                 if(forwardDue){const ctx=canvas.current?.getContext("2d");if(ctx)copySensorImage(ctx,flowPixels,flowWidth,flowHeight);}else publishDownwardRgb(flowPixels,capturedAt,true);
@@ -2332,7 +2336,7 @@ export function CampusFlight({
           if(!depthFailed&&(regularDepth||pairedDepth)){
             lastDepthFrame=lastFlowTime;
             try{
-              renderLinearDepth(renderer,scene,flowCamera,flowTarget,depthMaterial,depthPacked,depthPixels);
+              renderLinearDepth(renderer,scene,flowCamera,flowTarget,depthMaterial,depthPacked,depthPixels,[sky]);
               // Retain occasional synchronized RGB-D pairs even in adaptive 1× quality.
               // The paired capture is bounded by the regular depth cadence.
               if(current){current.depth=depthPixels.slice();current.depthAnchor=regularDepth&&!pairedDepth;}
@@ -2381,6 +2385,7 @@ export function CampusFlight({
           }
         }catch{flowFailed=true;visionWorker?.terminate();visionWorker=undefined;visionBusy=false;clearVision();}
         finally{
+          restoreSceneMatrices?.();
           renderer.setRenderTarget(oldTarget);renderer.setViewport(oldViewport);renderer.setScissor(oldScissor);renderer.setScissorTest(oldScissorTest);renderer.autoClear=oldAutoClear;renderer.shadowMap.needsUpdate=oldShadow;
           drone.visible=droneVisible;pointCloud.visible=cloudVisible;beams.visible=beamVisible;surfaceMesh.visible=surfaceVisible;
           aerialSensorCpuMs=performance.now()-sensorStart;
@@ -2839,11 +2844,13 @@ export function CampusFlight({
           }
           const target=renderer.getRenderTarget(),viewport=renderer.getViewport(new THREE.Vector4()),scissor=renderer.getScissor(new THREE.Vector4()),scissorTest=renderer.getScissorTest(),autoClear=renderer.autoClear,shadow=renderer.shadowMap.needsUpdate;
           const visible=humanoid.root.visible,contactVisible=humanoidContact.visible;
+          let restoreSceneMatrices:(()=>void)|undefined;
           try{
             humanoidContact.visible=false;humanoid.root.visible=false;visitorAvatar.visible=true;renderer.shadowMap.needsUpdate=false;renderer.setRenderTarget(flowTarget);renderer.setScissorTest(false);renderer.autoClear=true;
+            restoreSceneMatrices=freezeSensorSceneMatrices(scene);
             renderer.render(scene,headCamera);renderer.readRenderTargetPixels(flowTarget,0,0,flowWidth,flowHeight,flowPixels);
             let depth:Float32Array|undefined;
-            try{depth=renderLinearDepth(renderer,scene,headCamera,flowTarget,depthMaterial,depthPacked,depthPixels);}catch{/* RGB remains available */}
+            try{depth=renderLinearDepth(renderer,scene,headCamera,flowTarget,depthMaterial,depthPacked,depthPixels,[sky]);}catch{/* RGB remains available */}
             const observation=depth?detectVisitorMarker(flowPixels,depth,flowWidth,flowHeight,headCamera):undefined;
             const focal=flowHeight/(2*Math.tan(headCamera.fov*Math.PI/360));
             visitorTracker.update(androidPortraitClock,observation?{position:observation.position,range:observation.range,pixels:observation.pixels,varianceM2:.035**2+(observation.range/focal)**2}:undefined);
@@ -2855,7 +2862,7 @@ export function CampusFlight({
             window.dispatchEvent(new CustomEvent(HUMANOID_SENSOR_EVENT,{detail}));
             element.dataset.humanoidSensorFrame="available";
           }catch{headSensorFailed=true;element.dataset.humanoidSensorFrame="unavailable";}
-          finally{visitorAvatar.visible=false;humanoid.root.visible=visible;humanoidContact.visible=contactVisible;renderer.setRenderTarget(target);renderer.setViewport(viewport);renderer.setScissor(scissor);renderer.setScissorTest(scissorTest);renderer.autoClear=autoClear;renderer.shadowMap.needsUpdate=shadow;headSensorCpuMs=performance.now()-headStart;}
+          finally{restoreSceneMatrices?.();visitorAvatar.visible=false;humanoid.root.visible=visible;humanoidContact.visible=contactVisible;renderer.setRenderTarget(target);renderer.setViewport(viewport);renderer.setScissor(scissor);renderer.setScissorTest(scissorTest);renderer.autoClear=autoClear;renderer.shadowMap.needsUpdate=shadow;headSensorCpuMs=performance.now()-headStart;}
         }
       }
       // Expensive postprocessing is opt-in and disabled on constrained GPUs.

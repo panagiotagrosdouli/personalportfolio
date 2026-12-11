@@ -1129,7 +1129,11 @@ def main() -> int:
             cooperative_errors = []
             cooperative_page.on("pageerror", lambda exc: cooperative_errors.append(str(exc)))
             cooperative_page.add_init_script("""(() => {
-              const evidence=window.__cooperativeExplorationAudit={states:[],completed:0,selected:0,observedColumns:0,depthReturns:0,rangeScans:0,last:{}};
+              const evidence=window.__cooperativeExplorationAudit={states:[],completed:0,selected:0,observedColumns:0,depthReturns:0,rangeScans:0,last:{},stages:[],result:null,execution:null,exit:null};
+              window.addEventListener('pg-mission-stage-evidence',event=>evidence.stages.push(event.detail));
+              window.addEventListener('pg-mission-result',event=>{const r=event.detail;evidence.result={cooperative:r.cooperative??null,independent:r.independent??null,decision:r.decision,priorCells:r.priorCells,scans:r.scans,contactVerified:r.aerial?.flight?.contactVerified??false,landingExecuted:r.aerial?.landingExecuted??false};});
+              window.addEventListener('pg-humanoid-route-result',event=>{evidence.execution=event.detail;});
+              window.addEventListener('pg-experience-closed',event=>{evidence.exit=event.detail?.reason??'unknown';});
               document.addEventListener('pg-rendered-frame',event=>{
                 const host=event.target;
                 if(!host?.classList?.contains('pg-campus-render'))return;
@@ -1151,15 +1155,31 @@ def main() -> int:
                 evidence=cooperative_page.evaluate("window.__cooperativeExplorationAudit")
                 if not evidence["observedColumns"] or not evidence["rangeScans"] or not evidence["depthReturns"] or "inspect" not in evidence["states"] or evidence["last"].get("simulationScale")!="1":
                     failures.append(f"cooperative exploration: missing actual observations or inspection evidence {evidence}")
+                # Do not stop at the first inspected goal. A nominal end-to-end
+                # mission must authorize the actual prior, return and execute.
+                cooperative_page.wait_for_function("() => window.__cooperativeExplorationAudit.result !== null || window.__cooperativeExplorationAudit.exit !== null",timeout=600000)
+                terminal=cooperative_page.evaluate("window.__cooperativeExplorationAudit")
+                result=terminal.get("result") or {}
+                plan=result.get("cooperative") or {}
+                aerial=next((e for e in reversed(terminal["stages"]) if e.get("robot")=="uav" and e.get("transition")=="aerial-handoff"),{})
+                if aerial.get("outcome")!="accepted" or not result.get("contactVerified") or not result.get("landingExecuted") or plan.get("aerial")!="accepted" or not result.get("priorCells") or plan.get("ground")!="returned" or plan.get("humanoid")!="planned":
+                    failures.append(f"cooperative full mission: nominal handoff or plan unverified {terminal}")
+                else:
+                    cooperative_page.wait_for_function("() => window.__cooperativeExplorationAudit.execution !== null || window.__cooperativeExplorationAudit.exit !== null",timeout=120000)
+                    terminal=cooperative_page.evaluate("window.__cooperativeExplorationAudit")
+                    execution=terminal.get("execution") or {}
+                    if not (execution.get("steps")==plan.get("steps") and isinstance(execution.get("endpointErrorM"),(int,float)) and 0<=execution["endpointErrorM"]<=.025 and isinstance(execution.get("maxAnkleErrorM"),(int,float)) and 0<=execution["maxAnkleErrorM"]<=.01 and isinstance(execution.get("maxStanceErrorM"),(int,float)) and 0<=execution["maxStanceErrorM"]<=.01 and execution.get("elapsed",0)>=plan.get("plannedDuration",math.inf) and execution.get("observedStepIndices")==plan.get("steps",0)+1 and execution.get("samples",0)>plan.get("steps",0)):
+                        failures.append(f"cooperative full mission: execution missing or outside acceptance limits {terminal}")
                 if cooperative_errors:
                     failures.append(f"cooperative exploration: JS errors {cooperative_errors[:3]}")
             except Exception as exc:
-                failures.append(f"cooperative exploration: no rendered reached inspection goal: {exc}")
+                failures.append(f"cooperative end-to-end mission: required checkpoint timed out or failed: {exc}")
             finally:
                 evidence=cooperative_page.evaluate("window.__cooperativeExplorationAudit || {}")
                 (TARGET / "cooperative-exploration-checkpoints.json").write_text(json.dumps(evidence,indent=2))
                 performance["cooperative_inspection_goals_reached"]=evidence.get("completed",0)
                 performance["cooperative_observed_columns"]=evidence.get("observedColumns",0)
+                performance["cooperative_terminal_evidence"]={k:evidence.get(k) for k in ("stages","result","execution","exit","last")}
                 try:
                     cooperative_page.screenshot(path=str(TARGET / "cooperative-exploration.png"),full_page=False,timeout=15000)
                 except Exception as exc:
