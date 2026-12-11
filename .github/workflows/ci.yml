@@ -66,13 +66,53 @@ jobs:
       - name: Audit production dependency lockfile
         run: |
           mkdir -p docs/screenshots
-          npm audit --omit=dev --audit-level=high --json > docs/screenshots/npm-production-audit.json
+          status=0
+          npm audit --omit=dev --audit-level=high --json > docs/screenshots/npm-production-audit.json || status=$?
+          node -e 'const r=require("./docs/screenshots/npm-production-audit.json"); console.log(JSON.stringify({metadata:r.metadata,error:r.error,findings:Object.entries(r.vulnerabilities??{}).map(([name,v])=>({name,severity:v.severity,isDirect:v.isDirect,range:v.range,fixAvailable:v.fixAvailable}))},null,2))'
+          exit "$status"
       - name: Retain audit report even when findings block release
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: portfolio-dependency-security
           path: docs/screenshots/npm-production-audit.json
+          if-no-files-found: error
+          retention-days: 14
+
+  research-fusion:
+    name: Research fusion benchmark (${{ matrix.world }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        world: [courtyard, rectangular-island, two-islands]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Confirm exact revision
+        env:
+          TESTED_COMMIT: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: test "$(git rev-parse HEAD)" = "$TESTED_COMMIT"
+      - run: npm ci --legacy-peer-deps
+      - name: Compile independent numerical modules
+        run: node node_modules/typescript/bin/tsc --strict --skipLibCheck --target es2022 --module commonjs --outDir /tmp/pg-fusion lib/phaseFourBenchmark.ts lib/recedingPrediction.ts lib/markerStudy.ts
+      - name: Execute frozen evaluation seeds and retain failures
+        env:
+          TESTED_COMMIT: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: node scripts/phase-four-evidence.mjs /tmp/pg-fusion research-evidence world:${{ matrix.world }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: phase-iv-${{ matrix.world }}
+          path: research-evidence/
           if-no-files-found: error
           retention-days: 14
 
@@ -149,7 +189,7 @@ jobs:
 
   deploy:
     if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
-    needs: [quality, browser, dependency-security]
+    needs: [quality, browser, dependency-security, research-fusion]
     runs-on: ubuntu-latest
     permissions:
       contents: read
