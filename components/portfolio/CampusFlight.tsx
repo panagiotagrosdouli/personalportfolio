@@ -58,6 +58,8 @@ import {createAerialSensors,createAerialEstimator,sampleAerialSensors,advanceAer
 
 import { createRangeNoise, campusWind, AERIAL_SENSOR_RANGE, createRotorMotorState, stepRotorMotor, createQuadrotorDynamicsState, stepQuadrotorDynamics, SURVEY_GENTLE_CRUISE, totalTilt, MODEL_BATTERY_WH } from "@/lib/dronePhysics";
 import {visibleFlightElapsed,landingHoldElapsed,landingHandoffReady} from "@/lib/experienceTiming";
+import {FixedSurveyClock,SURVEY_CONTROL_STEP} from "@/lib/fixedSurveyClock";
+import {boundFlightCamera,FLIGHT_CAMERA_LINEAR_SPEED,FLIGHT_CAMERA_ANGULAR_SPEED} from "@/lib/flightCameraMotion";
 import { SLAM_BEAM_COUNT, walls, lawns, mapToScene, sceneToMap, routeIntersectsFootprint, accumulateRegisteredGroundReturn, NX, NY, createCampusEvidence, recordCampusReturn, type CampusEvidence, type Beam, type Pose } from "@/lib/portfolioSlam";
 
 type RotorPart={node:THREE.Object3D;axis:"y"|"z";direction:number;motor:ReturnType<typeof createRotorMotorState>;blur:THREE.Mesh; blades:THREE.Mesh[]; bladeMaterials:THREE.Material[]};
@@ -1515,6 +1517,7 @@ export function CampusFlight({
     let renderedFlightPose=false;
     const cameraSample = new THREE.Vector3();
     const cameraCandidate = new THREE.Vector3();
+    const finalCameraCandidate=new THREE.Vector3(),finalCameraSample=new THREE.Vector3();
     let cameraInitialized = false;
     let cameraGeometryReady=false;
     const safeCameraEye=new THREE.Vector3();
@@ -1704,6 +1707,7 @@ export function CampusFlight({
     const captionPanel=element.parentElement?.querySelector<HTMLElement>(".pg-campus-caption");
     let previouslyManual = false;
     let lastFlightFrame = 0;
+    const surveyClock=new FixedSurveyClock();
     let lastRenderFrame = 0;
     let slowFrames = 0;
     let reducedResolution = false;
@@ -1733,6 +1737,7 @@ export function CampusFlight({
     const resume = () => {
       if(graphicsLost)return;
       if(document.hidden){captureGeneration.invalidate();clearVision();}
+      surveyClock.reset();
       if (document.visibilityState === "visible") { lastFlightFrame = 0; lastRenderFrame = 0; if (!frame) frame = requestAnimationFrame(draw); } else { cancelAnimationFrame(frame); frame = 0; lastFlightFrame = 0; lastRenderFrame = 0; }
     };
     const motionChange = () => {
@@ -1813,7 +1818,7 @@ export function CampusFlight({
       const dt = Math.min(0.20, frameMs / 1000);
       // Automatic survey uses elapsed time with bounded 60 Hz substeps.
       // Keep manual physics and camera damping on their existing short timestep.
-      const surveyDt = visibleFlightElapsed(dt,pilotRef.current?1:timeScaleRef.current);
+      let surveySteps=0;
       const cameraDt=Math.min(.20,frameMs/1000);
       if (frameMs > 50) slowFrames += 1; else slowFrames = Math.max(0, slowFrames - 1);
       if (!reducedResolution && slowFrames >= 3) {
@@ -1852,9 +1857,9 @@ export function CampusFlight({
           start=now;drone.visible=true;element.dataset.droneReady="true";
         }
         if (start && motionAllowed && !pilotRef.current && !landed && !referenceDialog.current?.open) {
-          if (lastFlightFrame) flightElapsed += visibleFlightElapsed(Math.max(0, now - lastFlightFrame)/1000,pilotRef.current?1:timeScaleRef.current)*1000;
-          lastFlightFrame = now;
-        }else lastFlightFrame=0;
+          if(lastFlightFrame)surveySteps=surveyClock.advance(visibleFlightElapsed(Math.max(0,now-lastFlightFrame)/1000,timeScaleRef.current));
+          lastFlightFrame=now;
+        }else{lastFlightFrame=0;surveyClock.reset();}
         // Continuous, monotonic narrative progress, rather than discrete waypoint jumps.
         if(surveyIndex>=surveyRoute.length)surveyProgress=1;
         else {
@@ -1896,11 +1901,10 @@ export function CampusFlight({
         }
         if(!pilotRef.current){
           if(previouslyManual){surveyVelocity.copy(pilotVelocity);resetSurveyLeg(guidance,surveyIndex);guidance.yawReference=flightBody.yaw;explorationHoldSince=undefined;explorationHoldPose=undefined;explorationLastCheck=-Infinity;explorationLastPlan=-Infinity;previouslyManual=false;}
-          if(start && motionAllowed && !referenceDialog.current?.open && flightElapsed > 400 && surveyIndex < surveyRoute.length){
-            // Subdivide long render frames so steering and swept collision checks
-            // use bounded integration steps, even on a constrained renderer.
-            const surveySteps=Math.max(1,Math.ceil(surveyDt*60));
-            const surveyStep=surveyDt/surveySteps;
+          if(start && motionAllowed && !referenceDialog.current?.open && surveySteps>0 && surveyIndex < surveyRoute.length){
+            // A 60 Hz guidance tick always executes exactly two 120 Hz
+            // physics substeps, independent of the browser frame partition.
+            const surveyStep=SURVEY_CONTROL_STEP;
             for(let step=0;step<surveySteps&&surveyIndex<surveyRoute.length&&!pilotRef.current;step++){
               initializeDynamics();
               let holdControl:ReturnType<typeof surveyGuidance>|undefined;
@@ -1981,6 +1985,7 @@ export function CampusFlight({
               if(surveyIndex>=surveyRoute.length)break;
               const before={position:{...flightBody.position},velocity:{...flightBody.velocity},simulationTime:flightBody.simulationTime,groundContactSteps:flightBody.groundContactSteps,accelerationCommand:{...flightBody.accelerationCommand}};
               stepQuadrotorDynamics(flightBody,{forward:0,right:0,climb:0,yaw:0,...control,environment:{wind:campusWind(flightBody.position,flightBody.simulationTime),groundHeight:.18}},surveyStep);
+              flightElapsed+=(flightBody.simulationTime-before.simulationTime)*1000;
               if(flightBody.position.y<.18){flightBody.position.y=.18;flightBody.velocity.y=Math.max(0,flightBody.velocity.y);}
               pilotCandidate.set(flightBody.position.x,flightBody.position.y,flightBody.position.z);
               if(droneLocalBounds){
@@ -2084,9 +2089,12 @@ export function CampusFlight({
         element.dataset.bodyTorque=Math.hypot(flightBody.bodyTorque.x,flightBody.bodyTorque.y,flightBody.bodyTorque.z).toFixed(3);
         element.dataset.groundNormalForce=flightBody.groundNormalForce.toFixed(2);
         element.dataset.simulatedWind= Math.hypot(wind.x,wind.y,wind.z).toFixed(3);
-        const rotorRamp = THREE.MathUtils.smootherstep(flightElapsed,0,400);
-        const rotorCommand=landed?0:dynamicsInitialized?flightBody.throttle:rotorRamp*Math.sqrt(1/2.15);
-        spinRotors(now,motionAllowed?rotorCommand:0,motionAllowed&&!landed&&flightBody.motorsInitialized?flightBody.motors:undefined);
+        // No separate animated spool-up before the actual motor model starts.
+        // On the first touchdown frame copy the final integrated motor phase,
+        // then retain the existing parked-aircraft spin-down presentation.
+        const rotorCommand=landed?0:dynamicsInitialized?flightBody.throttle:0;
+        spinRotors(now,motionAllowed?rotorCommand:0,motionAllowed&&(!landed||!landedBeforeFrame)&&flightBody.motorsInitialized?flightBody.motors:undefined);
+        element.dataset.guidanceStepHz="60";element.dataset.flightPhysicsSeconds=flightBody.simulationTime.toFixed(5);
         if(landed){
           if(landedBeforeFrame&&motionAllowed&&!referenceDialog.current?.open&&document.visibilityState==="visible")touchdownHold=landingHoldElapsed(touchdownHold,dt);
           settledLanding=landingHandoffReady(touchdownHold,rotorParts.map(({motor})=>motor.angularVelocity));
@@ -2801,7 +2809,7 @@ export function CampusFlight({
         // reveal must not produce a large single-frame jump on slow renderers.
         if(introMode.current&&!pilotRef.current&&renderedFlightPose){
           const distance=previousCamera.distanceTo(camera.position);
-          const maxStep=24*cameraDt;
+          const maxStep=FLIGHT_CAMERA_LINEAR_SPEED*cameraDt;
           if(distance>maxStep)camera.position.lerpVectors(previousCamera,camera.position,maxStep/distance);
         }
         const candidate = cameraCandidate.copy(camera.position);
@@ -2836,7 +2844,7 @@ export function CampusFlight({
         camera.lookAt(cinematicTarget);
         if(renderedFlightPose){
           const angle=previousRenderedOrientation.angleTo(camera.quaternion);
-          const maxAngle=THREE.MathUtils.degToRad(70)*cameraDt;
+          const maxAngle=FLIGHT_CAMERA_ANGULAR_SPEED*cameraDt;
           if(angle>maxAngle)camera.quaternion.slerp(previousRenderedOrientation,1-maxAngle/angle);
         }
       }
@@ -2875,6 +2883,20 @@ export function CampusFlight({
             }
           }
         }
+        // Recovery proposes an eye, never an exception to the motion envelope.
+        // Apply the final bound after ALL recovery branches and re-evaluate
+        // actual framing/line of sight. A camera may temporarily lose framing
+        // rather than teleport or falsely report that a subject is visible.
+        const bounded=!pilotRef.current&&renderedFlightPose&&cameraClear(previousCamera);
+        if(bounded){
+          finalCameraCandidate.copy(camera.position);
+          boundFlightCamera(previousCamera,previousRenderedOrientation,finalCameraCandidate,cinematicTarget,camera,cameraDt,cameraClear,finalCameraSample);
+          sight=clearView(camera.position,flightSubject,cameraClear,flightSightSample);
+          framed=isFramed();
+          element.dataset.cameraTranslationStepM=previousCamera.distanceTo(camera.position).toFixed(5);
+          element.dataset.cameraRotationStepDeg=THREE.MathUtils.radToDeg(previousRenderedOrientation.angleTo(camera.quaternion)).toFixed(5);
+        }else{delete element.dataset.cameraTranslationStepM;delete element.dataset.cameraRotationStepDeg;}
+        element.dataset.cameraMotionBounded=String(bounded);
         element.dataset.droneInFrame=String(framed);
         element.dataset.droneLineOfSight=String(sight);
       }else{delete element.dataset.droneInFrame;delete element.dataset.droneLineOfSight;}

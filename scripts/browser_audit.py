@@ -528,7 +528,7 @@ def main() -> int:
                       const parts = (value || '').split(',').map(Number);
                       return parts.length === size && parts.every(Number.isFinite) ? parts : null;
                     };
-                    evidence.flightSamples.push({elapsed:(timestamp-startedAt)/1000, position, progress, waypoint:d.surveyWaypoint, camera:d.flightCamera, droneInFrame:d.droneInFrame, droneLineOfSight:d.droneLineOfSight, quality:d.renderQuality, frameMs:Number(d.frameMs), cameraPosition:vector(d.cameraPosition,3), cameraQuaternion:vector(d.cameraQuaternion,4), droneQuaternion:vector(d.droneQuaternion,4)});
+                    evidence.flightSamples.push({elapsed:(timestamp-startedAt)/1000, position, progress, waypoint:d.surveyWaypoint, camera:d.flightCamera, droneInFrame:d.droneInFrame, droneLineOfSight:d.droneLineOfSight, quality:d.renderQuality, frameMs:Number(d.frameMs), cameraPosition:vector(d.cameraPosition,3), cameraQuaternion:vector(d.cameraQuaternion,4), droneQuaternion:vector(d.droneQuaternion,4), cameraMotionBounded:d.cameraMotionBounded, guidanceStepHz:Number(d.guidanceStepHz), physicsSeconds:Number(d.flightPhysicsSeconds), cameraTranslationStepM:Number(d.cameraTranslationStepM), cameraRotationStepDeg:Number(d.cameraRotationStepDeg)});
                     previousFlightTimestamp = timestamp;
                   }
                 }
@@ -890,6 +890,16 @@ def main() -> int:
                                 for previous,current in zip(flight_samples, flight_samples[1:])
                                 if previous.get("cameraPosition") and current.get("cameraPosition")]
                 performance["camera_max_rendered_displacement_scene_units"] = max(camera_steps, default=0.0)
+                bounded_samples = [s for s in external_samples if s.get("cameraMotionBounded")=="true"]
+                performance["flight_bounded_camera_samples"] = len(bounded_samples)
+                performance["flight_guidance_60hz_fraction"] = sum(s.get("guidanceStepHz")==60 for s in external_samples)/max(1,len(external_samples))
+                if len(bounded_samples)<10 or performance["flight_guidance_60hz_fraction"]!=1:
+                    failures.append("cinematic [flight] missing fixed guidance or bounded camera evidence")
+                for sample in bounded_samples:
+                    dt=min(.2,max(0,sample["frameMs"]/1000))
+                    if not math.isfinite(sample["cameraTranslationStepM"]) or sample["cameraTranslationStepM"]>24*dt+.003 or not math.isfinite(sample["cameraRotationStepDeg"]) or sample["cameraRotationStepDeg"]>70*dt+.01:
+                        failures.append("cinematic [camera] final recovery exceeded rate bounds")
+                        break
                 # Regression limits include a small numerical tolerance around the
                 # cinematic controller's 15 degree / 12 scene-unit frame caps.
                 if len(camera_steps) < 2:
