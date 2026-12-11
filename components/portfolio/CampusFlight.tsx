@@ -43,7 +43,7 @@ import {RegisteredAerialMap} from "@/lib/registeredAerialMap";
 import {createAerialVoxelMap,insertVoxelReturn,buildObservedSurface} from "@/lib/aerialVoxelMap";
 import {grayscaleRGBA,flowVelocity,previewCameraChannel,predictedImageShift,type GrayFrame,type FlowResult} from "@/lib/aerialOpticalFlow";
 import {DOWNWARD_SENSOR_VERTICAL_FOV_DEG,focalPixelsFromVerticalFov} from "@/lib/aerialCameraGeometry";
-import {isCurrentVisionReply} from "@/lib/visionReplyGate";
+import {isCurrentVisionReply,SensorCaptureGeneration} from "@/lib/visionReplyGate";
 import type {AerialVisionRequest,AerialVisionResponse} from "@/lib/aerialVision.worker";
 import {createRobotMicrotexture} from "@/lib/robotMicrotexture";
 import {createRotorAudio,type RotorAudio} from "@/lib/rotorAudio";
@@ -1499,6 +1499,7 @@ export function CampusFlight({
     const flowFocal=focalPixelsFromVerticalFov(flowHeight,flowCamera.fov);
     const forwardCamera=new THREE.PerspectiveCamera(68,flowWidth/flowHeight,.12,80),forwardOffset=new THREE.Vector3();
     let lastForwardFrame=-Infinity,forwardFailed=false,lastSensorWall=-Infinity,previewReadPending=false;
+    const captureGeneration=new SensorCaptureGeneration();
     let previewRgbSinceAux=0,lastPreviewAux:"depth"|"forward"="forward";
     flowCamera.up.set(0,0,-1);
     const flowTarget=new THREE.WebGLRenderTarget(flowWidth,flowHeight,{depthBuffer:true});
@@ -1768,12 +1769,14 @@ export function CampusFlight({
     let motionAllowed = !motionPreference.matches;
     const resume = () => {
       if(graphicsLost)return;
+      if(document.hidden){captureGeneration.invalidate();clearVision();}
       if (document.visibilityState === "visible") { lastFlightFrame = 0; lastRenderFrame = 0; if (!frame) frame = requestAnimationFrame(draw); } else { cancelAnimationFrame(frame); frame = 0; lastFlightFrame = 0; lastRenderFrame = 0; }
     };
     const motionChange = () => {
       if(graphicsLost)return;
       motionAllowed = !motionPreference.matches;
       if (!motionAllowed) {
+        captureGeneration.invalidate();clearVision();
         cancelAnimationFrame(frame);
         frame = 0;
         if (introMode.current && !completed) {
@@ -1789,15 +1792,20 @@ export function CampusFlight({
       }
     };
     motionPreference.addEventListener("change", motionChange);
+    const dialog=referenceDialog.current;
+    const invalidateDialogCapture=()=>{captureGeneration.invalidate();clearVision();};
+    dialog?.addEventListener("close",invalidateDialogCapture);
     const queuePreviewRead=(read:Promise<unknown>,publish:()=>void,fail:()=>void,minAltitude=2.2)=>{
       previewReadPending=true;
-      const active=()=>!disposed&&!graphicsLost&&!document.hidden&&!referenceDialog.current?.open&&motionAllowed&&introMode.current&&!landed&&Boolean(aerialEstimate&&aerialEstimate.position.y>minAltitude);
+      const generation=captureGeneration.capture();
+      const active=()=>captureGeneration.isCurrent(generation)&&!disposed&&!graphicsLost&&!document.hidden&&!referenceDialog.current?.open&&motionAllowed&&introMode.current&&!landed&&Boolean(aerialEstimate&&aerialEstimate.position.y>minAltitude);
       void read.then(()=>{if(active())publish();}).catch(()=>{if(active())fail();})
         .finally(()=>{previewReadPending=false;});
     };
     const draw = (now: number) => {
       frame = 0;
       if(graphicsLost||disposed)return;
+      if(!introMode.current||landed||referenceDialog.current?.open||!motionAllowed){captureGeneration.invalidate();}
       if (!ambientStart) ambientStart = now;
       const landedBeforeFrame=landed;
       const frameCpuStart=performance.now();let aerialSensorCpuMs=0,headSensorCpuMs=0;
@@ -2356,11 +2364,12 @@ export function CampusFlight({
               const canvas=forwardDue?forwardSensor:sensorCamera,status=forwardDue?forwardState:sensorState;
               renderer.render(scene,forwardDue?forwardCamera:flowCamera);
               const rgbRead=renderer.readRenderTargetPixelsAsync(flowTarget,0,0,flowWidth,flowHeight,flowPixels);
-              let paired:Float32Array|undefined;
+              let paired:Float32Array|undefined,pairedFailed=false;
               // Same simulation tick, independent targets, one bounded asynchronous batch.
               // Depth read failure must not discard the RGB frame.
-              const pairRead=!forwardDue&&!depthFailed&&!!visionWorker?renderLinearDepthAsync(renderer,scene,flowCamera,flowDepthTarget,depthMaterial,depthPacked,depthPixels).then(depth=>{paired=depth.slice();}).catch(()=>{depthFailed=true;}):Promise.resolve();
+              const pairRead=!forwardDue&&!depthFailed&&!!visionWorker?renderLinearDepthAsync(renderer,scene,flowCamera,flowDepthTarget,depthMaterial,depthPacked,depthPixels).then(depth=>{paired=depth.slice();}).catch(()=>{pairedFailed=true;}):Promise.resolve();
               queuePreviewRead(Promise.all([rgbRead,pairRead]),()=>{
+                if(pairedFailed)depthFailed=true;
                 if(forwardDue){const ctx=canvas.current?.getContext("2d");if(ctx)copySensorImage(ctx,flowPixels,flowWidth,flowHeight);}else publishDownwardRgb(flowPixels,capturedAt,true);
                 if(forwardDue&&status.current)status.current.textContent=`Body-fixed RGB · t=${capturedAt.toFixed(1)} s`;
                 if(!forwardDue){
@@ -2997,7 +3006,7 @@ export function CampusFlight({
     const contextLost=(event:Event)=>{
       event.preventDefault();
       if(disposed||graphicsLost)return;
-      graphicsLost=true;element.dataset.graphicsStatus="unavailable";
+      graphicsLost=true;captureGeneration.invalidate();element.dataset.graphicsStatus="unavailable";
       cancelAnimationFrame(frame);frame=0;clearFlightKeys();audioRef.current?.mute();
       renderer.domElement.style.visibility="hidden";
       unavailableCallback.current?.();
@@ -3033,6 +3042,7 @@ export function CampusFlight({
       document.removeEventListener("visibilitychange",muteWhenHidden);
       audioRef.current?.mute();
       motionPreference.removeEventListener("change", motionChange);
+      dialog?.removeEventListener("close",invalidateDialogCapture);
       cancelAnimationFrame(frame);
       resizeObserver.disconnect();
       chapterObserver.disconnect();
