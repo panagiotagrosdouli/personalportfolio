@@ -35,6 +35,8 @@ jobs:
         run: npm test
       - name: Test launch metadata verification
         run: python3 -m unittest discover -s scripts -p 'test_verify_launch_metadata.py'
+      - name: Test perfect Lighthouse release gate
+        run: python3 -m unittest discover -s scripts -p 'test_launch_score_gate.py'
       - name: Build
         run: npm run build
 
@@ -79,6 +81,7 @@ jobs:
       - name: Production audit and generate downloadable CV
         id: production_audit
         env:
+          REQUIRE_PERFECT_LIGHTHOUSE: '1'
           TESTED_COMMIT: ${{ github.event.pull_request.head.sha || github.sha }}
         run: python -u scripts/release_audit.py
       - name: Audit routes and capture real browser screenshots

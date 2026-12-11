@@ -12,3 +12,9 @@ Consolidates #212, #213 and #214 and adds startup work reductions and a lightwei
 - Predecessors remain open for traceability. Do not merge overlapping PRs independently after the integrated branch is merged. Exact-head tests and measured scores are required before launch. A score of 100 cannot be guaranteed across devices or repeated runs; no GPU timing or real-device evidence has been produced by this patch.
 
 This is educational simulation, not hardware-validated research.
+
+## Follow-up: enforce the launch target and reduce exact range-query work
+
+The integration branch now requires four distinct entry/professional × mobile/desktop Lighthouse reports with all four categories exactly 1.0 and LCP, CLS and TBT within the existing budgets. Missing, duplicate, nonfinite or imperfect reports fail the release step; browser evidence still runs under the existing failure collection condition. Production main remains unchanged until merge. The target is not a guarantee of universal device performance.
+
+The static sensor ray query uses padded world-space bounds only as a conservative broad phase; exact Three.js triangle intersections, original object order and existing range/estimator gates remain. Tests compare all hit distances, IDs, face IDs and instance IDs against the original raycaster on a controlled fixture and exercise custom raycast bypass. Per-scan candidate and potential-test counts are exported to the canvas dataset. No measured speedup is asserted before CI. The pre-change and optimized texture arithmetic were compared independently for 2,359,296 bytes with zero differences; full integration tests remain required.

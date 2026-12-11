@@ -14,6 +14,7 @@ from urllib.request import Request, urlopen
 from urllib.error import HTTPError, URLError
 from playwright.sync_api import sync_playwright
 from verify_launch_metadata import verify_launch_metadata
+from launch_score_gate import perfect_lighthouse_target
 from browser_audit import ROOT, OUT, TARGET, LocalHandler, routes_from_sitemap
 
 CV = OUT / "media" / "Panagiota_Grosdouli_CV.pdf"
@@ -256,8 +257,7 @@ def main() -> int:
     finally:
         server.shutdown()
         server.server_close()
-    required_categories=("performance","accessibility","best-practices","seo")
-    launch_score_target_met=(len(lighthouse)==4 and all(all(run["scores"].get(key)==1.0 for key in required_categories) for run in lighthouse))
+    launch_score_target_met=perfect_lighthouse_target(lighthouse)
     if os.environ.get("REQUIRE_PERFECT_LIGHTHOUSE")=="1" and not launch_score_target_met:
         failures.append("Perfect Lighthouse launch target not met on all four audited surfaces")
     record={"launch_score_target_met":launch_score_target_met,"tested_commit":os.environ.get("TESTED_COMMIT","local-unverified"),"cross_browser":records,"lighthouse":lighthouse,"contact_http":links,"hero_images":hero_images,"pdf_bytes":CV.stat().st_size if CV.exists() else 0,"failures":failures,"scope":"Local static export; automated engine checks and Lighthouse lab metrics only."}

@@ -44,6 +44,7 @@ import {createAerialVoxelMap,insertVoxelReturn,buildObservedSurface} from "@/lib
 import {grayscaleRGBA,flowVelocity,previewCameraChannel,predictedImageShift,type GrayFrame,type FlowResult} from "@/lib/aerialOpticalFlow";
 import {DOWNWARD_SENSOR_VERTICAL_FOV_DEG,focalPixelsFromVerticalFov} from "@/lib/aerialCameraGeometry";
 import {isCurrentVisionReply,SensorCaptureGeneration} from "@/lib/visionReplyGate";
+import {createSensorRayQuery} from "@/lib/sensorRayQuery";
 import type {AerialVisionRequest,AerialVisionResponse} from "@/lib/aerialVision.worker";
 import {createRobotMicrotexture} from "@/lib/robotMicrotexture";
 import {createRotorAudio,type RotorAudio} from "@/lib/rotorAudio";
@@ -2401,6 +2402,7 @@ export function CampusFlight({
         lastScan = flightBody.simulationTime;
         scanNumber++;
         const scanSurfaces=surfaces.filter(surface=>{for(let node:THREE.Object3D|null=surface;node;node=node.parent)if(!node.visible)return false;return true;});
+        const query=createSensorRayQuery(scanSurfaces);
         const activeBeams=reducedResolution?48:beamsPerScan;
         scanRanges.fill(NaN);
         for (let index = 0; index < activeBeams; index += 1) {
@@ -2411,7 +2413,7 @@ export function CampusFlight({
           direction.copy(localDirection).applyQuaternion(drone.quaternion);
           raycaster.set(origin, direction);
           scanHits.length=0;
-          const hits = raycaster.intersectObjects(scanSurfaces, false,scanHits);
+          const hits = query.intersect(raycaster,scanHits);
           if (hits[0]) architectureHits += 1;
           const point = hits[0]?.point ?? raycaster.ray.intersectPlane(groundPlane, hitPoint);
           if (!point || origin.distanceTo(point) > AERIAL_SENSOR_RANGE || origin.distanceTo(point)<.12) {
@@ -2437,6 +2439,8 @@ export function CampusFlight({
           }
           pointCount=voxelMap.count;
         }
+        element.dataset.lidarRayCandidates=String(query.candidatesTested);
+        element.dataset.lidarRayPotential=String(query.potentialTests);
         const rangeContext=rangeCanvas.current?.getContext("2d");
         if(rangeContext){const summary=drawAerialRangeRaster(rangeContext,scanRanges.subarray(0,activeBeams),scanChannels,AERIAL_SENSOR_RANGE);if(rangeState.current)rangeState.current.textContent=summary.hits?`${summary.hits}/${activeBeams} returns · ${summary.min?.toFixed(1)}–${summary.max?.toFixed(1)} m`:`0/${activeBeams} returns`;}
         pointGeometry.attributes.position.needsUpdate = true;
@@ -2465,13 +2469,14 @@ export function CampusFlight({
         const uncertainty=2*Math.sqrt(Math.max(aerialEstimate.covariance[0][0],aerialEstimate.covariance[2][0]));
         const targets=landingSurvey.footprintCenters(selectedLanding,uncertainty);
         const visibleSurfaces=surfaces.filter(surface=>{for(let node:THREE.Object3D|null=surface;node;node=node.parent)if(!node.visible)return false;return true;});
+        const query=createSensorRayQuery(visibleSurfaces);
         landingRayOrigin.copy(drone.position);landingRayOrigin.y+=.24;
         landingRayEstimate.set(aerialEstimate.position.x,aerialEstimate.position.y+.24,aerialEstimate.position.z);
         const returns:{x:number;y:number;z:number}[]=[];
         for(const target of targets){
          landingRayDirection.set(target.x-landingRayEstimate.x,-landingRayEstimate.y,target.z-landingRayEstimate.z).normalize();
          raycaster.set(landingRayOrigin,landingRayDirection);landingRayHits.length=0;
-         const mesh=raycaster.intersectObjects(visibleSurfaces,false,landingRayHits)[0],plane=raycaster.ray.intersectPlane(groundPlane,landingPlanePoint);
+         const mesh=query.intersect(raycaster,landingRayHits)[0],plane=raycaster.ray.intersectPlane(groundPlane,landingPlanePoint);
          const groundDistance=plane?landingRayOrigin.distanceTo(plane):Infinity,range=Math.min(mesh?.distance??Infinity,groundDistance);
          if(!Number.isFinite(range)||range<.12||range>8)continue;
          const measured=range+landingRangeNoise();if(measured<.12||measured>8)continue;
@@ -2817,6 +2822,7 @@ export function CampusFlight({
           const headStart=performance.now();
           lastHeadFrame=now;mountHumanoidCamera(head,headCamera);scene.updateMatrixWorld(true);
           const visibleSurfaces=surfaces.filter(surface=>{for(let node:THREE.Object3D|null=surface;node;node=node.parent)if(!node.visible)return false;return true;});
+          const query=createSensorRayQuery(visibleSurfaces);
           // The cooperative visitor has an independent bounded lateral motion in the launch frame.
           // This simulator-side transform is never a tracker input.
           const proxy=cooperativeRef.current&&androidApproachOrigin?androidApproachOrigin.clone().add(new THREE.Vector3(.35*Math.sin(androidPortraitClock*.7)+visitorOffsetRef.current*.65,0,2.4).applyAxisAngle(new THREE.Vector3(0,1,0),visitorOriginYaw)):camera.position.clone().add(new THREE.Vector3(visitorOffsetRef.current*.9,0,0).applyQuaternion(camera.quaternion));
@@ -2825,7 +2831,7 @@ export function CampusFlight({
           headRanges.fill(NaN);
           for(let k=0;k<headRanges.length;k++){
             headDirection.set((Math.floor(k/3)/7-.5)*1.1,(k%3-1)*.32,-1).normalize().applyQuaternion(headCamera.quaternion);
-            headRaycaster.set(headCamera.position,headDirection);headHits.length=0;headRaycaster.intersectObjects(visibleSurfaces,false,headHits);
+            headRaycaster.set(headCamera.position,headDirection);headHits.length=0;query.intersect(headRaycaster,headHits);
             if(headHits[0])headRanges[k]=headHits[0].distance;
           }
           const target=renderer.getRenderTarget(),viewport=renderer.getViewport(new THREE.Vector4()),scissor=renderer.getScissor(new THREE.Vector4()),scissorTest=renderer.getScissorTest(),autoClear=renderer.autoClear,shadow=renderer.shadowMap.needsUpdate;
