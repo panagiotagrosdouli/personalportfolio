@@ -7,20 +7,28 @@ describe("linear depth and pixel-domain visitor marker",()=>{
   const target=new THREE.WebGLRenderTarget(1,1),material=new THREE.ShaderMaterial({uniforms:{clipNear:{value:0},clipFar:{value:0}}});
   const originalMaterial=new THREE.MeshBasicMaterial(),background=new THREE.Color("white");
   scene.overrideMaterial=originalMaterial;scene.background=background;
-  let active:THREE.WebGLRenderTarget|null=null,complete=()=>{};
+  let active:THREE.WebGLRenderTarget|null=null,complete=()=>{},clears=0;
   const pending=new Promise<void>(resolve=>{complete=()=>resolve();});
   const renderer={
    getRenderTarget:()=>active,setRenderTarget:(next:typeof active)=>{active=next;},
-   getClearColor:(color:THREE.Color)=>color,getClearAlpha:()=>1,setClearColor:()=>{},clear:()=>{},render:()=>{},
+   autoClear:true,getClearColor:(color:THREE.Color)=>color,getClearAlpha:()=>1,setClearColor:()=>{},clear:()=>{clears++;},render:()=>{expect(renderer.autoClear).toBe(false);},
    readRenderTargetPixelsAsync:()=>pending,
   } as unknown as THREE.WebGLRenderer;
   const packed=new Uint8Array([0,1,0,255]),output=new Float32Array(1);
   const depth=renderLinearDepthAsync(renderer,scene,camera,target,material,packed,output);
-  expect(active).toBeNull();expect(scene.overrideMaterial).toBe(originalMaterial);expect(scene.background).toBe(background);
+  expect(clears).toBe(1);expect(renderer.autoClear).toBe(true);expect(active).toBeNull();expect(scene.overrideMaterial).toBe(originalMaterial);expect(scene.background).toBe(background);
   camera.near=2;
   complete();
   expect(await depth).toBe(output);
   expect(output[0]).toBe(1);
+ });
+ it("restores auto-clear and scene state when a range render throws",()=>{
+  const scene=new THREE.Scene(),camera=new THREE.PerspectiveCamera(),target=new THREE.WebGLRenderTarget(1,1);
+  const material=new THREE.ShaderMaterial({uniforms:{clipNear:{value:0},clipFar:{value:0}}});
+  const renderer={autoClear:true,getRenderTarget:()=>null,setRenderTarget:()=>{},getClearColor:(c:THREE.Color)=>c,getClearAlpha:()=>1,setClearColor:()=>{},clear:()=>{},render:()=>{throw new Error("render failed");}} as unknown as THREE.WebGLRenderer;
+  expect(()=>renderLinearDepthAsync(renderer,scene,camera,target,material,new Uint8Array(4),new Float32Array(1))).toThrow("render failed");
+  expect(renderer.autoClear).toBe(true);expect(scene.overrideMaterial).toBeNull();
+  target.dispose();material.dispose();
  });
  it("reuses a caller-provided typed array without narrowing the backing buffer type",()=>{
   const output:Float32Array=new Float32Array(2);
