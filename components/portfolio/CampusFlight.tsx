@@ -51,6 +51,7 @@ import {isCurrentVisionReply,SensorCaptureGeneration} from "@/lib/visionReplyGat
 import {createSensorRayQuery} from "@/lib/sensorRayQuery";
 import type {AerialVisionRequest,AerialVisionResponse} from "@/lib/aerialVision.worker";
 import {createRobotMicrotexture} from "@/lib/robotMicrotexture";
+import {batchRigidAndroidMeshes} from "@/lib/androidMeshBatch";
 import {createRotorAudio,type RotorAudio} from "@/lib/rotorAudio";
 import {createAerialSensors,createAerialEstimator,sampleAerialSensors,advanceAerialLagHistory,createAerialLagHistory,fuseAerialIntervalVelocity,estimatedReturn,advanceAerialEstimator,createAerialEvaluation,recordAerialEvaluation,summarizeAerialEvaluation,type AerialSensors,type AerialEstimator,type AerialLagHistory} from "@/lib/aerialLocalization";
 
@@ -1273,6 +1274,10 @@ export function CampusFlight({
         const blur=addRotorBlur(rotor,.32,"z");
         rotorParts.push({node:rotor,axis:"z",direction:Math.sign(x*z),motor:createRotorMotorState(),blur,blades,bladeMaterials:[bladeMaterial,tipMaterial]});
       }
+      // Only fixed airframe children share a draw call. Rotor subtrees and
+      // the named survey housing retain their separate transforms/identity.
+      const airframeCounts=batchRigidAndroidMeshes(rig,{rootOnly:true,preserveNamed:true,batchName:"Rigid quadrotor material batch"});
+      element.dataset.airframeMeshesBefore=String(airframeCounts.before);element.dataset.airframeMeshesAfter=String(airframeCounts.after);
       drone.add(rig);
       // Include full rotor swept envelopes, independent of propeller phase.
       droneLocalBounds=new THREE.Box3(new THREE.Vector3(-.95,0,-.90),new THREE.Vector3(.95,.36,.90));

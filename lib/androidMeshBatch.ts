@@ -3,9 +3,9 @@ import {mergeGeometries} from "three/addons/utils/BufferGeometryUtils.js";
 
 // Batch only direct mesh children of each rigid transform. Never merge across
 // joint groups, transparent materials or different shadow flags.
-export function batchRigidAndroidMeshes(root:THREE.Group){
+export function batchRigidAndroidMeshes(root:THREE.Group,options:{preserveNamed?:boolean;rootOnly?:boolean;batchName?:string}={}){
  const groups:THREE.Object3D[]=[];
- root.traverse(node=>{if(node instanceof THREE.Group)groups.push(node);});
+ root.traverse(node=>{if(node instanceof THREE.Group&&(!options.rootOnly||node===root))groups.push(node);});
  const originalGeometries=new Set<THREE.BufferGeometry>();
  let before=0,after=0;
  for(const parent of groups){
@@ -13,7 +13,7 @@ export function batchRigidAndroidMeshes(root:THREE.Group){
   for(const node of parent.children){
    if(!(node instanceof THREE.Mesh))continue;
    before++;
-   if(Array.isArray(node.material)||node.material.transparent||node.children.length||!node.visible){after++;continue;}
+   if(Array.isArray(node.material)||node.material.transparent||node.children.length||!node.visible||(options.preserveNamed&&!!node.name)){after++;continue;}
    // Never combine incompatible vertex layouts (the custom skull has no UVs).
    // Preserve the existing attributes instead of inventing texture coordinates.
    const layout=["position","normal","uv"].map(name=>{const a=node.geometry.getAttribute(name);return a?`${name}:${a.itemSize}:${a.normalized}:${a.array.constructor.name}`:`${name}:absent`;}).join("|");
@@ -35,7 +35,7 @@ export function batchRigidAndroidMeshes(root:THREE.Group){
    copies.forEach(g=>g.dispose());
    if(!merged){after+=parts.length;continue;}
    const first=parts[0],mesh=new THREE.Mesh(merged,first.material);
-   mesh.name="Rigid android material batch";mesh.castShadow=first.castShadow;mesh.receiveShadow=first.receiveShadow;
+   mesh.name=options.batchName??"Rigid android material batch";mesh.castShadow=first.castShadow;mesh.receiveShadow=first.receiveShadow;
    mesh.renderOrder=first.renderOrder;mesh.layers.mask=first.layers.mask;
    merged.computeBoundingBox();merged.computeBoundingSphere();
    for(const part of parts){originalGeometries.add(part.geometry);parent.remove(part);}
