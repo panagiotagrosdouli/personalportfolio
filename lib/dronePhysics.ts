@@ -34,7 +34,7 @@ export function stepRotorMotor(
 
 export type FlightVector={x:number;y:number;z:number};
 export type FlightEnvironment={wind?:FlightVector;groundHeight?:number};
-export type GroundContactTelemetry={clearedGround:boolean;firstTouchdownSpeedMps:number|null;firstTouchdownNormalImpulseNs:number|null;peakNormalForceN:number|null;peakPostLiftoffNormalForceN:number|null};
+export type GroundContactTelemetry={clearedGround:boolean;peakImpactSpeedMps:number|null;firstTouchdownSpeedMps:number|null;firstTouchdownNormalImpulseNs:number|null;peakNormalForceN:number|null;peakPostLiftoffNormalForceN:number|null};
 export type FlightControls = { environment?:FlightEnvironment; forward:number; right:number; climb:number; yaw:number; brake?:boolean; velocityTarget?:FlightVector; yawTarget?:number; accelerationFeedforward?:FlightVector };
 export type QuadrotorDynamicsState = {
   position:{x:number;y:number;z:number};
@@ -80,7 +80,7 @@ export function createQuadrotorDynamicsState(position={x:0,y:1.8,z:0},yaw=0):Qua
     rollRate:0,pitchRate:0,yawRate:0,throttle:0,accumulator:0,simulationTime:0,motor:createRotorMotorState(),
     velocityIntegral:{x:0,y:0,z:0},accelerationCommand:{x:0,y:0,z:0},
     motors:Array.from({length:4},()=>createRotorMotorState()),motorsInitialized:false,
-    thrustForce:0,bodyTorque:{x:0,y:0,z:0},groundNormalForce:0,groundContactSteps:0,contactTelemetry:{clearedGround:false,firstTouchdownSpeedMps:null,firstTouchdownNormalImpulseNs:null,peakNormalForceN:null,peakPostLiftoffNormalForceN:null},electricalPowerW:12,energyUsedWh:0,
+    thrustForce:0,bodyTorque:{x:0,y:0,z:0},groundNormalForce:0,groundContactSteps:0,contactTelemetry:{clearedGround:false,peakImpactSpeedMps:null,firstTouchdownSpeedMps:null,firstTouchdownNormalImpulseNs:null,peakNormalForceN:null,peakPostLiftoffNormalForceN:null},electricalPowerW:12,energyUsedWh:0,
   };
 }
 
@@ -183,11 +183,14 @@ export function stepQuadrotorDynamics(state:QuadrotorDynamicsState,controls:Flig
     if(environment?.groundHeight!==undefined&&state.position.y-environment.groundHeight>.05)state.contactTelemetry.clearedGround=true;
     if(environment?.groundHeight!==undefined&&state.position.y<environment.groundHeight){
       state.position.y=environment.groundHeight;
+      // Save incoming speed before the impulse removes normal and tangential motion.
+      const incomingSpeed=Math.hypot(state.velocity.x,state.velocity.y,state.velocity.z);
       const contact=groundContact(state.velocity);state.velocity=contact.velocity;state.groundContactSteps++;
       state.groundNormalForce=AIRFRAME_MASS*contact.normalImpulse/h;
       const telemetry=state.contactTelemetry;
       telemetry.peakNormalForceN=Math.max(telemetry.peakNormalForceN??0,state.groundNormalForce);
       if(telemetry.clearedGround){
+        if(contact.normalImpulse>0)telemetry.peakImpactSpeedMps=Math.max(telemetry.peakImpactSpeedMps??0,incomingSpeed);
         telemetry.peakPostLiftoffNormalForceN=Math.max(telemetry.peakPostLiftoffNormalForceN??0,state.groundNormalForce);
         if(telemetry.firstTouchdownSpeedMps===null&&contact.normalImpulse>0){telemetry.firstTouchdownSpeedMps=contact.normalImpulse;telemetry.firstTouchdownNormalImpulseNs=AIRFRAME_MASS*contact.normalImpulse;}
       }

@@ -46,3 +46,14 @@ describe("gentle survey flight attitude",()=>{
   expect(Math.hypot(body.position.x-launch,body.position.z-south)).toBeLessThan(.08);
  },30000);
 });
+
+it("retains a hard impact even after normal support removes descent velocity",()=>{
+ const body=createQuadrotorDynamicsState({x:0,y:.28,z:0});
+ body.velocity.y=-2;
+ const controls={forward:0,right:0,climb:0,yaw:0,environment:{groundHeight:.18}};
+ for(let i=0;i<24;i++)stepQuadrotorDynamics(body,controls,1/120);
+ expect(body.position.y).toBeCloseTo(.18);
+ expect(body.velocity.y).toBe(0);
+ expect(body.groundNormalForce).toBeGreaterThan(0);
+ expect(body.contactTelemetry.peakImpactSpeedMps).toBeGreaterThan(1);
+});

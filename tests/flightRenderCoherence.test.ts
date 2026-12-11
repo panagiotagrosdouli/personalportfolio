@@ -6,7 +6,7 @@ import {createQuadrotorDynamicsState,stepQuadrotorDynamics,campusWind} from "../
 import {createSurveyGuidance,surveyGuidance} from "../lib/flightTrajectory";
 
 describe("render-independent physical flight and continuous camera",()=>{
- it("produces the same physical trajectory from 30 Hz, 60 Hz, 144 Hz and irregular render intervals",()=>{
+ it("produces the same physical trajectory from 30 Hz, 60 Hz, 120 Hz, 144 Hz and irregular render intervals",()=>{
   const route=[{x:0,y:.18,z:0},{x:0,y:5.8,z:0},{x:20,y:5.8,z:0},{x:20,y:.18,z:0}];
   const run=(frames:number[])=>{
    const clock=new FixedSurveyClock(),g=createSurveyGuidance(),body=createQuadrotorDynamicsState(route[0]);
@@ -20,7 +20,7 @@ describe("render-independent physical flight and continuous camera",()=>{
    return body;
   };
   const expected=run(Array(600).fill(1/60));
-  for(const schedule of [Array(300).fill(1/30),Array(1440).fill(1/144),Array.from({length:200},()=>[.007,.013,.03]).flat()]){
+  for(const schedule of [Array(300).fill(1/30),Array(1200).fill(1/120),Array(1440).fill(1/144),Array.from({length:200},()=>[.007,.013,.03]).flat()]){
    const actual=run(schedule);
    expect(actual.position).toEqual(expected.position);expect(actual.velocity).toEqual(expected.velocity);
    expect(actual.roll).toBe(expected.roll);expect(actual.pitch).toBe(expected.pitch);expect(actual.yaw).toBe(expected.yaw);expect(actual.motors).toEqual(expected.motors);

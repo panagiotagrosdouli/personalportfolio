@@ -49,6 +49,7 @@ export class LandingSurvey{
   const latest=Math.max(this.lastDepthScanTime??-Infinity,this.lastRangeScanTime??-Infinity),scanTime=Number.isFinite(latest)?latest:0;
   const hold=(reason:"insufficient-observations"|"stale-observations"|"uncertainty"|"no-eligible-patch",tested=0):LandingAssessment=>({status:"hold",reason,tested,scanTime});
   if(!Number.isFinite(uncertaintyM)||uncertaintyM<0||uncertaintyM>.65)return hold("uncertainty");
+  if(target&&![target.x,target.z].every(Number.isFinite))return hold("no-eligible-patch");
   if(!this.count.some(n=>n>0))return hold("insufficient-observations");
   if(freshness){
    const {now,maxAge}=freshness;
@@ -80,7 +81,11 @@ export class LandingSurvey{
  }
 }
 
+/** Existing mission speed budget, applied on both sides of the contact impulse. */
+export const TOUCHDOWN_SPEED_LIMIT = .25;
+
 /** Physical touchdown evidence before any presentation-only velocity reset. */
-export function touchdownEligible(position:{x:number;y:number;z:number},velocity:{x:number;y:number;z:number},tilt:number,normalForce:number,target:{x:number;z:number}){
- return [position.x,position.y,position.z,velocity.x,velocity.y,velocity.z,tilt,normalForce,target.x,target.z].every(Number.isFinite)&&Math.abs(position.y-.18)<=.003&&Math.hypot(position.x-target.x,position.z-target.z)<=.10&&Math.hypot(velocity.x,velocity.y,velocity.z)<=.25&&Math.abs(tilt)<=7*Math.PI/180&&normalForce>0;
+export function touchdownEligible(position:{x:number;y:number;z:number},velocity:{x:number;y:number;z:number},tilt:number,normalForce:number,target:{x:number;z:number},peakImpactSpeedMps:number|null){
+ if(peakImpactSpeedMps===null||!Number.isFinite(peakImpactSpeedMps)||peakImpactSpeedMps<=0||peakImpactSpeedMps>TOUCHDOWN_SPEED_LIMIT)return false;
+ return [position.x,position.y,position.z,velocity.x,velocity.y,velocity.z,tilt,normalForce,target.x,target.z].every(Number.isFinite)&&Math.abs(position.y-.18)<=.003&&Math.hypot(position.x-target.x,position.z-target.z)<=.10&&Math.hypot(velocity.x,velocity.y,velocity.z)<=TOUCHDOWN_SPEED_LIMIT&&Math.abs(tilt)<=7*Math.PI/180&&normalForce>0;
 }

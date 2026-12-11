@@ -25,7 +25,7 @@ export function runFlightTrial(scenario:FlightCase,windScale:number,policy:Headi
  for(;iterations<60*180;iterations++){
   const u=surveyGuidance(g,route,body.position,body.velocity,body.yaw,SURVEY_GENTLE_CRUISE,dt);
   if(g.index===route.length){
-   contact=touchdownEligible(body.position,body.velocity,totalTilt(body.roll,body.pitch),body.groundNormalForce,route[route.length-1]);
+   contact=touchdownEligible(body.position,body.velocity,totalTilt(body.roll,body.pitch),body.groundNormalForce,route[route.length-1],body.contactTelemetry.peakImpactSpeedMps);
    if(contact)break;
    resetSurveyLeg(g,route.length-1);continue;
   }

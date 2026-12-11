@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { drawMissionMinimap, copySensorImage, humanoidMapCommand } from "@/lib/cooperativeMission";
-import {LandingSurvey,touchdownEligible} from "@/lib/landingAssessment";
+import {LandingSurvey,touchdownEligible,TOUCHDOWN_SPEED_LIMIT} from "@/lib/landingAssessment";
 import {createLinearDepthMaterial,renderLinearDepth,renderLinearDepthAsync,drawDepthImage,detectVisitorMarker} from "@/lib/simulatedDepth";
 import {freezeSensorSceneMatrices} from "@/lib/sensorSceneSnapshot";
 import {awaitingCampusAssets,freezeStaticCampusTransforms} from "@/lib/campusStartup";
@@ -2010,7 +2010,12 @@ export function CampusFlight({
           const descending=mappedReady&&surveyIndex===surveyRoute.length-1;
           if(mappedReady&&surveyIndex>=surveyRoute.length&&!landed){
              const selected=cooperativeRef.current?selectedLanding:surveyRoute[surveyRoute.length-1];
-             landingContactVerified=!!selected&&(!cooperativeRef.current||campusEvidence.landing?.status==="candidate")&&touchdownEligible(flightBody.position,flightBody.velocity,totalTilt(flightBody.roll,flightBody.pitch),flightBody.groundNormalForce,selected);
+             landingContactVerified=!!selected&&(!cooperativeRef.current||campusEvidence.landing?.status==="candidate")&&touchdownEligible(flightBody.position,flightBody.velocity,totalTilt(flightBody.roll,flightBody.pitch),flightBody.groundNormalForce,selected,flightBody.contactTelemetry.peakImpactSpeedMps);
+             if((flightBody.contactTelemetry.peakImpactSpeedMps??0)>TOUCHDOWN_SPEED_LIMIT){
+               pilotRef.current=true;
+               setPilot(true);
+               setRecoveryNotice("Touchdown exceeded the speed limit. Mission unverified. Exit and restart the survey.");
+             }
              if(!landingContactVerified){resetSurveyLeg(guidance,surveyRoute.length-1);surveyIndex=guidance.index;campusEvidence.landingExecuted=false;}
              else if(selected){campusEvidence.landingEndpointErrorM=Math.hypot(flightBody.position.x-selected.x,flightBody.position.z-selected.z);}
            }
