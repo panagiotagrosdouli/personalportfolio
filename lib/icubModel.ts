@@ -110,14 +110,26 @@ async function loadUrdfRobot(basePath: string, model: "icub" | "turtlebot3", lab
       createdMaterials.add(material);
       const extension = convertedModel ? "glb" : sourceExtension;
       if (extension === "stl") {
-        const loadOriginal=()=>stl.loadAsync(url).then((geometry)=>{
+        const relative=url.split("/meshes/meshes/").pop()??"";
+        const loadGeometry=async()=>{
+          if(optimizedMeshes.has(relative+".gzip.bin")&&typeof DecompressionStream==="function"){
+            try{
+              const response=await fetch(url+".gzip.bin");
+              if(response.ok&&response.body){
+                const bytes=await new Response(response.body.pipeThrough(new DecompressionStream("gzip"))).arrayBuffer();
+                return stl.parse(bytes);
+              }
+            }catch{ /* Older deployments and corrupt transfers retain the original asset. */ }
+          }
+          return stl.loadAsync(url);
+        };
+        const loadOriginal=()=>loadGeometry().then((geometry)=>{
           if (!geometry.getAttribute("normal")) geometry.computeVertexNormals();
           const object = new THREE.Mesh(geometry, material);
           object.castShadow = true;
           object.receiveShadow = true;
           visualGroup.add(object);
         });
-        const relative=url.split("/meshes/meshes/").pop()??"";
         pending.push(optimizedMeshes.has(relative)?gltf.loadAsync(url.replace(/\.stl$/i,".glb")).then((asset)=>{
           asset.scene.traverse(object=>{if(object instanceof THREE.Mesh){object.material=material;object.castShadow=true;object.receiveShadow=true;}});
           visualGroup.add(asset.scene);

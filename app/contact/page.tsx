@@ -19,6 +19,6 @@ export default function ContactPage(){
   <div className="mt-12 divide-y divide-[var(--world-border)] border-y border-[var(--world-border)]">
    {channels.map(ch=><a href={ch.href} key={ch.title} target={ch.title==="Email"?undefined:"_blank"} rel={ch.title==="Email"?undefined:"noopener noreferrer"} className="pg-contact-channel"><h2 className="font-serif text-2xl font-semibold">{ch.title}</h2><div><p className="text-sm font-semibold text-[var(--teal)]">{ch.label} ↗</p></div></a>)}
   </div>
-  <div className="pg-contact-next"><p className="clean-label">BEFORE WE CONNECT</p><p>Review my engineering background and completed research.</p><div className="clean-actions"><Link href="/cv" className="clean-primary">View CV ↗</Link><Link href="/projects/diploma-thesis" className="clean-link">Diploma thesis ↗</Link></div></div>
+  <div className="pg-contact-next"><p className="clean-label">BEFORE WE CONNECT</p><p>Review my engineering background and completed research.</p><div className="clean-actions"><Link prefetch={false} href="/cv" className="clean-primary">View CV ↗</Link><Link href="/projects/diploma-thesis" className="clean-link">Diploma thesis ↗</Link></div></div>
  </div><Footer/></main>;
 }
