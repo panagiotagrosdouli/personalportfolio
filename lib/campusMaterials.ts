@@ -17,7 +17,10 @@ export function createSurfaceMaps(kind:Surface,seed:number,anisotropy:number){
   const i=(y*size+x)*4;
   const broad=sample(fields[0],x,y)*1.3+sample(fields[1],x,y)*.75+sample(fields[2],x,y)*.35;
   const grain=rand()-.5,fleck=rand()<.035?-.12:0;
-  const v=kind==="concrete"?.83+grain*.12+broad*.025+fleck:kind==="asphalt"?.72+grain*.23+broad*.035+fleck:.76+grain*.25+broad*.025;
+  // Macro-scale mottling survives optical downsampling. Fine grain alone
+  // disappears in a 128x96 wide-angle sensor. These are authored surfaces,
+  // not measured site textures or artificial tracking overlays.
+  const v=kind==="concrete"?.83+grain*.12+broad*.10+fleck:kind==="asphalt"?.72+grain*.23+broad*.20+fleck:.76+grain*.25+broad*.24;
   const relief=kind==="concrete"?.5+grain*.25+fleck:kind==="asphalt"?.5+grain*.55+fleck:.5+grain*.6;
   const byte=(n:number)=>Math.round(255*THREE.MathUtils.clamp(n,0,1));
   const dry=kind==="grass"?Math.max(0,broad+.12)*.045:0;

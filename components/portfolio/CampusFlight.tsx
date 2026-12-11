@@ -17,6 +17,7 @@ import * as THREE from "three";
 import {sharpCampusPixelRatio} from "@/lib/renderBudget";
 import { ECE_ELEVATION, facadeOutwardNormal, matchConnectorAnchors } from "@/lib/campusArchitecture";
 import { createSurfaceMaps, applySurfaceMaps } from "@/lib/campusMaterials";
+import { EconomicalCampusMaterials } from "@/lib/economicalCampusMaterials";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import {
   animateTurtlebot3,
@@ -184,6 +185,7 @@ export function CampusFlight({
 
     const basePath = process.env.NEXT_PUBLIC_PORTFOLIO_BASE_PATH ?? "";
     const scene = new THREE.Scene();
+    const economicalMaterials=new EconomicalCampusMaterials();
     // Atmospheric daylight backdrop; decorative, not a reconstruction of Xanthi terrain.
     const sky = new THREE.Mesh(new THREE.SphereGeometry(1,32,16),new THREE.ShaderMaterial({
       side:THREE.BackSide,depthWrite:false,depthTest:false,
@@ -2940,7 +2942,11 @@ export function CampusFlight({
           renderer.setRenderTarget(null);renderer.render(scene,camera);element.dataset.cinematicEffects="fallback";
         }
       }else{
-        renderer.render(scene, camera);
+        // A constrained renderer gets cheaper lighting at the same canvas
+        // resolution. RGB-D sensor captures still use the original materials.
+        if(essentialResolution)economicalMaterials.render(scene,()=>renderer.render(scene,camera));
+        else renderer.render(scene,camera);
+        element.dataset.displayLighting=essentialResolution?"diffuse-adaptive":"original-pbr";
         element.dataset.cinematicEffects=cinematicRef.current?(cinematicFailed?"fallback":mappingOverlay?"mapping-safe":"adaptive-disabled"):"balanced";
       }
       element.dataset.cameraPosition=camera.position.toArray().map(v=>v.toFixed(4)).join(",");
@@ -3043,6 +3049,7 @@ export function CampusFlight({
         for (const value of Object.values(mat)) if (value instanceof THREE.Texture) value.dispose();
         mat.dispose();
       });
+      economicalMaterials.dispose();
       environmentTexture?.dispose();
       flowTarget.dispose();flowDepthTarget.dispose();depthMaterial.dispose();
       cinematicRenderer?.dispose();

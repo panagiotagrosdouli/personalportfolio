@@ -16,10 +16,10 @@ export function WorldLaunch(){
   {id:"world-cooperative",event:"pg-cooperative-mission",title:"Cooperative mission",detail:"Experimental UAV → UGV → humanoid",speed:1},
  ];
  return <div className="pg-preview-actions pg-mode-picker" role="group" aria-labelledby="robotics-experience-label">
-  <p id="robotics-experience-label" className="clean-label pg-mode-heading">ROBOTICS SIMULATION · CHOOSE EXPERIENCE</p>
+  <p id="robotics-experience-label" className="clean-label pg-mode-heading">OPTIONAL ROBOTICS SIMULATION · CHOOSE EXPERIENCE</p>
   {modes.map(mode=><button key={mode.id} id={mode.id} type="button" disabled={!ready} className="pg-world-launch pg-signature-launch" onClick={()=>window.dispatchEvent(new Event(mode.event))}>
    <span className="pg-mode-copy"><strong>{mode.title} · {mode.speed}×</strong><small>{mode.detail}</small></span><span aria-hidden="true">↗</span>
   </button>)}
-  <p className="pg-mode-note">Playback speed is simulated time, not vehicle speed. All modes use simulated sensors; the cooperative mission can stop or fail.</p>
+  <p className="pg-mode-note">Experimental browser simulation, separate from the academic portfolio. Playback speed is simulated time, not vehicle speed. All modes use simulated sensors; performance depends on your device and missions may stop or fail.</p>
  </div>;
 }
