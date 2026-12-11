@@ -47,9 +47,21 @@ it("requires real renewed cells across the entire selected footprint",()=>{
 });
 it("rejects hovering, moving, tilted and non-contact touchdown",()=>{
  const p={x:0,y:.18,z:0},v={x:0,y:0,z:0},goal={x:0,z:0};
- expect(touchdownEligible(p,v,0,1,goal)).toBe(true);
- expect(touchdownEligible({...p,y:.25},v,0,1,goal)).toBe(false);
- expect(touchdownEligible(p,{...v,x:.3},0,1,goal)).toBe(false);
- expect(touchdownEligible(p,v,.2,1,goal)).toBe(false);
- expect(touchdownEligible(p,v,0,0,goal)).toBe(false);
+ expect(touchdownEligible(p,v,0,1,goal,.12)).toBe(true);
+ expect(touchdownEligible({...p,y:.25},v,0,1,goal,.12)).toBe(false);
+ expect(touchdownEligible(p,{...v,x:.3},0,1,goal,.12)).toBe(false);
+ expect(touchdownEligible(p,v,.2,1,goal,.12)).toBe(false);
+ expect(touchdownEligible(p,v,0,0,goal,.12)).toBe(false);
+});
+
+it("never substitutes another patch for a non-finite target",()=>{
+ const survey=new LandingSurvey({x:0,z:0});
+ plane(survey,0);
+ expect(survey.assess(.1,undefined,{x:NaN,z:0}).status).toBe("hold");
+});
+
+it("requires a measured, finite pre-impulse speed within the mission budget",()=>{
+ const eligible=(speed:number|null)=>touchdownEligible({x:0,y:.18,z:0},{x:0,y:0,z:0},0,16,{x:0,z:0},speed);
+ expect(eligible(.25)).toBe(true);
+ for(const speed of [null,NaN,Infinity,-1,0,.251,1.5])expect(eligible(speed)).toBe(false);
 });

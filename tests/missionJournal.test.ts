@@ -7,9 +7,13 @@ describe("mission journal",()=>{
   expect(closeJournal(createJournal("2","cooperative",now),"presentation-complete",now).outcome).toBe("partial");
   expect(closeJournal(createJournal("3","cooperative",now),"skip",now).outcome).toBe("aborted");
  });
- it("requires all three accepted cooperative stages",()=>{
+ it("requires accepted exploration as well as landing, return and motion",()=>{
   let j=createJournal("4","cooperative",now);
   j=recordStage(j,{robot:"uav",transition:"aerial-handoff",simulationSeconds:null,outcome:"accepted"},now);
+  const noFrontier=recordStage(j,{robot:"ugv",transition:"ground-exploration",simulationSeconds:29,outcome:"partial"},now);
+  const returned=recordStage(noFrontier,{robot:"ugv",transition:"ground-return",simulationSeconds:30,outcome:"accepted"},now);
+  expect(closeJournal(recordStage(returned,{robot:"humanoid",transition:"route-execution",simulationSeconds:10,outcome:"accepted"},now),"presentation-complete",now).outcome).toBe("partial");
+  j=recordStage(j,{robot:"ugv",transition:"ground-exploration",simulationSeconds:29,outcome:"accepted"},now);
   j=recordStage(j,{robot:"ugv",transition:"ground-return",simulationSeconds:30,outcome:"accepted"},now);
   expect(closeJournal(j,"presentation-complete",now).outcome).toBe("partial");
   j=recordStage(j,{robot:"humanoid",transition:"route-execution",simulationSeconds:10,outcome:"accepted"},now);

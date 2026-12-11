@@ -367,6 +367,16 @@ export function advanceCourtyardSimulation(sim:CourtyardSimulation,command?:Driv
       const error=angleResidual(Math.atan2(goal.y-p.y,goal.x-p.x),p.a);
       turn=Math.max(-4,Math.min(4,error*(sim.monitor?2.5:7)));
       speed=140*Math.max(0,Math.cos(error))*Math.min(1,distance/35)*Math.max(0,1-Math.abs(error)/.8);
+      if(sim.monitor){
+        // Brake before a corner or the terminus. The range-based obstacle
+        // envelope below remains independent and can impose a tighter cap.
+        const next=route[sim.waypoint+1];
+        const approach=Math.atan2(goal.y-p.y,goal.x-p.x);
+        const corner=next?Math.abs(angleResidual(Math.atan2(next.y-goal.y,next.x-goal.x),approach)):Math.PI;
+        // 100 map units/s² = 1.2 m/s², below mu*g at the 0.15 test condition.
+        const approachDeceleration=100;
+        if(corner>.35)speed=Math.min(speed,Math.sqrt(2*approachDeceleration*distance));
+      }
     }
   }
   const requested=speed;
