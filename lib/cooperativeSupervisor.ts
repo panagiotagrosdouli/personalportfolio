@@ -1,4 +1,4 @@
-import type {CampusEvidence} from "./portfolioSlam";
+import {NX,NY,type CampusEvidence} from "./portfolioSlam";
 import type {GroundMissionEvidence} from "./autonomousGroundMission";
 import type {HumanoidRoutePlan} from "./humanoidRoute";
 export type CooperativeEvidence={
@@ -9,9 +9,25 @@ export type CooperativeEvidence={
  execution?:{elapsed:number;endpointErrorM:number;steps:number;samples?:number;maxAnkleErrorM?:number;maxStanceErrorM?:number;observedStepIndices?:number};
 };
 export const HUMANOID_ROUTE_RESULT="pg-humanoid-route-result";
+/** The same contact, frame and registered surface-evidence contract applies
+ * to prescribed cinematic surveys and independently explored missions. */
+export function verifiedAerialHandoff(aerial:CampusEvidence|undefined,priorCells:number){
+ const local=aerial?.localRegistration,report=aerial?.aerialTransfer,error=aerial?.landingEndpointErrorM;
+ return !!aerial&&aerial.flight?.contactVerified===true&&typeof error==="number"&&Number.isFinite(error)&&error>=0&&error<=.10&&
+  !!local&&local.kind==="launch-area-schematic"&&Number.isFinite(local.x)&&Number.isFinite(local.z)&&
+  report?.schema==="pg-aerial-map/1"&&report.registration.kind===local.kind&&report.registration.x===local.x&&report.registration.z===local.z&&
+  Number.isSafeInteger(priorCells)&&priorCells>0&&priorCells<=NX*NY&&report.weakPriorCells===priorCells;
+}
+/** Reject a malformed raster instead of silently counting NaN/occupied
+ * cells or allowing a partial-length prior to enter the ground estimator. */
+export function validatedAerialPriorCount(prior:Float32Array|undefined){
+ if(!prior||prior.length!==NX*NY)return 0;
+ let n=0;for(const value of prior){if(!Number.isFinite(value)||value<-.180001||value>0)return 0;if(value<0)n++;}
+ return n;
+}
 export function cooperativeAerialAccepted(aerial:CampusEvidence|undefined,priorCells:number){
- return !!aerial&&aerial.landing?.status==="candidate"&&!!aerial.landingExecuted&&!!aerial.localRegistration&&Number.isSafeInteger(priorCells)&&priorCells>0&&
-  !!aerial.exploration?.returned&&Number.isSafeInteger(aerial.exploration.completedGoals)&&aerial.exploration.completedGoals>0&&aerial.aerialTransfer?.schema==="pg-aerial-map/1"&&aerial.aerialTransfer.weakPriorCells===priorCells;
+ return verifiedAerialHandoff(aerial,priorCells)&&!!aerial&&aerial.landing?.status==="candidate"&&aerial.landingExecuted===true&&
+  aerial.exploration?.returned===true&&Number.isSafeInteger(aerial.exploration.completedGoals)&&aerial.exploration.completedGoals>0;
 }
 export function cooperativeAuthorization(aerial:CampusEvidence|undefined,priorCells:number,ground:GroundMissionEvidence|undefined,scans:number,uncertaintyM=Infinity){
  if(!cooperativeAerialAccepted(aerial,priorCells))return {allowed:false,reason:"No completed observed inspection, selected landing and matching registered aerial prior"};

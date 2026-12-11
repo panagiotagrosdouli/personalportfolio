@@ -18,7 +18,7 @@ import {HUMANOID_SENSOR_EVENT,type HumanoidSensorFrame} from "@/lib/humanoidPerc
 import {copySensorImage} from "@/lib/cooperativeMission";
 import {planHumanoidRoute,drawHumanoidRoute,type HumanoidRoutePlan} from "@/lib/humanoidRoute";
 import {MISSION_STAGE_EVENT,type StageEvidence} from "@/lib/missionJournal";
-import {cooperativeAerialAccepted,cooperativeAuthorization,cooperativeEvidence} from "@/lib/cooperativeSupervisor";
+import {cooperativeAerialAccepted,cooperativeAuthorization,cooperativeEvidence,verifiedAerialHandoff,validatedAerialPriorCount} from "@/lib/cooperativeSupervisor";
 import {drawDepthImage} from "@/lib/simulatedDepth";
 import {drawAerialRangeRaster} from "@/lib/aerialRangeDisplay";
 
@@ -314,7 +314,9 @@ export function RobotIntro({initialMode="flight"}:{initialMode?:"flight"|"slam"|
       const ground=isCooperative?independent?.evidence(sim.time,sim.odometry):undefined;
       const groundUncertainty=uncertaintyEllipse(sim.filter).major*SCENE_SCALE;
        const auth=cooperativeAuthorization(aerialEvidenceRef.current,priorCells,ground,sim.scans,groundUncertainty);
-      const candidate:HumanoidHandoff=isCooperative&&!auth.allowed?{status:"hold",distanceM:0,clearanceM:.42,knownCells:0}:selectHumanoidCorridor(frozen,sim.odometry,isCooperative?groundUncertainty:0);
+      // Even the cinematic approach is authorized by measured SLAM evidence,
+      // not a zero-uncertainty fiction or a forced closing animation.
+      const candidate:HumanoidHandoff=(isCooperative&&!auth.allowed)||sim.scans<12||(!isCooperative&&!courtyardRouteComplete(sim))?{status:"hold",distanceM:0,clearanceM:.42,knownCells:0}:selectHumanoidCorridor(frozen,sim.odometry,groundUncertainty);
       const routePlan=isCooperative&&auth.allowed?planHumanoidRoute(frozen,candidate):undefined;
       const coop=isCooperative?cooperativeEvidence(aerialEvidenceRef.current,priorCells,ground,sim.scans,sim.time,routePlan,groundUncertainty):undefined;
       const decision:HumanoidHandoff=isCooperative&&!routePlan?{status:"hold",distanceM:0,clearanceM:.42,knownCells:0}:candidate;
@@ -620,8 +622,8 @@ export function RobotIntro({initialMode="flight"}:{initialMode?:"flight"|"slam"|
         // cooperative experiment additionally requires an observed landing candidate.
         const registered=!!evidence?.localRegistration&&!!prior?.some(v=>v!==0);
         const landed=cooperative?!!evidence?.landingExecuted&&evidence.landing?.status==="candidate":evidence?.flight?.contactVerified===true;
-        const priorCount=prior?.reduce((n,v)=>n+Number(v!==0),0)??0;
-        const accepted=cooperative?cooperativeAerialAccepted(evidence,priorCount):landed&&registered;
+        const priorCount=validatedAerialPriorCount(prior);
+        const accepted=cooperative?cooperativeAerialAccepted(evidence,priorCount):verifiedAerialHandoff(evidence,priorCount);
         const stageEvidence:StageEvidence={robot:"uav",transition:"aerial-handoff",simulationSeconds:null,outcome:accepted?"accepted":"unverified",reason:accepted?undefined:cooperative?"No complete authorized aerial inspection and contact-verified registered handoff":"No contact-verified landing with a registered nonempty local prior",evidence:{scans:evidence?.scanCount??0,registered,landingExecuted:landed,landingEndpointErrorM:evidence?.landingEndpointErrorM??null,inspectionGoals:evidence?.exploration?.completedGoals??0,returned:evidence?.exploration?.returned??false,priorCells:priorCount,excludedPriorCells:evidence?.aerialTransfer?.excludedPriorCells??0}};
         window.dispatchEvent(new CustomEvent(MISSION_STAGE_EVENT,{detail:stageEvidence}));
         setCampusEvidence(evidence);aerialEvidenceRef.current=evidence;

@@ -1071,11 +1071,11 @@ export function CampusFlight({
           // intervening inspection goal comes from the estimated observed map.
           surveyRoute.splice(2,surveyRoute.length-2,new THREE.Vector3(launchX,.18,lapSouth));
           aerialExploration=new ObservedAerialExploration({x:launchX,y:altitude,z:lapSouth});
-          registeredAerialMap=new RegisteredAerialMap({x:launchX,z:lapSouth});
           campusEvidence.exploration={state:"takeoff",reason:"awaiting-observations",observedColumns:0,selectedGoals:0,completedGoals:0,returned:false};
         }
         drone.position.copy(surveyRoute[0]);
         campusEvidence.localRegistration={x:launchX,z:lapSouth,kind:"launch-area-schematic"};
+        registeredAerialMap=new RegisteredAerialMap({x:launchX,z:lapSouth});
         // Illustrative low shrubs in a limited strip outside the east facade.
         // Keep them inside the perimeter flight path, away from access roads,
         // and label the planting as illustrative rather than surveyed.
@@ -3038,7 +3038,7 @@ export function CampusFlight({
         element.dataset.staticBoxMeshes=String(staticBoxes.requests);element.dataset.staticBoxGeometries=String(staticBoxes.size);
         element.dataset.gpuTextures=String(renderer.info.memory.textures);
       }
-      if (introMode.current && !pilotRef.current && surveyIndex >= surveyRoute.length && !completed && (!mappedReady||(landed&&settledLanding))) { completed = true;campusEvidence.flight=summarizeFlight(flightDiagnostics,flightBody.energyUsedWh,landed&&settledLanding&&landingContactVerified,flightBody.contactTelemetry);const transfer=landed&&registeredAerialMap?registeredAerialMap.finish(retainedLocalPrior):undefined;if(transfer)campusEvidence.aerialTransfer=transfer.report;finish.current(landed?(transfer?transfer.filtered:retainedLocalPrior.slice()):undefined,campusEvidence); }
+      if (introMode.current && !pilotRef.current && surveyIndex >= surveyRoute.length && !completed && (!mappedReady||(landed&&settledLanding))) { completed = true;campusEvidence.flight=summarizeFlight(flightDiagnostics,flightBody.energyUsedWh,landed&&settledLanding&&landingContactVerified,flightBody.contactTelemetry);const transfer=landed&&registeredAerialMap?registeredAerialMap.finish(retainedLocalPrior):undefined;if(transfer)campusEvidence.aerialTransfer=transfer.report;finish.current(landed&&transfer?transfer.filtered:undefined,campusEvidence); }
       if (document.visibilityState === "visible" && (motionAllowed || !modelReady)) frame = requestAnimationFrame(draw);
     };
 
