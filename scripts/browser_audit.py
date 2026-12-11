@@ -1181,6 +1181,29 @@ def main() -> int:
             finally:
                 chapters.close()
 
+            # Only this targeted cover interaction test extends the existing
+            # cancellation grace; Lighthouse uses normal production timing.
+            opening = browser.new_page(viewport={"width":390,"height":860}, reduced_motion="no-preference")
+            opening.add_init_script("""(() => {
+              const timeout=window.setTimeout.bind(window);
+              window.setTimeout=(fn,ms,...args)=>timeout(fn,ms===450?4000:ms,...args);
+            })();""")
+            try:
+                opening.goto(origin + "/",wait_until="domcontentloaded",timeout=25000)
+                cover=opening.get_by_role("dialog",name="Preparing simulation")
+                cover.wait_for(state="visible",timeout=10000)
+                if not cover.get_by_role("heading",name="Every journey begins somewhere.").is_visible() or not cover.get_by_role("img",name="Conceptual mission diagram: aerial survey, ground mapping, humanoid decision").is_visible():
+                    failures.append("opening showcase: missing visible story or conceptual architecture")
+                opening.screenshot(path=str(TARGET/"opening-showcase-mobile.png"),full_page=False)
+                cover.get_by_role("button",name="Skip to portfolio",exact=False).click(timeout=5000)
+                opening.wait_for_function("() => !document.querySelector('.pg-opening-cover,.pg-campus-render,.pg-intro-overlay') && !document.querySelector('#main-content')?.inert",timeout=10000)
+                if not opening.get_by_role("heading",name="Panagiota Grosdouli",exact=True).is_visible():
+                    failures.append("opening showcase: professional handoff unavailable")
+            except Exception as exc:
+                failures.append(f"opening showcase: {exc}")
+            finally:
+                opening.close()
+
             # Both desktop and mobile launch first, then release all simulation resources on skip.
             for name, width in (("desktop", 1440), ("mobile", 390)):
                 page = browser.new_page(viewport={"width": width, "height": 860}, device_scale_factor=2 if name=="mobile" else 1, reduced_motion="no-preference")

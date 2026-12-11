@@ -991,3 +991,21 @@ body:has(.pg-intro-overlay) .pg-skip-link{visibility:hidden}
 .pg-mode-copy strong{font-weight:600;line-height:1.35}
 .pg-mode-copy small{font-size:11px;line-height:1.4;font-weight:400;opacity:.82}
 @media(max-width:480px){.clean-portfolio.pg-signature-home .pg-experience-choice>div.pg-mode-picker{grid-template-columns:1fr}}
+
+/* Lightweight mission opening: no WebGL, external images, or filter effects. */
+.pg-reduced-summary .clean-label{color:#d7e9df}
+.pg-mission-opening{display:flex;flex-direction:column;justify-content:space-between;overflow:auto;overscroll-behavior:contain;padding:clamp(20px,4vw,56px);background:#102524;color:#f0f3e9}
+.pg-opening-header,.pg-opening-footer{display:flex;gap:12px 24px;flex-wrap:wrap;font-size:10px;font-weight:650;letter-spacing:.13em;color:#c5dcd2}
+.pg-opening-header{padding-right:170px}
+.pg-opening-footer{border-top:1px solid #527773;padding-top:18px}
+.pg-opening-content{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,.92fr);align-items:center;gap:clamp(24px,6vw,88px);max-width:1180px;width:100%;margin:auto;padding-block:36px}
+.pg-opening-kicker{color:#a7ded9;letter-spacing:.15em;font-size:11px;font-weight:650}
+.pg-opening-copy h2{font-size:clamp(36px,6vw,84px);font-weight:550;letter-spacing:-.06em;line-height:1.04;margin:16px 0 22px}
+.pg-opening-copy>p:not(.pg-opening-kicker):not(.pg-opening-state){color:#d3e2d9;max-width:42ch;font-size:clamp(14px,1.4vw,18px);line-height:1.65}
+.pg-opening-state{display:flex;align-items:center;gap:9px;color:#c9e9d8;font-size:13px;font-weight:600;margin-top:24px}
+.pg-opening-state span{width:8px;height:8px;background:#a4dbc3;border-radius:50%}
+.pg-opening-diagram svg{display:block;width:100%;height:auto;max-height:42vh}
+.pg-opening-diagram p{font-size:10px;letter-spacing:.1em;color:#d0dfd4;margin-top:10px}.pg-opening-diagram p span{color:#a3c4b8}
+.pg-mission-opening .pg-loading-skip{border-color:#a3c4b8;background:#183c37;color:#f0f3e9}
+@media(max-width:700px){.pg-opening-content{grid-template-columns:1fr;gap:18px;padding-block:28px}.pg-opening-header{padding-right:0;margin-top:52px}.pg-opening-copy h2{margin:10px 0 12px}.pg-opening-state{margin-top:14px}.pg-opening-diagram svg{max-height:29dvh}.pg-opening-footer{font-size:9px;gap:8px 14px;padding-top:12px}}
+@media(max-height:500px) and (orientation:landscape){.pg-opening-content{padding-block:14px}.pg-opening-copy h2{font-size:32px}.pg-opening-diagram svg{max-height:46dvh}}

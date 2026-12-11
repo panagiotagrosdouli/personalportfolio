@@ -1,6 +1,7 @@
 "use client";
 import {lazy,Suspense,useCallback,useEffect,useRef,useState} from "react";
 import {SimulationBoundary} from "./SimulationBoundary";
+import {MissionOpeningCover} from "./MissionOpeningCover";
 import {flightNarrative} from "@/data/flightNarrative";
 import {createJournal,recordStage,closeJournal,MISSION_STAGE_EVENT,type MissionJournal,type StageEvidence} from "@/lib/missionJournal";
 import {MissionJournalPanel} from "./MissionJournalPanel";
@@ -120,7 +121,7 @@ export function ExperienceController({autoStart=false}:{autoStart?:boolean}){
  const close=()=>window.dispatchEvent(new CustomEvent("pg-experience-closed",{detail:{reason:budgetFallback??"skip"}}));
  const retry=()=>{archive(budgetFallback??"restart");if(request)begin(request);planned.current=undefined;setResult(null);automatic.current=false;setMountReady(true);setBudgetFallback(null);};
  if(request&&budgetFallback)return <div className="pg-reduced-summary" role="dialog" aria-modal="true" aria-labelledby="preview-budget-title" onKeyDown={event=>{if(event.key==="Escape")close();}}><div><p className="clean-label">LIGHTWEIGHT INTRODUCTION</p><h2 id="preview-budget-title">A journey through robotics</h2><p role="status">{budgetFallback==="slow-renderer"?"Rendering remained slow at the lowest adaptive quality.":"The automatic preview reached its time budget."} The simulation was interrupted, not completed.</p><ol>{flightNarrative.map(chapter=><li key={chapter.label}><span className="pg-transcript-label">{chapter.label}</span><strong>{chapter.title}</strong><p>{chapter.text}</p></li>)}</ol><button autoFocus type="button" data-preview-dismiss="true" onClick={close}>Continue to portfolio</button> <button type="button" onClick={retry}>Restart full simulation</button></div></div>;
- const loadingCover=<div className="pg-opening-cover" role="dialog" aria-modal="true" aria-label="Preparing simulation" onKeyDown={event=>{if(event.key==="Escape"){event.preventDefault();close();}}}><div className="pg-campus-caption"><strong>Preparing the immersive experience.</strong><p>The professional portfolio is always available.</p></div><button autoFocus type="button" className="pg-loading-skip" onClick={close}>Skip to portfolio ↗</button></div>;
+ const loadingCover=<MissionOpeningCover onSkip={close}/>;
  if(request&&!mountReady)return loadingCover;
  return request?<SimulationBoundary fallback={<div className="pg-opening-cover" role="dialog" aria-modal="true" aria-label="Simulation unavailable"><div className="pg-campus-caption"><strong>The simulation could not load.</strong><p>The professional portfolio remains available.</p></div><button type="button" className="pg-loading-skip" onClick={close}>Return to portfolio</button></div>}><Suspense fallback={loadingCover}><RobotIntro initialMode={request}/></Suspense></SimulationBoundary>:result?<Suspense fallback={null}><ResearchAssistant result={result} journals={journals} onDismiss={()=>{setResult(null);setJournals([]);}}/></Suspense>:<MissionJournalPanel journals={journals} onDismiss={()=>setJournals([])}/>;
 }

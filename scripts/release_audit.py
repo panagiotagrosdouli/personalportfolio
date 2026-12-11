@@ -231,8 +231,8 @@ def main() -> int:
                             if score is not None and score<1 and ref.get("weight",0)>0:
                                 nodes=[{"selector":item.get("node",{}).get("selector"),"summary":item.get("node",{}).get("failureSummary")} for item in audit.get("details",{}).get("items",[]) if item.get("node")]
                                 accessibility_issues.append({"id":ref["id"],"score":score,"title":audit.get("title"),"nodes":nodes[:10]})
-                        # Non-blocking engineering targets; retain all deficits in the report.
-                        targets={"performance":.9,"accessibility":.95,"seo":.95,"largest-contentful-paint":2500,"cumulative-layout-shift":.1,"total-blocking-time":200}
+                        # Explicit launch target: perfect scores on all four real runs.
+                        targets={"performance":1.0,"accessibility":1.0,"best-practices":1.0,"seo":1.0,"largest-contentful-paint":2500,"cumulative-layout-shift":.1,"total-blocking-time":200}
                         gaps=[]
                         for key,limit in targets.items():
                             value=scores.get(key) if key in scores else metrics.get(key)
@@ -256,9 +256,13 @@ def main() -> int:
     finally:
         server.shutdown()
         server.server_close()
-    record={"tested_commit":os.environ.get("TESTED_COMMIT","local-unverified"),"cross_browser":records,"lighthouse":lighthouse,"contact_http":links,"hero_images":hero_images,"pdf_bytes":CV.stat().st_size if CV.exists() else 0,"failures":failures,"scope":"Local static export; automated engine checks and Lighthouse lab metrics only."}
+    required_categories=("performance","accessibility","best-practices","seo")
+    launch_score_target_met=(len(lighthouse)==4 and all(all(run["scores"].get(key)==1.0 for key in required_categories) for run in lighthouse))
+    if os.environ.get("REQUIRE_PERFECT_LIGHTHOUSE")=="1" and not launch_score_target_met:
+        failures.append("Perfect Lighthouse launch target not met on all four audited surfaces")
+    record={"launch_score_target_met":launch_score_target_met,"tested_commit":os.environ.get("TESTED_COMMIT","local-unverified"),"cross_browser":records,"lighthouse":lighthouse,"contact_http":links,"hero_images":hero_images,"pdf_bytes":CV.stat().st_size if CV.exists() else 0,"failures":failures,"scope":"Local static export; automated engine checks and Lighthouse lab metrics only."}
     (TARGET/"release-audit.json").write_text(json.dumps(record,indent=2))
-    print(json.dumps({"tested_commit":record["tested_commit"],"cross_browser_pages":len(records),"lighthouse":lighthouse,"contact_http":links,"hero_images":hero_images,"pdf_bytes":record["pdf_bytes"],"failures":failures},indent=2))
+    print(json.dumps({"launch_score_target_met":launch_score_target_met,"tested_commit":record["tested_commit"],"cross_browser_pages":len(records),"lighthouse":lighthouse,"contact_http":links,"hero_images":hero_images,"pdf_bytes":record["pdf_bytes"],"failures":failures},indent=2))
     if not failures:
         (OUT/"release-revision.json").write_text(json.dumps({"commit":record["tested_commit"],"release_audit":"passed"}))
     return 1 if failures else 0
