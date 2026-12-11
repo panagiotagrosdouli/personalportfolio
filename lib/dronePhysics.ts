@@ -45,6 +45,8 @@ export type QuadrotorDynamicsState = {
   motor:RotorMotorState;
   motors:RotorMotorState[]; motorsInitialized:boolean;
   thrustForce:number;bodyTorque:FlightVector;groundNormalForce:number;
+  /** Monotonic contact substep count; diagnostic only. */
+  groundContactSteps:number;
   electricalPowerW:number;energyUsedWh:number;
 };
 
@@ -76,7 +78,7 @@ export function createQuadrotorDynamicsState(position={x:0,y:1.8,z:0},yaw=0):Qua
     rollRate:0,pitchRate:0,yawRate:0,throttle:0,accumulator:0,simulationTime:0,motor:createRotorMotorState(),
     velocityIntegral:{x:0,y:0,z:0},accelerationCommand:{x:0,y:0,z:0},
     motors:Array.from({length:4},()=>createRotorMotorState()),motorsInitialized:false,
-    thrustForce:0,bodyTorque:{x:0,y:0,z:0},groundNormalForce:0,electricalPowerW:12,energyUsedWh:0,
+    thrustForce:0,bodyTorque:{x:0,y:0,z:0},groundNormalForce:0,groundContactSteps:0,electricalPowerW:12,energyUsedWh:0,
   };
 }
 
@@ -176,7 +178,7 @@ export function stepQuadrotorDynamics(state:QuadrotorDynamicsState,controls:Flig
     state.position.x+=state.velocity.x*h;state.position.y+=state.velocity.y*h;state.position.z+=state.velocity.z*h;
     if(environment?.groundHeight!==undefined&&state.position.y<environment.groundHeight){
       state.position.y=environment.groundHeight;
-      const contact=groundContact(state.velocity);state.velocity=contact.velocity;
+      const contact=groundContact(state.velocity);state.velocity=contact.velocity;state.groundContactSteps++;
       state.groundNormalForce=AIRFRAME_MASS*contact.normalImpulse/h;
     }
     state.simulationTime+=h;

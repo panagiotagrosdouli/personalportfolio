@@ -32,7 +32,7 @@ export function runFlightTrial(scenario:FlightCase,windScale:number,policy:Headi
   const a=route[g.index-1],b=route[g.index],vertical=Math.abs(b.y-a.y)>1&&Math.hypot(b.x-a.x,b.z-a.z)<.5,v=u.velocityTarget;
   const heading=policy==="previous-reference"?(vertical||Math.hypot(v.x,v.z)<=.15?body.yaw:Math.atan2(-v.x,-v.z)):u.yawTarget;
   peakReferenceYawRate=Math.max(peakReferenceYawRate,Math.abs(angle(heading-lastYaw))/dt);lastYaw=heading;
-  const before={position:{...body.position},velocity:{...body.velocity},simulationTime:body.simulationTime};
+  const before={position:{...body.position},velocity:{...body.velocity},simulationTime:body.simulationTime,groundContactSteps:body.groundContactSteps,accelerationCommand:{...body.accelerationCommand}};
   const wind=campusWind(body.position,body.simulationTime);
   stepQuadrotorDynamics(body,{forward:0,right:0,climb:0,yaw:0,...u,yawTarget:heading,environment:{wind:{x:wind.x*windScale,y:wind.y*windScale,z:wind.z*windScale},groundHeight:.18}},dt);
   sampleFlight(d,before,body,v,a,b,false);peakAltitude=Math.max(peakAltitude,body.position.y);
