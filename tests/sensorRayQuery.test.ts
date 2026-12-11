@@ -1,0 +1,37 @@
+import {describe,it,expect} from "vitest";
+import * as THREE from "three";
+import {createSensorRayQuery} from "../lib/sensorRayQuery";
+
+describe("conservative static sensor ray broad phase",()=>{
+ it("preserves all exact hits, including rotated meshes, instances, inside and grazing rays",()=>{
+  const geometry=new THREE.BoxGeometry(2,2,2),material=new THREE.MeshBasicMaterial({side:THREE.DoubleSide});
+  const group=new THREE.Group(),meshes:THREE.Mesh[]=[];
+  for(let i=0;i<36;i++){const m=new THREE.Mesh(geometry,material);m.position.set((i%6)*5-10,0,Math.floor(i/6)*5-10);m.rotation.y=i*.13;group.add(m);meshes.push(m);}
+  const instances=new THREE.InstancedMesh(geometry,material,2);
+  instances.setMatrixAt(0,new THREE.Matrix4().makeTranslation(3,0,3));instances.setMatrixAt(1,new THREE.Matrix4().makeTranslation(-3,0,-3));group.add(instances);meshes.push(instances);
+  group.position.set(1,2,-1);group.rotation.y=.17;group.updateMatrixWorld(true);
+  const reference=new THREE.Raycaster(),query=createSensorRayQuery(meshes),hits:THREE.Intersection[]=[];
+  for(const near of [0,.5])for(const far of [8,80])for(let x=-16;x<=16;x+=2)for(let z=-16;z<=16;z+=2){
+   reference.near=near;reference.far=far;reference.set(new THREE.Vector3(x,9,z),new THREE.Vector3(.08,-1,.03).normalize());
+   const expected=reference.intersectObjects(meshes,false);
+   const actual=query.intersect(reference,hits);
+   expect(actual.map(h=>[h.object.id,h.instanceId,h.distance,h.faceIndex])).toEqual(expected.map(h=>[h.object.id,h.instanceId,h.distance,h.faceIndex]));
+  }
+  const corner=new THREE.Mesh(geometry,material);corner.updateMatrixWorld(true);
+  const local=createSensorRayQuery([corner]);
+  for(const origin of [new THREE.Vector3(0,0,0),new THREE.Vector3(1,1,5)]){
+   reference.near=0;reference.far=80;reference.set(origin,new THREE.Vector3(0,0,-1));
+   expect(local.intersect(reference,hits).map(h=>h.distance)).toEqual(reference.intersectObject(corner,false).map(h=>h.distance));
+  }
+  expect(query.candidatesTested).toBeLessThan(query.potentialTests/2);
+  geometry.dispose();material.dispose();instances.dispose();
+ });
+ it("does not exclude a custom raycast outside its geometry bounds",()=>{
+  const mesh=new THREE.Mesh(new THREE.BoxGeometry(),new THREE.MeshBasicMaterial());
+  mesh.position.x=100;mesh.updateMatrixWorld(true);
+  mesh.raycast=(_ray,hits)=>{hits.push({distance:2,point:new THREE.Vector3(0,0,-2),object:mesh});};
+  const ray=new THREE.Raycaster(new THREE.Vector3(),new THREE.Vector3(0,0,-1));
+  expect(createSensorRayQuery([mesh]).intersect(ray,[])[0]?.distance).toBe(2);
+  mesh.geometry.dispose();mesh.material.dispose();
+ });
+});

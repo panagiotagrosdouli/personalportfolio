@@ -177,7 +177,7 @@ def main() -> int:
     failures: list[str] = []
     summary: list[dict[str, object]] = []
     page_count = 0
-    performance: dict[str, float] = {}
+    performance: dict[str, object] = {}
     removed_robot_assets = (
         ROOT / "components/portfolio/PortfolioMission.tsx",
         ROOT / "data/rosie600-cycle.json",
@@ -208,6 +208,23 @@ def main() -> int:
                         if route == "/":
                             dismiss_initial_intro(page)
                         page.wait_for_timeout(170)
+                        if route == "/":
+                            portrait = page.locator(".pg-profile-portrait img")
+                            portrait.evaluate("img => img.decode()")
+                            portrait_timing = page.evaluate("""() => {
+                              const img=document.querySelector('.pg-profile-portrait img');
+                              const source=img.closest('picture').querySelector('source');
+                              const hint=document.querySelector('link[rel=preload][as=image][imagesrcset]');
+                              const entries=performance.getEntriesByType('resource').filter(e=>/\\/profile-\\d+\\.webp(?:$|\\?)/.test(e.name));
+                              return {src:img.currentSrc,srcset:source.srcset,sizes:source.sizes,
+                                preload:hint?.getAttribute('imagesrcset')===source.getAttribute('srcset')&&hint?.getAttribute('imagesizes')===source.getAttribute('sizes'),
+                                resources:entries.map(e=>({url:e.name,startMs:e.startTime,endMs:e.responseEnd,transferBytes:e.transferSize,initiator:e.initiatorType}))};
+                            }""")
+                            if not portrait_timing["preload"]:
+                                failures.append(f"portrait [{width}]: missing matching responsive preload")
+                            if not portrait_timing["resources"] or any(e["url"] != portrait_timing["src"] for e in portrait_timing["resources"]):
+                                failures.append(f"portrait [{width}]: duplicate or missing responsive resource {portrait_timing}")
+                            performance[f"portrait_resource_{width}"]=portrait_timing
                         navigation_metrics = page.evaluate("""() => {
                           const nav = performance.getEntriesByType('navigation')[0];
                           const paint = performance.getEntriesByType('paint');
@@ -490,7 +507,7 @@ def main() -> int:
                 const host = document.querySelector('.pg-campus-render');
                 if (!host) return;
                 const d = host.dataset;
-                if(event?.type==='pg-rendered-frame'&&Number.isFinite(Number(d.frameCpuMs))){const p=evidence.cpuProfile??={frames:0,frameMs:0,aerialSensorMs:0,headSensorMs:0,mainRenderMs:0};p.frames++;p.frameMs+=Number(d.frameCpuMs);p.aerialSensorMs+=Number(d.aerialSensorCpuMs);p.headSensorMs+=Number(d.headSensorCpuMs);p.mainRenderMs+=Number(d.mainRenderCpuMs);}
+                if(event?.type==='pg-rendered-frame'&&Number.isFinite(Number(d.frameCpuMs))){const p=evidence.cpuProfile??={frames:0,frameMs:0,aerialSensorMs:0,headSensorMs:0,mainRenderMs:0};p.frames++;p.frameMs+=Number(d.frameCpuMs);p.aerialSensorMs+=Number(d.aerialSensorCpuMs);p.headSensorMs+=Number(d.headSensorCpuMs);p.mainRenderMs+=Number(d.mainRenderCpuMs);p.lidarMs=(p.lidarMs??0)+Number(d.lidarCpuMs??0);p.lidarCandidates=(p.lidarCandidates??0)+Number(d.frameLidarCandidates??0);p.lidarPotential=(p.lidarPotential??0)+Number(d.frameLidarPotential??0);}
                 if (Number(d.rotorCount) === 4 && Number.isFinite(Number(d.rotorAngle)) && Number.isFinite(Number(d.rotorAngularVelocity))) {
                   const phase = Number(d.rotorAngle);
                   if (previousRotorPhase === null || Math.abs(phase - previousRotorPhase) > 0.02) {
@@ -987,6 +1004,23 @@ def main() -> int:
                 exported = json.loads(mission_file.read_text(encoding="utf-8"))
                 if exported.get("schema")!="pg-robotics-mission/1" or len(exported.get("map",[]))!=18000 or not exported.get("metrics"):
                     failures.append("cinematic [assistant] incomplete versioned mission export")
+                # Retain actual numerical evidence from the downloaded browser export.
+                # This is not a hardware test or a synthetic replacement for missing values.
+                aerial = exported.get("aerial") or {}
+                flight = aerial.get("flight") or {}
+                ground = exported.get("metrics") or {}
+                landing_error = aerial.get("landingEndpointErrorM")
+                if flight.get("contactVerified") is not True or not flight.get("samples"):
+                    failures.append("cinematic [assistant] missing physical flight/contact evidence")
+                if not isinstance(landing_error,(int,float)) or not math.isfinite(landing_error) or not 0 <= landing_error <= .10:
+                    failures.append(f"cinematic [assistant] invalid measured horizontal landing error: {landing_error}")
+                performance["mission_export_metrics"] = {
+                    "scope": "single rendered simulated mission; no hardware validation",
+                    "uav": {**flight,"landingEndpointErrorM":landing_error},
+                    "vision": {k:aerial.get(k) for k in ("visualPairsProcessed","visualMatchedPairs","visualUpdates","rgbdTranslationPairs","rgbdVelocityUpdates","localizationEvaluation")},
+                    "ugv": {**ground,"positionRmseM":exported.get("rmse"),"observedCells":exported.get("observedCells"),"priorCells":exported.get("priorCells"),"loopClosures":exported.get("loops"),"explorationEnd":exported.get("explorationEnd")},
+                    "humanoid": {"decision":exported.get("decision"),"cooperative":exported.get("cooperative"),"renderedApproachM":performance.get("humanoid_actual_approach_m")},
+                }
                 cinematic.screenshot(path=str(TARGET / "06-research-assistant.png"),full_page=False)
                 assistant.get_by_role("button",name="Dismiss research assistant").click()
                 assistant.wait_for(state="hidden")
@@ -1095,7 +1129,11 @@ def main() -> int:
             cooperative_errors = []
             cooperative_page.on("pageerror", lambda exc: cooperative_errors.append(str(exc)))
             cooperative_page.add_init_script("""(() => {
-              const evidence=window.__cooperativeExplorationAudit={states:[],completed:0,selected:0,observedColumns:0,depthReturns:0,rangeScans:0,last:{}};
+              const evidence=window.__cooperativeExplorationAudit={states:[],completed:0,selected:0,observedColumns:0,depthReturns:0,rangeScans:0,last:{},stages:[],result:null,execution:null,exit:null};
+              window.addEventListener('pg-mission-stage-evidence',event=>evidence.stages.push(event.detail));
+              window.addEventListener('pg-mission-result',event=>{const r=event.detail;evidence.result={cooperative:r.cooperative??null,independent:r.independent??null,decision:r.decision,priorCells:r.priorCells,scans:r.scans,contactVerified:r.aerial?.flight?.contactVerified??false,landingExecuted:r.aerial?.landingExecuted??false};});
+              window.addEventListener('pg-humanoid-route-result',event=>{evidence.execution=event.detail;});
+              window.addEventListener('pg-experience-closed',event=>{evidence.exit=event.detail?.reason??'unknown';});
               document.addEventListener('pg-rendered-frame',event=>{
                 const host=event.target;
                 if(!host?.classList?.contains('pg-campus-render'))return;
@@ -1117,15 +1155,31 @@ def main() -> int:
                 evidence=cooperative_page.evaluate("window.__cooperativeExplorationAudit")
                 if not evidence["observedColumns"] or not evidence["rangeScans"] or not evidence["depthReturns"] or "inspect" not in evidence["states"] or evidence["last"].get("simulationScale")!="1":
                     failures.append(f"cooperative exploration: missing actual observations or inspection evidence {evidence}")
+                # Do not stop at the first inspected goal. A nominal end-to-end
+                # mission must authorize the actual prior, return and execute.
+                cooperative_page.wait_for_function("() => window.__cooperativeExplorationAudit.result !== null || window.__cooperativeExplorationAudit.exit !== null",timeout=600000)
+                terminal=cooperative_page.evaluate("window.__cooperativeExplorationAudit")
+                result=terminal.get("result") or {}
+                plan=result.get("cooperative") or {}
+                aerial=next((e for e in reversed(terminal["stages"]) if e.get("robot")=="uav" and e.get("transition")=="aerial-handoff"),{})
+                if aerial.get("outcome")!="accepted" or not result.get("contactVerified") or not result.get("landingExecuted") or plan.get("aerial")!="accepted" or not result.get("priorCells") or plan.get("ground")!="returned" or plan.get("humanoid")!="planned":
+                    failures.append(f"cooperative full mission: nominal handoff or plan unverified {terminal}")
+                else:
+                    cooperative_page.wait_for_function("() => window.__cooperativeExplorationAudit.execution !== null || window.__cooperativeExplorationAudit.exit !== null",timeout=120000)
+                    terminal=cooperative_page.evaluate("window.__cooperativeExplorationAudit")
+                    execution=terminal.get("execution") or {}
+                    if not (execution.get("steps")==plan.get("steps") and isinstance(execution.get("endpointErrorM"),(int,float)) and 0<=execution["endpointErrorM"]<=.025 and isinstance(execution.get("maxAnkleErrorM"),(int,float)) and 0<=execution["maxAnkleErrorM"]<=.01 and isinstance(execution.get("maxStanceErrorM"),(int,float)) and 0<=execution["maxStanceErrorM"]<=.01 and execution.get("elapsed",0)>=plan.get("plannedDuration",math.inf) and execution.get("observedStepIndices")==plan.get("steps",0)+1 and execution.get("samples",0)>plan.get("steps",0)):
+                        failures.append(f"cooperative full mission: execution missing or outside acceptance limits {terminal}")
                 if cooperative_errors:
                     failures.append(f"cooperative exploration: JS errors {cooperative_errors[:3]}")
             except Exception as exc:
-                failures.append(f"cooperative exploration: no rendered reached inspection goal: {exc}")
+                failures.append(f"cooperative end-to-end mission: required checkpoint timed out or failed: {exc}")
             finally:
                 evidence=cooperative_page.evaluate("window.__cooperativeExplorationAudit || {}")
                 (TARGET / "cooperative-exploration-checkpoints.json").write_text(json.dumps(evidence,indent=2))
                 performance["cooperative_inspection_goals_reached"]=evidence.get("completed",0)
                 performance["cooperative_observed_columns"]=evidence.get("observedColumns",0)
+                performance["cooperative_terminal_evidence"]={k:evidence.get(k) for k in ("stages","result","execution","exit","last")}
                 try:
                     cooperative_page.screenshot(path=str(TARGET / "cooperative-exploration.png"),full_page=False,timeout=15000)
                 except Exception as exc:
@@ -1146,6 +1200,29 @@ def main() -> int:
                 failures.append(f"cinematic [chapters] interaction exception: {exc}")
             finally:
                 chapters.close()
+
+            # Only this targeted cover interaction test extends the existing
+            # cancellation grace; Lighthouse uses normal production timing.
+            opening = browser.new_page(viewport={"width":390,"height":860}, reduced_motion="no-preference")
+            opening.add_init_script("""(() => {
+              const timeout=window.setTimeout.bind(window);
+              window.setTimeout=(fn,ms,...args)=>timeout(fn,ms===450?4000:ms,...args);
+            })();""")
+            try:
+                opening.goto(origin + "/",wait_until="domcontentloaded",timeout=25000)
+                cover=opening.get_by_role("dialog",name="Preparing simulation")
+                cover.wait_for(state="visible",timeout=10000)
+                if not cover.get_by_role("heading",name="Every journey begins somewhere.").is_visible() or not cover.get_by_role("img",name="Conceptual mission diagram: aerial survey, ground mapping, humanoid decision").is_visible():
+                    failures.append("opening showcase: missing visible story or conceptual architecture")
+                opening.screenshot(path=str(TARGET/"opening-showcase-mobile.png"),full_page=False)
+                cover.get_by_role("button",name="Skip to portfolio",exact=False).click(timeout=5000)
+                opening.wait_for_function("() => !document.querySelector('.pg-opening-cover,.pg-campus-render,.pg-intro-overlay') && !document.querySelector('#main-content')?.inert",timeout=10000)
+                if not opening.get_by_role("heading",name="Panagiota Grosdouli",exact=True).is_visible():
+                    failures.append("opening showcase: professional handoff unavailable")
+            except Exception as exc:
+                failures.append(f"opening showcase: {exc}")
+            finally:
+                opening.close()
 
             # Both desktop and mobile launch first, then release all simulation resources on skip.
             for name, width in (("desktop", 1440), ("mobile", 390)):

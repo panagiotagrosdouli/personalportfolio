@@ -32,12 +32,12 @@ export function runFlightTrial(scenario:FlightCase,windScale:number,policy:Headi
   const a=route[g.index-1],b=route[g.index],vertical=Math.abs(b.y-a.y)>1&&Math.hypot(b.x-a.x,b.z-a.z)<.5,v=u.velocityTarget;
   const heading=policy==="previous-reference"?(vertical||Math.hypot(v.x,v.z)<=.15?body.yaw:Math.atan2(-v.x,-v.z)):u.yawTarget;
   peakReferenceYawRate=Math.max(peakReferenceYawRate,Math.abs(angle(heading-lastYaw))/dt);lastYaw=heading;
-  const before={position:{...body.position},velocity:{...body.velocity},simulationTime:body.simulationTime};
+  const before={position:{...body.position},velocity:{...body.velocity},simulationTime:body.simulationTime,groundContactSteps:body.groundContactSteps,accelerationCommand:{...body.accelerationCommand}};
   const wind=campusWind(body.position,body.simulationTime);
   stepQuadrotorDynamics(body,{forward:0,right:0,climb:0,yaw:0,...u,yawTarget:heading,environment:{wind:{x:wind.x*windScale,y:wind.y*windScale,z:wind.z*windScale},groundHeight:.18}},dt);
   sampleFlight(d,before,body,v,a,b,false);peakAltitude=Math.max(peakAltitude,body.position.y);
  }
  const goal=route[route.length-1];
- return {scenario,windScale,policy,outcome:contact?"contact-verified":"timeout",iterations,waypointsReached:Math.min(g.index-1,route.length-1),peakAltitudeM:peakAltitude,peakReferenceYawRateDegS:peakReferenceYawRate*180/Math.PI,endpointErrorM:Math.hypot(body.position.x-goal.x,body.position.y-goal.y,body.position.z-goal.z),...summarizeFlight(d,body.energyUsedWh,contact),computeMs:performance.now()-start};
+ return {scenario,windScale,policy,outcome:contact?"contact-verified":"timeout",iterations,waypointsReached:Math.min(g.index-1,route.length-1),peakAltitudeM:peakAltitude,peakReferenceYawRateDegS:peakReferenceYawRate*180/Math.PI,endpointErrorM:Math.hypot(body.position.x-goal.x,body.position.y-goal.y,body.position.z-goal.z),...summarizeFlight(d,body.energyUsedWh,contact,body.contactTelemetry),computeMs:performance.now()-start};
 }
 export function runFlightStudy(){return FLIGHT_CASES.flatMap(c=>[0,1,2].flatMap(w=>(["previous-reference","rate-limited"] as const).map(p=>runFlightTrial(c,w,p))));}

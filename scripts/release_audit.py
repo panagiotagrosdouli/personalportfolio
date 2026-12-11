@@ -13,6 +13,8 @@ from urllib.parse import urlparse
 from urllib.request import Request, urlopen
 from urllib.error import HTTPError, URLError
 from playwright.sync_api import sync_playwright
+from verify_launch_metadata import verify_launch_metadata
+from launch_score_gate import perfect_lighthouse_target
 from browser_audit import ROOT, OUT, TARGET, LocalHandler, routes_from_sitemap
 
 CV = OUT / "media" / "Panagiota_Grosdouli_CV.pdf"
@@ -24,6 +26,9 @@ def main() -> int:
     TARGET.mkdir(parents=True, exist_ok=True)
     CV.parent.mkdir(parents=True, exist_ok=True)
     failures = []
+    repeats = int(os.environ.get("LIGHTHOUSE_REPEATS", "2"))
+    if not 1 <= repeats <= 5:
+        raise ValueError("LIGHTHOUSE_REPEATS must be between 1 and 5")
     # Preserve the numerical experiment even if a later browser gate fails.
     # Compile with the installed compiler; do not download another runtime.
     try:
@@ -41,6 +46,13 @@ def main() -> int:
     origin = f"http://127.0.0.1:{server.server_port}/personalportfolio"
     routes = routes_from_sitemap()
     try:
+        # Validate the actual generated static files before the release marker is written.
+        try:
+            def read_export(path):
+                return (OUT / (path.lstrip("/") + ("index.html" if path.endswith("/") else ""))).read_bytes()
+            verify_launch_metadata(BASE, read_export)
+        except Exception as exc:
+            failures.append(f"Launch metadata verification: {exc}")
         # A removed case study must not exist in the actual static export.
         if set(r for r in routes if r.startswith("/projects/") and r != "/projects/") != {"/projects/diploma-thesis/"}:
             failures.append("Public sitemap does not contain only the approved thesis case study")
@@ -180,59 +192,62 @@ def main() -> int:
             # Pin a known release. Lighthouse records lab LCP/CLS/TBT and audits;
             # it does not measure real-user INP, nor certify WCAG compliance.
             env=dict(os.environ,CHROME_PATH=os.environ.get("CHROMIUM_EXECUTABLE_PATH") or pw.chromium.executable_path)
-            for surface, path in (("entry", "/"), ("professional", "/?view=portfolio")):
-                for preset in ("mobile","desktop"):
-                    target=TARGET/f"lighthouse-{surface}-{preset}.json"
-                    args=["npx","--yes","lighthouse@12.8.2",origin+path,"--quiet","--chrome-flags=--headless --no-sandbox --disable-dev-shm-usage","--only-categories=performance,accessibility,best-practices,seo","--output=json",f"--output-path={target}"]
-                    if preset=="desktop":
-                        args.append("--preset=desktop")
-                    try:
-                        # Retry a transient Chrome/DevTools failure once with a fresh report.
-                        # Keep the same URL, preset, throttling and mandatory audits.
-                        for attempt in range(2):
-                            target.unlink(missing_ok=True)
-                            try:
-                                result=subprocess.run(args,env=env,check=True,timeout=240,capture_output=True,text=True)
-                                report=json.loads(target.read_text())
-                                if report.get("runtimeError"):
-                                    raise RuntimeError(report["runtimeError"])
-                                break
-                            except (subprocess.CalledProcessError,subprocess.TimeoutExpired,RuntimeError,FileNotFoundError,json.JSONDecodeError) as exc:
-                                stderr=getattr(exc,"stderr",None) or ""
-                                if isinstance(stderr,bytes):
-                                    stderr=stderr.decode(errors="replace")
-                                print(f"Lighthouse {surface}/{preset} attempt {attempt+1}/2 failed: {exc}; {stderr[-2000:]}",flush=True)
-                                if attempt==1:
-                                    raise
-                                # Do not retry a genuine failed audit score: those are checked below.
-                    
-                        metrics={key:report["audits"].get(key,{}).get("numericValue") for key in ("largest-contentful-paint","cumulative-layout-shift","total-blocking-time","first-contentful-paint")}
-                        scores={k:v.get("score") for k,v in report["categories"].items()}
-                        if any(value is None for value in metrics.values()):
-                            failures.append(f"Lighthouse {surface}/{preset}: required lab metric missing")
-                        for key in ("document-title","html-has-lang","image-alt","link-name","button-name"):
-                            result=report["audits"].get(key,{})
-                            if result.get("score") == 0:
-                                failures.append(f"Lighthouse {surface}/{preset}: failed essential audit {key}")
-                        lcp_items=report["audits"].get("largest-contentful-paint-element",{}).get("details",{}).get("items",[])
-                        # Report actual failing accessibility audits rather than relying on an aggregate score.
-                        accessibility_issues=[]
-                        for ref in report["categories"].get("accessibility",{}).get("auditRefs",[]):
-                            audit=report["audits"].get(ref["id"],{})
-                            score=audit.get("score")
-                            if score is not None and score<1 and ref.get("weight",0)>0:
-                                nodes=[{"selector":item.get("node",{}).get("selector"),"summary":item.get("node",{}).get("failureSummary")} for item in audit.get("details",{}).get("items",[]) if item.get("node")]
-                                accessibility_issues.append({"id":ref["id"],"score":score,"title":audit.get("title"),"nodes":nodes[:10]})
-                        # Non-blocking engineering targets; retain all deficits in the report.
-                        targets={"performance":.9,"accessibility":.95,"seo":.95,"largest-contentful-paint":2500,"cumulative-layout-shift":.1,"total-blocking-time":200}
-                        gaps=[]
-                        for key,limit in targets.items():
-                            value=scores.get(key) if key in scores else metrics.get(key)
-                            if value is None or (value<limit if key in scores else value>limit):
-                                gaps.append({"metric":key,"value":value,"target":limit})
-                        lighthouse.append({"surface":surface,"preset":preset,"scores":scores,"lab_metrics":metrics,"lcp_element":lcp_items,"accessibility_issues":accessibility_issues,"engineering_target_gaps":gaps})
-                    except Exception as exc:
-                        failures.append(f"Lighthouse {surface}/{preset}: {exc}")
+            for repeat in range(1,repeats+1):
+                for surface, path in (("entry", "/"), ("professional", "/?view=portfolio")):
+                    for preset in ("mobile","desktop"):
+                        target=TARGET/f"lighthouse-{surface}-{preset}-run{repeat}.json"
+                        args=["npx","--yes","lighthouse@12.8.2",origin+path,"--quiet","--chrome-flags=--headless --no-sandbox --disable-dev-shm-usage","--only-categories=performance,accessibility,best-practices,seo","--output=json",f"--output-path={target}"]
+                        if preset=="desktop":
+                            args.append("--preset=desktop")
+                        try:
+                            # Retry a transient Chrome/DevTools failure once with a fresh report.
+                            # Keep the same URL, preset, throttling and mandatory audits.
+                            for attempt in range(2):
+                                target.unlink(missing_ok=True)
+                                try:
+                                    result=subprocess.run(args,env=env,check=True,timeout=240,capture_output=True,text=True)
+                                    report=json.loads(target.read_text())
+                                    if report.get("runtimeError"):
+                                        raise RuntimeError(report["runtimeError"])
+                                    break
+                                except (subprocess.CalledProcessError,subprocess.TimeoutExpired,RuntimeError,FileNotFoundError,json.JSONDecodeError) as exc:
+                                    stderr=getattr(exc,"stderr",None) or ""
+                                    if isinstance(stderr,bytes):
+                                        stderr=stderr.decode(errors="replace")
+                                    print(f"Lighthouse {surface}/{preset} run {repeat} attempt {attempt+1}/2 failed: {exc}; {stderr[-2000:]}",flush=True)
+                                    if attempt==1:
+                                        raise
+                                    # Do not retry a genuine failed audit score: those are checked below.
+                        
+                            metrics={key:report["audits"].get(key,{}).get("numericValue") for key in ("largest-contentful-paint","cumulative-layout-shift","total-blocking-time","first-contentful-paint")}
+                            scores={k:v.get("score") for k,v in report["categories"].items()}
+                            if any(value is None for value in metrics.values()):
+                                failures.append(f"Lighthouse {surface}/{preset} run {repeat}: required lab metric missing")
+                            for key in ("document-title","html-has-lang","image-alt","link-name","button-name"):
+                                result=report["audits"].get(key,{})
+                                if result.get("score") == 0:
+                                    failures.append(f"Lighthouse {surface}/{preset} run {repeat}: failed essential audit {key}")
+                            lcp_items=report["audits"].get("largest-contentful-paint-element",{}).get("details",{}).get("items",[])
+                            # Report actual failing accessibility audits rather than relying on an aggregate score.
+                            accessibility_issues=[]
+                            for ref in report["categories"].get("accessibility",{}).get("auditRefs",[]):
+                                audit=report["audits"].get(ref["id"],{})
+                                score=audit.get("score")
+                                if score is not None and score<1 and ref.get("weight",0)>0:
+                                    nodes=[{"selector":item.get("node",{}).get("selector"),"summary":item.get("node",{}).get("failureSummary")} for item in audit.get("details",{}).get("items",[]) if item.get("node")]
+                                    accessibility_issues.append({"id":ref["id"],"score":score,"title":audit.get("title"),"nodes":nodes[:10]})
+                            # Explicit launch target: perfect scores on all four real runs.
+                            targets={"performance":1.0,"accessibility":1.0,"best-practices":1.0,"seo":1.0,"largest-contentful-paint":2500,"cumulative-layout-shift":.1,"total-blocking-time":200}
+                            gaps=[]
+                            for key,limit in targets.items():
+                                value=scores.get(key) if key in scores else metrics.get(key)
+                                if value is None or (value<limit if key in scores else value>limit):
+                                    gaps.append({"metric":key,"value":value,"target":limit})
+                            # Retain trace-derived attribution and environment for every run.
+                            diagnostics={key:report["audits"].get(key,{}).get("details",{}).get("items",[])[:15] for key in ("mainthread-work-breakdown","bootup-time","long-tasks","diagnostics","network-requests")}
+                            lighthouse.append({"surface":surface,"preset":preset,"repeat":repeat,"lighthouse_version":report.get("lighthouseVersion"),"fetch_time":report.get("fetchTime"),"user_agent":report.get("userAgent"),"environment":report.get("environment"),"config_settings":report.get("configSettings"),"diagnostics":diagnostics,"scores":scores,"lab_metrics":metrics,"lcp_element":lcp_items,"accessibility_issues":accessibility_issues,"engineering_target_gaps":gaps})
+                        except Exception as exc:
+                            failures.append(f"Lighthouse {surface}/{preset} run {repeat}: {exc}")
         # A contact URL can be correct even if an external platform blocks
         # automated clients. Record the status rather than inventing reachability.
         for url in ("https://github.com/panagiotagrosdouli","https://www.linkedin.com/in/panagiota-g-b468b0201/"):
@@ -248,9 +263,12 @@ def main() -> int:
     finally:
         server.shutdown()
         server.server_close()
-    record={"tested_commit":os.environ.get("TESTED_COMMIT","local-unverified"),"cross_browser":records,"lighthouse":lighthouse,"contact_http":links,"hero_images":hero_images,"pdf_bytes":CV.stat().st_size if CV.exists() else 0,"failures":failures,"scope":"Local static export; automated engine checks and Lighthouse lab metrics only."}
+    launch_score_target_met=perfect_lighthouse_target(lighthouse, repeats)
+    if os.environ.get("REQUIRE_PERFECT_LIGHTHOUSE")=="1" and not launch_score_target_met:
+        failures.append(f"Perfect Lighthouse launch target not met on all four audited surfaces in all {repeats} repeats")
+    record={"lighthouse_repeats":repeats,"launch_score_target_met":launch_score_target_met,"tested_commit":os.environ.get("TESTED_COMMIT","local-unverified"),"cross_browser":records,"lighthouse":lighthouse,"contact_http":links,"hero_images":hero_images,"pdf_bytes":CV.stat().st_size if CV.exists() else 0,"failures":failures,"scope":"Local static export; automated engine checks and Lighthouse lab metrics only."}
     (TARGET/"release-audit.json").write_text(json.dumps(record,indent=2))
-    print(json.dumps({"tested_commit":record["tested_commit"],"cross_browser_pages":len(records),"lighthouse":lighthouse,"contact_http":links,"hero_images":hero_images,"pdf_bytes":record["pdf_bytes"],"failures":failures},indent=2))
+    print(json.dumps({"lighthouse_repeats":repeats,"launch_score_target_met":launch_score_target_met,"tested_commit":record["tested_commit"],"cross_browser_pages":len(records),"lighthouse":lighthouse,"contact_http":links,"hero_images":hero_images,"pdf_bytes":record["pdf_bytes"],"failures":failures},indent=2))
     if not failures:
         (OUT/"release-revision.json").write_text(json.dumps({"commit":record["tested_commit"],"release_audit":"passed"}))
     return 1 if failures else 0

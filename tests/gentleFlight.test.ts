@@ -12,6 +12,19 @@ describe("gentle survey flight attitude",()=>{
    expect(wx*x+wz*z).toBeGreaterThanOrEqual(-1e-10);
   }
  });
+ it("separates initial support from a post-clearance impact",()=>{
+  const body=createQuadrotorDynamicsState({x:0,y:.18,z:0});
+  const controls={forward:0,right:0,climb:0,yaw:0,environment:{groundHeight:.18}};
+  stepQuadrotorDynamics(body,controls,1/120);
+  expect(body.contactTelemetry.peakNormalForceN).toBeGreaterThan(0);
+  expect(body.contactTelemetry.firstTouchdownSpeedMps).toBeNull();
+  const descending=createQuadrotorDynamicsState({x:0,y:.28,z:0});descending.velocity.y=-.4;
+  for(let i=0;i<60&&descending.contactTelemetry.firstTouchdownSpeedMps===null;i++)stepQuadrotorDynamics(descending,controls,1/120);
+  expect(descending.contactTelemetry.clearedGround).toBe(true);
+  expect(descending.contactTelemetry.firstTouchdownSpeedMps).toBeGreaterThan(0);
+  expect(descending.contactTelemetry.firstTouchdownNormalImpulseNs).toBeCloseTo(1.6*descending.contactTelemetry.firstTouchdownSpeedMps!);
+  expect(descending.position.y).toBeGreaterThanOrEqual(.18);
+ });
  it("completes a mapped-scale perimeter and touchdown without excessive combined tilt",()=>{
   const pt=(x:number,y:number,z:number)=>({x,y,z});
   const west=-54.8989,east=61.1718,north=-92.0792,south=71.9536,launch=(west+east)/2;

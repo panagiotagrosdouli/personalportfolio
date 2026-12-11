@@ -18,6 +18,14 @@ describe("engineering metric export",()=>{
   expect(metrics.find(m=>m.metric==="Vision-assisted position RMSE")?.value).toBe(.25);
   expect(missionMetricsCsv(r)).toContain('"Localization","Sensor-only position RMSE","0.2","m"');
  });
+ it("distinguishes measured touchdown from missing evidence and a hold from motion execution",()=>{
+  const r=mission();r.aerial=createCampusEvidence();
+  expect(missionMetricRows(r).find(m=>m.metric==="Horizontal landing endpoint error")?.value).toBeNull();
+  r.aerial.landingEndpointErrorM=0;
+  expect(missionMetricRows(r).find(m=>m.metric==="Horizontal landing endpoint error")?.value).toBe(0);
+  expect(missionMetricRows(r).find(m=>m.metric==="Map decision")?.value).toBe("hold");
+  expect(missionMetricRows(r).find(m=>m.metric==="Endpoint error")).toBeUndefined();
+ });
  it("quotes CSV string values and encodes nonfinite observations as missing",()=>{
   const r=mission();r.aerial=createCampusEvidence();r.aerial.exploration={state:"hold",reason:'uncertain, "return"',observedColumns:3,selectedGoals:1,completedGoals:0,returned:false};r.scans=3;r.rmse=Infinity;
   expect(missionMetricsCsv(r)).toContain('"Exploration","Reason","uncertain, ""return""",""');

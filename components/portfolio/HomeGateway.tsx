@@ -1,3 +1,5 @@
+import Link from "next/link";
+
 const gatewayItems = [
   {
     title: "Research",
@@ -43,14 +45,14 @@ export function HomeGateway() {
 
         <div className="mt-8 grid gap-5 md:grid-cols-2">
           {gatewayItems.map((item) => (
-            <a key={item.title} href={item.href} className="group rounded-sm border border-stone-200 bg-white/86 p-7 shadow-[0_26px_80px_-66px_rgba(28,25,23,0.72)] transition hover:-translate-y-1 hover:border-emerald-900/40">
+            <Link prefetch={false} key={item.title} href={item.href} className="group rounded-sm border border-stone-200 bg-white/86 p-7 shadow-[0_26px_80px_-66px_rgba(28,25,23,0.72)] transition hover:-translate-y-1 hover:border-emerald-900/40">
               <p className="text-xs font-semibold uppercase tracking-[0.24em] text-emerald-900">{item.label}</p>
               <h3 className="mt-4 font-serif text-4xl tracking-[-0.04em] text-stone-950">{item.title}</h3>
               <p className="mt-4 text-sm leading-7 text-stone-700">{item.description}</p>
               <p className="mt-5 text-sm font-medium text-emerald-900 underline decoration-emerald-900/25 underline-offset-4 group-hover:decoration-emerald-950">
                 Open {item.title} →
               </p>
-            </a>
+            </Link>
           ))}
         </div>
       </div>
