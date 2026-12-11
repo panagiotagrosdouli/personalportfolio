@@ -2002,13 +2002,12 @@ export function CampusFlight({
              const selected=cooperativeRef.current?selectedLanding:surveyRoute[surveyRoute.length-1];
              landingContactVerified=!!selected&&(!cooperativeRef.current||campusEvidence.landing?.status==="candidate")&&touchdownEligible(flightBody.position,flightBody.velocity,totalTilt(flightBody.roll,flightBody.pitch),flightBody.groundNormalForce,selected);
              if(!landingContactVerified){resetSurveyLeg(guidance,surveyRoute.length-1);surveyIndex=guidance.index;campusEvidence.landingExecuted=false;}
+             else if(selected){campusEvidence.landingEndpointErrorM=Math.hypot(flightBody.position.x-selected.x,flightBody.position.z-selected.z);}
            }
            if(mappedReady&&surveyIndex>=surveyRoute.length&&!landed){
             stopDynamics();surveyVelocity.set(0,0,0);
             landed=true;touchdownHold=0;
              if(cooperativeRef.current&&landingCommitted&&campusEvidence.landing?.status==="candidate"){
-               const selected=campusEvidence.landing.candidate;
-               campusEvidence.landingEndpointErrorM=Math.hypot(drone.position.x-selected.x,drone.position.z-selected.z);
                campusEvidence.landingExecuted=false; // only the settled, contact-verified handoff can set true
              }
             flightKeys.current.clear();setFlightReady(false);

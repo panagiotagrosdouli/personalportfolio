@@ -177,7 +177,7 @@ def main() -> int:
     failures: list[str] = []
     summary: list[dict[str, object]] = []
     page_count = 0
-    performance: dict[str, float] = {}
+    performance: dict[str, object] = {}
     removed_robot_assets = (
         ROOT / "components/portfolio/PortfolioMission.tsx",
         ROOT / "data/rosie600-cycle.json",
@@ -208,6 +208,23 @@ def main() -> int:
                         if route == "/":
                             dismiss_initial_intro(page)
                         page.wait_for_timeout(170)
+                        if route == "/":
+                            portrait = page.locator(".pg-profile-portrait img")
+                            portrait.evaluate("img => img.decode()")
+                            portrait_timing = page.evaluate("""() => {
+                              const img=document.querySelector('.pg-profile-portrait img');
+                              const source=img.closest('picture').querySelector('source');
+                              const hint=document.querySelector('link[rel=preload][as=image][imagesrcset]');
+                              const entries=performance.getEntriesByType('resource').filter(e=>/\\/profile-\\d+\\.webp(?:$|\\?)/.test(e.name));
+                              return {src:img.currentSrc,srcset:source.srcset,sizes:source.sizes,
+                                preload:hint?.getAttribute('imagesrcset')===source.getAttribute('srcset')&&hint?.getAttribute('imagesizes')===source.getAttribute('sizes'),
+                                resources:entries.map(e=>({url:e.name,startMs:e.startTime,endMs:e.responseEnd,transferBytes:e.transferSize,initiator:e.initiatorType}))};
+                            }""")
+                            if not portrait_timing["preload"]:
+                                failures.append(f"portrait [{width}]: missing matching responsive preload")
+                            if not portrait_timing["resources"] or any(e["url"] != portrait_timing["src"] for e in portrait_timing["resources"]):
+                                failures.append(f"portrait [{width}]: duplicate or missing responsive resource {portrait_timing}")
+                            performance[f"portrait_resource_{width}"]=portrait_timing
                         navigation_metrics = page.evaluate("""() => {
                           const nav = performance.getEntriesByType('navigation')[0];
                           const paint = performance.getEntriesByType('paint');
@@ -987,6 +1004,23 @@ def main() -> int:
                 exported = json.loads(mission_file.read_text(encoding="utf-8"))
                 if exported.get("schema")!="pg-robotics-mission/1" or len(exported.get("map",[]))!=18000 or not exported.get("metrics"):
                     failures.append("cinematic [assistant] incomplete versioned mission export")
+                # Retain actual numerical evidence from the downloaded browser export.
+                # This is not a hardware test or a synthetic replacement for missing values.
+                aerial = exported.get("aerial") or {}
+                flight = aerial.get("flight") or {}
+                ground = exported.get("metrics") or {}
+                landing_error = aerial.get("landingEndpointErrorM")
+                if flight.get("contactVerified") is not True or not flight.get("samples"):
+                    failures.append("cinematic [assistant] missing physical flight/contact evidence")
+                if not isinstance(landing_error,(int,float)) or not math.isfinite(landing_error) or not 0 <= landing_error <= .10:
+                    failures.append(f"cinematic [assistant] invalid measured horizontal landing error: {landing_error}")
+                performance["mission_export_metrics"] = {
+                    "scope": "single rendered simulated mission; no hardware validation",
+                    "uav": {**flight,"landingEndpointErrorM":landing_error},
+                    "vision": {k:aerial.get(k) for k in ("visualPairsProcessed","visualMatchedPairs","visualUpdates","rgbdTranslationPairs","rgbdVelocityUpdates","localizationEvaluation")},
+                    "ugv": {**ground,"positionRmseM":exported.get("rmse"),"observedCells":exported.get("observedCells"),"priorCells":exported.get("priorCells"),"loopClosures":exported.get("loops"),"explorationEnd":exported.get("explorationEnd")},
+                    "humanoid": {"decision":exported.get("decision"),"cooperative":exported.get("cooperative"),"renderedApproachM":performance.get("humanoid_actual_approach_m")},
+                }
                 cinematic.screenshot(path=str(TARGET / "06-research-assistant.png"),full_page=False)
                 assistant.get_by_role("button",name="Dismiss research assistant").click()
                 assistant.wait_for(state="hidden")
