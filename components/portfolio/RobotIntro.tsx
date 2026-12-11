@@ -616,15 +616,21 @@ export function RobotIntro({initialMode="flight"}:{initialMode?:"flight"|"slam"|
       humanoidRoute={stage===3?finaleEvidence?.route:undefined}
       onComplete={(prior,evidence) => {
         if (!flightPending.current) return;
-        const registered=!!evidence?.localRegistration&&!!prior?.some(v=>v!==0),landed=!!evidence?.landingExecuted&&evidence.landing?.status==="candidate";
+        // The cinematic route lands at the prescribed launch pad; the independent
+        // cooperative experiment additionally requires an observed landing candidate.
+        const registered=!!evidence?.localRegistration&&!!prior?.some(v=>v!==0);
+        const landed=cooperative?!!evidence?.landingExecuted&&evidence.landing?.status==="candidate":evidence?.flight?.contactVerified===true;
         const priorCount=prior?.reduce((n,v)=>n+Number(v!==0),0)??0;
         const accepted=cooperative?cooperativeAerialAccepted(evidence,priorCount):landed&&registered;
-        const stageEvidence:StageEvidence={robot:"uav",transition:"aerial-handoff",simulationSeconds:null,outcome:accepted?"accepted":"unverified",reason:accepted?undefined:"No complete authorized aerial inspection and contact-verified registered handoff",evidence:{scans:evidence?.scanCount??0,registered,landingExecuted:landed,landingEndpointErrorM:evidence?.landingEndpointErrorM??null,inspectionGoals:evidence?.exploration?.completedGoals??0,returned:evidence?.exploration?.returned??false,priorCells:priorCount,excludedPriorCells:evidence?.aerialTransfer?.excludedPriorCells??0}};
+        const stageEvidence:StageEvidence={robot:"uav",transition:"aerial-handoff",simulationSeconds:null,outcome:accepted?"accepted":"unverified",reason:accepted?undefined:cooperative?"No complete authorized aerial inspection and contact-verified registered handoff":"No contact-verified landing with a registered nonempty local prior",evidence:{scans:evidence?.scanCount??0,registered,landingExecuted:landed,landingEndpointErrorM:evidence?.landingEndpointErrorM??null,inspectionGoals:evidence?.exploration?.completedGoals??0,returned:evidence?.exploration?.returned??false,priorCells:priorCount,excludedPriorCells:evidence?.aerialTransfer?.excludedPriorCells??0}};
         window.dispatchEvent(new CustomEvent(MISSION_STAGE_EVENT,{detail:stageEvidence}));
         setCampusEvidence(evidence);aerialEvidenceRef.current=evidence;
         if(initialMode==="engineering"||cooperative){engineeringRef.current=true;setEngineering(true);}
         if(cooperative){explorationRef.current=true;setExploring(true);manualRef.current=false;setManual(false);setGoalStatus("Cooperative experiment · evaluating mapped frontiers");}
-        aerialPriorRef.current=prior;setAerialPriorCells(prior?.reduce((n,v)=>n+Number(v!==0),0)??0);
+        // Never seed ground SLAM with an unverified landing/registration. The
+        // independent ground mission can still operate on its own measurements.
+        const transferred=landed&&registered?prior:undefined;
+        aerialPriorRef.current=transferred;setAerialPriorCells(transferred?.reduce((n,v)=>n+Number(v!==0),0)??0);
         flightPending.current = false;
         setFlight(false);
         setStage(0);

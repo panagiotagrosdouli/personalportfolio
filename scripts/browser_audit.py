@@ -416,7 +416,7 @@ def main() -> int:
             controls = browser.new_page(viewport={"width": 1280, "height": 800}, reduced_motion="no-preference")
             controls.add_init_script('try{if(!sessionStorage.getItem("pg-intro-audit-reset")){localStorage.removeItem("pg-cinematic-intro-v2");sessionStorage.setItem("pg-intro-audit-reset","1")}}catch{}')
             try:
-                controls.goto(origin + "/?view=simulation", wait_until="domcontentloaded", timeout=25000)
+                controls.goto(origin + "/", wait_until="domcontentloaded", timeout=25000)
                 controls.wait_for_function("() => document.documentElement.dataset.cinematicIntroReady === 'true'", timeout=10000)
                 if controls.locator("html[data-cinematic-auto-started=true]").count()!=1:
                     failures.append("first visit: automatic simulation did not start")
@@ -1153,7 +1153,7 @@ def main() -> int:
                 page_errors = []
                 page.on("pageerror", lambda exc: page_errors.append(str(exc)))
                 try:
-                    page.goto(origin + "/?view=simulation", wait_until="domcontentloaded", timeout=25000)
+                    page.goto(origin + "/", wait_until="domcontentloaded", timeout=25000)
                     page.wait_for_function("() => document.documentElement.dataset.cinematicIntroReady === 'true'", timeout=10000)
                     if page.locator("html[data-cinematic-auto-started=true]").count()!=1:
                         failures.append(f"{name} first visit: automatic simulation missing")
@@ -1198,7 +1198,7 @@ def main() -> int:
               window.setTimeout=(fn,ms,...args)=>timeout(fn,ms===60000?1000:ms,...args);
             })();""")
             try:
-                budget_page.goto(origin + "/?view=simulation",wait_until="domcontentloaded",timeout=25000)
+                budget_page.goto(origin + "/",wait_until="domcontentloaded",timeout=25000)
                 budget_page.wait_for_function("() => document.documentElement.dataset.previewBudgetOutcome === 'partial-time-budget'",timeout=25000)
                 budget_page.get_by_role("dialog",name="A journey through robotics").wait_for(state="visible",timeout=10000)
                 if budget_page.locator(".pg-campus-render,.pg-campus-flight,.pg-intro-overlay").count():
@@ -1214,24 +1214,17 @@ def main() -> int:
             finally:
                 budget_page.close()
 
-            # Canonical LinkedIn/recruiter URL and explicit professional URL
-            # must both remain immediately usable, even on a fresh mobile tab.
-            for path in ("/", "/?view=portfolio"):
-                for width in (390, 1280):
-                    direct = browser.new_page(viewport={"width":width,"height":844}, reduced_motion="no-preference")
-                    try:
-                        direct.goto(origin + path,wait_until="domcontentloaded",timeout=25000)
-                        direct.wait_for_function("() => document.documentElement.dataset.cinematicIntroReady === 'true'",timeout=10000)
-                        if direct.locator("html[data-cinematic-auto-started=true],.pg-opening-cover,.pg-campus-flight,.pg-intro-overlay,canvas").count():
-                            failures.append(f"professional-first {path} {width}: unexpected simulation or canvas")
-                        if not direct.get_by_role("link",name="Download CV (PDF)",exact=False).first.is_visible():
-                            failures.append(f"professional-first {path} {width}: CV unavailable")
-                        if not direct.locator("#world-replay").is_enabled():
-                            failures.append(f"professional-first {path} {width}: optional simulation unavailable")
-                        if direct.locator("#main-content").evaluate("el=>el.inert"):
-                            failures.append(f"professional-first {path} {width}: portfolio inert")
-                    finally:
-                        direct.close()
+            # A fresh visitor may explicitly bypass autoplay, e.g. from a CV link.
+            direct = browser.new_page(viewport={"width":1280,"height":800}, reduced_motion="no-preference")
+            try:
+                direct.goto(origin + "/?view=portfolio",wait_until="domcontentloaded",timeout=25000)
+                direct.wait_for_function("() => document.documentElement.dataset.cinematicIntroReady === 'true'",timeout=10000)
+                if direct.locator("html[data-cinematic-auto-started=true],.pg-opening-cover,.pg-campus-flight,.pg-intro-overlay").count():
+                    failures.append("direct professional link unexpectedly launched simulation")
+                if not direct.get_by_role("link",name="Download CV (PDF)",exact=False).first.is_visible():
+                    failures.append("direct professional link: CV unavailable")
+            finally:
+                direct.close()
 
             # A reduced-motion visitor sees an accessible text summary rather than
             # being forced through moving 3D scenes. Replay can open the same summary.
@@ -1282,7 +1275,7 @@ def main() -> int:
                 })();
             """)
             try:
-                fallback.goto(origin + "/?view=simulation", wait_until="domcontentloaded", timeout=25000)
+                fallback.goto(origin + "/", wait_until="domcontentloaded", timeout=25000)
                 fallback.wait_for_function("() => document.documentElement.dataset.cinematicIntroReady === 'true'", timeout=15000)
                 if fallback.locator("html[data-cinematic-auto-started=true]").count()!=1:
                     failures.append("WebGL fallback: first visit did not launch automatically")

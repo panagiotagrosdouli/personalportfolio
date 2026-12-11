@@ -16,16 +16,14 @@ const SESSION_KEY="pg-auto-preview-v11";
 let openedInMemory=false;
 function claimAutomaticPreview(){
  if(window.matchMedia("(prefers-reduced-motion: reduce)").matches||openedInMemory)return false;
- // The canonical recruiter-facing homepage is always professional-first.
- if(new URLSearchParams(window.location.search).get("view")!=="simulation"||window.location.hash)return false;
+ if(new URLSearchParams(window.location.search).get("view")==="portfolio"||window.location.hash)return false;
  const connection=(navigator as Navigator & {connection?:{saveData?:boolean}}).connection;
  if(connection?.saveData)return false;
  try{if(sessionStorage.getItem(SESSION_KEY)==="started")return false;sessionStorage.setItem(SESSION_KEY,"started");}catch{/* In-memory fallback. */}
  openedInMemory=true;return true;
 }
-/** The professional homepage never autoplays. A deliberately shared
- * ?view=simulation URL may start the bounded preview once per tab.
- * Respect reduced motion, data saving and deep links. */
+/** First homepage visit per tab session, including mobile. Respect reduced motion,
+ * data saving, deep links and the explicit ?view=portfolio bypass. */
 export function ExperienceController({autoStart=false}:{autoStart?:boolean}){
  const [request,setRequest]=useState<Mode|null>(null);
  const [mountReady,setMountReady]=useState(false);
