@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Verify the exact deployed revision; allow a bounded CDN propagation window."""
+from verify_launch_metadata import verify_launch_metadata
 import json
 import os
 import time
@@ -31,7 +32,8 @@ for attempt in range(8):
         ):
             if expected not in read(path):
                 raise ValueError(f"Live route missing expected content: {path}")
-        print(f"Verified public deployment {sha}: all eight public routes, release marker and PDF.")
+        verify_launch_metadata(base, read)
+        print(f"Verified public deployment {sha}: all eight public routes, release marker, PDF and launch metadata.")
         break
     except Exception as exc:
         last_error=exc
