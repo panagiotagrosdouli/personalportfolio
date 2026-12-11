@@ -34,7 +34,22 @@ export function surveyLookAhead(route:readonly FlightVector[],index:number,posit
  if(!previous||!waypoint)return {...position};
  const leg=difference(waypoint,previous),len=length(leg);
  if(len<1e-6||!Number.isFinite(lookAhead)||lookAhead<=0)return {...waypoint};
- const along=clamp(dot(difference(position,previous),unit(leg)),0,len);
+ const projection=dot(difference(position,previous),unit(leg));
+ // Guidance may advance up to 1.6 m before a rounded waypoint. Preserve
+ // the preceding arc-length origin until the aircraft reaches the junction,
+ // rather than jumping the look-ahead forward on the newly selected leg.
+ // Never look backwards across a takeoff, reversal or vertical boundary.
+ if(index>=2&&projection<0){
+  const before=route[index-2],incoming=difference(previous,before),incomingLength=length(incoming);
+  if(incomingLength>1e-6&&Math.abs(incoming.y)<=1&&Math.abs(leg.y)<=1&&dot(unit(incoming),unit(leg))>=.35){
+   const incomingProjection=dot(difference(position,before),unit(incoming));
+   const toJunction=incomingLength-incomingProjection;
+   if(toJunction>0&&toJunction<=1.6&&length(difference(position,previous))<=1.6){
+    return surveyLookAhead(route,index-1,position,lookAhead);
+   }
+  }
+ }
+ const along=clamp(projection,0,len);
  let remaining=lookAhead-(len-along);
  if(remaining<=0)return sum(previous,scale(unit(leg),Math.min(len,along+lookAhead)));
  let end=waypoint;
