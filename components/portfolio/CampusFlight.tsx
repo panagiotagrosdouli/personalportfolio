@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { drawMissionMinimap, copySensorImage, humanoidMapCommand } from "@/lib/cooperativeMission";
-import {LandingSurvey,touchdownEligible,TOUCHDOWN_SPEED_LIMIT} from "@/lib/landingAssessment";
+import {landingPhase,LandingSurvey,touchdownEligible,TOUCHDOWN_SPEED_LIMIT} from "@/lib/landingAssessment";
 import {createLinearDepthMaterial,renderLinearDepth,renderLinearDepthAsync,drawDepthImage,detectVisitorMarker} from "@/lib/simulatedDepth";
 import {freezeSensorSceneMatrices} from "@/lib/sensorSceneSnapshot";
 import {awaitingCampusAssets,freezeStaticCampusTransforms} from "@/lib/campusStartup";
@@ -35,7 +35,7 @@ import {HUMANOID_ROUTE_RESULT,sampledRouteAccepted} from "@/lib/cooperativeSuper
 import type {HumanoidRoutePlan} from "@/lib/humanoidRoute";
 import {createAndroid,animateAndroid,applyHumanoidRoute} from "@/lib/androidModel";
 import {DYNAMIC_APPROACH_DURATION,portraitClockStep} from "@/lib/humanoidBalance";
-import {createCinematicRenderer,type CinematicRenderer} from "@/lib/cinematicRender";
+import type {CinematicRenderer} from "@/lib/cinematicRender";
 import {MissionControl} from "./MissionControl";
 import {clearView,findSlamEye} from "@/lib/slamCamera";
 import {rotorExposure} from "@/lib/rotorExposure";
@@ -1326,8 +1326,10 @@ export function CampusFlight({
     });
 
     };
-    const stagedMobileTimer=window.setTimeout(requestMobile,introMode.current?3500:0);
-    const stagedHumanoidTimer=window.setTimeout(requestHumanoid,introMode.current?7500:2500);
+    // Aerial mode preloads at actual survey milestones below. Wall time alone
+    // must not start decoding other robots while takeoff is still pending.
+    const stagedMobileTimer=introMode.current?undefined:window.setTimeout(requestMobile,0);
+    const stagedHumanoidTimer=introMode.current?undefined:window.setTimeout(requestHumanoid,2500);
     const poseListener = (event: Event) => {
       const detail = (event as CustomEvent<Pose>).detail;
       if (detail && Number.isFinite(detail.x) && Number.isFinite(detail.y) && Number.isFinite(detail.a)) {
@@ -1554,6 +1556,8 @@ export function CampusFlight({
     beams.frustumCulled = false;
     scene.add(beams);
 
+    let effectsModule:typeof import("@/lib/cinematicRender")|undefined;
+    let effectsLoading=false;
     let cinematicRenderer:CinematicRenderer|undefined,cinematicFailed=false;
     let storyViewportKey="",lastViewportSync=-Infinity;
     let lastRasterWidth=0,lastRasterHeight=0,lastRasterRatio=0,rasterResizes=0;
@@ -1871,7 +1875,7 @@ export function CampusFlight({
         progress=surveyProgress;
         // Watch only active autonomous simulated time, never hidden-tab or manual time.
         if(progress>lastMeaningfulProgress+.002||pilotRef.current||!start){lastMeaningfulProgress=progress;lastProgressAt=flightElapsed;}
-        if(start&&!pilotRef.current&&!landed&&progress<.999&&flightElapsed-lastProgressAt>20000){
+        if(start&&!pilotRef.current&&!landed&&flightElapsed-lastProgressAt>20000){
           pilotRef.current=true;setPilot(true);setRecoveryNotice("The automatic survey has stopped making progress. Resume it, fly manually, or continue to local mapping.");
           lastProgressAt=flightElapsed;
         }
@@ -1979,14 +1983,26 @@ export function CampusFlight({
                 }
                 const oldIndex=guidance.index;
               const estimatedCruise=!!explorationTarget&&!!aerialEstimate&&!landingCommitted;
-              const control=holdControl??surveyGuidance(guidance,surveyRoute,estimatedCruise?aerialEstimate!.position:flightBody.position,estimatedCruise?aerialEstimate!.velocity:flightBody.velocity,estimatedCruise?aerialEstimate!.attitude.yaw:flightBody.yaw,surveyCruise,surveyStep,estimatedCruise);
+              const gearPhase=mappedReady&&guidance.index===surveyRoute.length-1&&!holdControl?
+                landingPhase(flightBody,surveyRoute[surveyRoute.length-1]):"approach";
+              if(gearPhase==="rejected"){
+                pilotRef.current=true;setPilot(true);
+                setRecoveryNotice("Touchdown exceeded the speed limit. Mission unverified. Exit and restart the survey.");
+                break;
+              }
+              const control=holdControl??surveyGuidance(guidance,surveyRoute,estimatedCruise?aerialEstimate!.position:flightBody.position,estimatedCruise?aerialEstimate!.velocity:flightBody.velocity,estimatedCruise?aerialEstimate!.attitude.yaw:flightBody.yaw,surveyCruise,surveyStep,estimatedCruise,!mappedReady||gearPhase==="settled");
               surveyIndex=guidance.index;
               if(cooperativeRef.current&&!landingCommitted&&surveyIndex===surveyRoute.length-1&&oldIndex!==surveyIndex){if(explorationTarget&&explorationDecision?.kind==="inspect"&&campusEvidence.exploration){campusEvidence.exploration.completedGoals++;element.dataset.aerialExplorationCompletedGoals=String(campusEvidence.exploration.completedGoals);}resetSurveyLeg(guidance,surveyIndex);explorationLastPlan=-Infinity;continue;}
               if(surveyIndex>=surveyRoute.length)break;
               const before={position:{...flightBody.position},velocity:{...flightBody.velocity},simulationTime:flightBody.simulationTime,groundContactSteps:flightBody.groundContactSteps,accelerationCommand:{...flightBody.accelerationCommand}};
-              stepQuadrotorDynamics(flightBody,{forward:0,right:0,climb:0,yaw:0,...control,environment:{wind:campusWind(flightBody.position,flightBody.simulationTime),groundHeight:.18}},surveyStep);
+              stepQuadrotorDynamics(flightBody,{forward:0,right:0,climb:0,yaw:0,...control,unloadGear:gearPhase==="unloading"||gearPhase==="settled",environment:{wind:campusWind(flightBody.position,flightBody.simulationTime),groundHeight:.18,distributedGear:true}},surveyStep);
               flightElapsed+=(flightBody.simulationTime-before.simulationTime)*1000;
-              if(flightBody.position.y<.18){flightBody.position.y=.18;flightBody.velocity.y=Math.max(0,flightBody.velocity.y);}
+              if(gearPhase==="unloading"||gearPhase==="settled"){
+                element.dataset.peakContactSpeed=String(flightBody.contactTelemetry.peakImpactSpeedMps);
+                element.dataset.supportSeconds=String(flightBody.contactTelemetry.supportSeconds);
+                element.dataset.landingGear=gearPhase;
+                element.dataset.supportFeet=String(flightBody.contactTelemetry.supportFeet);
+              }
               pilotCandidate.set(flightBody.position.x,flightBody.position.y,flightBody.position.z);
               if(droneLocalBounds){
                 pilotBounds.copy(droneLocalBounds).translate(drone.position);
@@ -2010,7 +2026,7 @@ export function CampusFlight({
           const descending=mappedReady&&surveyIndex===surveyRoute.length-1;
           if(mappedReady&&surveyIndex>=surveyRoute.length&&!landed){
              const selected=cooperativeRef.current?selectedLanding:surveyRoute[surveyRoute.length-1];
-             landingContactVerified=!!selected&&(!cooperativeRef.current||campusEvidence.landing?.status==="candidate")&&touchdownEligible(flightBody.position,flightBody.velocity,totalTilt(flightBody.roll,flightBody.pitch),flightBody.groundNormalForce,selected,flightBody.contactTelemetry.peakImpactSpeedMps);
+             landingContactVerified=flightBody.contactTelemetry.supportFeet===4&&!!selected&&(!cooperativeRef.current||campusEvidence.landing?.status==="candidate")&&touchdownEligible(flightBody.position,flightBody.velocity,totalTilt(flightBody.roll,flightBody.pitch),flightBody.groundNormalForce,selected,flightBody.contactTelemetry.peakImpactSpeedMps);
              if((flightBody.contactTelemetry.peakImpactSpeedMps??0)>TOUCHDOWN_SPEED_LIMIT){
                pilotRef.current=true;
                setPilot(true);
@@ -2021,7 +2037,7 @@ export function CampusFlight({
            }
            if(mappedReady&&surveyIndex>=surveyRoute.length&&!landed){
             stopDynamics();surveyVelocity.set(0,0,0);
-            landed=true;touchdownHold=0;
+            landed=true;touchdownHold=0;element.dataset.landingGear="settled";
              if(cooperativeRef.current&&landingCommitted&&campusEvidence.landing?.status==="candidate"){
                campusEvidence.landingExecuted=false; // only the settled, contact-verified handoff can set true
              }
@@ -2041,14 +2057,14 @@ export function CampusFlight({
           const forward=Number(keys.has("w")||keys.has("arrowup"))-Number(keys.has("s")||keys.has("arrowdown"));
           const side=Number(keys.has("d"))-Number(keys.has("a"));
           const vertical=Number(keys.has("e"))-Number(keys.has("q"));
-          stepQuadrotorDynamics(flightBody,{forward,right:side,climb:vertical,yaw:Number(keys.has("arrowleft"))-Number(keys.has("arrowright")),brake:keys.has(" "),environment:{wind:campusWind(flightBody.position,flightBody.simulationTime),groundHeight:.18}},dt);
+          stepQuadrotorDynamics(flightBody,{forward,right:side,climb:vertical,yaw:Number(keys.has("arrowleft"))-Number(keys.has("arrowright")),brake:keys.has(" "),environment:{wind:campusWind(flightBody.position,flightBody.simulationTime),groundHeight:.18,distributedGear:true}},dt);
           if(droneLocalBounds)pilotBounds.copy(droneLocalBounds).translate(drone.position);
           else pilotBounds.setFromCenterAndSize(drone.position,new THREE.Vector3(2,1,2));
           flightBody.position.x=THREE.MathUtils.clamp(flightBody.position.x,-flightLimit,flightLimit);
-          flightBody.position.y=THREE.MathUtils.clamp(flightBody.position.y,.18,28);
+          flightBody.position.y=Math.min(flightBody.position.y,28);
           flightBody.position.z=THREE.MathUtils.clamp(flightBody.position.z,-flightLimit,flightLimit);
           if(Math.abs(flightBody.position.x)===flightLimit)flightBody.velocity.x=0;
-          if(flightBody.position.y===.18||flightBody.position.y===28)flightBody.velocity.y=0;
+          if(flightBody.position.y===28)flightBody.velocity.y=0;
           if(Math.abs(flightBody.position.z)===flightLimit)flightBody.velocity.z=0;
           pilotCandidate.set(flightBody.position.x,flightBody.position.y,flightBody.position.z);
           if(droneLocalBounds){
@@ -2107,7 +2123,7 @@ export function CampusFlight({
           element.dataset.touchdownHoldSeconds=touchdownHold.toFixed(3);
           element.dataset.landingHandoffReady=String(settledLanding);
         }
-        const missionPhase=landed?(settledLanding?"Survey complete · Ground mission ready":"Touchdown · Motors slowing"):element.dataset.missionPhase==="survey-ended-airborne"?"Illustrative survey ended · No touchdown":element.dataset.missionPhase==="landing"?"Returning to land":progress<.08?"Takeoff · Aerial sensing":"Aerial survey · Collecting observations";
+        const missionPhase=landed?(settledLanding?"Survey complete · Ground mission ready":"Touchdown · Motors slowing"):element.dataset.missionPhase==="survey-ended-airborne"?"Illustrative survey ended · No touchdown":element.dataset.missionPhase==="landing"?(flightBody.contactTelemetry.supportSeconds?"Landing · Verifying four-foot support":"Returning to land"):progress<.08?"Takeoff · Aerial sensing":"Aerial survey · Collecting observations";
         if(liveMissionPhase.current&&liveMissionPhase.current.textContent!==missionPhase)liveMissionPhase.current.textContent=missionPhase;
         if (progress >= 0.48 && modelReady) element.dataset.perceptionPosition = drone.position.toArray().map(value => value.toFixed(2)).join(",");
 
@@ -2981,8 +2997,14 @@ export function CampusFlight({
       const mainRenderStart=performance.now();
       const mappingOverlay=pointCloud.visible||surfaceMesh.visible||beams.visible||slamRays.visible;
       const effectsAllowed=!acceleratedPreview&&cinematicRef.current&&motionAllowed&&!reducedResolution&&element.clientWidth>=700&&!cinematicFailed&&!mappingOverlay;
-      if(effectsAllowed&&!cinematicRenderer){
-        try{cinematicRenderer=createCinematicRenderer(renderer,scene,camera,element.clientWidth,element.clientHeight);}
+      if(effectsAllowed&&!effectsModule&&!effectsLoading){
+        effectsLoading=true;
+        void import("@/lib/cinematicRender").then(module=>{
+          if(!disposed&&!graphicsLost)effectsModule=module;
+        }).catch(()=>{cinematicFailed=true;});
+      }
+      if(effectsAllowed&&effectsModule&&!cinematicRenderer){
+        try{cinematicRenderer=effectsModule.createCinematicRenderer(renderer,scene,camera,element.clientWidth,element.clientHeight);}
         catch{cinematicFailed=true;}
       }
       if(cinematicRenderer&&(!effectsAllowed||cinematicFailed)){cinematicRenderer.dispose();cinematicRenderer=undefined;}

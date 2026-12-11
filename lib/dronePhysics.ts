@@ -1,3 +1,4 @@
+import {advanceLandingGear} from "./landingGear";
 import type { Vector3 } from "three";
 import {AIRFRAME_MASS,AIRFRAME_INERTIA,MAX_TOTAL_THRUST,MAX_REACTION_TORQUE,attitudeTorque,integrateAttitude,dragCoefficient,groundContact} from "./rigidBodyMechanics";
 
@@ -33,9 +34,9 @@ export function stepRotorMotor(
 }
 
 export type FlightVector={x:number;y:number;z:number};
-export type FlightEnvironment={wind?:FlightVector;groundHeight?:number};
-export type GroundContactTelemetry={clearedGround:boolean;peakImpactSpeedMps:number|null;firstTouchdownSpeedMps:number|null;firstTouchdownNormalImpulseNs:number|null;peakNormalForceN:number|null;peakPostLiftoffNormalForceN:number|null};
-export type FlightControls = { environment?:FlightEnvironment; forward:number; right:number; climb:number; yaw:number; brake?:boolean; velocityTarget?:FlightVector; yawTarget?:number; accelerationFeedforward?:FlightVector };
+export type FlightEnvironment={wind?:FlightVector;groundHeight?:number;distributedGear?:boolean};
+export type GroundContactTelemetry={clearedGround:boolean;supportFeet?:number;supportSeconds?:number;maxCompressionM?:number;peakImpactSpeedMps:number|null;firstTouchdownSpeedMps:number|null;firstTouchdownNormalImpulseNs:number|null;peakNormalForceN:number|null;peakPostLiftoffNormalForceN:number|null};
+export type FlightControls = { unloadGear?:boolean; environment?:FlightEnvironment; forward:number; right:number; climb:number; yaw:number; brake?:boolean; velocityTarget?:FlightVector; yawTarget?:number; accelerationFeedforward?:FlightVector };
 export type QuadrotorDynamicsState = {
   position:{x:number;y:number;z:number};
   velocity:{x:number;y:number;z:number};
@@ -149,6 +150,7 @@ export function stepQuadrotorDynamics(state:QuadrotorDynamicsState,controls:Flig
     const verticalSupport=Math.max(.55,Math.cos(state.roll)*Math.cos(state.pitch))*groundEffect;
     const hoverCommand=Math.sqrt(GRAVITY/(MAX_THRUST_ACCELERATION*verticalSupport));
     state.throttle=Math.max(0,Math.min(1,verticalAcceleration===undefined?hoverCommand+climb*.14:Math.sqrt(Math.max(0,GRAVITY+verticalAcceleration)/(MAX_THRUST_ACCELERATION*verticalSupport))));
+    if(controls.unloadGear)state.throttle=0;
     if(!state.motorsInitialized){
       for(const m of state.motors)m.angularVelocity=state.motor.angularVelocity;
       state.motorsInitialized=true;
@@ -158,14 +160,19 @@ export function stepQuadrotorDynamics(state:QuadrotorDynamicsState,controls:Flig
     const rates={roll:state.rollRate,pitch:state.pitchRate,yaw:state.yawRate};
     const torque=attitudeTorque(state,rates,{roll:rollAccel,pitch:pitchAccel,yaw:yawAccel});
     const demand=mixRotorThrust(collective,-torque.z/AIRFRAME_INERTIA.z,torque.x/AIRFRAME_INERTIA.x,torque.y/AIRFRAME_INERTIA.y);
-    for(let i=0;i<4;i++)stepRotorMotor(state.motors[i],Math.sqrt(demand[i]),h,ROTOR_MAX_ANGULAR_SPEED,.035);
+    for(let i=0;i<4;i++)stepRotorMotor(state.motors[i],controls.unloadGear?0:Math.sqrt(demand[i]),h,ROTOR_MAX_ANGULAR_SPEED,.035);
     state.electricalPowerW=modeledRotorPower(state.motors);
     state.energyUsedWh+=state.electricalPowerW*h/3600;
     const loads=rotorLoads(state.motors);
     const applied={x:loads.pitch*AIRFRAME_INERTIA.x,y:loads.yaw*AIRFRAME_INERTIA.y,z:-loads.roll*AIRFRAME_INERTIA.z};
-    const updated=integrateAttitude(state,rates,applied,h);
-    state.roll=updated.attitude.roll;state.pitch=updated.attitude.pitch;state.yaw=updated.attitude.yaw;
-    state.rollRate=updated.rates.roll;state.pitchRate=updated.rates.pitch;state.yawRate=updated.rates.yaw;
+    const useGear=environment?.distributedGear&&environment.groundHeight!==undefined&&
+      state.position.y-environment.groundHeight<.25+Math.abs(state.velocity.y)*h;
+    if(!useGear){
+      state.contactTelemetry.supportSeconds=0;state.contactTelemetry.supportFeet=0;
+      const updated=integrateAttitude(state,rates,applied,h);
+      state.roll=updated.attitude.roll;state.pitch=updated.attitude.pitch;state.yaw=updated.attitude.yaw;
+      state.rollRate=updated.rates.roll;state.pitchRate=updated.rates.pitch;state.yawRate=updated.rates.yaw;
+    }
     const thrust=loads.thrust*groundEffect;
     state.thrustForce=thrust*AIRFRAME_MASS;state.bodyTorque=applied;state.groundNormalForce=0;
     const sinRoll=Math.sin(state.roll),cosRoll=Math.cos(state.roll);
@@ -176,12 +183,33 @@ export function stepQuadrotorDynamics(state:QuadrotorDynamicsState,controls:Flig
     const ax=(cosYaw*localUpX+sinYaw*localUpZ)*thrust-(state.velocity.x-wind.x)*drag;
     const ay=localUpY*thrust-GRAVITY-(state.velocity.y-wind.y)*drag;
     const az=(-sinYaw*localUpX+cosYaw*localUpZ)*thrust-(state.velocity.z-wind.z)*drag;
-    state.velocity.x+=ax*h;state.velocity.y+=ay*h;state.velocity.z+=az*h;
-    state.position.x+=state.velocity.x*h;state.position.y+=state.velocity.y*h;state.position.z+=state.velocity.z*h;
+    if(useGear){
+      const gear=advanceLandingGear(state,environment.groundHeight!,{x:ax,y:ay,z:az},applied,h);
+      const t=state.contactTelemetry;
+      t.supportFeet=gear.support;
+      t.supportSeconds=controls.unloadGear?(gear.supportDuration>=h?(t.supportSeconds??0)+h:gear.supportDuration):0;
+      t.maxCompressionM=Math.max(t.maxCompressionM??0,gear.compression);
+      if(gear.impulse>0){
+        state.groundContactSteps++;
+        state.groundNormalForce=gear.impulse/h;
+        t.peakNormalForceN=Math.max(t.peakNormalForceN??0,gear.peakForce);
+        if(t.clearedGround){
+          t.peakImpactSpeedMps=Math.max(t.peakImpactSpeedMps??0,gear.peakSpeed);
+          t.peakPostLiftoffNormalForceN=Math.max(t.peakPostLiftoffNormalForceN??0,gear.peakForce);
+          if(t.firstTouchdownSpeedMps===null){
+            t.firstTouchdownSpeedMps=gear.firstNormal;
+            t.firstTouchdownNormalImpulseNs=gear.impulse;
+          }
+        }
+      }
+    }else{
+      state.velocity.x+=ax*h;state.velocity.y+=ay*h;state.velocity.z+=az*h;
+      state.position.x+=state.velocity.x*h;state.position.y+=state.velocity.y*h;state.position.z+=state.velocity.z*h;
+    }
     // A real clearance excursion distinguishes landing impact from initial
     // supported motor spool-up. Values are measured before impulse projection.
     if(environment?.groundHeight!==undefined&&state.position.y-environment.groundHeight>.05)state.contactTelemetry.clearedGround=true;
-    if(environment?.groundHeight!==undefined&&state.position.y<environment.groundHeight){
+    if(!useGear&&environment?.groundHeight!==undefined&&state.position.y<environment.groundHeight){
       state.position.y=environment.groundHeight;
       // Save incoming speed before the impulse removes normal and tangential motion.
       const incomingSpeed=Math.hypot(state.velocity.x,state.velocity.y,state.velocity.z);

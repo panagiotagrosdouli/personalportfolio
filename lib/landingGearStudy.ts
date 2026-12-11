@@ -2,8 +2,7 @@ import { AIRFRAME_INERTIA, AIRFRAME_MASS } from "./rigidBodyMechanics";
 
 // Isolated small-angle drop rig. World Y is up. Angles here are right-handed
 // rotations about X and Z, not the flight controller's Euler coordinates.
-const feet = [[-.25,-.2],[-.25,.2],[.25,-.2],[.25,.2]] as const;
-const height = .18, stiffness = 1800, damping = 38, friction = .65;
+import {feet,height,stiffness,damping,friction} from "./landingGear";
 const mass = AIRFRAME_MASS, weight = mass * 9.81;
 export const staticCompressionM = weight / (feet.length * stiffness);
 
