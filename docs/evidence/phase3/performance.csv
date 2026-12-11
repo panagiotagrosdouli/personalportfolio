@@ -1,0 +1,13 @@
+build,surface,preset,performance,accessibility,bestPractices,seo,lcpMs,tbtMs,bytes,scriptBytes,meshBytes
+baseline,portfolio,desktop,1,1,1,1,554,10,249647,172008,0
+baseline,portfolio,mobile,0.97,1,1,1,2599,36,263278,172008,0
+baseline,entry,desktop,0.6,1,1,1,540,3762,8475602,450809,7938190
+baseline,entry,mobile,0.56,1,1,1,2593,73476,8489233,450809,7938190
+discarded-fence,portfolio,desktop,1,1,1,1,543,0,249686,172037,0
+discarded-fence,portfolio,mobile,0.98,1,1,1,2447,34,258135,172037,0
+discarded-fence,entry,desktop,0.6,1,1,1,537,12690,8469884,445081,7938190
+discarded-fence,entry,mobile,0.57,1,1,1,2474,74780,8478333,445081,7938190
+candidate,portfolio,desktop,1,1,1,1,490,0,249689,172039,0
+candidate,portfolio,mobile,0.98,1,1,1,2470,45,258138,172039,0
+candidate,entry,desktop,0.6,1,1,1,545,3436,531719,444996,0
+candidate,entry,mobile,0.57,1,1,1,2496,75355,2811757,444996,2271589
