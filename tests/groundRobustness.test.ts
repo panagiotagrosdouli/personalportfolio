@@ -1,6 +1,6 @@
 import {describe,it,expect} from "vitest";
 import {createMotionMonitor,observeGroundMotion,boundedGroundCommand,simulateGroundSpeed} from "../lib/groundRobustness";
-import {groundWorld,ray,canMove,createCourtyardSimulation,advanceCourtyardSimulation} from "../lib/portfolioSlam";
+import {courtyardRouteComplete,groundWorld,ray,canMove,createCourtyardSimulation,advanceCourtyardSimulation} from "../lib/portfolioSlam";
 describe("experimental ground robustness",()=>{
  it("uses only observations and reacts to a persistent encoder/speed disagreement",()=>{
   const m=createMotionMonitor(42);for(let i=0;i<60;i++)observeGroundMotion(m,2,30,0,0,1/60);
@@ -27,3 +27,10 @@ describe("experimental ground robustness",()=>{
   expect(Number.isFinite(sim.estimate.x)).toBe(true);
  });
 });
+
+it.each([.95,.35,.15])("completes the courtyard under friction %s without blocked steps",friction=>{
+ const sim=createCourtyardSimulation(7101,1.2,true,undefined,friction,{robust:true});
+ while(sim.steps<1500&&!courtyardRouteComplete(sim))advanceCourtyardSimulation(sim);
+ expect(courtyardRouteComplete(sim)).toBe(true);
+ expect(sim.blockedSteps).toBe(0);
+},15000);
