@@ -6,6 +6,7 @@ import {LandingSurvey,touchdownEligible} from "@/lib/landingAssessment";
 import {createLinearDepthMaterial,renderLinearDepth,renderLinearDepthAsync,drawDepthImage,detectVisitorMarker} from "@/lib/simulatedDepth";
 import {freezeSensorSceneMatrices} from "@/lib/sensorSceneSnapshot";
 import {StaticBoxGeometryPool} from "@/lib/staticBoxGeometryPool";
+import {spatialInstanceBatches} from "@/lib/spatialInstanceBatches";
 import {drawAerialRangeRaster} from "@/lib/aerialRangeDisplay";
 import {mountHumanoidCamera,virtualCameraAttention,HUMANOID_SENSOR_EVENT,type HumanoidSensorFrame} from "@/lib/humanoidPerception";
 import {MarkerMotionTracker} from "@/lib/markerMotionTracking";
@@ -603,6 +604,7 @@ export function CampusFlight({
     // Mapped horizontal geometry, with an explicitly assumed vertical extent.
     // The local placement relative to the synthetic courtyard is not surveyed.
     let mappedReady=false;
+    const retiredFallbackRoots:THREE.Object3D[]=[];
     const distantCampusGroups: THREE.Object3D[]=[];
     let flightLimit=42;
     const footprintAbort=new AbortController();
@@ -880,12 +882,14 @@ export function CampusFlight({
             }
           }
         }
-        // Batch all architectural panels by material for inexpensive draw calls.
-        const transform=new THREE.Object3D();
+        // Material-only batches span the whole campus, defeating frustum
+        // rejection for low-altitude cameras. Preserve exact instances in
+        // conservative spatial batches; Three computes full instance bounds.
+        const transform=new THREE.Object3D();let facadeBatchCount=0;
         for(const mat of [glazing,recessMat,frameMat,slabMat,plinthMat]){
-          const batch=panels.filter(p=>p.mat===mat);
-          if(!batch.length)continue;
-          const instanced=new THREE.InstancedMesh(new THREE.BoxGeometry(1,1,1),mat,batch.length);
+          const batches=spatialInstanceBatches(panels.filter(p=>p.mat===mat),32);
+          for(const batch of batches){
+          const instanced=new THREE.InstancedMesh(staticBoxes.get(1,1,1),mat,batch.length);facadeBatchCount++;
           batch.forEach((p,i)=>{
             transform.position.set(p.x,p.y,p.z);transform.rotation.set(0,p.angle,0);
             transform.scale.set(p.width,p.height,p.depth);transform.updateMatrix();instanced.setMatrixAt(i,transform.matrix);
@@ -895,7 +899,9 @@ export function CampusFlight({
           // The opaque mapped wall prisms represent the facade in the synthetic sensor.
           // Decorative mullions and window instances are excluded from expensive per-beam intersections.
           instanced.updateWorldMatrix(true,false);
+          }
         }
+        element.dataset.facadeInstances=String(panels.length);element.dataset.facadeSpatialBatches=String(facadeBatchCount);
         // One east-facing representative entrance: inspired by the documented
         // white canopy and terracotta cylindrical columns, not a surveyed gate.
         const eastEdges=vertices.map((a,i)=>{
@@ -1097,6 +1103,11 @@ export function CampusFlight({
         for(let i=obstacles.length-1;i>=0;i--)if(obstacles[i].name==="takeoff-pad-roof")obstacles.splice(i,1);
         element.dataset.groundDetails="mapped-only";
         campusEvidence.footprint={way:468190902,version:typeof data.properties?.osm_version==="number"?data.properties.osm_version:undefined,points:points.map(p=>[p.x,-p.y] as const)};
+        // No fallback geometry participates in the successful mapped scene.
+        // Retain detached roots solely for shared-resource teardown; they
+        // need not be visited by the renderer or matrix update every frame.
+        for(const root of [...illustrativeObjects,...illustrativeLandscape,fallbackGroundDetails]){root.removeFromParent();retiredFallbackRoots.push(root);}
+        element.dataset.retiredFallbackRoots=String(retiredFallbackRoots.length);
         mappedReady=true;element.dataset.campusGeometry="osm-footprint-assumed-height";refreshStatic();
       }).catch(error=>{if(!disposed){element.dataset.campusGeometry="illustrative-fallback";element.dataset.campusGeometryError=String(error);}});
 
@@ -1731,7 +1742,8 @@ export function CampusFlight({
       if(!introMode.current||landed||referenceDialog.current?.open||!motionAllowed){captureGeneration.invalidate();}
       if (!ambientStart) ambientStart = now;
       const landedBeforeFrame=landed;
-      const frameCpuStart=performance.now();let aerialSensorCpuMs=0,headSensorCpuMs=0,lidarCpuMs=0,lidarCandidates=0,lidarPotential=0;
+      const frameCpuStart=performance.now();let aerialSensorCpuMs=0,headSensorCpuMs=0,lidarCpuMs=0,lidarCandidates=0,lidarPotential=0,aerialRenderCalls=0,aerialRenderTriangles=0;
+      const countSensorDraw=()=>{aerialRenderCalls+=renderer.info.render.calls;aerialRenderTriangles+=renderer.info.render.triangles;};
        const frameMs = lastRenderFrame ? Math.max(0, now - lastRenderFrame) : 16.7;
       lastRenderFrame = now;
       // Cap catch-up to keep a single render frame from jumping across the campus.
@@ -2247,7 +2259,7 @@ export function CampusFlight({
             // Display-only near-ground capture; preserve all metric localization gates.
             if(previousFlow||visionPending||flowTracks)clearVision();
             const capturedAt=lastFlowTime;
-            renderer.render(scene,flowCamera);
+            renderer.render(scene,flowCamera);countSensorDraw();
             if(acceleratedPreview){
               queuePreviewRead(renderer.readRenderTargetPixelsAsync(flowTarget,0,0,flowWidth,flowHeight,flowPixels),()=>publishDownwardRgb(flowPixels,capturedAt,false),()=>{if(sensorState.current)sensorState.current.textContent="Camera readback unavailable";},.25);
             }else{
@@ -2279,7 +2291,7 @@ export function CampusFlight({
                 if(Math.hypot(pose.x-registration.x,pose.z-registration.z)<12)landingSurvey.observeDownDepth(depthPixels,flowWidth,flowHeight,flowCamera.fov,pose,capturedAt);
               }
 
-              },()=>{depthFailed=true;});
+              },()=>{depthFailed=true;});countSensorDraw();
             }else{
               if(forwardDue){
                 lastForwardFrame=capturedAt;
@@ -2288,12 +2300,13 @@ export function CampusFlight({
                 forwardCamera.quaternion.copy(drone.quaternion);forwardCamera.updateMatrixWorld(true);
               }
               const canvas=forwardDue?forwardSensor:sensorCamera,status=forwardDue?forwardState:sensorState;
-              renderer.render(scene,forwardDue?forwardCamera:flowCamera);
+              renderer.render(scene,forwardDue?forwardCamera:flowCamera);countSensorDraw();
               const rgbRead=renderer.readRenderTargetPixelsAsync(flowTarget,0,0,flowWidth,flowHeight,flowPixels);
               let paired:Float32Array|undefined,pairedFailed=false;
               // Same simulation tick, independent targets, one bounded asynchronous batch.
               // Depth read failure must not discard the RGB frame.
               const pairRead=!forwardDue&&!depthFailed&&!!visionWorker?renderLinearDepthAsync(renderer,scene,flowCamera,flowDepthTarget,depthMaterial,depthPacked,depthPixels,[sky]).then(depth=>{paired=depth.slice();}).catch(()=>{pairedFailed=true;}):Promise.resolve();
+              if(!forwardDue&&!depthFailed&&visionWorker)countSensorDraw();
               queuePreviewRead(Promise.allSettled([rgbRead,pairRead]).then(([rgb])=>{if(rgb.status==="rejected")throw rgb.reason;}),()=>{
                 if(pairedFailed)depthFailed=true;
                 if(forwardDue){const ctx=canvas.current?.getContext("2d");if(ctx)copySensorImage(ctx,flowPixels,flowWidth,flowHeight);}else publishDownwardRgb(flowPixels,capturedAt,true);
@@ -2331,7 +2344,7 @@ export function CampusFlight({
               });
             }
           }else{
-          renderer.render(scene,flowCamera);
+          renderer.render(scene,flowCamera);countSensorDraw();
           renderer.readRenderTargetPixels(flowTarget,0,0,flowWidth,flowHeight,flowPixels);
           publishDownwardRgb(flowPixels,lastFlowTime,true);
           const current:VisionFrame|undefined=visionWorker?{frame:grayscaleRGBA(flowPixels,flowWidth,flowHeight),time:lastFlowTime,height:aerialEstimate.position.y,pose:{...aerialEstimate.position},evaluationTruth:{...flightBody.position}}:undefined;
@@ -2340,7 +2353,7 @@ export function CampusFlight({
           if(!depthFailed&&(regularDepth||pairedDepth)){
             lastDepthFrame=lastFlowTime;
             try{
-              renderLinearDepth(renderer,scene,flowCamera,flowTarget,depthMaterial,depthPacked,depthPixels,[sky]);
+              renderLinearDepth(renderer,scene,flowCamera,flowTarget,depthMaterial,depthPacked,depthPixels,[sky]);countSensorDraw();
               // Retain occasional synchronized RGB-D pairs even in adaptive 1× quality.
               // The paired capture is bounded by the regular depth cadence.
               if(current){current.depth=depthPixels.slice();current.depthAnchor=regularDepth&&!pairedDepth;}
@@ -2382,7 +2395,7 @@ export function CampusFlight({
               forwardOffset.set(0,.35,-.18).applyQuaternion(drone.quaternion);
               forwardCamera.position.copy(drone.position).add(forwardOffset);
               forwardCamera.quaternion.copy(drone.quaternion);forwardCamera.updateMatrixWorld(true);
-              renderer.render(scene,forwardCamera);renderer.readRenderTargetPixels(flowTarget,0,0,flowWidth,flowHeight,flowPixels);
+              renderer.render(scene,forwardCamera);countSensorDraw();renderer.readRenderTargetPixels(flowTarget,0,0,flowWidth,flowHeight,flowPixels);
               const ctx=forwardSensor.current?.getContext("2d");if(ctx){copySensorImage(ctx,flowPixels,flowWidth,flowHeight);if(forwardState.current)forwardState.current.textContent=`Body-fixed RGB · t=${lastFlowTime.toFixed(1)} s`;}
             }catch{forwardFailed=true;if(forwardState.current)forwardState.current.textContent="Front camera unavailable";}
           }
@@ -2899,6 +2912,7 @@ export function CampusFlight({
       element.dataset.cameraQuaternion=camera.quaternion.toArray().map(v=>v.toFixed(6)).join(",");
       element.dataset.droneQuaternion=drone.quaternion.toArray().map(v=>v.toFixed(6)).join(",");
       element.dataset.frameMs = frameMs.toFixed(1);
+      element.dataset.aerialRenderCalls=String(aerialRenderCalls);element.dataset.aerialRenderTriangles=String(aerialRenderTriangles);
       element.dataset.aerialSensorCpuMs=aerialSensorCpuMs.toFixed(2);element.dataset.headSensorCpuMs=headSensorCpuMs.toFixed(2);element.dataset.lidarCpuMs=lidarCpuMs.toFixed(2);element.dataset.frameLidarCandidates=String(lidarCandidates);element.dataset.frameLidarPotential=String(lidarPotential);
       element.dataset.mainRenderCpuMs=(performance.now()-mainRenderStart).toFixed(2);element.dataset.finalRenderCalls=String(renderer.info.render.calls);element.dataset.finalRenderTriangles=String(renderer.info.render.triangles);element.dataset.frameCpuMs=(performance.now()-frameCpuStart).toFixed(2);
       element.dataset.humanoidGreetingComplete=String(portraitActive&&androidGreetingRendered);
@@ -2985,7 +2999,7 @@ export function CampusFlight({
       chapterObserver.disconnect();
       const materials = new Set<THREE.Material>();
       const geometries = new Set<THREE.BufferGeometry>();
-      scene.traverse((object) => {
+      for(const root of [scene,...retiredFallbackRoots])root.traverse((object) => {
         if (object instanceof THREE.Mesh || object instanceof THREE.Points || object instanceof THREE.LineSegments) {
           geometries.add(object.geometry);
           (Array.isArray(object.material) ? object.material : [object.material]).forEach((mat) => materials.add(mat));
