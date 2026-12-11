@@ -5,6 +5,7 @@ import { drawMissionMinimap, copySensorImage, humanoidMapCommand } from "@/lib/c
 import {LandingSurvey,touchdownEligible} from "@/lib/landingAssessment";
 import {createLinearDepthMaterial,renderLinearDepth,renderLinearDepthAsync,drawDepthImage,detectVisitorMarker} from "@/lib/simulatedDepth";
 import {freezeSensorSceneMatrices} from "@/lib/sensorSceneSnapshot";
+import {awaitingCampusAssets,freezeStaticCampusTransforms} from "@/lib/campusStartup";
 import {submitSensorRead,captureOpticalState} from "@/lib/asyncSensorReadback";
 import {StaticBoxGeometryPool} from "@/lib/staticBoxGeometryPool";
 import {spatialInstanceBatches} from "@/lib/spatialInstanceBatches";
@@ -193,6 +194,15 @@ export function CampusFlight({
     element.dataset.graphicsStatus="available";element.dataset.presentationBudget=acceleratedPreview?"accelerated-raster-and-sensor-budget":"full";
 
     const basePath = process.env.NEXT_PUBLIC_PORTFOLIO_BASE_PATH ?? "";
+    // Start real data requests before synchronous scene/texture construction.
+    const footprintAbort=new AbortController();
+    const terrainRequest=fetch(basePath+"/media/duth-ece-terrain.json",{signal:footprintAbort.signal})
+      .then(response=>{if(!response.ok)throw Error("DEM unavailable");return response.json();});
+    const footprintRequest=fetch(basePath+"/media/duth-ece-footprint.geojson",{signal:footprintAbort.signal})
+      .then(response=>{if(!response.ok)throw Error("footprint unavailable");return response.json();});
+    // Attach rejection handlers immediately; the normal processing below
+    // still receives and handles the original rejected promises.
+    void terrainRequest.catch(()=>{});void footprintRequest.catch(()=>{});
     const scene = new THREE.Scene();
     const economicalMaterials=new EconomicalCampusMaterials();
     // Atmospheric daylight backdrop; decorative, not a reconstruction of Xanthi terrain.
@@ -323,6 +333,7 @@ export function CampusFlight({
     for(let i=0;i<groundUV.count;i++)groundUV.setXY(i,groundUV.getX(i)*100,groundUV.getY(i)*100);
     groundUV.needsUpdate=true;
     continuousGround.receiveShadow=true;scene.add(continuousGround);
+    freezeStaticCampusTransforms(continuousGround);
     element.dataset.groundSurface="single-flat";
     // Ground UVs already encode world scale. Do not multiply by another 90.
     for(const tex of [grass.map,grass.bumpMap,grass.roughnessMap])if(tex){tex.repeat.set(5,5);tex.needsUpdate=true;}
@@ -612,7 +623,6 @@ export function CampusFlight({
     const retiredFallbackRoots:THREE.Object3D[]=[];
     const distantCampusGroups: THREE.Object3D[]=[];
     let flightLimit=42;
-    const footprintAbort=new AbortController();
     // Optional retained EU-DEM data, aligned to the same local east/north
     // projection as the OSM footprint. Keep the synthetic operating area flat:
     // survey-grade local heights and collision geometry are not available.
@@ -622,8 +632,7 @@ export function CampusFlight({
       scene.fog=null;
     };
     element.dataset.terrainGeometry="loading";
-    void fetch(basePath+"/media/duth-ece-terrain.json",{signal:footprintAbort.signal})
-      .then(response=>{if(!response.ok)throw Error("DEM unavailable");return response.json();})
+    void terrainRequest
       .then(data=>{
         if(disposed||start||data.dataset!=="eudem25m"||data.latitude!==41.13966||data.longitude!==24.91409||data.size!==31||data.step!==100||!Array.isArray(data.heights)||data.heights.length!==961||!data.heights.every(Number.isFinite)){if(!disposed)element.dataset.terrainGeometry="unavailable";return;}
         const size=31,step=100,datum=data.heights[480];
@@ -648,7 +657,7 @@ export function CampusFlight({
         const terrain=new THREE.Mesh(geometry,new THREE.MeshStandardMaterial({vertexColors:true,roughness:1,map:grass.map}));
         terrain.name="EU-DEM regional surface (local operational area flattened)";
         terrain.receiveShadow=true;
-        scene.add(terrain);
+        scene.add(terrain);freezeStaticCampusTransforms(terrain);
         // A single visible ground surface eliminates overlapping depth layers.
         // The central DEM vertices are already flattened by the height function.
         continuousGround.visible=false;
@@ -659,8 +668,7 @@ export function CampusFlight({
         refreshStatic();
       }).catch(()=>{if(!disposed)element.dataset.terrainGeometry="unavailable";});
     element.dataset.campusGeometry="loading";
-    void fetch(basePath+"/media/duth-ece-footprint.geojson",{signal:footprintAbort.signal})
-      .then(response=>{if(!response.ok)throw Error("footprint unavailable");return response.json();})
+    void footprintRequest
       .then(data=>{
         if(disposed||mappedReady)return;
         if(start){element.dataset.campusGeometryError="Footprint arrived after flight initialization";return;}
@@ -1113,6 +1121,10 @@ export function CampusFlight({
         // need not be visited by the renderer or matrix update every frame.
         for(const root of [...illustrativeObjects,...illustrativeLandscape,fallbackGroundDetails]){root.removeFromParent();retiredFallbackRoots.push(root);}
         element.dataset.retiredFallbackRoots=String(retiredFallbackRoots.length);
+        // These roots are fixed in the world for this mission. Visibility may
+        // change, but neither scene transforms nor geometry are animated.
+        let frozenNodes=0;for(const group of distantCampusGroups)frozenNodes+=freezeStaticCampusTransforms(group);
+        element.dataset.frozenCampusTransforms=String(frozenNodes);
         mappedReady=true;element.dataset.campusGeometry="osm-footprint-assumed-height";refreshStatic();
       }).catch(error=>{if(!disposed){element.dataset.campusGeometry="illustrative-fallback";element.dataset.campusGeometryError=String(error);}});
 
@@ -1541,13 +1553,20 @@ export function CampusFlight({
 
     let cinematicRenderer:CinematicRenderer|undefined,cinematicFailed=false;
     let storyViewportKey="",lastViewportSync=-Infinity;
+    let lastRasterWidth=0,lastRasterHeight=0,lastRasterRatio=0,rasterResizes=0;
     const resize = () => {
       const width = element.clientWidth;
       const height = element.clientHeight;
       if (!width || !height) return;
       const ratio=sharpCampusPixelRatio(width,height,window.devicePixelRatio,rasterCeiling,rasterBudget);
-      if(Math.abs(renderer.getPixelRatio()-ratio)>.001)renderer.setPixelRatio(ratio);
-      renderer.setSize(width, height, false);
+      const sameSize=width===lastRasterWidth&&height===lastRasterHeight;
+      if(sameSize&&Math.abs(lastRasterRatio-ratio)<=.001)return;
+      const ratioChanged=Math.abs(renderer.getPixelRatio()-ratio)>.001;
+      if(ratioChanged)renderer.setPixelRatio(ratio);
+      // setPixelRatio already updates the current drawing buffer dimensions.
+      if(!sameSize)renderer.setSize(width,height,false);
+      lastRasterWidth=width;lastRasterHeight=height;lastRasterRatio=ratio;
+      element.dataset.rasterResizes=String(++rasterResizes);
       element.dataset.rasterRatio=ratio.toFixed(3);
       cinematicRenderer?.resize(width,height);
       camera.aspect = width / height;
@@ -1766,11 +1785,24 @@ export function CampusFlight({
                 if(Math.hypot(pose.x-registration.x,pose.z-registration.z)<12)landingSurvey.observeDownDepth(depth,flowWidth,flowHeight,flowCamera.fov,pose,capturedAt);
               }
     };
+    let startupWaitFrames=0,firstRealFrame=false;
     const draw = (now: number) => {
       frame = 0;
       if(graphicsLost||disposed)return;
       if(!introMode.current||landed||referenceDialog.current?.open||!motionAllowed){captureGeneration.invalidate();}
       if (!ambientStart) ambientStart = now;
+      // The flight has always required the selected footprint and terrain
+      // before initialization. Do not compile/upload/draw a second temporary
+      // campus while those actual requests are pending. The existing caption
+      // and skip action remain accessible; no sensor or physics frame is
+      // recorded until rendering begins. No arbitrary startup grace added.
+      if(introMode.current&&!start&&awaitingCampusAssets(now-ambientStart,element.dataset.campusGeometry,element.dataset.terrainGeometry,element.dataset.environmentReady)){
+        element.dataset.startupState="awaiting-campus-assets";startupWaitFrames++;
+        if(liveMissionPhase.current&&liveMissionPhase.current.textContent!=="Preparing mapped campus assets")liveMissionPhase.current.textContent="Preparing mapped campus assets";
+        if(document.visibilityState==="visible")frame=requestAnimationFrame(draw);
+        return;
+      }
+      if(!firstRealFrame){firstRealFrame=true;element.dataset.startupState="rendering";element.dataset.startupWaitFrames=String(startupWaitFrames);element.dataset.startupAssetReadyMs=(now-ambientStart).toFixed(2);}
       const landedBeforeFrame=landed;
       const frameCpuStart=performance.now();let aerialSensorCpuMs=0,headSensorCpuMs=0,lidarCpuMs=0,lidarCandidates=0,lidarPotential=0,aerialRenderCalls=0,aerialRenderTriangles=0;
       const countSensorDraw=()=>{aerialRenderCalls+=renderer.info.render.calls;aerialRenderTriangles+=renderer.info.render.triangles;};
