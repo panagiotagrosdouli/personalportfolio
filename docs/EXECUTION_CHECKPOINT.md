@@ -1,3 +1,13 @@
+# Current exact continuation — PR #221
+
+Branch engineering/handoff-conservation. Latest physics code b8e0ce35a10b5f9c23750999994bb1ec29937ee5. Resolve latest checkpoint commit with git log -1 -- docs/EXECUTION_CHECKPOINT.md. Current ledger commit also adds opening identity and seed 984117 regression. Single authoritative completion matrix is at the top of COMPLETION_LEDGER.md.
+
+Previous exact-head full CI 48994120384 failed with actual hard landing rejection (.2518443 m/s) and recurring 37/180 UGV occlusion, while quality/security/3 fusion passed and the old handoff-count failure was absent. Reviewed actual visual artifact 16626765203 for a5a3d83, successful narrower matrix across all eight routes. Main remaining critical path: exact current CI/visual capture, full cooperative landing then handoff/UGV return/humanoid execution, repeated Lighthouse 100/100, cross-browser accessibility and owner design/production approval. New terminal reference, gradual modeled motor rundown, exact wall geometry, LiDAR hierarchy and mobile/identity changes implemented. Independent numerical disturbance cases 96/96 with max impact .2017357 and all existing physical gates retained; full browser not yet validated. No main merge or deployment.
+
+At last check a5a3d83 CI 48996505679 had completed quality/security/fusion, browser running. Long CI group does not cancel in-progress jobs; pending newer runs may coalesce. Let the exact current release run complete, preserve older failed evidence and inspect final actual captures. Do not equate isolated checks or screenshot capture success with full product acceptance. No Codex task running from this conversation; GitHub Actions only.
+
+---
+
 # Current product continuation checkpoint — PR #221
 
 Branch engineering/handoff-conservation; latest implementation bfd743cff4c0ae74adce4822032fc3eeec443647. This checkpoint also adds independent exact-head visual capture workflow and evidence script. No new development phase. All master engineering requirements remain active.

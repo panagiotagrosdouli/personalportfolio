@@ -1,9 +1,10 @@
 "use client";
+import {publicProfile} from "@/data/publicProfile";
 /** A meaningful opening frame while the real simulation loads.
  * This is a schematic mission illustration, never presented as sensor data. */
 export function MissionOpeningCover({onSkip}:{onSkip:()=>void}){
  return <div className="pg-opening-cover pg-mission-opening" role="dialog" aria-modal="true" aria-label="Preparing simulation" onKeyDown={event=>{if(event.key==="Escape"){event.preventDefault();onSkip();}}}>
-  <header className="pg-opening-header"><span>PG / PORTFOLIO</span><span>ROBOTICS · PERCEPTION · AUTONOMY</span></header>
+  <header className="pg-opening-header"><span className="pg-opening-identity">{publicProfile.name} <span>· {publicProfile.role}</span></span><span>ROBOTICS · PERCEPTION · AUTONOMY</span></header>
   <div className="pg-opening-content">
    <div className="pg-opening-copy"><p className="pg-opening-kicker">INTERACTIVE ENGINEERING SHOWCASE</p><h2>From perception<br/>to intelligent action.</h2><p>One environment. Three robotic perspectives. A simulated aerial survey gathers observations, local mapping builds understanding, and a humanoid decision turns evidence into action.</p><p className="pg-opening-state" role="status"><span aria-hidden="true"/>Preparing the live simulation</p></div>
    <div className="pg-opening-diagram">
