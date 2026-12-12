@@ -176,6 +176,26 @@ def main() -> int:
                     airframeGeometryBytes:JSON.parse(document.querySelector('.pg-campus-render')?.dataset.airframeGeometryBytes || 'null')
                 })""")})
                 page.wait_for_function("() => !!document.documentElement.dataset.previewBudgetOutcome",timeout=75000)
+                if page.evaluate("() => document.documentElement.dataset.previewBudgetOutcome === 'sensor-observed'"):
+                    before = page.evaluate("""() => {
+                        const host=document.querySelector('.pg-campus-render');
+                        window.__previewOriginalCanvas=host?.querySelector('canvas');
+                        return {time:Number(host?.dataset.flightPhysicsSeconds),position:host?.dataset.dronePosition,
+                                paused:!!document.querySelector('.pg-flight-pause[open]')};
+                    }""")
+                    page.wait_for_function("""before => {
+                        const host=document.querySelector('.pg-campus-render');
+                        return Number(host?.dataset.flightPhysicsSeconds)>before.time+.5 && host?.dataset.dronePosition!==before.position;
+                    }""",arg=before,timeout=20000)
+                    after = page.evaluate("""() => {
+                        const host=document.querySelector('.pg-campus-render');
+                        return {time:Number(host?.dataset.flightPhysicsSeconds),position:host?.dataset.dronePosition,
+                                paused:!!document.querySelector('.pg-flight-pause[open]')||host?.dataset.flightPaused==='true',
+                                sameCanvas:window.__previewOriginalCanvas===host?.querySelector('canvas')};
+                    }""")
+                    records.append({"automaticFlightContinuity":{"before":before,"after":after}})
+                    if before["paused"] or after["paused"] or not after["sameCanvas"]:
+                        failures.append({"capture":"automatic-flight-continuity","before":before,"after":after})
                 page.screenshot(path=str(TARGET/"automatic-entry-outcome.png"),animations="disabled")
                 records.append({"automaticEntryOutcome":page.evaluate("""() => ({outcome:document.documentElement.dataset.previewBudgetOutcome,position:document.querySelector('.pg-campus-render')?.dataset.dronePosition || null,phase:document.querySelector('.pg-campus-render')?.dataset.missionPhase || null})""")})
                 if page.evaluate("() => (document.documentElement.dataset.previewBudgetOutcome || '').startsWith('partial-')"):
