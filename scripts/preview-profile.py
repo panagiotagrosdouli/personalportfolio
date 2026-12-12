@@ -29,7 +29,7 @@ document.addEventListener('pg-rendered-frame', event => {
   for (const key of ['frameMs','frameCpuMs','mainRenderCpuMs','aerialSensorCpuMs',
     'lidarCpuMs','flightPhysicsSeconds','renderQuality','rasterRatio','finalRenderCalls',
     'finalRenderTriangles','missionPhase','supportFeet','supportSeconds','rotorAngularVelocity',
-    'landingHandoffReady','effectiveSurveyScale','programPreparationMs']) {
+    'flightProgress','surveyLengthM','surveyTargetSeconds','landingGear','peakContactSpeed','rotorSpeeds','landingHandoffReady','effectiveSurveyScale','programPreparationMs']) {
     frame[key] = event.target.dataset[key];
   }
   profile.frames.push(frame);
@@ -44,7 +44,11 @@ with sync_playwright() as pw:
     page.on("pageerror", lambda error: errors.append(str(error)))
     page.add_init_script(TRACE)
     page.goto(sys.argv[1])
-    for _ in range(140):
+    replay = "--replay" in sys.argv
+    if replay:
+        page.wait_for_load_state("networkidle")
+        page.evaluate("window.dispatchEvent(new Event('pg-replay-intro'))")
+    for _ in range(420 if replay else 140):
         page.wait_for_timeout(500)
         outcome = page.evaluate("""document.documentElement.dataset.previewBudgetOutcome ||
           (profile.frames.some(f => f.landingHandoffReady === 'true') && 'handoff-ready')""")

@@ -14,8 +14,8 @@ export function sharpCampusPixelRatio(width:number,height:number,deviceRatio:num
  return Math.max(Math.min(1.5,Math.max(1,dpr)),renderPixelRatio(width,height,dpr,ceiling,pixelBudget));
 }
 
-/** Automatic playback only. Optical targets have independent fixed dimensions.
- * Keep the full-detail path for manual and explicitly replayed sessions. */
+/** Accelerated playback only. Optical targets have independent fixed dimensions.
+ * Keep the full-detail path for manual and research sessions. */
 export function previewDisplayRatio(width:number,height:number,dpr:number,tier:"normal"|"low"|"essential"){
  if(tier==="normal")return sharpCampusPixelRatio(width,height,dpr,1.5,2_400_000);
  const constrained=tier==="essential";
