@@ -1,3 +1,13 @@
+# Phase V checkpoint — receiver conservation and cooperative landing evidence — 2026-12-12
+
+Continuation branch: engineering/handoff-conservation, forked from PR #220 head b0d3de94fef1d50d29d7655aa07c7daa7d651115. Latest code commit b200bf9009a68d72a9f433866a4623c90db30ef9; preceding ledger commit aac2eef8584cdb101514b838e62eb8bd979881e7. Resolve checkpoint commit with git log -1 -- docs/EXECUTION_CHECKPOINT.md. Intended integration is a non-force fast-forward of the existing development branch only; no main merge until all required gates pass.
+
+Parent CI 48972838139 failed Lighthouse and browser; quality, three fusion benchmarks and dependency audit passed. Browser UGV occlusion zero, handoff 1736 cells, cooperative landing timed out at 0.999 progress with no terminal result. New receiver accounting rejects malformed or inconsistent transfers, and browser audit independently reconciles raw, accepted, excluded and received cells. Eight isolated guard cases passed; full CI remains required. New landing diagnostics record physical gate inputs without altering the controller or thresholds.
+
+Next: validate exact integrated development head via CI. Inspect landing diagnostics for the actual blocking predicate before changing physics. Check all existing scientific, timing, browser and Lighthouse gates. Preserve master specification and previous evidence. No main merge/deploy performed. No independently executing Codex Cloud task started from this chat.
+
+---
+
 # Phase V continuation checkpoint — contact guidance and map accounting — 2026-12-12
 
 Branch `engineering/observed-preview-handoff`, draft [PR #220](https://github.com/panagiotagrosdouli/personalportfolio/pull/220). Latest code/test commit `b40fc61951a0c4ffe65066d14aa50df0bee6c26b`; latest preceding ledger commit `a89daa70310e04cf6e3ad1b2949c4bbf6eafb557`. Resolve this checkpoint's commit with git log -1 -- docs/EXECUTION_CHECKPOINT.md.
