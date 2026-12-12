@@ -76,3 +76,19 @@ it("keeps the existing radius floor and stale-observation fallback in the offlin
  expect(predictExperimentalRecentCv(s,2.75)).toEqual(predictGroundPedestrian(s,2.75));
  expect(predictExperimentalRecentCv(s,4)).toBeUndefined();
 });
+
+it("tests the complete modeled stop plus refresh only in the explicit offline windowed comparator",()=>{
+ const s=createGroundPedestrian(5),p={x:100,y:100,a:0},x=p.x*SCENE_SCALE,y=p.y*SCENE_SCALE;
+ s.history=Array.from({length:9},(_,i)=>({t:i*.25,x,y:y+1.9}));
+ const cmd={speed:24,turn:0};
+ expect(limitForPedestrian(s,2,p,0,cmd,.05,SCENE_SCALE)).toEqual({speed:0,turn:0});
+ let checks=0;
+ const guard=(candidate:{speed:number;turn:number})=>{checks++;return candidate.speed===24&&candidate.turn===0;};
+ expect(limitForPedestrian(s,2,p,0,cmd,.05,SCENE_SCALE,"uncertainty-cv",guard,"stopping-window")).toEqual(cmd);
+ expect(checks).toBeGreaterThan(0);
+ expect(s.experimentalRecoveryTicks).toBe(1);
+ checks=0;
+ expect(limitForPedestrian(s,2.5,p,0,cmd,.05,SCENE_SCALE,"uncertainty-cv",guard,"stopping-window")).toEqual({speed:0,turn:0});
+ expect(checks).toBe(0);
+ expect(limitForPedestrian(s,2,p,0,cmd,.05,SCENE_SCALE,"uncertainty-cv",()=>false,"stopping-window")).toEqual({speed:0,turn:0});
+});
