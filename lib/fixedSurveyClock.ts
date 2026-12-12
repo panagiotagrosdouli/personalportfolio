@@ -14,3 +14,19 @@ export class FixedSurveyClock {
  reset(){this.pending=0;}
  get remainder(){return this.pending;}
 }
+
+/** Wall time covers visible autonomous control only. Keep the requested
+ * simulated duration separate from time accepted by the bounded solver. */
+export class SurveyPacing {
+ wallSeconds=0;
+ requestedSeconds=0;
+ admittedSeconds=0;
+ record(wall:number,scale:number,admitted:number){
+  if(![wall,scale,admitted].every(Number.isFinite)||wall<=0||scale<0||admitted<0)return;
+  this.wallSeconds+=wall;
+  this.requestedSeconds+=wall*scale;
+  this.admittedSeconds+=admitted;
+ }
+ get slowdownSeconds(){return Math.max(0,this.requestedSeconds-this.admittedSeconds);}
+ effectiveScale(integratedSeconds:number){return this.wallSeconds>0?integratedSeconds/this.wallSeconds:0;}
+}

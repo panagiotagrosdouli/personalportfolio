@@ -19,7 +19,8 @@ import Image from "next/image";
 import MappedEceView from "./MappedEceView";
 import { campusFrameDistance, findClearCameraAltitude } from "@/lib/campusFraming";
 import * as THREE from "three";
-import {sharpCampusPixelRatio} from "@/lib/renderBudget";
+import {campusProgramQueue} from "@/lib/campusProgramQueue";
+import {sharpCampusPixelRatio,previewDisplayRatio} from "@/lib/renderBudget";
 import { ECE_ELEVATION, facadeOutwardNormal, matchConnectorAnchors } from "@/lib/campusArchitecture";
 import { createSurfaceMaps, applySurfaceMaps } from "@/lib/campusMaterials";
 import { EconomicalCampusMaterials } from "@/lib/economicalCampusMaterials";
@@ -58,7 +59,7 @@ import {createAerialSensors,createAerialEstimator,sampleAerialSensors,advanceAer
 
 import { createRangeNoise, campusWind, AERIAL_SENSOR_RANGE, createRotorMotorState, stepRotorMotor, createQuadrotorDynamicsState, stepQuadrotorDynamics, SURVEY_GENTLE_CRUISE, totalTilt, MODEL_BATTERY_WH } from "@/lib/dronePhysics";
 import {visibleFlightElapsed,landingHoldElapsed,landingHandoffReady} from "@/lib/experienceTiming";
-import {FixedSurveyClock,SURVEY_CONTROL_STEP} from "@/lib/fixedSurveyClock";
+import {FixedSurveyClock,SURVEY_CONTROL_STEP,SurveyPacing} from "@/lib/fixedSurveyClock";
 import {boundFlightCamera,FLIGHT_CAMERA_LINEAR_SPEED,FLIGHT_CAMERA_ANGULAR_SPEED} from "@/lib/flightCameraMotion";
 import { SLAM_BEAM_COUNT, walls, lawns, mapToScene, sceneToMap, routeIntersectsFootprint, accumulateRegisteredGroundReturn, NX, NY, createCampusEvidence, recordCampusReturn, type CampusEvidence, type Beam, type Pose } from "@/lib/portfolioSlam";
 
@@ -117,6 +118,7 @@ export function CampusFlight({
   const storyTitle = useRef<HTMLElement>(null);
   const storyText = useRef<HTMLParagraphElement>(null);
   const liveWaypoint=useRef<HTMLSpanElement>(null),liveLidar=useRef<HTMLSpanElement>(null),liveProgress=useRef<HTMLSpanElement>(null);
+  const livePace=useRef<HTMLSpanElement>(null);
   const liveMissionPhase=useRef<HTMLElement>(null);
   const referenceDialog=useRef<HTMLDialogElement>(null);
   const [pilot,setPilot]=useState(false);
@@ -179,6 +181,7 @@ export function CampusFlight({
       frame=requestAnimationFrame(tick);
       return ()=>cancelAnimationFrame(frame);
     }
+    let displayTier:"normal"|"low"|"essential"="normal";
     let rasterCeiling=acceleratedPreview?1.5:2;
     const rasterBudget=acceleratedPreview?2_400_000:4_000_000;
     renderer.setPixelRatio(sharpCampusPixelRatio(element.clientWidth,element.clientHeight,window.devicePixelRatio,rasterCeiling,rasterBudget));
@@ -1565,7 +1568,10 @@ export function CampusFlight({
       const width = element.clientWidth;
       const height = element.clientHeight;
       if (!width || !height) return;
-      const ratio=sharpCampusPixelRatio(width,height,window.devicePixelRatio,rasterCeiling,rasterBudget);
+      const ratio=acceleratedPreview&&!pilotRef.current?
+        previewDisplayRatio(width,height,window.devicePixelRatio,displayTier):
+        sharpCampusPixelRatio(width,height,window.devicePixelRatio,rasterCeiling,rasterBudget);
+      element.dataset.displaySampling=ratio<1?"adaptive-subnative":"native-or-higher";
       const sameSize=width===lastRasterWidth&&height===lastRasterHeight;
       if(sameSize&&Math.abs(lastRasterRatio-ratio)<=.001)return;
       const ratioChanged=Math.abs(renderer.getPixelRatio()-ratio)>.001;
@@ -1711,7 +1717,8 @@ export function CampusFlight({
     const captionPanel=element.parentElement?.querySelector<HTMLElement>(".pg-campus-caption");
     let previouslyManual = false;
     let lastFlightFrame = 0;
-    const surveyClock=new FixedSurveyClock();
+    const surveyClock=new FixedSurveyClock(),pacing=new SurveyPacing();
+    let displayWasManual=pilotRef.current;
     let lastRenderFrame = 0;
     let slowFrames = 0;
     let reducedResolution = false;
@@ -1794,7 +1801,31 @@ export function CampusFlight({
                 if(Math.hypot(pose.x-registration.x,pose.z-registration.z)<12)landingSurvey.observeDownDepth(depth,flowWidth,flowHeight,flowCamera.fov,pose,capturedAt);
               }
     };
-    let startupWaitFrames=0,firstRealFrame=false;
+    // Rendering and acquisition have distinct shader keys (tone mapping,
+    // target colour space and instancing). Compile without taking a sample.
+    const preparePrograms=campusProgramQueue(renderer,[
+      ()=>renderer.compile(scene,camera),
+      ()=>{
+        const previous=renderer.getRenderTarget();
+        try{
+          renderer.setRenderTarget(flowTarget);
+          renderer.compile(scene,flowCamera);
+          const proxy=new THREE.Group();
+          const geometry=new THREE.BufferGeometry();
+          proxy.add(new THREE.Mesh(geometry,depthMaterial),new THREE.InstancedMesh(geometry,depthMaterial,1));
+          renderer.compile(proxy,flowCamera,scene);
+          geometry.dispose();
+        }finally{renderer.setRenderTarget(previous);}
+      },
+      ()=>{
+        const shadows=renderer.shadowMap.enabled;
+        try{
+          renderer.shadowMap.enabled=false;
+          economicalMaterials.render(scene,()=>renderer.compile(scene,camera));
+        }finally{renderer.shadowMap.enabled=shadows;}
+      }
+    ]);
+    let startupWaitFrames=0,firstRealFrame=false,preparationStarted:number|undefined;
     const draw = (now: number) => {
       frame = 0;
       if(graphicsLost||disposed)return;
@@ -1811,6 +1842,29 @@ export function CampusFlight({
         if(document.visibilityState==="visible")frame=requestAnimationFrame(draw);
         return;
       }
+      if(!firstRealFrame&&introMode.current&&motionAllowed){
+        try{
+          preparationStarted??=performance.now();
+          if(!preparePrograms(now)){
+            element.dataset.startupState="preparing-camera-programs";
+            if(liveMissionPhase.current)liveMissionPhase.current.textContent="Preparing flight and camera rendering";
+            if(!document.hidden)frame=requestAnimationFrame(draw);
+            return;
+          }
+          const preparationMs=performance.now()-preparationStarted;
+          element.dataset.programPreparationMs=preparationMs.toFixed(1);
+          // Allocate before submitting display work. Reallocating a busy
+          // default framebuffer can synchronize the whole graphics queue.
+          if(acceleratedPreview&&preparationMs>600){
+            displayTier="essential";
+            reducedResolution=true;
+            essentialResolution=true;
+            renderer.shadowMap.enabled=false;
+            element.dataset.renderQuality="adaptive-essential";
+            resize();
+          }
+        }catch{element.dataset.programPreparation="native-fallback";}
+      }
       if(!firstRealFrame){firstRealFrame=true;element.dataset.startupState="rendering";element.dataset.startupWaitFrames=String(startupWaitFrames);element.dataset.startupAssetReadyMs=(now-ambientStart).toFixed(2);}
       const landedBeforeFrame=landed;
       const frameCpuStart=performance.now();let aerialSensorCpuMs=0,headSensorCpuMs=0,lidarCpuMs=0,lidarCandidates=0,lidarPotential=0,aerialRenderCalls=0,aerialRenderTriangles=0;
@@ -1825,7 +1879,9 @@ export function CampusFlight({
       let surveySteps=0;
       const cameraDt=Math.min(.20,frameMs/1000);
       if (frameMs > 50) slowFrames += 1; else slowFrames = Math.max(0, slowFrames - 1);
+      if(displayWasManual!==pilotRef.current){displayWasManual=pilotRef.current;resize();}
       if (!reducedResolution && slowFrames >= 3) {
+        displayTier=acceleratedPreview?"essential":"low";
         reducedResolution = true; rasterCeiling=Math.min(rasterCeiling,1.5); resize();
         // Software rendering or a constrained GPU: prioritize interaction over dynamic shadows.
         // Keep the cached shadow map on constrained GPUs; update it less often below.
@@ -1833,6 +1889,7 @@ export function CampusFlight({
         element.dataset.renderQuality="adaptive-low";
       }
       if(reducedResolution&&!essentialResolution&&slowFrames>=6&&frameMs>180){
+        displayTier="essential";
         essentialResolution=true;renderer.shadowMap.enabled=false;
         rasterCeiling=Math.min(rasterCeiling,1.5);resize();
         element.dataset.renderQuality="adaptive-essential";
@@ -1861,7 +1918,12 @@ export function CampusFlight({
           start=now;drone.visible=true;element.dataset.droneReady="true";
         }
         if (start && motionAllowed && !pilotRef.current && !landed && !referenceDialog.current?.open) {
-          if(lastFlightFrame)surveySteps=surveyClock.advance(visibleFlightElapsed(Math.max(0,now-lastFlightFrame)/1000,timeScaleRef.current));
+          if(lastFlightFrame){
+            const wall=Math.max(0,now-lastFlightFrame)/1000;
+            const admitted=visibleFlightElapsed(wall,timeScaleRef.current);
+            pacing.record(wall,timeScaleRef.current,admitted);
+            surveySteps=surveyClock.advance(admitted);
+          }
           lastFlightFrame=now;
         }else{lastFlightFrame=0;surveyClock.reset();}
         // Continuous, monotonic narrative progress, rather than discrete waypoint jumps.
@@ -1963,7 +2025,7 @@ export function CampusFlight({
               if(pilotRef.current)break;
               if(cooperativeRef.current&&!landingCommitted&&!holdControl&&guidance.index===surveyRoute.length-1){
                  const uncertainty=aerialEstimate?2*Math.sqrt(Math.max(aerialEstimate.covariance[0][0],aerialEstimate.covariance[2][0])):Infinity;
-                 const assessment=(mappedReady?landingSurvey?.assess(uncertainty,{now:flightBody.simulationTime,maxAge:reducedResolution?8:4}):undefined)??{status:"hold" as const,reason:"insufficient-observations" as const,tested:0,scanTime:0};
+                 const assessment=(mappedReady?landingSurvey?.assess(uncertainty,{now:flightBody.simulationTime,maxAge:4}):undefined)??{status:"hold" as const,reason:"insufficient-observations" as const,tested:0,scanTime:0};
                  campusEvidence.landing=assessment;
                  if(assessment.status!=="candidate"){
                    pilotRef.current=true;setPilot(true);setRecoveryNotice("Landing assessment: "+assessment.reason+". Automatic descent not authorized. Resume to reassess or exit.");break;
@@ -1974,7 +2036,7 @@ export function CampusFlight({
                }
                if(cooperativeRef.current&&landingCommitted&&selectedLanding){
                   const uncertainty=aerialEstimate?2*Math.sqrt(Math.max(aerialEstimate.covariance[0][0],aerialEstimate.covariance[2][0])):Infinity;
-                  const valid=landingSurvey?.assess(uncertainty,{now:flightBody.simulationTime,maxAge:reducedResolution?8:4},selectedLanding);
+                  const valid=landingSurvey?.assess(uncertainty,{now:flightBody.simulationTime,maxAge:4},selectedLanding);
                   if(valid?.status!=="candidate"){
                     campusEvidence.landing=valid??{status:"hold",reason:"insufficient-observations",tested:0,scanTime:0};campusEvidence.landingExecuted=false;
                     pilotRef.current=true;setPilot(true);setRecoveryNotice("Landing clearance expired or changed. Automatic descent stopped; resume to reassess or exit.");break;
@@ -2095,6 +2157,19 @@ export function CampusFlight({
         if(now-lastHud>250){lastHud=now;campusEvidence.flight=summarizeFlight(flightDiagnostics,flightBody.energyUsedWh,landed&&settledLanding&&landingContactVerified,flightBody.contactTelemetry);element.dataset.flightPeakTilt=campusEvidence.flight.peakTiltDeg.toFixed(2);element.dataset.flightPeakYawRate=campusEvidence.flight.peakYawRateDegS.toFixed(2);setFlightHud(`Altitude ${drone.position.y.toFixed(1)} u · Speed ${velocity.length().toFixed(1)} u/s · Yaw ${THREE.MathUtils.radToDeg(drone.rotation.y).toFixed(0)}°`);}
         element.dataset.flightController="four-motor-fixed-step-dynamics";
         element.dataset.simulationTimeScale=String(pilotRef.current?1:timeScaleRef.current);
+        if(!pilotRef.current&&now-lastMetricsUpdate>=1000){
+          element.dataset.activeSurveyWallSeconds=pacing.wallSeconds.toFixed(3);
+          element.dataset.surveySlowdownSeconds=pacing.slowdownSeconds.toFixed(3);
+          element.dataset.admittedSurveySeconds=pacing.admittedSeconds.toFixed(3);
+          element.dataset.requestedSurveySeconds=pacing.requestedSeconds.toFixed(3);
+          element.dataset.integratedSurveySeconds=(flightElapsed/1000).toFixed(3);
+          const scale=pacing.effectiveScale(flightElapsed/1000);
+          element.dataset.effectiveSurveyScale=scale.toFixed(3);
+          if(livePace.current&&pacing.wallSeconds>0){
+            const mode=acceleratedPreview?"Preview":"Research";
+            livePace.current.textContent=mode+" · "+(scale>0&&scale<.05?"<0.05":scale.toFixed(1))+"× avg"+(lastRasterRatio<1?" · adaptive":"");
+          }
+        }
         if(aerialEstimate){
           const p=aerialEstimate.position;
           element.dataset.aerialLocalization="synthetic-imu-gnss-barometer";
@@ -2329,9 +2404,9 @@ export function CampusFlight({
       if (!introMode.current) spinRotors(now, ambientDroneFlying && motionAllowed ? 1 : 0);
 
       origin.set(0, 0.24, 0).applyQuaternion(drone.quaternion).add(drone.position);
-      // On constrained renderers sample the displayed optical image less often.
+      // Capture cadence follows mission mode, independently of display raster quality.
       // IMU/GNSS fusion stays active; the image worker processes bounded pairs when usable.
-      if(introMode.current&&modelReady&&aerialEstimate&&motionAllowed&&!landed&&!flowFailed&&!referenceDialog.current?.open&&aerialEstimate.position.y>.25&&flightBody.simulationTime-lastFlowTime>=(acceleratedPreview?.5:reducedResolution?1:.25)&&(!asyncAerialReadback||!previewReadPending)&&(!acceleratedPreview||now-lastSensorWall>=250)){
+      if(introMode.current&&modelReady&&aerialEstimate&&motionAllowed&&!landed&&!flowFailed&&!referenceDialog.current?.open&&aerialEstimate.position.y>.25&&flightBody.simulationTime-lastFlowTime>=(acceleratedPreview?.5:.25)&&(!asyncAerialReadback||!previewReadPending)&&(!acceleratedPreview||now-lastSensorWall>=250)){
         lastSensorWall=now;
         const sensorStart=performance.now();
          lastFlowTime=flightBody.simulationTime;
@@ -2359,7 +2434,7 @@ export function CampusFlight({
             }
           }else if(acceleratedPreview){
             const {capturedAt,pose,velocity,evaluationTruth,pose2SigmaM}=captureOpticalState(aerialEstimate,flightBody.position,lastFlowTime);
-            const channel=previewCameraChannel(previewRgbSinceAux,capturedAt-lastDepthFrame,capturedAt-lastForwardFrame,reducedResolution,!depthFailed,!forwardFailed,lastPreviewAux);
+            const channel=previewCameraChannel(previewRgbSinceAux,capturedAt-lastDepthFrame,capturedAt-lastForwardFrame,false,!depthFailed,!forwardFailed,lastPreviewAux);
             const depthDue=channel==="depth",forwardDue=channel==="forward";
             if(channel==="rgb")previewRgbSinceAux=Math.min(2,previewRgbSinceAux+1);else{previewRgbSinceAux=0;lastPreviewAux=channel;}
             // Capture one sensor per eligible preview frame. Preserve capture-time
@@ -2393,7 +2468,7 @@ export function CampusFlight({
                   }
           if(previousFlow&&current&&visionWorker&&!visionBusy){
             const elapsed=current.time-previousFlow.time,height=(current.height+previousFlow.height)/2;
-            if(elapsed>=.2&&elapsed<=(reducedResolution?2:acceleratedPreview?1.35:.65)&&(!!current.depth&&!!previousFlow.depth||Math.abs(current.height-previousFlow.height)<.045*height&&Math.abs(velocity.y)<.45)){
+            if(elapsed>=.2&&elapsed<=(acceleratedPreview?1.35:.65)&&(!!current.depth&&!!previousFlow.depth||Math.abs(current.height-previousFlow.height)<.045*height&&Math.abs(velocity.y)<.45)){
               const prediction=predictedImageShift(previousFlow.pose,current.pose,flowFocal);
               const predictedX=prediction?.x??0,predictedY=prediction?.y??0,id=++visionSequence;
               const priorDelta={x:current.pose.x-previousFlow.pose.x,y:current.pose.y-previousFlow.pose.y,z:current.pose.z-previousFlow.pose.z};
@@ -2412,11 +2487,11 @@ export function CampusFlight({
           }else if(asyncAerialReadback){
             // Distinct optical targets, captured at one simulation pose.
             const {capturedAt,pose,velocity,evaluationTruth,pose2SigmaM}=captureOpticalState(aerialEstimate,flightBody.position,lastFlowTime);
-            const pairMaxAge=reducedResolution?2:.65;
-            const regularDepth=capturedAt-lastDepthFrame>=(reducedResolution?2:1);
+            const pairMaxAge=.65;
+            const regularDepth=capturedAt-lastDepthFrame>=1;
             const pairedDepth=!!visionWorker&&!!previousFlow?.depthAnchor&&capturedAt-previousFlow.time<=pairMaxAge&&!visionBusy;
             const wantDepth=!depthFailed&&(regularDepth||pairedDepth);
-            const wantForward=!forwardFailed&&capturedAt-lastForwardFrame>=(reducedResolution?3:1)&&(!reducedResolution||!wantDepth);
+            const wantForward=!forwardFailed&&capturedAt-lastForwardFrame>=1;
             const rgbRead=submitSensorRead(()=>{renderer.render(scene,flowCamera);countSensorDraw();return renderer.readRenderTargetPixelsAsync(flowTarget,0,0,flowWidth,flowHeight,flowPixels);});
             const depthRead=wantDepth?submitSensorRead(()=>{const read=renderLinearDepthAsync(renderer,scene,flowCamera,flowDepthTarget,depthMaterial,depthPacked,depthPixels,[sky]);countSensorDraw();return read;}):Promise.resolve(undefined);
             const forwardRead=wantForward?submitSensorRead(()=>{
@@ -2458,8 +2533,8 @@ export function CampusFlight({
           renderer.readRenderTargetPixels(flowTarget,0,0,flowWidth,flowHeight,flowPixels);
           publishDownwardRgb(flowPixels,lastFlowTime,true);
           const current:VisionFrame|undefined=visionWorker?{frame:grayscaleRGBA(flowPixels,flowWidth,flowHeight),time:lastFlowTime,height:aerialEstimate.position.y,pose:{...aerialEstimate.position},evaluationTruth:{...flightBody.position}}:undefined;
-          const regularDepth=lastFlowTime-lastDepthFrame>=(reducedResolution?2:1);
-          const pairedDepth=!!current&&!!previousFlow?.depthAnchor&&current.time-previousFlow.time<=(reducedResolution?2:.65)&&!visionBusy;
+          const regularDepth=lastFlowTime-lastDepthFrame>=1;
+          const pairedDepth=!!current&&!!previousFlow?.depthAnchor&&current.time-previousFlow.time<=.65&&!visionBusy;
           if(!depthFailed&&(regularDepth||pairedDepth)){
             lastDepthFrame=lastFlowTime;
             try{
@@ -2472,7 +2547,7 @@ export function CampusFlight({
           }
           if(previousFlow&&current&&visionWorker&&!visionBusy){
             const elapsed=current.time-previousFlow.time,height=(current.height+previousFlow.height)/2;
-            if(elapsed>=.2&&elapsed<=(reducedResolution?2:acceleratedPreview?1.35:.65)&&(!!current.depth&&!!previousFlow.depth||Math.abs(current.height-previousFlow.height)<.045*height&&Math.abs(aerialEstimate.velocity.y)<.45)){
+            if(elapsed>=.2&&elapsed<=(acceleratedPreview?1.35:.65)&&(!!current.depth&&!!previousFlow.depth||Math.abs(current.height-previousFlow.height)<.045*height&&Math.abs(aerialEstimate.velocity.y)<.45)){
               const prediction=predictedImageShift(previousFlow.pose,current.pose,flowFocal);
               const predictedX=prediction?.x??0,predictedY=prediction?.y??0,id=++visionSequence;
               const priorDelta={x:current.pose.x-previousFlow.pose.x,y:current.pose.y-previousFlow.pose.y,z:current.pose.z-previousFlow.pose.z};
@@ -2485,7 +2560,7 @@ export function CampusFlight({
           // Independent body-fixed front optics, sharing the bounded render target.
           // It never feeds the downward optical-flow estimator.
           // On constrained GPUs, stagger the independent forward and dense-depth readbacks.
-           if(!forwardFailed&&lastFlowTime-lastForwardFrame>=(reducedResolution?3:1)&&(!reducedResolution||lastDepthFrame!==lastFlowTime)){
+           if(!forwardFailed&&lastFlowTime-lastForwardFrame>=1){
             lastForwardFrame=lastFlowTime;
             try{
               forwardOffset.set(0,.35,-.18).applyQuaternion(drone.quaternion);
@@ -2514,7 +2589,7 @@ export function CampusFlight({
       element.dataset.aerialLocalizationEvaluation=JSON.stringify(campusEvidence.localizationEvaluation);
       element.dataset.visualUpdates=String(aerialEstimate?.visualUpdates??0);campusEvidence.visualUpdates=aerialEstimate?.visualUpdates??0;campusEvidence.rgbdTranslationPairs=rgbdTranslationPairs;campusEvidence.rgbdVelocityUpdates=rgbdVelocityUpdates;
       campusEvidence.visualPairsProcessed=visionPairs;campusEvidence.visualMatchedPairs=visionMatchedPairs;campusEvidence.visualLate=visionLate;campusEvidence.visualInnovationRejected=visionInnovationRejected;campusEvidence.visualInvalid=visionInvalid;
-      if (introMode.current && modelReady && aerialEstimate && !landed && (pointCloud.visible || (mappedReady && flightBody.simulationTime>0 && drone.position.y>.45)) && flightBody.simulationTime - lastScan > (reducedResolution ? 0.5 : 0.12) && (motionAllowed || pointCount === 0)) {
+      if (introMode.current && modelReady && aerialEstimate && !landed && (pointCloud.visible || (mappedReady && flightBody.simulationTime>0 && drone.position.y>.45)) && flightBody.simulationTime - lastScan > 0.12 && (motionAllowed || pointCount === 0)) {
         const lidarStart=performance.now();
         // Raycasting needs current world transforms only when a scan is due.
         scene.updateMatrixWorld(true);
@@ -2522,7 +2597,7 @@ export function CampusFlight({
         scanNumber++;
         const scanSurfaces=surfaces.filter(surface=>{for(let node:THREE.Object3D|null=surface;node;node=node.parent)if(!node.visible)return false;return true;});
         const query=createSensorRayQuery(scanSurfaces);
-        const activeBeams=reducedResolution?48:beamsPerScan;
+        const activeBeams=beamsPerScan;
         scanRanges.fill(NaN);
         for (let index = 0; index < activeBeams; index += 1) {
           // Interleaved downward channels with rotating azimuth, not a certified hardware model.
@@ -2951,7 +3026,7 @@ export function CampusFlight({
       }else element.dataset.campusFullyFramed="false";
       audioRef.current?.update(rotorParts.map(({motor})=>motor.angularVelocity*60/(2*Math.PI)),camera.position.distanceTo(drone.position),introMode.current&&drone.visible&&motionAllowed&&!referenceDialog.current?.open&&document.visibilityState==="visible");
       // Sample an actual head-mounted view, at bounded frequency, from the current articulated pose.
-      if(portraitActive&&humanoid&&!headSensorFailed&&!previewReadPending&&now-lastHeadFrame>=(reducedResolution?1000:500)){
+      if(portraitActive&&humanoid&&!headSensorFailed&&!previewReadPending&&now-lastHeadFrame>=500){
         const head=humanoid.joints.get("neck_pitch")?.node;
         if(head){
           const headStart=performance.now();
@@ -3198,7 +3273,7 @@ export function CampusFlight({
       </aside>}
       {intro && (
         <span className="pg-flight-timescale" aria-label={pilot?"Manual flight at real-time simulation speed":"Autonomous flight simulation speed"}>
-          <span className="pg-chapter-kicker">01 / 03 · AERIAL PERCEPTION</span><span>{pilot?"Manual flight · 1× simulation":timeScale>1?`Cinematic preview · ${timeScale}× simulation`:"Research simulation · 1× simulation"}</span>
+          <span className="pg-chapter-kicker">01 / 03 · AERIAL PERCEPTION</span><span ref={livePace}>{pilot?"Manual flight · 1× simulation":timeScale>1?`Cinematic preview · up to ${timeScale}×`:"Research simulation · 1× simulation"}</span>
         </span>
       )}
       {intro && (
