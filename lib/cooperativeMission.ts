@@ -35,9 +35,17 @@ export function humanoidMapCommand(decision:HumanoidHandoff|undefined) {
   const start=mapToScene(decision.start.x,decision.start.y),goal=mapToScene(decision.goal.x,decision.goal.y);
   return {start,goal,yaw:Math.atan2(goal.x-start.x,goal.z-start.z),distance:Math.hypot(goal.x-start.x,goal.z-start.z)};
 }
-/** WebGL reads bottom-to-top; the 2D canvas uses top-to-bottom. No new GPU pass. */
+const sensorDisplayBuffers=new WeakMap<CanvasRenderingContext2D,ImageData>();
+/** WebGL reads bottom-to-top; the 2D canvas uses top-to-bottom. No new GPU pass.
+ * Reuse only full-size presentation buffers, never GPU readback storage. */
 export function copySensorImage(ctx:CanvasRenderingContext2D,rgba:Uint8Array,width:number,height:number){
-  const image=ctx.createImageData(width,height),row=width*4;
+  const full=rgba.length===width*height*4;
+  let image=full?sensorDisplayBuffers.get(ctx):undefined;
+  if(!image||image.width!==width||image.height!==height){
+   image=ctx.createImageData(width,height);
+   if(full)sensorDisplayBuffers.set(ctx,image);
+  }
+  const row=width*4;
   for(let y=0;y<height;y++)image.data.set(rgba.subarray((height-1-y)*row,(height-y)*row),y*row);
   ctx.putImageData(image,0,0);
   ctx.canvas.dataset.sensorFrame="available";
