@@ -1151,7 +1151,7 @@ def main() -> int:
             cooperative_page.add_init_script("""(() => {
               const evidence=window.__cooperativeExplorationAudit={states:[],completed:0,selected:0,observedColumns:0,depthReturns:0,rangeScans:0,last:{},stages:[],result:null,execution:null,exit:null};
               window.addEventListener('pg-mission-stage-evidence',event=>evidence.stages.push(event.detail));
-              window.addEventListener('pg-mission-result',event=>{const r=event.detail;evidence.result={cooperative:r.cooperative??null,independent:r.independent??null,decision:r.decision,priorCells:r.priorCells,scans:r.scans,contactVerified:r.aerial?.flight?.contactVerified??false,landingExecuted:r.aerial?.landingExecuted??false};});
+              window.addEventListener('pg-mission-result',event=>{const r=event.detail;evidence.result={cooperative:r.cooperative??null,independent:r.independent??null,decision:r.decision,priorCells:r.priorCells,scans:r.scans,groundMetrics:r.metrics??null,contactVerified:r.aerial?.flight?.contactVerified??false,landingExecuted:r.aerial?.landingExecuted??false};});
               window.addEventListener('pg-humanoid-route-result',event=>{evidence.execution=event.detail;});
               window.addEventListener('pg-experience-closed',event=>{evidence.exit=event.detail?.reason??'unknown';});
               document.addEventListener('pg-rendered-frame',event=>{
