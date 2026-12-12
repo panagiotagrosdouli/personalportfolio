@@ -1806,6 +1806,8 @@ export function CampusFlight({
               },8);
               if(observed){campusEvidence.depthReconstructionReturns=(campusEvidence.depthReconstructionReturns??0)+observed;campusEvidence.depthReconstructionFrames=(campusEvidence.depthReconstructionFrames??0)+1;pointCount=voxelMap.count;pointGeometry.attributes.position.needsUpdate=true;pointGeometry.attributes.color.needsUpdate=true;pointGeometry.setDrawRange(0,pointCount);}
               element.dataset.depthReconstructionReturns=String(campusEvidence.depthReconstructionReturns??0);
+              // RGB-D can add registered cells between LiDAR scans; publish the raw count at acquisition time.
+              element.dataset.retainedLocalPriorCells=String(retainedLocalCells);
               const registration=campusEvidence.localRegistration;
               if(registration){
                 landingSurvey??=new LandingSurvey(registration);
