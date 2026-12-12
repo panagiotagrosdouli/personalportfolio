@@ -1,3 +1,13 @@
+# Current product continuation checkpoint — PR #221
+
+Branch engineering/handoff-conservation; latest implementation bfd743cff4c0ae74adce4822032fc3eeec443647. This checkpoint also adds independent exact-head visual capture workflow and evidence script. No new development phase. All master engineering requirements remain active.
+
+Baseline browser artifact 16617903841 reviewed; redesigned homepage, shared public pages, thesis case study, screen CV, mission entry and live act rail now implemented. Camera composition change needs actual screenshots and recordings. Exact selected-site terminal guidance and strict four-foot completion retained; a prealignment candidate was removed after unfavorable isolated comparisons. Exact SLAM interpolation fast path measured ~26% lower time in isolated 64-call trials, not whole-product speed. See current ledger for evidence, methods and limitations.
+
+Continue from the exact latest PR head: inspect the full CI and product visual evidence, compare actual captures against baseline, resolve the first actual cooperative landing diagnostic predicate, then verify UGV exploration and humanoid execution, repeated Lighthouse 100/100, all remaining professional and release gates. Do not equate any test count or isolated result with product acceptance. New browser results are not available in this session. No merge or deploy authorized beyond previous PRs; no active Codex task started here. Preserve all requirements, no acceptance thresholds changed.
+
+---
+
 # Phase V checkpoint — receiver conservation and cooperative landing evidence — 2026-12-12
 
 Continuation branch: engineering/handoff-conservation, forked from PR #220 head b0d3de94fef1d50d29d7655aa07c7daa7d651115. Latest code commit b200bf9009a68d72a9f433866a4623c90db30ef9; preceding ledger commit aac2eef8584cdb101514b838e62eb8bd979881e7. Resolve checkpoint commit with git log -1 -- docs/EXECUTION_CHECKPOINT.md. Intended integration is a non-force fast-forward of the existing development branch only; no main merge until all required gates pass.

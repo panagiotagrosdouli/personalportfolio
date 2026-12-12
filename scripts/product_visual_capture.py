@@ -1,0 +1,109 @@
+#!/usr/bin/env python3
+"""Independent visual evidence from the exact built static site.
+
+This is not a replacement for the full release audit or a Lighthouse score.
+The production and scientific acceptance criteria remain unchanged.
+"""
+from __future__ import annotations
+
+import json
+import os
+import threading
+from functools import partial
+from http.server import ThreadingHTTPServer
+from pathlib import Path
+
+from playwright.sync_api import sync_playwright
+from browser_audit import LocalHandler, OUT, routes_from_sitemap
+
+TARGET = Path(__file__).resolve().parents[1] / "docs" / "product-visual-capture"
+VIEWPORTS = {"mobile": (390, 844), "tablet": (768, 1024), "desktop": (1440, 900)}
+
+
+def main() -> int:
+    TARGET.mkdir(parents=True, exist_ok=True)
+    tested = os.environ.get("TESTED_COMMIT", "local-unverified-commit")
+    (TARGET / "TESTED_COMMIT.txt").write_text(tested + "\n")
+    server = ThreadingHTTPServer(("127.0.0.1", 0), partial(LocalHandler, directory=str(OUT)))
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    origin = f"http://127.0.0.1:{server.server_port}/personalportfolio"
+    records, failures = [], []
+    try:
+        with sync_playwright() as pw:
+            browser = pw.chromium.launch(headless=True)
+            for route in routes_from_sitemap():
+                name = route.strip("/").replace("/", "-") or "home"
+                for device, (width, height) in VIEWPORTS.items():
+                    for theme in ("light", "dark"):
+                        page = browser.new_page(viewport={"width": width, "height": height},
+                                                device_scale_factor=1, color_scheme=theme,
+                                                reduced_motion="reduce")
+                        errors, missing = [], []
+                        page.on("pageerror", lambda exc: errors.append(str(exc)))
+                        page.on("response", lambda r: missing.append(f"{r.status} {r.url}") if r.status >= 400 and r.url.startswith(origin) else None)
+                        key = f"{name}-{device}-{theme}"
+                        try:
+                            url = origin + route + ("?view=portfolio" if route == "/" else "")
+                            response = page.goto(url, wait_until="load", timeout=25000)
+                            if response is None or response.status != 200:
+                                raise RuntimeError(f"Navigation failed: {response}")
+                            page.locator("main h1").wait_for(state="visible", timeout=15000)
+                            if page.locator("html").get_attribute("data-theme") != theme:
+                                raise RuntimeError("Initial theme did not follow browser preference")
+                            page.evaluate("document.fonts.ready")
+                            page.evaluate("""async () => {
+                              for (let y=0;y<document.documentElement.scrollHeight;y+=Math.max(300,innerHeight*.8)){
+                                window.scrollTo(0,y); await new Promise(r=>requestAnimationFrame(r));
+                              }
+                              await Promise.all([...document.images].filter(i=>i.complete).map(i=>i.decode().catch(()=>{})));
+                              window.scrollTo(0,0);
+                            }""")
+                            page.wait_for_timeout(250)
+                            page.screenshot(path=str(TARGET / f"{key}.png"), full_page=True, animations="disabled")
+                            page.screenshot(path=str(TARGET / f"{key}-viewport.png"), animations="disabled")
+                            data = page.evaluate("""() => ({
+                              title:document.querySelector('main h1')?.textContent,
+                              width:innerWidth, scrollWidth:document.documentElement.scrollWidth,
+                              height:document.documentElement.scrollHeight,
+                              theme:document.documentElement.dataset.theme,
+                              headings:[...document.querySelectorAll('main h1,main h2')].map(e=>e.textContent),
+                              incompleteImages:[...document.images].filter(i=>i.complete && !i.naturalWidth).map(i=>i.currentSrc || i.src)
+                            })""")
+                            records.append({"route":route,"device":device,"theme":theme,**data,"pageErrors":errors,"missing":missing})
+                            if data["scrollWidth"] > width + 1 or errors or missing or data["incompleteImages"]:
+                                failures.append({"capture":key,"layout":data,"pageErrors":errors,"missing":missing})
+                        except Exception as exc:
+                            failures.append({"capture":key,"error":str(exc)})
+                        finally:
+                            page.close()
+            # Capture real automatic entry, distinct from the professional route.
+            context = browser.new_context(viewport={"width":1440,"height":900},
+                                          color_scheme="dark", reduced_motion="no-preference",
+                                          record_video_dir=str(TARGET / "entry-recording"))
+            page = context.new_page()
+            try:
+                page.goto(origin+"/", wait_until="domcontentloaded", timeout=25000)
+                page.wait_for_function("() => document.documentElement.dataset.cinematicIntroReady === 'true'", timeout=15000)
+                page.screenshot(path=str(TARGET/"automatic-entry.png"), animations="disabled")
+                page.wait_for_function("""() => document.querySelector('.pg-campus-render')?.dataset.frameMs ||
+                    document.querySelector('.pg-reduced-summary')""", timeout=75000)
+                page.screenshot(path=str(TARGET/"automatic-entry-observed.png"), animations="disabled")
+                records.append({"automaticEntry":page.evaluate("""() => ({
+                    outcome:document.documentElement.dataset.previewBudgetOutcome || null,
+                    frameMs:document.querySelector('.pg-campus-render')?.dataset.frameMs || null,
+                    missionPhase:document.querySelector('.pg-campus-render')?.dataset.missionPhase || null
+                })""")})
+            except Exception as exc:
+                failures.append({"capture":"automatic-entry","error":str(exc)})
+            finally:
+                context.close()
+                browser.close()
+    finally:
+        server.shutdown()
+        (TARGET/"capture.json").write_text(json.dumps({"testedCommit":tested,"captures":records,"failures":failures},indent=2)+"\n")
+    print(json.dumps({"testedCommit":tested,"captures":len(records),"failures":failures},indent=2))
+    return int(bool(failures))
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
