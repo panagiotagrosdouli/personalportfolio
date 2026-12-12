@@ -95,7 +95,11 @@ export function surveyGuidance(state:SurveyGuidance,route:readonly FlightVector[
    const desired=sum(scale(span,q.velocity),feedback);
    // After the planned descent, command gentle downward contact instead of
    // declaring touchdown while hovering within the waypoint tolerance.
-   if(landing&&state.legElapsed>=state.legDuration&&position.y>waypoint.y+.001)desired.y=Math.min(desired.y,-.12);
+   // Reaching the nominal plane does not establish a supporting contact.
+   // Keep the existing gentle contact-seeking command above/on the plane
+   // until the external physical gate reports readiness. Below the plane,
+   // leave the upward position feedback intact rather than drive penetration.
+   if(landing&&state.legElapsed>=state.legDuration&&(position.y>waypoint.y+.001||(!landingReady&&position.y>=waypoint.y)))desired.y=Math.min(desired.y,-.12);
    if(pointToPoint){const cap=Math.min(2,Math.max(.5,cruise)),horizontal=Math.hypot(desired.x,desired.z),k=Math.min(1,cap/Math.max(1e-9,horizontal));const target={x:k*desired.x,y:clamp(desired.y,-.5,.5),z:k*desired.z};return {velocityTarget:target,accelerationFeedforward:scale(span,q.acceleration),yawTarget:surveyHeading(state,yaw,target,Math.hypot(target.x,target.z),dt)};}
    return {velocityTarget:{x:clamp(desired.x,-1.5,1.5),y:clamp(desired.y,-SURVEY_MAX_VERTICAL_SPEED,SURVEY_MAX_VERTICAL_SPEED),z:clamp(desired.z,-1.5,1.5)},accelerationFeedforward:scale(span,q.acceleration),yawTarget:surveyHeading(state,yaw,zero,0,dt)};
   }
