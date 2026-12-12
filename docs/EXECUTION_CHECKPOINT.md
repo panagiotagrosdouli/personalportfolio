@@ -1,3 +1,9 @@
+# Owner-authorized intermediate merge and curved escape comparison
+
+PR #227 merged at b3dd1881799802af1161d086505fc9befd0a301b with explicit owner authorization for intermediate merges; exact head CI was not complete, release not accepted. The experimental modes remain offline only. Inspected actual nominal trace from artifact 16636134424 (run 49021827101): straight reverse initially moved estimated pose from (100,380) to approximately (86,412), then stayed near that boundary, repeatedly switching approach without reaching a frontier. Add separate offline arc comparator (54 candidates, six signed speeds, three pulse lengths, three steering rates) with 2.5 cm additional modeled margin for curved paths, same 2 s prediction, stopping, range cap and observed-free sweep; straight reverse and baseline remain reference policies. The 24-trial matrix evaluates realized conflicts, motion and terminal return, not just local feasibility. The curved path is an approximate model without angular actuator prediction or a safety proof; it is not enabled in the browser. No release criteria altered. New results pending.
+
+---
+
 # Reproducible aerial-to-ground replay input
 
 Parent 1642bdae4880911b1eb90d5e3656d88db0375c61. Previous 12 offline diagnostics identified clearance infeasibility in all six protected cases; new 18-case reverse trial workflow 49021827101 still running at inspection. Capture a detached snapshot of the actually accepted synthetic prior before ground scan integration. Browser audit writes a separate versioned JSON raster, source commit, dimensions, nonzero count and SHA-256 over little-endian Float32 values. Diagnostic script validates this metadata and digest when supplied; legacy explicit arrays remain supported and unversioned. No authorization criteria changed, no fabricated map, no live experimental reverse setting. New exact-head CI and actual captured replay remain pending. No merge or deployment.

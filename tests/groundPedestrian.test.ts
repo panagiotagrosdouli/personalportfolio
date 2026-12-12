@@ -53,3 +53,15 @@ it("matches the original two-point clearance exactly across deterministic segmen
  }
  expect(segmentClearance({x:-1,y:0},{x:1,y:0},{x:0,y:-1},{x:0,y:1})).toBe(0);
 });
+
+it("never asks for experimental escape when baseline accepts or observations are stale",()=>{
+ const s=createGroundPedestrian(77),p={x:100,y:100,a:0},x=p.x*SCENE_SCALE,y=p.y*SCENE_SCALE;
+ s.history=[{t:0,x:x+3,y:y+2},{t:.25,x:x+3,y:y+2},{t:.5,x:x+3,y:y+2}];
+ let calls=0;const guard=()=>{calls++;return true;};
+ const cmd={speed:24,turn:0};
+ expect(limitForPedestrian(s,.5,p,0,cmd,.05,SCENE_SCALE,"uncertainty-cv",guard,"arc")).toEqual(cmd);
+ expect(calls).toBe(0);
+ s.history=[{t:0,x:x+.35,y}];
+ expect(limitForPedestrian(s,2,p,0,cmd,.05,SCENE_SCALE,"uncertainty-cv",guard,"arc")).toEqual({speed:0,turn:0});
+ expect(calls).toBe(0);
+});

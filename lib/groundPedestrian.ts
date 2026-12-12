@@ -43,21 +43,22 @@ export function predictGroundPedestrian(s:PedestrianState,time:number,policy:Stu
 }
 /** Acceleration-limited candidate including a complete modeled braking tail.
  * This is a conservative planar approximation, not a physical guarantee. */
-function candidatePath(pose:Pose,currentSpeed:number,targetSpeed:number,turn:number,scale:number,activeSteps=1){
+function candidatePath(pose:Pose,currentSpeed:number,targetSpeed:number,turn:number,scale:number,activeSteps=1,steerThroughPulse=false){
  const result:Point[]=[{x:pose.x*scale,y:pose.y*scale}];let v=currentSpeed*scale,a=pose.a;
  for(let i=1;i<=HORIZON/SAMPLE;i++){
-  const desired=i<=activeSteps?targetSpeed*scale:0,next=v+clamp(desired-v,-MAX_BRAKE*SAMPLE,MAX_BRAKE*SAMPLE),d=(v+next)*SAMPLE/2,da=i===1?clamp(turn,-2.5,2.5)*SAMPLE:0,prev=result.at(-1)!;
+  const desired=i<=activeSteps?targetSpeed*scale:0,next=v+clamp(desired-v,-MAX_BRAKE*SAMPLE,MAX_BRAKE*SAMPLE),d=(v+next)*SAMPLE/2,da=(steerThroughPulse?i<=activeSteps:i===1)?clamp(turn,-2.5,2.5)*SAMPLE:0,prev=result.at(-1)!;
   result.push({x:prev.x+d*Math.cos(a+da/2),y:prev.y+d*Math.sin(a+da/2)});a+=da;v=next;
  }
  return {points:result,stopped:Math.abs(v)<1e-6};
 }
 type RecoveryCheck=(command:DriveCommand,points:readonly Point[],radiusM:number)=>boolean;
+export type ExperimentalRecoveryMode="reverse"|"arc";
 function forecastMargin(points:readonly Point[],forecast:PedestrianForecast,pose2SigmaM:number){
  let margin=Infinity;
  for(let i=1;i<points.length;i++)margin=Math.min(margin,segmentClearance(points[i-1],points[i],forecast.points[i-1],forecast.points[i])-ROBOT_RADIUS-PERSON_RADIUS-pose2SigmaM-.06-Math.max(forecast.radii[i-1],forecast.radii[i]));
  return margin;
 }
-export function limitForPedestrian(s:PedestrianState,time:number,pose:Pose,currentSpeed:number,command:DriveCommand,pose2SigmaM:number,scale:number,policy:StudyPolicy="uncertainty-cv",experimentalRecovery?:RecoveryCheck):DriveCommand{
+export function limitForPedestrian(s:PedestrianState,time:number,pose:Pose,currentSpeed:number,command:DriveCommand,pose2SigmaM:number,scale:number,policy:StudyPolicy="uncertainty-cv",experimentalRecovery?:RecoveryCheck,recoveryMode:ExperimentalRecoveryMode="reverse"):DriveCommand{
  const stop=()=>({speed:0,turn:0}),last=s.history.at(-1);
  s.forecast=undefined;s.lastMarginM=null;s.bestCandidateMarginM=null;s.limitReason=null;
  if(![time,pose.x,pose.y,pose.a,currentSpeed,command.speed,command.turn,pose2SigmaM,scale].every(Number.isFinite)||scale<=0||pose2SigmaM<0){s.action="infeasible";s.limitReason="invalid-input";s.infeasibleTicks++;return stop();}
@@ -82,11 +83,14 @@ export function limitForPedestrian(s:PedestrianState,time:number,pose:Pose,curre
  // horizons remain 2 s; no forecast-radius or braking-margin reduction.
  if(experimentalRecovery&&policy==="uncertainty-cv"&&(Math.abs(command.speed)>1||Math.abs(command.turn)>.05)){
   let best:{command:DriveCommand;margin:number}|undefined;
-  for(const speed of [-24,-36,-48])for(const activeSteps of [2,3,4]){
-   const candidate={speed,turn:0},path=candidatePath(pose,currentSpeed,speed,0,scale,activeSteps);
+  const speeds=recoveryMode==="arc"?[-24,-36,-48,24,36,48]:[-24,-36,-48],turns=recoveryMode==="arc"?[0,-1.2,1.2]:[0];
+  for(const speed of speeds)for(const activeSteps of [2,3,4])for(const turn of turns){
+   const candidate={speed,turn},path=candidatePath(pose,currentSpeed,speed,turn,scale,activeSteps,recoveryMode==="arc");
    if(!path.stopped)continue;
-   const margin=forecastMargin(path.points,forecast,pose2SigmaM);
-   if(!Number.isFinite(margin)||margin<0||!experimentalRecovery(candidate,path.points,ROBOT_RADIUS+pose2SigmaM+.06))continue;
+   // Arc sampling allowance is additional to the original clearance margin.
+   const arcPad=turn===0?0:.025;
+   const margin=forecastMargin(path.points,forecast,pose2SigmaM)-arcPad;
+   if(!Number.isFinite(margin)||margin<0||!experimentalRecovery(candidate,path.points,ROBOT_RADIUS+pose2SigmaM+.06+arcPad))continue;
    if(!best||margin>best.margin)best={command:candidate,margin};
   }
   if(best){s.experimentalRecoveryTicks=(s.experimentalRecoveryTicks??0)+1;s.lastMarginM=best.margin;s.action="slow";s.limitedTicks++;return best.command;}
