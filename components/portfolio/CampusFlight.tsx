@@ -56,6 +56,7 @@ import {grayscaleRGBA,flowVelocity,previewCameraChannel,predictedImageShift,type
 import {DOWNWARD_SENSOR_VERTICAL_FOV_DEG,focalPixelsFromVerticalFov} from "@/lib/aerialCameraGeometry";
 import {isCurrentVisionReply,SensorCaptureGeneration} from "@/lib/visionReplyGate";
 import {createSensorRayQuery} from "@/lib/sensorRayQuery";
+import {createOutdoorRadiance} from "@/lib/outdoorRadiance";
 import type {AerialVisionRequest,AerialVisionResponse} from "@/lib/aerialVision.worker";
 import {createRobotMicrotexture} from "@/lib/robotMicrotexture";
 import {batchRigidAndroidMeshes} from "@/lib/androidMeshBatch";
@@ -238,22 +239,7 @@ export function CampusFlight({
     // Procedural outdoor radiance map: the previous indoor workshop HDR
     // introduced artificial ceiling reflections on exterior windows.
     // Generate a small linear HDR sky once, then let Three prefilter it.
-    const environmentPixels=new Float32Array(256*128*4);
-    const skyTop=new THREE.Color(0x91bde6),skyHorizon=new THREE.Color(0xe4e9e9);
-    const earth=new THREE.Color(0x777e58),skyColor=new THREE.Color();
-    const sunDir=new THREE.Vector3(-28,38,19).normalize();
-    const skyDirection=new THREE.Vector3();
-    for(let y=0;y<128;y++)for(let x=0;x<256;x++){
-      const theta=(y+.5)/128*Math.PI,phi=(x+.5)/256*2*Math.PI;
-      skyDirection.set(-Math.sin(theta)*Math.cos(phi),Math.cos(theta),Math.sin(theta)*Math.sin(phi));
-      const h=skyDirection.y;
-      if(h>=0)skyColor.copy(skyHorizon).lerp(skyTop,Math.pow(h,.55));
-      else skyColor.copy(skyHorizon).lerp(earth,Math.min(1,-h*4));
-      const glow=Math.pow(Math.max(0,skyDirection.dot(sunDir)),64)*1.6;
-      const i=(y*256+x)*4;
-      environmentPixels[i]=skyColor.r+glow;environmentPixels[i+1]=skyColor.g+glow*.91;
-      environmentPixels[i+2]=skyColor.b+glow*.74;environmentPixels[i+3]=1;
-    }
+    const environmentPixels=createOutdoorRadiance(new THREE.Color(0x91bde6),new THREE.Color(0xe4e9e9),new THREE.Color(0x777e58),new THREE.Vector3(-28,38,19).normalize());
     const environmentTexture=new THREE.DataTexture(environmentPixels,256,128,THREE.RGBAFormat,THREE.FloatType);
     environmentTexture.mapping=THREE.EquirectangularReflectionMapping;
     environmentTexture.needsUpdate=true;

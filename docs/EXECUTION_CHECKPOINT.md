@@ -1,3 +1,9 @@
+# Outdoor rendering and finite-range ray broad phase
+
+Parent 83b222f32b8003c78dbbad9904a42177f75c04dc: quality CI confirmed 400/400 tests, 105 files; security and three fusion jobs passed. Visual evidence succeeded, but production audit step failed and exact-head browser mission still running. Earlier head 6d88023 completed browser with stale-observation landing hold and 600 s timeout; Lighthouse performance 32/59 entry mobile/desktop and 79/99 professional mobile/desktop, two repeats, other categories 100. New work precomputes outdoor HDR latitude/longitude terms, retaining all 131072 Float32 values in isolated synthetic color comparison, and prunes mesh bounds wholly beyond normalized finite sensor range while preserving original narrow phase and custom raycasts. Add actual Three regression tests including exact range boundary and inside-origin. Fix unused parameter warning. No browser performance improvement or visual fidelity certification yet; no release gates changed, merge or deployment.
+
+---
+
 # Humanoid corridor optimization and landing change recovery
 
 PR #224 was externally merged at df9af34 into 09407ec6596de192011fba9c98d113c2278d1930 before the subsequent landing revalidation commit 32ee2a8aef67ba3f7453396581dfa5fc9b0b5fdc was included. This follow-up carries that exact four-file change and adds precomputed world-space corridor projections for sampled humanoid IK validation. Isolated comparison on 4096 queries gives identical distances; three malformed input cases return Infinity and fail closed. Reject nonfinite hip height as well. Existing swept occupancy, joint and support constraints unchanged; no dynamics, browser performance or mission completion claim. Full exact-head CI and actual visual review remain mandatory; no deployment or merge performed here.

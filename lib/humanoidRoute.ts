@@ -113,11 +113,11 @@ export function validLeg(leg:LegAngles){return Object.values(leg).every(Number.i
  * planned COM leaves the conservative known-free corridor envelope. */
 /** Compile the same world-space segment projection once per candidate.
  * A malformed segment or query fails closed rather than passing a NaN comparison. */
-export function humanoidCorridorDistance(path:readonly Point[]){
+export function humanoidCorridorDistance(path:readonly Point[]):(q:XZ)=>number{
  const segments:{x:number;z:number;dx:number;dz:number;lengthSquared:number}[]=[];
  for(let j=1;j<path.length;j++){
   const a=mapToScene(path[j-1].x,path[j-1].y),b=mapToScene(path[j].x,path[j].y),dx=b.x-a.x,dz=b.z-a.z,lengthSquared=dx*dx+dz*dz;
-  if(![a.x,a.z,dx,dz,lengthSquared].every(Number.isFinite)||lengthSquared<=0)return (_q:XZ)=>Infinity;
+  if(![a.x,a.z,dx,dz,lengthSquared].every(Number.isFinite)||lengthSquared<=0)return ()=>Infinity;
   segments.push({x:a.x,z:a.z,dx,dz,lengthSquared});
  }
  return (q:XZ)=>{
