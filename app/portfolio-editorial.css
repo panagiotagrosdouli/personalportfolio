@@ -152,3 +152,6 @@
 @media(max-width:800px){.clean-portfolio .pg-thesis-lead-grid,.pg-creative-editorial{grid-template-columns:1fr}.pg-creative-entry{grid-template-columns:minmax(78px,108px) minmax(0,1fr);gap:16px}.clean-portfolio .pg-thesis-editorial-head h1{max-width:23ch}}
 @media(max-width:360px){.pg-creative-entry{grid-template-columns:76px minmax(0,1fr);gap:10px}}
 }
+
+.pg-map-key.pg-map-key--human{background:#ffe0ee;border-radius:50%}
+.pg-map-key.pg-map-key--forecast{background:transparent;border:1px dashed #f2a4c7;border-radius:50%}
