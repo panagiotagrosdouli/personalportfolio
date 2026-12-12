@@ -2,9 +2,9 @@ import {describe,expect,it} from "vitest";
 import * as THREE from "three";
 import {createAndroid,applyHumanoidRoute,sampleAndroidSoleError} from "../lib/androidModel";
 import {assessHumanoidCorridor} from "../lib/humanoidHandoff";
-import {NX,NY,index} from "../lib/portfolioSlam";
+import {NX,NY,index,mapToScene} from "../lib/portfolioSlam";
 import {BALANCE_DT,COM_HEIGHT,GRAVITY} from "../lib/humanoidBalance";
-import {buildHumanoidRoute,planHumanoidRoute,sampleHumanoidRoute,validLeg} from "../lib/humanoidRoute";
+import {buildHumanoidRoute,planHumanoidRoute,sampleHumanoidRoute,validLeg,humanoidCorridorDistance} from "../lib/humanoidRoute";
 describe("map-constrained multi-step humanoid reference",()=>{
  it("selects several swept observed-free segments and preserves support",()=>{
   const map=new Float32Array(NX*NY).fill(-1),start={x:250,y:250},goal={x:295,y:250};
@@ -53,4 +53,21 @@ it("revalidates even the first segment against the current observed map",()=>{
  expect(planHumanoidRoute(map,seed)).toBeUndefined();
  map[index(270,250)]=-.18;
  expect(planHumanoidRoute(map,seed)).toBeUndefined();
+});
+
+it("preserves exact swept-corridor distance and rejects malformed geometry",()=>{
+ const path=[{x:250,y:250},{x:295,y:250},{x:295,y:295},{x:340,y:295}],distance=humanoidCorridorDistance(path);
+ for(let i=0;i<64;i++)for(let j=0;j<64;j++){
+  const q={x:-3+i*.06,z:-1+j*.05};
+  let nearest=Infinity;
+  for(let k=1;k<path.length;k++){
+   const a=mapToScene(path[k-1].x,path[k-1].y),b=mapToScene(path[k].x,path[k].y),dx=b.x-a.x,dz=b.z-a.z;
+   const t=Math.max(0,Math.min(1,((q.x-a.x)*dx+(q.z-a.z)*dz)/(dx*dx+dz*dz)));
+   nearest=Math.min(nearest,Math.hypot(q.x-a.x-t*dx,q.z-a.z-t*dz));
+  }
+  expect(distance(q)).toBe(nearest);
+ }
+ expect(distance({x:NaN,z:0})).toBe(Infinity);
+ expect(humanoidCorridorDistance([path[0],path[0]])({x:0,z:0})).toBe(Infinity);
+ expect(humanoidCorridorDistance([])({x:0,z:0})).toBe(Infinity);
 });

@@ -20,7 +20,7 @@ import MappedEceView from "./MappedEceView";
 import { campusFrameDistance, findClearCameraAltitude } from "@/lib/campusFraming";
 import * as THREE from "three";
 import {campusProgramQueue} from "@/lib/campusProgramQueue";
-import {sharpCampusPixelRatio,previewDisplayRatio} from "@/lib/renderBudget";
+import {sharpCampusPixelRatio,previewDisplayRatio,nextDisplayTier} from "@/lib/renderBudget";
 import { ECE_ELEVATION, facadeOutwardNormal, matchConnectorAnchors } from "@/lib/campusArchitecture";
 import { surfaceTextures, applySurfaceMaps } from "@/lib/campusMaterials";
 import {loadCampusSurfaceData} from "@/lib/campusSurfaceLoader";
@@ -46,7 +46,7 @@ import {sphereIntersectsWall,type VerticalWall} from "@/lib/courtyardWallGeometr
 import {rotorExposure} from "@/lib/rotorExposure";
 import {SURVEY_TARGET_SECONDS,surveyLapLength,timedSurveyCruise} from "@/lib/timedSurvey";
 import {createSurveyGuidance,resetSurveyLeg,surveyGuidance,selectedLandingWaypoints} from "@/lib/flightTrajectory";
-import {scanLandingFootprint} from "@/lib/landingFootprintScan";
+import {scanLandingFootprint,landingScanDue} from "@/lib/landingFootprintScan";
 import {createFlightDiagnostics,sampleFlight,summarizeFlight} from "@/lib/flightDiagnostics";
 import {reconstructDownwardDepth} from "@/lib/depthReconstruction";
 import {ObservedAerialExploration,type ExplorationDecision} from "@/lib/observedAerialExploration";
@@ -56,6 +56,7 @@ import {grayscaleRGBA,flowVelocity,previewCameraChannel,predictedImageShift,type
 import {DOWNWARD_SENSOR_VERTICAL_FOV_DEG,focalPixelsFromVerticalFov} from "@/lib/aerialCameraGeometry";
 import {isCurrentVisionReply,SensorCaptureGeneration} from "@/lib/visionReplyGate";
 import {createSensorRayQuery} from "@/lib/sensorRayQuery";
+import {createOutdoorRadiance} from "@/lib/outdoorRadiance";
 import type {AerialVisionRequest,AerialVisionResponse} from "@/lib/aerialVision.worker";
 import {createRobotMicrotexture} from "@/lib/robotMicrotexture";
 import {batchRigidAndroidMeshes} from "@/lib/androidMeshBatch";
@@ -238,22 +239,7 @@ export function CampusFlight({
     // Procedural outdoor radiance map: the previous indoor workshop HDR
     // introduced artificial ceiling reflections on exterior windows.
     // Generate a small linear HDR sky once, then let Three prefilter it.
-    const environmentPixels=new Float32Array(256*128*4);
-    const skyTop=new THREE.Color(0x91bde6),skyHorizon=new THREE.Color(0xe4e9e9);
-    const earth=new THREE.Color(0x777e58),skyColor=new THREE.Color();
-    const sunDir=new THREE.Vector3(-28,38,19).normalize();
-    const skyDirection=new THREE.Vector3();
-    for(let y=0;y<128;y++)for(let x=0;x<256;x++){
-      const theta=(y+.5)/128*Math.PI,phi=(x+.5)/256*2*Math.PI;
-      skyDirection.set(-Math.sin(theta)*Math.cos(phi),Math.cos(theta),Math.sin(theta)*Math.sin(phi));
-      const h=skyDirection.y;
-      if(h>=0)skyColor.copy(skyHorizon).lerp(skyTop,Math.pow(h,.55));
-      else skyColor.copy(skyHorizon).lerp(earth,Math.min(1,-h*4));
-      const glow=Math.pow(Math.max(0,skyDirection.dot(sunDir)),64)*1.6;
-      const i=(y*256+x)*4;
-      environmentPixels[i]=skyColor.r+glow;environmentPixels[i+1]=skyColor.g+glow*.91;
-      environmentPixels[i+2]=skyColor.b+glow*.74;environmentPixels[i+3]=1;
-    }
+    const environmentPixels=createOutdoorRadiance(new THREE.Color(0x91bde6),new THREE.Color(0xe4e9e9),new THREE.Color(0x777e58),new THREE.Vector3(-28,38,19).normalize());
     const environmentTexture=new THREE.DataTexture(environmentPixels,256,128,THREE.RGBAFormat,THREE.FloatType);
     environmentTexture.mapping=THREE.EquirectangularReflectionMapping;
     environmentTexture.needsUpdate=true;
@@ -1883,6 +1869,37 @@ export function CampusFlight({
     };
     element.addEventListener("pg-pause-flight",pauseFlight);
     pause?.addEventListener("close",resumeFlight);
+    // Independent range acquisition uses its own raycaster and a single
+    // simulated-time cadence, including on-demand pre-gate refresh.
+    const landingRaycaster=new THREE.Raycaster();landingRaycaster.far=8;
+    const acquireLandingFootprint=(reason:"periodic"|"pre-gate")=>{
+      if(!introMode.current||!cooperativeRef.current||!landingCommitted||!selectedLanding||!landingSurvey||!aerialEstimate||landed||!motionAllowed||!landingScanDue(flightBody.simulationTime,lastLandingRange,reason))return false;
+        lastLandingRange=flightBody.simulationTime;
+        scene.updateMatrixWorld(true);
+        const uncertainty=2*Math.sqrt(Math.max(aerialEstimate.covariance[0][0],aerialEstimate.covariance[2][0]));
+        const targets=landingSurvey.footprintCenters(selectedLanding,uncertainty);
+        const visibleSurfaces=surfaces.filter(surface=>{for(let node:THREE.Object3D|null=surface;node;node=node.parent)if(!node.visible)return false;return true;});
+        const query=createSensorRayQuery(visibleSurfaces);
+        landingRayOrigin.copy(drone.position);landingRayOrigin.y+=.24;
+        landingRayEstimate.set(aerialEstimate.position.x,aerialEstimate.position.y+.24,aerialEstimate.position.z);
+        const scan=scanLandingFootprint(targets,target=>{
+         landingRayDirection.set(target.x-landingRayEstimate.x,-landingRayEstimate.y,target.z-landingRayEstimate.z).normalize();
+         landingRaycaster.set(landingRayOrigin,landingRayDirection);landingRayHits.length=0;
+         const mesh=query.intersect(landingRaycaster,landingRayHits)[0],plane=landingRaycaster.ray.intersectPlane(groundPlane,landingPlanePoint);
+         const groundDistance=plane?landingRayOrigin.distanceTo(plane):Infinity,range=Math.min(mesh?.distance??Infinity,groundDistance);
+         if(!Number.isFinite(range)||range<.12||range>8)return;
+         const measured=range+landingRangeNoise();if(measured<.12||measured>8)return;
+         return {x:landingRayEstimate.x+landingRayDirection.x*measured,y:landingRayEstimate.y+landingRayDirection.y*measured,z:landingRayEstimate.z+landingRayDirection.z*measured};
+        });
+        landingSurvey.observeRangeFrame(scan.returns,lastLandingRange);
+        element.dataset.landingRangeReturns=String(scan.returns.length);
+        element.dataset.landingFootprintScan=JSON.stringify({attempts:scan.attempts,correctionAttempts:scan.correctionAttempts,requestedCenters:scan.requestedCenters,coveredCenters:scan.coveredCenters,...landingSurvey.footprintFreshness(selectedLanding,uncertainty,lastLandingRange),estimatedOrigin:{x:landingRayEstimate.x,y:landingRayEstimate.y,z:landingRayEstimate.z},scanTime:lastLandingRange});
+        element.dataset.landingTarget=JSON.stringify(selectedLanding);
+        element.dataset.landingUncertaintyM=String(uncertainty);
+        element.dataset.landingClearance=campusEvidence.landing?.status??"unknown";
+        element.dataset.landingScanTrigger=reason;
+        return true;
+    };
     const draw = (now: number) => {
       frame = 0;
       if(graphicsLost||disposed||pause?.open)return;
@@ -1942,19 +1959,18 @@ export function CampusFlight({
       const cameraDt=Math.min(.20,frameMs/1000);
       if (frameMs > 50) slowFrames += 1; else slowFrames = Math.max(0, slowFrames - 1);
       if(displayWasManual!==pilotRef.current){displayWasManual=pilotRef.current;resize();}
-      if (!reducedResolution && slowFrames >= 3) {
-        displayTier=acceleratedPreview?"essential":"low";
-        reducedResolution = true; rasterCeiling=Math.min(rasterCeiling,1.5); resize();
-        // Software rendering or a constrained GPU: prioritize interaction over dynamic shadows.
-        // Keep the cached shadow map on constrained GPUs; update it less often below.
-        renderer.shadowMap.needsUpdate=true;
-        element.dataset.renderQuality="adaptive-low";
-      }
-      if(reducedResolution&&!essentialResolution&&slowFrames>=6&&frameMs>180){
-        displayTier="essential";
-        essentialResolution=true;renderer.shadowMap.enabled=false;
-        rasterCeiling=Math.min(rasterCeiling,1.5);resize();
-        element.dataset.renderQuality="adaptive-essential";
+      const nextTier=nextDisplayTier(displayTier,acceleratedPreview,slowFrames,frameMs);
+      if(nextTier!==displayTier){
+        displayTier=nextTier;
+        reducedResolution=nextTier!=="normal";
+        essentialResolution=nextTier==="essential";
+        if(essentialResolution)renderer.shadowMap.enabled=false;
+        else renderer.shadowMap.needsUpdate=true;
+        rasterCeiling=Math.min(rasterCeiling,1.5);
+        // Keep raster, lighting and load-guard telemetry in the same tier.
+        // The sensor cameras retain their original target and materials.
+        resize();
+        element.dataset.renderQuality=essentialResolution?"adaptive-essential":"adaptive-low";
       }
       frameHistory[frameHistoryIndex]=frameMs;frameHistoryIndex=(frameHistoryIndex+1)%frameHistory.length;frameHistoryCount=Math.min(frameHistoryCount+1,frameHistory.length);
       if (wasFlight && !introMode.current) { pilotVelocity.set(0,0,0); }
@@ -2100,7 +2116,11 @@ export function CampusFlight({
                }
                if(cooperativeRef.current&&landingCommitted&&selectedLanding){
                   const uncertainty=aerialEstimate?2*Math.sqrt(Math.max(aerialEstimate.covariance[0][0],aerialEstimate.covariance[2][0])):Infinity;
-                  const valid=landingSurvey?.assess(uncertainty,{now:flightBody.simulationTime,maxAge:4},selectedLanding);
+                  let valid=landingSurvey?.assess(uncertainty,{now:flightBody.simulationTime,maxAge:4},selectedLanding);
+                  // Reacquire actual observations before declaring an expired
+                  // candidate, but only on the next eligible simulated tick.
+                  // Never renew timestamps from the control loop alone.
+                  if(valid?.status==="hold"&&valid.reason==="stale-observations"&&acquireLandingFootprint("pre-gate"))valid=landingSurvey?.assess(uncertainty,{now:flightBody.simulationTime,maxAge:4},selectedLanding);
                   if(valid?.status!=="candidate"){
                     element.dataset.landingHoldReason=valid?.reason??"insufficient-observations";
                     element.dataset.landingHold=JSON.stringify({reason:element.dataset.landingHoldReason,time:flightBody.simulationTime,estimate:aerialEstimate?.position,position:flightBody.position,target:selectedLanding,footprint:landingSurvey?.footprintFreshness(selectedLanding,uncertainty,flightBody.simulationTime),lastScan:JSON.parse(element.dataset.landingFootprintScan??"null")});
@@ -2744,32 +2764,7 @@ export function CampusFlight({
         rayGeometry.attributes.position.needsUpdate = true;
         lidarCpuMs=performance.now()-lidarStart;
       }
-      // Independent simulated north-aligned range scan of the selected footprint.
-       if(introMode.current&&cooperativeRef.current&&landingCommitted&&selectedLanding&&landingSurvey&&aerialEstimate&&!landed&&motionAllowed&&flightBody.simulationTime-lastLandingRange>=.5){
-        lastLandingRange=flightBody.simulationTime;
-        scene.updateMatrixWorld(true);
-        const uncertainty=2*Math.sqrt(Math.max(aerialEstimate.covariance[0][0],aerialEstimate.covariance[2][0]));
-        const targets=landingSurvey.footprintCenters(selectedLanding,uncertainty);
-        const visibleSurfaces=surfaces.filter(surface=>{for(let node:THREE.Object3D|null=surface;node;node=node.parent)if(!node.visible)return false;return true;});
-        const query=createSensorRayQuery(visibleSurfaces);
-        landingRayOrigin.copy(drone.position);landingRayOrigin.y+=.24;
-        landingRayEstimate.set(aerialEstimate.position.x,aerialEstimate.position.y+.24,aerialEstimate.position.z);
-        const scan=scanLandingFootprint(targets,target=>{
-         landingRayDirection.set(target.x-landingRayEstimate.x,-landingRayEstimate.y,target.z-landingRayEstimate.z).normalize();
-         raycaster.set(landingRayOrigin,landingRayDirection);landingRayHits.length=0;
-         const mesh=query.intersect(raycaster,landingRayHits)[0],plane=raycaster.ray.intersectPlane(groundPlane,landingPlanePoint);
-         const groundDistance=plane?landingRayOrigin.distanceTo(plane):Infinity,range=Math.min(mesh?.distance??Infinity,groundDistance);
-         if(!Number.isFinite(range)||range<.12||range>8)return;
-         const measured=range+landingRangeNoise();if(measured<.12||measured>8)return;
-         return {x:landingRayEstimate.x+landingRayDirection.x*measured,y:landingRayEstimate.y+landingRayDirection.y*measured,z:landingRayEstimate.z+landingRayDirection.z*measured};
-        });
-        landingSurvey.observeRangeFrame(scan.returns,lastLandingRange);
-        element.dataset.landingRangeReturns=String(scan.returns.length);
-        element.dataset.landingFootprintScan=JSON.stringify({attempts:scan.attempts,correctionAttempts:scan.correctionAttempts,requestedCenters:scan.requestedCenters,coveredCenters:scan.coveredCenters,...landingSurvey.footprintFreshness(selectedLanding,uncertainty,lastLandingRange),estimatedOrigin:{x:landingRayEstimate.x,y:landingRayEstimate.y,z:landingRayEstimate.z},scanTime:lastLandingRange});
-        element.dataset.landingTarget=JSON.stringify(selectedLanding);
-        element.dataset.landingUncertaintyM=String(uncertainty);
-        element.dataset.landingClearance=campusEvidence.landing?.status??"unknown";
-       }
+      acquireLandingFootprint("periodic");
        if(introMode.current&&now-lastMissionMap>=200){
         lastMissionMap=now;
         if(aerialEstimate&&flightBody.simulationTime-lastTrackTime>=.2){

@@ -41,11 +41,21 @@ export function createSensorRayQuery(surfaces:readonly THREE.Mesh[]){
  const tree=bounded.length>=32?buildRayNode(bounded):undefined;
  const candidates:THREE.Mesh[]=[],indices:number[]=[];
  let candidatesTested=0,potentialTests=0,boundsTests=0;
- const intersects=(ray:THREE.Ray,bounds:THREE.Box3)=>{boundsTests++;return ray.intersectsBox(bounds);};
- const visit=(node:RayNode,ray:THREE.Ray)=>{
-  if(!intersects(ray,node.bounds))return;
-  if("entries" in node){for(const entry of node.entries)if(intersects(ray,entry.bounds))indices.push(entry.index);}
-  else{visit(node.left,ray);visit(node.right,ray);}
+ const hitPoint=new THREE.Vector3();
+ const intersects=(ray:THREE.Ray,bounds:THREE.Box3,far:number)=>{
+  boundsTests++;
+  if(bounds.containsPoint(ray.origin))return true;
+  const hit=ray.intersectBox(bounds,hitPoint);
+  if(!hit)return false;
+  // Bounding boxes are already padded. Keep a second tolerance at the
+  // range boundary; uncertain/nonfinite distances go to the exact raycast.
+  const distance=ray.origin.distanceTo(hit);
+  return !Number.isFinite(distance)||distance<=far+1e-7*Math.max(1,far,distance);
+ };
+ const visit=(node:RayNode,ray:THREE.Ray,far:number)=>{
+  if(!intersects(ray,node.bounds,far))return;
+  if("entries" in node){for(const entry of node.entries)if(intersects(ray,entry.bounds,far))indices.push(entry.index);}
+  else{visit(node.left,ray,far);visit(node.right,ray,far);}
  };
  return {
   get candidatesTested(){return candidatesTested;},
@@ -54,14 +64,17 @@ export function createSensorRayQuery(surfaces:readonly THREE.Mesh[]){
   intersect(raycaster:THREE.Raycaster,hits:THREE.Intersection[]){
    candidates.length=0;hits.length=0;
    potentialTests+=entries.length;
+   // Three expects a normalized direction. For unusual input, retain the
+   // previous unbounded broad phase rather than assume metric range.
+   const far=Number.isFinite(raycaster.far)&&raycaster.far>=0&&Math.abs(raycaster.ray.direction.lengthSq()-1)<1e-9?raycaster.far:Infinity;
    if(tree){
     indices.length=0;
     for(const index of unbounded)indices.push(index);
-    visit(tree,raycaster.ray);
+    visit(tree,raycaster.ray,far);
     // Exact Three.js narrow phase and stable input ordering, including ties.
     indices.sort((a,b)=>a-b);
     for(const index of indices)candidates.push(entries[index].mesh);
-   }else for(const {mesh,bounds} of entries)if(!bounds||intersects(raycaster.ray,bounds))candidates.push(mesh);
+   }else for(const {mesh,bounds} of entries)if(!bounds||intersects(raycaster.ray,bounds,far))candidates.push(mesh);
    candidatesTested+=candidates.length;
    return raycaster.intersectObjects(candidates,false,hits);
   }

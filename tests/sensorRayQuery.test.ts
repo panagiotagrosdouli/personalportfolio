@@ -55,3 +55,20 @@ it("prunes a large hierarchy while retaining exact hits and stable ties with unk
  expect(query.boundsTests).toBeLessThan(query.potentialTests/4);
  geometry.dispose();material.dispose();
 });
+
+it("prunes beyond finite sensor range while keeping boundary, inside and custom hits",()=>{
+ const geometry=new THREE.BoxGeometry(2,2,2),material=new THREE.MeshBasicMaterial({side:THREE.DoubleSide});
+ const meshes:THREE.Mesh[]=[];
+ for(let i=0;i<64;i++){const m=new THREE.Mesh(geometry,material);m.position.z=-i*4;m.updateMatrixWorld(true);meshes.push(m);}
+ const custom=new THREE.Mesh(geometry,material);custom.position.z=-1000;custom.updateMatrixWorld(true);
+ custom.raycast=(_ray,hits)=>{hits.push({distance:2,point:new THREE.Vector3(0,0,-2),object:custom});};
+ meshes.push(custom);
+ const query=createSensorRayQuery(meshes),hits:THREE.Intersection[]=[];
+ for(const far of [0,1,3,7,8]){
+  const ray=new THREE.Raycaster(new THREE.Vector3(),new THREE.Vector3(0,0,-1),0,far);
+  const sig=(a:THREE.Intersection[])=>a.map(h=>[h.object.id,h.distance,h.faceIndex]);
+  expect(sig(query.intersect(ray,hits))).toEqual(sig(ray.intersectObjects(meshes,false)));
+ }
+ expect(query.candidatesTested).toBeLessThan(query.potentialTests/8);
+ geometry.dispose();material.dispose();
+});

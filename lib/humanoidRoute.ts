@@ -111,22 +111,35 @@ export function sampleHumanoidRoute(plan:HumanoidRoutePlan,time:number){
 export function validLeg(leg:LegAngles){return Object.values(leg).every(Number.isFinite)&&Math.abs(leg.yaw)<=.7&&Math.abs(leg.roll)<=.24&&Math.abs(leg.hip)<=.7&&leg.knee>=0&&leg.knee<=1.4&&Math.abs(leg.ankle)<=.65&&Math.abs(leg.ankleRoll)<=.24;}
 /** Reject a reference if IK exceeds the authored rig's bounds or if the
  * planned COM leaves the conservative known-free corridor envelope. */
+/** Compile the same world-space segment projection once per candidate.
+ * A malformed segment or query fails closed rather than passing a NaN comparison. */
+export function humanoidCorridorDistance(path:readonly Point[]):(q:XZ)=>number{
+ const segments:{x:number;z:number;dx:number;dz:number;lengthSquared:number}[]=[];
+ for(let j=1;j<path.length;j++){
+  const a=mapToScene(path[j-1].x,path[j-1].y),b=mapToScene(path[j].x,path[j].y),dx=b.x-a.x,dz=b.z-a.z,lengthSquared=dx*dx+dz*dz;
+  if(![a.x,a.z,dx,dz,lengthSquared].every(Number.isFinite)||lengthSquared<=0)return ()=>Infinity;
+  segments.push({x:a.x,z:a.z,dx,dz,lengthSquared});
+ }
+ return (q:XZ)=>{
+  if(![q.x,q.z].every(Number.isFinite))return Infinity;
+  let nearest=Infinity;
+  for(const s of segments){
+   const t=Math.max(0,Math.min(1,((q.x-s.x)*s.dx+(q.z-s.z)*s.dz)/s.lengthSquared));
+   const distance=Math.hypot(q.x-s.x-t*s.dx,q.z-s.z-t*s.dz);
+   if(!Number.isFinite(distance))return Infinity;
+   nearest=Math.min(nearest,distance);
+  }
+  return nearest;
+ };
+}
 export function planHumanoidRoute(map:Float32Array,seed:HumanoidHandoff){
  for(const path of routeCandidates(map,seed)){
   const plan=buildHumanoidRoute(path);if(!plan)continue;
   let valid=true;
+  const clearance=humanoidCorridorDistance(path);
   for(let i=0;i<plan.comX.length;i++){
    const p=sampleHumanoidRoute(plan,i*BALANCE_DT);
-   if(p.hipHeight<.68||!p.legs.every(validLeg)){valid=false;break;}
-   const clearance=(q:XZ)=>{
-    let nearest=Infinity;
-    for(let j=1;j<path.length;j++){
-     const a=mapToScene(path[j-1].x,path[j-1].y),b=mapToScene(path[j].x,path[j].y),dx=b.x-a.x,dz=b.z-a.z;
-     const t=Math.max(0,Math.min(1,((q.x-a.x)*dx+(q.z-a.z)*dz)/(dx*dx+dz*dz)));
-     nearest=Math.min(nearest,Math.hypot(q.x-a.x-t*dx,q.z-a.z-t*dz));
-    }
-    return nearest;
-   };
+   if(!Number.isFinite(p.hipHeight)||p.hipHeight<.68||!p.legs.every(validLeg)){valid=false;break;}
    if(clearance(p.center)>APPROACH_CLEARANCE_M-.30||p.feet.some(f=>clearance(f)>APPROACH_CLEARANCE_M-.20)){valid=false;break;}
   }
   if(valid)return plan;

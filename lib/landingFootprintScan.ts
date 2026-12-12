@@ -40,3 +40,11 @@ export function scanLandingFootprint(centers:readonly Center[],cast:(target:Cent
  }
  return {returns,attempts,coveredCenters,requestedCenters:centers.length,correctionAttempts};
 }
+
+/** Both periodic and pre-gate acquisition share one capture clock. The
+ * pre-gate path may use a bounded additional opportunity for a stale patch.
+ * No repeat at the same timestamp; wall time and rendered frames are irrelevant. */
+export function landingScanDue(now:number,last:number,reason:"periodic"|"pre-gate"){
+ if(!Number.isFinite(now)||now<0||last!==-Infinity&&!Number.isFinite(last)||now<=last)return false;
+ return now-last>=(reason==="pre-gate"?.25:.5);
+}
