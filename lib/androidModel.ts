@@ -202,6 +202,10 @@ const blinkIntervals=[3.7,5.1,2.9,4.6,6.2,3.3];
 export type AndroidGesture="idle"|"nod"|"present-left"|"present-right"|"explain";
 export function resetAndroidMotion(rig:RobotRig){clocks.delete(rig);rig.root.position.set(0,0,0);for(const j of rig.joints.values())j.node.quaternion.identity();}
 export function animateAndroid(rig:RobotRig,time:number,attention:number,greeting:boolean,speaking=false,approach=false,jawTarget?:number,verticalAttention=0,gesture:AndroidGesture="idle",gestureTime=0){
+ // Invalid presentation inputs must not poison the clock, root or joint
+ // quaternions. Reject the entire frame; the next valid frame can resume
+ // through the existing bounded clock step.
+ if(![time,attention,verticalAttention,gestureTime].every(Number.isFinite)||time<0||(jawTarget!==undefined&&!Number.isFinite(jawTarget)))return false;
  const old=clocks.get(rig),elapsed=portraitClockStep(time-(old?.last??time-1/60)),dt=Math.min(.1,elapsed);
  const origin=old?.origin??rig.root.position.clone();
  const approachTime=approach?Math.min(DYNAMIC_APPROACH_DURATION,(old?.approach??0)+elapsed):DYNAMIC_APPROACH_DURATION;
