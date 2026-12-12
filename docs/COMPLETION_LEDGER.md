@@ -1,3 +1,15 @@
+# Product acceptance ledger · Phase V
+
+Draft [PR 220](https://github.com/panagiotagrosdouli/personalportfolio/pull/220) from 41baa96. [Recovery checkpoint](EXECUTION_CHECKPOINT.md). All open Phase IV and earlier gates below are retained.
+
+| Requirement | Status | Evidence and next check |
+|---|---|---|
+| First visit | PARTIAL | The first [prototype capture](evidence/phase5/initial-excerpt.csv) reached the sensor excerpt in 105 events at 10.05 s wall and 10.06667 s simulation. A parallel software-rendering stress attempt stopped at 2.41667 s simulation under the slow-renderer guard. Test resume and exit separately. |
+| Scientific continuity | UNVERIFIED | 91107fc gates the next cooperative controller step on camera batch resolution. Compare accepted observations, not submitted GPU work, across synchronous and fenced runs. Preserve the observed-map and contact checks. |
+| Regression | PARTIAL | Root and prefixed exports built and 362 Vitest tests passed. [Ground pedestrian experiment](evidence/phase5/ground-pedestrian-study.csv) records three seeds and five policies for 15 s each. This is a synthetic control experiment. |
+| Production | PARTIAL | [Deployment verification](evidence/phase5/production.txt) passed for a01806e including all eight canonical routes, launch metadata and PDF. The public CV contained 89764 bytes. Local Pages audit generated a tagged A4 PDF with one page. No deployment of 41baa96 or 91107fc verified. Only an unrelated project was visible in the connected Vercel team. |
+| Release | BLOCKED | No authorization to merge. Check [main CI](https://github.com/panagiotagrosdouli/personalportfolio/actions/runs/48947201851) and the newest draft job. The mandatory performance and integrated mission gates remain open. |
+
 # Product acceptance ledger · Phase IV
 
 Draft PR #219, baseline 8350991 and runtime 507cbf8. The local browser used Chromium 138 with SwiftShader and a 390 × 844 CSS viewport at DPR 2. These are instrumented software-renderer observations. A physical phone, hardware GPU timers and cross-device repeatability remain UNVERIFIED.
