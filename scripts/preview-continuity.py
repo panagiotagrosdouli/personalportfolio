@@ -18,9 +18,12 @@ with sync_playwright() as pw:
             voxels:+d.pointCloudSamples,scans:+d.lidarScanCount,visualUpdates:+d.visualUpdates,
             paused:!!document.querySelector('.pg-flight-pause[open]') || d.flightPaused==='true'};
           samples.push(sample);
-          if(document.documentElement.dataset.previewBudgetOutcome==='sensor-observed'&&!window.milestone){
-            window.milestone=sample;window.originalView=target.querySelector('canvas');
-          }
+          queueMicrotask(()=>{
+            sample.paused=sample.paused||!!document.querySelector('.pg-flight-pause[open]')||d.flightPaused==='true';
+            if(document.documentElement.dataset.previewBudgetOutcome==='sensor-observed'&&!window.milestone){
+              window.milestone=sample;window.originalView=target.querySelector('canvas');
+            }
+          });
         });""")
     page.goto(sys.argv[1])
     page.wait_for_function("document.documentElement.dataset.previewBudgetOutcome", timeout=65000)

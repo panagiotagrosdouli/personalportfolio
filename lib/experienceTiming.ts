@@ -43,5 +43,6 @@ export function completedMapHoldElapsed(previous:number,visibleFrameSeconds:numb
  return Math.min(SLAM_COMPLETION_HOLD_SECONDS,Math.max(0,previous)+Math.min(.25,Math.max(0,Number.isFinite(visibleFrameSeconds)?visibleFrameSeconds:0)));
 }
 
-/** First-visit wall-clock budget; explicit research/replay is never marked complete by this guard. */
+/** First-visit startup wall-clock budget until the observed sensor milestone.
+ * Continuous flight thereafter, explicit research and replay are not ended by this guard. */
 export const AUTO_PREVIEW_BUDGET_MS=60000;
