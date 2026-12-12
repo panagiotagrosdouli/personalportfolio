@@ -76,3 +76,55 @@ it("keeps optional presentation gestures within joint limits and resets the pose
   resetAndroidMotion(rig);expect(rig.root.position.length()).toBe(0);
  }
 });
+
+// Restore the useful authored-rig assertions from historical PR #134
+// against the current batched optical-head android, not the old geometry.
+it("retains human-scale geometry and independent anatomical joint hierarchy",()=>{
+ const rig=createAndroid();rig.root.updateMatrixWorld(true);
+ const bounds=new THREE.Box3().setFromObject(rig.root);
+ expect(bounds.min.y).toBeGreaterThan(-.03);
+ expect(bounds.min.y).toBeLessThan(.03);
+ expect(bounds.max.y).toBeGreaterThan(1.7);
+ expect(bounds.max.y).toBeLessThan(1.9);
+ expect(rig.joints.get("neck_pitch")?.node.parent).toBe(rig.joints.get("neck_yaw")?.node);
+ for(const side of ["l","r"]){
+  const node=(name:string)=>rig.joints.get(side+"_"+name)!.node;
+  expect(node("wrist_pitch").parent).toBe(node("elbow"));
+  expect(node("knee").parent).toBe(node("hip"));
+  expect(node("ankle").parent).toBe(node("knee"));
+  expect(node("ankle_roll").parent).toBe(node("ankle"));
+ }
+ expect(rig.joints.size).toBeGreaterThan(30);
+ for(const joint of rig.joints.values()){
+  expect(joint.axis.length()).toBeCloseTo(1,8);
+  expect(Number.isFinite(joint.lower)&&Number.isFinite(joint.upper)&&joint.lower<=joint.upper).toBe(true);
+ }
+});
+it("raises the greeting arm and settles while both authored soles stay planted",()=>{
+ const rig=createAndroid();
+ const position=(name:string)=>rig.joints.get(name)!.node.getWorldPosition(new THREE.Vector3());
+ // Establish the current idle reference before the gesture.
+ for(let i=0;i<120;i++)animateAndroid(rig,i/60,0,false);
+ const hand=position("r_wrist_pitch"),feet=["l_ankle_roll","r_ankle_roll"].map(position);
+ let maxLift=0;
+ for(let i=120;i<360;i++){
+  animateAndroid(rig,i/60,.5,true);
+  maxLift=Math.max(maxLift,position("r_wrist_pitch").y-hand.y);
+  for(const [j,name] of ["l_ankle_roll","r_ankle_roll"].entries())expect(position(name).distanceTo(feet[j])).toBeLessThan(1e-6);
+ }
+ expect(maxLift).toBeGreaterThan(.12);
+ for(let i=360;i<600;i++)animateAndroid(rig,i/60,0,false);
+ expect(position("r_wrist_pitch").distanceTo(hand)).toBeLessThan(.15);
+});
+it("rejects nonfinite presentation frames atomically and resumes the same valid trajectory",()=>{
+ const a=createAndroid(),b=createAndroid();
+ const snapshot=(rig:ReturnType<typeof createAndroid>)=>({position:rig.root.position.toArray(),quaternions:Array.from(rig.joints.values(),j=>j.node.quaternion.toArray())});
+ animateAndroid(a,0,.2,true,false,true);animateAndroid(b,0,.2,true,false,true);
+ const initial=snapshot(a);
+ for(const [time,attention,jaw,vertical,gestureTime] of [[NaN,.2,0,0,0],[Infinity,.2,0,0,0],[-1,.2,0,0,0],[.1,NaN,0,0,0],[.1,.2,Infinity,0,0],[.1,.2,0,NaN,0],[.1,.2,0,0,Infinity]]){
+  expect(animateAndroid(a,time,attention,true,true,true,jaw,vertical,"explain",gestureTime)).toBe(false);
+  expect(snapshot(a)).toEqual(initial);
+ }
+ animateAndroid(a,1/60,.2,true,false,true);animateAndroid(b,1/60,.2,true,false,true);
+ expect(snapshot(a)).toEqual(snapshot(b));
+});
