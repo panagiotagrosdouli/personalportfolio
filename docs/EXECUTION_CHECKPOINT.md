@@ -1,3 +1,9 @@
+# Latest exact-head continuation — PR #221
+
+After 29da10dcb11ea6d6ee86b60b00cc5770b16ed2e8, b689699 visual evidence became available: artifact 16627437928, 49 captures, no automated failures; manual review exposed creative logo/text overlap. Current revision fixes inherited 220px height and adds actual browser overlap detection. See ledger for full evidence. Confirm new exact-head visual capture and complete release CI without manual restart; inspect revised motor rundown, transfer, ground frontier, return and humanoid execution, repeated Lighthouse gates and final owner approval. No merge/deploy. No independently executing Codex task.
+
+---
+
 # Current continuation — PR #221
 
 Latest code predecessor b689699a28bb7c9ccb529173d30a586d5ae119db. This checkpoint also records the ground frontier authorization correction and its tests; exact revision is git log -1 -- docs/EXECUTION_CHECKPOINT.md. Review Completion Ledger for current evidence and authoritative matrix. Actual browser artifacts 16626534803 (b8e0ce3) and 16627567026 (885ac91) passed narrower 49-record visual capture; actual reviewed opening identifies the owner. Latest thesis/creative/personal narrative and off-thread deterministic texture preparation need exact-head browser verification. Preserve all texture fingerprints, cancellation and fallback semantics. Require the complete cooperative browser mission, including measured accepted landing, conserved transfer, reached UGV frontier, settled estimated return, valid humanoid route and sampled execution; existing Lighthouse and release criteria unchanged. Older full audit 48996505679 still running at last check; do not cancel it or repeatedly restart CI. No local full build due DNS; no merge or deployment. No independently executing Codex Cloud agent.

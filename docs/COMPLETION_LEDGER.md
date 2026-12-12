@@ -1,3 +1,9 @@
+# Exact browser review follow-up (2026-12-12)
+
+The b689699a28bb7c9ccb529173d30a586d5ae119db product visual workflow 49000308379 passed, artifact 16627437928: 49 records, zero automated failures. Compared actual desktop thesis and creative captures, mobile home and automatic opening against 885ac91. Thesis now pairs the full title and author/grade with the actual dataset image; mobile identity and opening retained. Manual inspection revealed a creative media/text overlap that the existing visual workflow did not detect: legacy .creative-media fixed height (220 px) overrode the grid's intended square. This commit corrects width/height and adds a real browser rectangle-overlap check to the capture workflow. New screenshot validation required. Captured first aerial frame interval 550.0 ms, not sustained FPS; no performance gain claimed. All full scientific and release gates remain outstanding. Prior full CI 48996505679 still running at last check; no manual cancellation.
+
+---
+
 # Current product evidence update — 2026-12-12
 
 Keep the authoritative completion matrix below; no scope or release gate removed. PR #221 remains open. Actual visual capture at b8e0ce35a10b5f9c23750999994bb1ec29937ee5, workflow 48999237116, artifact 16626534803: 49 records, zero reported failures. Reviewed all eight desktop light/mobile dark first viewports and automatic entry. The mobile identity now appears with the portrait, backdrop is consistently warm paper/deep green, but thesis title/image separation and creative logo-heavy card hierarchy needed refinement. The exact 885ac9176912dd1bd1f9a5e55ba00a3039d650f1 visual workflow 48999556528 also passed (artifact 16627567026, 49 records, zero failures). Reviewed actual opening screenshot showing name and role. First reported aerial frame intervals 733.3 and 583.2 ms respectively; not sustained FPS or performance acceptance.

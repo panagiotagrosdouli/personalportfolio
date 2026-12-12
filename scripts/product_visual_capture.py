@@ -67,10 +67,11 @@ def main() -> int:
                               height:document.documentElement.scrollHeight,
                               theme:document.documentElement.dataset.theme,
                               headings:[...document.querySelectorAll('main h1,main h2')].map(e=>e.textContent),
-                              incompleteImages:[...document.images].filter(i=>i.complete && !i.naturalWidth).map(i=>i.currentSrc || i.src)
+                              incompleteImages:[...document.images].filter(i=>i.complete && !i.naturalWidth).map(i=>i.currentSrc || i.src),
+                              creativeOverlaps:[...document.querySelectorAll('.pg-creative-entry')].filter(e=>{const f=e.querySelector('figure')?.getBoundingClientRect(),t=e.querySelector('.pg-creative-text')?.getBoundingClientRect();return f&&t&&f.right>t.left+1&&f.left<t.right-1&&f.bottom>t.top+1&&f.top<t.bottom-1;}).map(e=>e.querySelector('h2')?.textContent)
                             })""")
                             records.append({"route":route,"device":device,"theme":theme,**data,"pageErrors":errors,"missing":missing})
-                            if data["scrollWidth"] > width + 1 or errors or missing or data["incompleteImages"]:
+                            if data["scrollWidth"] > width + 1 or errors or missing or data["incompleteImages"] or data["creativeOverlaps"]:
                                 failures.append({"capture":key,"layout":data,"pageErrors":errors,"missing":missing})
                         except Exception as exc:
                             failures.append({"capture":key,"error":str(exc)})
