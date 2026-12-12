@@ -12,11 +12,12 @@ describe("guarded cooperative handoff",()=>{
  });
  it("rejects incomplete or invalid physical execution observations",()=>{
   const plan:CooperativeEvidence={version:1,aerial:"accepted",priorCells:12,ground:"returned",groundScans:50,groundTime:40,humanoid:"planned",reason:"test",routePoints:[],steps:4,plannedDistanceM:1,plannedDuration:4};
-  const measured={elapsed:4,endpointErrorM:.001,steps:4,samples:100,maxAnkleErrorM:.002,maxStanceErrorM:.003,observedStepIndices:5};
+  const measured={elapsed:4,endpointErrorM:.001,steps:4,samples:100,maxAnkleErrorM:.002,maxStanceErrorM:.003,maxSoleErrorM:.003,observedStepIndices:5};
   expect(routeExecutionAccepted(plan,measured)).toBe(true);
   expect(routeExecutionAccepted(plan,{...measured,observedStepIndices:4})).toBe(false);
   expect(routeExecutionAccepted(plan,{...measured,maxAnkleErrorM:-1})).toBe(false);
   expect(routeExecutionAccepted(plan,{...measured,maxStanceErrorM:.02})).toBe(false);
+  for(const value of [undefined,NaN,Infinity,-.001,.011])expect(routeExecutionAccepted(plan,{...measured,maxSoleErrorM:value})).toBe(false);
   for(const samples of [Infinity,NaN,4.5])expect(routeExecutionAccepted(plan,{...measured,samples})).toBe(false);
   expect(routeExecutionAccepted(plan,{...measured,observedStepIndices:6})).toBe(false);
   expect(routeExecutionAccepted({...plan,plannedDuration:-1},measured)).toBe(false);

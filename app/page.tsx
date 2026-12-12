@@ -59,7 +59,7 @@ export default function Home() {
           
         </section>
         <section className="pg-mission-feature" aria-labelledby="mission-feature-title">
-          <div className="pg-mission-feature-story"><p className="pg-mission-eyebrow">01 / INTERACTIVE ROBOTICS</p><h2 id="mission-feature-title">A world to perceive.<br/>A path to decide.</h2><p>Follow a simulated mission from aerial observations to local mapping and a humanoid motion decision. Explore the science behind each transition.</p><ol className="pg-mission-acts"><li><span>01</span> Perceive</li><li><span>02</span> Map</li><li><span>03</span> Act</li></ol><p className="pg-mission-scope">Educational simulation · separate from academic and professional achievements.</p></div>
+          <div className="pg-mission-feature-story"><p className="pg-mission-eyebrow">01 / INTERACTIVE ROBOTICS</p><h2 id="mission-feature-title">A world to perceive.<br/>A path to decide.</h2><p>My interests in control, robotic perception and human-motion forecasting meet here in one simulated mission. Follow the evidence from aerial observations to local mapping and a humanoid motion decision — and see where uncertainty changes the action.</p><ol className="pg-mission-acts"><li><span>01</span> Perceive</li><li><span>02</span> Map</li><li><span>03</span> Act</li></ol><p className="pg-mission-scope">Educational simulation · separate from academic and professional achievements.</p></div>
           <div className="pg-experience-choice"><WorldLaunch /></div>
         </section>
         <section className="clean-section pg-focus-section" aria-labelledby="engineering-focus-heading">

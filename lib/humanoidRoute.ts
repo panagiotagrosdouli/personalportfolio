@@ -1,6 +1,7 @@
 import {APPROACH_CLEARANCE_M,assessHumanoidCorridor,type HumanoidHandoff} from "./humanoidHandoff";
 import {APPROACH_DISTANCE_M,BALANCE_DT,COM_HEIGHT,GRAVITY} from "./humanoidBalance";
 import {CELL,SCENE_SCALE,mapToScene} from "./portfolioSlam";
+import {ANDROID_HIP_OFFSET,ANDROID_THIGH,ANDROID_SHIN} from "./humanoidGeometry";
 type Point={x:number;y:number};
 type XZ={x:number;z:number};
 type Foot=XZ&{yaw:number};
@@ -13,13 +14,16 @@ const mix=(a:number,b:number,t:number)=>a+(b-a)*t;
 const wrap=(a:number)=>Math.atan2(Math.sin(a),Math.cos(a));
 const mixFoot=(a:Foot,b:Foot,t:number):Foot=>({x:mix(a.x,b.x,t),z:mix(a.z,b.z,t),yaw:a.yaw+wrap(b.yaw-a.yaw)*t});
 const midpoint=(a:XZ,b:XZ):XZ=>({x:(a.x+b.x)/2,z:(a.z+b.z)/2});
-const foot=(center:XZ,yaw:number,side:number,forward=0):Foot=>({x:center.x+Math.cos(yaw)*(side===0?-.105:.105)+Math.sin(yaw)*forward,z:center.z-Math.sin(yaw)*(side===0?-.105:.105)+Math.cos(yaw)*forward,yaw});
+const foot=(center:XZ,yaw:number,side:number,forward=0):Foot=>({x:center.x+Math.cos(yaw)*(side===0?-ANDROID_HIP_OFFSET:ANDROID_HIP_OFFSET)+Math.sin(yaw)*forward,z:center.z-Math.sin(yaw)*(side===0?-ANDROID_HIP_OFFSET:ANDROID_HIP_OFFSET)+Math.cos(yaw)*forward,yaw});
 const heading=(a:Point,b:Point)=>Math.atan2(b.x-a.x,b.y-a.y);
 /** Search a finite lattice using only measured-free swept corridors. The
  * selected start remains the existing handoff's schematic spawn, not a
  * localization of a physical humanoid. */
 export function routeCandidates(map:Float32Array,seed:HumanoidHandoff,maxSegments=3){
  if(seed.status!=="candidate")return [];
+ const uncertainty=seed.clearanceM-APPROACH_CLEARANCE_M;
+ // A previously authorized segment may no longer be valid in the current map.
+ if(!Number.isFinite(uncertainty)||uncertainty<0||uncertainty>.25+1e-9||assessHumanoidCorridor(map,seed.start,seed.goal,Math.min(.25,uncertainty)).status!=="candidate")return [];
  const initial=[seed.start,seed.goal],queue:Point[][]=[initial],results:Point[][]=[initial];
  const limit=Math.max(1,Math.min(4,Math.floor(maxSegments)));
  for(let i=0;i<queue.length;i++){
@@ -28,7 +32,7 @@ export function routeCandidates(map:Float32Array,seed:HumanoidHandoff,maxSegment
   for(const [dx,dy] of [[1,0],[0,1],[-1,0],[0,-1]]){
    const goal={x:last.x+dx*STRIDE,y:last.y+dy*STRIDE};
    if(path.some(p=>Math.hypot(p.x-goal.x,p.y-goal.y)<1e-6))continue;
-   if(assessHumanoidCorridor(map,last,goal,Math.min(.25,Math.max(0,seed.clearanceM-APPROACH_CLEARANCE_M))).status!=="candidate")continue;
+   if(assessHumanoidCorridor(map,last,goal,Math.min(.25,uncertainty)).status!=="candidate")continue;
    const next=[...path,goal];queue.push(next);results.push(next);
   }
  }
@@ -86,7 +90,7 @@ export function buildHumanoidRoute(points:Point[]):HumanoidRoutePlan|undefined{
  return plan;
 }
 export type LegAngles={yaw:number;roll:number;hip:number;knee:number;ankle:number;ankleRoll:number};
-const THIGH=.4,SHIN=.39,REACH=THIGH+SHIN-1e-6;
+const THIGH=ANDROID_THIGH,SHIN=ANDROID_SHIN,REACH=THIGH+SHIN-1e-6;
 export function sampleHumanoidRoute(plan:HumanoidRoutePlan,time:number){
  const t=Math.max(0,Math.min(plan.duration,time)),r=reference(plan,t),index=t/BALANCE_DT,i=Math.min(plan.comX.length-2,Math.floor(index)),u=Math.min(1,index-i);
  const center={x:mix(plan.comX[i],plan.comX[i+1],u),z:mix(plan.comZ[i],plan.comZ[i+1],u)};

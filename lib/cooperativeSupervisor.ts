@@ -6,7 +6,7 @@ export type CooperativeEvidence={
  ground:GroundMissionEvidence["returnOutcome"];groundScans:number;groundTime:number;groundUncertaintyM?:number|null;
  humanoid:"hold"|"planned"|"executed"|"execution-unverified";reason:string;routePoints:{x:number;y:number}[];
  steps:number;plannedDistanceM:number;plannedDuration:number;
- execution?:{elapsed:number;endpointErrorM:number;steps:number;samples?:number;maxAnkleErrorM?:number;maxStanceErrorM?:number;observedStepIndices?:number};
+ execution?:{elapsed:number;endpointErrorM:number;steps:number;samples?:number;maxAnkleErrorM?:number;maxStanceErrorM?:number;maxSoleErrorM?:number;observedStepIndices?:number};
 };
 export {HUMANOID_ROUTE_RESULT,sampledRouteAccepted,routeExecutionAccepted} from "./routeExecutionAcceptance";
 /** A new transfer must conserve every valid raw weak-prior cell and reconcile

@@ -40,6 +40,19 @@ export class LandingSurvey{
   for(let dy=-r;dy<=r;dy++)for(let dx=-r;dx<=r;dx++)if(Math.hypot(dx,dy)*CELL<=radius)points.push({x:target.x+dx*CELL,z:target.z+dy*CELL});
   return points;
  }
+ /** Diagnostic counts use the same cell centers and freshness rule as assessment. */
+ footprintFreshness(target:{x:number;z:number},uncertaintyM:number,now:number,maxAge=4){
+  const centers=this.footprintCenters(target,uncertaintyM);
+  let fresh=0,stale=0,unknown=0,oldestAgeS:number|null=null;
+  for(const p of centers){
+   const i=Math.round((p.x-this.origin.x+HALF)/CELL),j=Math.round((p.z-this.origin.z+HALF)/CELL);
+   if(i<0||j<0||i>=SIDE||j>=SIDE||!this.count[j*SIDE+i]){unknown++;continue;}
+   const age=now-this.observedAt[j*SIDE+i];
+   if(Number.isFinite(age))oldestAgeS=Math.max(oldestAgeS??0,age);
+   if(Number.isFinite(age)&&age>=0&&age<=maxAge)fresh++;else stale++;
+  }
+  return {required:centers.length,fresh,stale,unknown,oldestAgeS};
+ }
  observeRangeFrame(points:readonly {x:number;y:number;z:number}[],time:number){
   if(!Number.isFinite(time)||time<0||this.lastRangeScanTime!==undefined&&time<=this.lastRangeScanTime)return;
   let observed=false;for(const p of points)if(this.observe(p.x,p.y,p.z,time))observed=true;

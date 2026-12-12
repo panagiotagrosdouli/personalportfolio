@@ -1164,7 +1164,7 @@ def main() -> int:
                 evidence.observedColumns=Math.max(evidence.observedColumns,Number(d.aerialExplorationObservedColumns??0));
                 evidence.depthReturns=Math.max(evidence.depthReturns,Number(d.depthReconstructionReturns??0));
                 evidence.rangeScans=Math.max(evidence.rangeScans,Number(d.lidarScanCount??0));
-                evidence.last={state,reason:d.aerialExplorationReason,pose:d.dronePosition,simulationScale:d.simulationTimeScale,flightProgress:d.flightProgress,landing:JSON.parse(d.landingDiagnostics||'null'),pilotActive:d.pilotActive,landingHoldReason:d.landingHoldReason};if(d.landingRejection&&!evidence.rejection)evidence.rejection=JSON.parse(d.landingRejection);
+                evidence.last={state,reason:d.aerialExplorationReason,pose:d.dronePosition,simulationScale:d.simulationTimeScale,flightProgress:d.flightProgress,landing:JSON.parse(d.landingDiagnostics||'null'),pilotActive:d.pilotActive,landingHoldReason:d.landingHoldReason,footprintScan:JSON.parse(d.landingFootprintScan||'null')};if(d.landingHold&&!evidence.hold)evidence.hold=JSON.parse(d.landingHold);if(d.landingRejection&&!evidence.rejection)evidence.rejection=JSON.parse(d.landingRejection);
               });
             })();""")
             try:
@@ -1189,7 +1189,7 @@ def main() -> int:
                     cooperative_page.wait_for_function("() => window.__cooperativeExplorationAudit.execution !== null || window.__cooperativeExplorationAudit.exit !== null",timeout=120000)
                     terminal=cooperative_page.evaluate("window.__cooperativeExplorationAudit")
                     execution=terminal.get("execution") or {}
-                    if not (execution.get("steps")==plan.get("steps") and isinstance(execution.get("endpointErrorM"),(int,float)) and 0<=execution["endpointErrorM"]<=.025 and isinstance(execution.get("maxAnkleErrorM"),(int,float)) and 0<=execution["maxAnkleErrorM"]<=.01 and isinstance(execution.get("maxStanceErrorM"),(int,float)) and 0<=execution["maxStanceErrorM"]<=.01 and execution.get("elapsed",0)>=plan.get("plannedDuration",math.inf) and execution.get("observedStepIndices")==plan.get("steps",0)+1 and execution.get("samples",0)>plan.get("steps",0)):
+                    if not (execution.get("steps")==plan.get("steps") and isinstance(execution.get("endpointErrorM"),(int,float)) and 0<=execution["endpointErrorM"]<=.025 and isinstance(execution.get("maxAnkleErrorM"),(int,float)) and 0<=execution["maxAnkleErrorM"]<=.01 and isinstance(execution.get("maxStanceErrorM"),(int,float)) and 0<=execution["maxStanceErrorM"]<=.01 and isinstance(execution.get("maxSoleErrorM"),(int,float)) and 0<=execution["maxSoleErrorM"]<=.01 and execution.get("elapsed",0)>=plan.get("plannedDuration",math.inf) and execution.get("observedStepIndices")==plan.get("steps",0)+1 and execution.get("samples",0)>plan.get("steps",0)):
                         failures.append(f"cooperative full mission: execution missing or outside acceptance limits {terminal}")
                 if cooperative_errors:
                     failures.append(f"cooperative exploration: JS errors {cooperative_errors[:3]}")

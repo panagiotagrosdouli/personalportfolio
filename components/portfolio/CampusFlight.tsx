@@ -35,7 +35,8 @@ import {
 } from "@/lib/icubModel";
 import {HUMANOID_ROUTE_RESULT,sampledRouteAccepted} from "@/lib/cooperativeSupervisor";
 import type {HumanoidRoutePlan} from "@/lib/humanoidRoute";
-import {createAndroid,animateAndroid,applyHumanoidRoute} from "@/lib/androidModel";
+import {createAndroid,animateAndroid,applyHumanoidRoute,sampleAndroidSoleError} from "@/lib/androidModel";
+import {ANDROID_ANKLE_HEIGHT} from "@/lib/humanoidGeometry";
 import {DYNAMIC_APPROACH_DURATION,portraitClockStep} from "@/lib/humanoidBalance";
 import type {CinematicRenderer} from "@/lib/cinematicRender";
 import {MissionControl} from "./MissionControl";
@@ -45,6 +46,7 @@ import {sphereIntersectsWall,type VerticalWall} from "@/lib/courtyardWallGeometr
 import {rotorExposure} from "@/lib/rotorExposure";
 import {SURVEY_TARGET_SECONDS,surveyLapLength,timedSurveyCruise} from "@/lib/timedSurvey";
 import {createSurveyGuidance,resetSurveyLeg,surveyGuidance,selectedLandingWaypoints} from "@/lib/flightTrajectory";
+import {scanLandingFootprint} from "@/lib/landingFootprintScan";
 import {createFlightDiagnostics,sampleFlight,summarizeFlight} from "@/lib/flightDiagnostics";
 import {reconstructDownwardDepth} from "@/lib/depthReconstruction";
 import {ObservedAerialExploration,type ExplorationDecision} from "@/lib/observedAerialExploration";
@@ -1760,7 +1762,7 @@ export function CampusFlight({
     let androidPortraitStart=-1,androidPortraitClock=0;
     let androidGreetingRendered=false,visitorTracker=new MarkerMotionTracker(),visitorOriginYaw=0;
     let androidApproachOrigin:THREE.Vector3|undefined,routeReportSent=false;
-    let routeSamples=0,maxAnkleError=0,maxStanceError=0,routeExecutionVerified=false;
+    let routeSamples=0,maxAnkleError=0,maxStanceError=0,maxSoleError=0,routeExecutionVerified=false;
     const sampledSteps=new Set<number>(),ankleWorld=new THREE.Vector3();
     let touchdownHold=0,settledLanding=false;
     let landed=false;
@@ -2100,6 +2102,7 @@ export function CampusFlight({
                   const valid=landingSurvey?.assess(uncertainty,{now:flightBody.simulationTime,maxAge:4},selectedLanding);
                   if(valid?.status!=="candidate"){
                     element.dataset.landingHoldReason=valid?.reason??"insufficient-observations";
+                    element.dataset.landingHold=JSON.stringify({reason:element.dataset.landingHoldReason,time:flightBody.simulationTime,estimate:aerialEstimate?.position,position:flightBody.position,target:selectedLanding,footprint:landingSurvey?.footprintFreshness(selectedLanding,uncertainty,flightBody.simulationTime),lastScan:JSON.parse(element.dataset.landingFootprintScan??"null")});
                     campusEvidence.landing=valid??{status:"hold",reason:"insufficient-observations",tested:0,scanTime:0};campusEvidence.landingExecuted=false;
                     pilotRef.current=true;setPilot(true);setRecoveryNotice("Landing clearance expired or changed. Automatic descent stopped; resume to reassess or exit.");break;
                   }
@@ -2381,7 +2384,7 @@ export function CampusFlight({
       if(portraitActive){
         if(androidPortraitStart<0){androidPortraitStart=now;androidPortraitClock=0;}
         else if(motionAllowed)androidPortraitClock+=portraitClockStep(frameMs/1000);
-      }else{if(androidPortraitStart>=0){visitorTracker=new MarkerMotionTracker();delete element.dataset.humanoidMarkerTrack;}androidPortraitStart=-1;androidPortraitClock=0;androidGreetingRendered=false;androidApproachOrigin=undefined;routeReportSent=false;routeExecutionVerified=false;delete element.dataset.humanoidExecutionVerified;routeSamples=0;maxAnkleError=0;maxStanceError=0;sampledSteps.clear();}
+      }else{if(androidPortraitStart>=0){visitorTracker=new MarkerMotionTracker();delete element.dataset.humanoidMarkerTrack;}androidPortraitStart=-1;androidPortraitClock=0;androidGreetingRendered=false;androidApproachOrigin=undefined;routeReportSent=false;routeExecutionVerified=false;delete element.dataset.humanoidExecutionVerified;routeSamples=0;maxAnkleError=0;maxStanceError=0;maxSoleError=0;sampledSteps.clear();}
       humanoidContact.visible=false;
       if (humanoid) {
         humanoid.root.visible = portraitActive;
@@ -2407,8 +2410,9 @@ export function CampusFlight({
             if(!routeReportSent){humanoid.root.updateMatrixWorld(true);routeSamples++;sampledSteps.add(sample.step);
              for(const [k,side] of ["l","r"].entries()){
               const ankle=humanoid.joints.get(side+"_ankle");let error=Infinity;
-              if(ankle){ankle.node.getWorldPosition(ankleWorld);error=Math.hypot(ankleWorld.x-sample.feet[k].x,ankleWorld.y-(.12+sample.lift[k]),ankleWorld.z-sample.feet[k].z);}
+              if(ankle){ankle.node.getWorldPosition(ankleWorld);error=Math.hypot(ankleWorld.x-sample.feet[k].x,ankleWorld.y-(ANDROID_ANKLE_HEIGHT+sample.lift[k]),ankleWorld.z-sample.feet[k].z);}
               maxAnkleError=Math.max(maxAnkleError,error);if(sample.lift[k]===0)maxStanceError=Math.max(maxStanceError,error);
+              maxSoleError=Math.max(maxSoleError,sampleAndroidSoleError(humanoid,sample,k,ankleWorld));
              }
             }
             element.dataset.humanoidRouteSteps=String(sample.step);
@@ -2416,7 +2420,7 @@ export function CampusFlight({
             if(!routeReportSent&&elapsed>=routePlan.duration){
               routeReportSent=true;
               const goal=routePlan.points[routePlan.points.length-1],target=mapToScene(goal.x,goal.y);
-              const execution={elapsed,endpointErrorM:Math.hypot(humanoid.root.position.x-target.x,humanoid.root.position.z-target.z),steps:routePlan.steps.length,samples:routeSamples,maxAnkleErrorM:maxAnkleError,maxStanceErrorM:maxStanceError,observedStepIndices:sampledSteps.size};
+              const execution={elapsed,endpointErrorM:Math.hypot(humanoid.root.position.x-target.x,humanoid.root.position.z-target.z),steps:routePlan.steps.length,samples:routeSamples,maxAnkleErrorM:maxAnkleError,maxStanceErrorM:maxStanceError,maxSoleErrorM:maxSoleError,observedStepIndices:sampledSteps.size};
               routeExecutionVerified=sampledRouteAccepted(routePlan.steps.length,routePlan.duration,execution);
               element.dataset.humanoidExecutionVerified=String(routeExecutionVerified);
               window.dispatchEvent(new CustomEvent(HUMANOID_ROUTE_RESULT,{detail:execution}));
@@ -2749,18 +2753,18 @@ export function CampusFlight({
         const query=createSensorRayQuery(visibleSurfaces);
         landingRayOrigin.copy(drone.position);landingRayOrigin.y+=.24;
         landingRayEstimate.set(aerialEstimate.position.x,aerialEstimate.position.y+.24,aerialEstimate.position.z);
-        const returns:{x:number;y:number;z:number}[]=[];
-        for(const target of targets){
+        const scan=scanLandingFootprint(targets,target=>{
          landingRayDirection.set(target.x-landingRayEstimate.x,-landingRayEstimate.y,target.z-landingRayEstimate.z).normalize();
          raycaster.set(landingRayOrigin,landingRayDirection);landingRayHits.length=0;
          const mesh=query.intersect(raycaster,landingRayHits)[0],plane=raycaster.ray.intersectPlane(groundPlane,landingPlanePoint);
          const groundDistance=plane?landingRayOrigin.distanceTo(plane):Infinity,range=Math.min(mesh?.distance??Infinity,groundDistance);
-         if(!Number.isFinite(range)||range<.12||range>8)continue;
-         const measured=range+landingRangeNoise();if(measured<.12||measured>8)continue;
-         returns.push({x:landingRayEstimate.x+landingRayDirection.x*measured,y:landingRayEstimate.y+landingRayDirection.y*measured,z:landingRayEstimate.z+landingRayDirection.z*measured});
-        }
-        landingSurvey.observeRangeFrame(returns,lastLandingRange);
-        element.dataset.landingRangeReturns=String(returns.length);
+         if(!Number.isFinite(range)||range<.12||range>8)return;
+         const measured=range+landingRangeNoise();if(measured<.12||measured>8)return;
+         return {x:landingRayEstimate.x+landingRayDirection.x*measured,y:landingRayEstimate.y+landingRayDirection.y*measured,z:landingRayEstimate.z+landingRayDirection.z*measured};
+        });
+        landingSurvey.observeRangeFrame(scan.returns,lastLandingRange);
+        element.dataset.landingRangeReturns=String(scan.returns.length);
+        element.dataset.landingFootprintScan=JSON.stringify({attempts:scan.attempts,requestedCenters:scan.requestedCenters,coveredCenters:scan.coveredCenters,...landingSurvey.footprintFreshness(selectedLanding,uncertainty,lastLandingRange),estimatedOrigin:{x:landingRayEstimate.x,y:landingRayEstimate.y,z:landingRayEstimate.z},scanTime:lastLandingRange});
         element.dataset.landingTarget=JSON.stringify(selectedLanding);
         element.dataset.landingUncertaintyM=String(uncertainty);
         element.dataset.landingClearance=campusEvidence.landing?.status??"unknown";

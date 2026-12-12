@@ -1,8 +1,8 @@
 import {describe,expect,it} from "vitest";
 import * as THREE from "three";
-import {createAndroid,applyHumanoidRoute} from "../lib/androidModel";
+import {createAndroid,applyHumanoidRoute,sampleAndroidSoleError} from "../lib/androidModel";
 import {assessHumanoidCorridor} from "../lib/humanoidHandoff";
-import {NX,NY} from "../lib/portfolioSlam";
+import {NX,NY,index} from "../lib/portfolioSlam";
 import {BALANCE_DT,COM_HEIGHT,GRAVITY} from "../lib/humanoidBalance";
 import {buildHumanoidRoute,planHumanoidRoute,sampleHumanoidRoute,validLeg} from "../lib/humanoidRoute";
 describe("map-constrained multi-step humanoid reference",()=>{
@@ -41,6 +41,16 @@ it("applies the world-frame reference to the actual ankle joints at sampled time
    const ankle=rig.joints.get(side+"_ankle")!.node.getWorldPosition(new THREE.Vector3());
    expect(ankle.x).toBeCloseTo(p.feet[k].x,5);expect(ankle.z).toBeCloseTo(p.feet[k].z,5);
    expect(ankle.y).toBeCloseTo(.12+p.lift[k],5);
+   expect(sampleAndroidSoleError(rig,p,k)).toBeLessThan(1e-5);
   }
  }
+});
+
+it("revalidates even the first segment against the current observed map",()=>{
+ const map=new Float32Array(NX*NY).fill(-1),seed=assessHumanoidCorridor(map,{x:250,y:250},{x:295,y:250});
+ expect(seed.status).toBe("candidate");
+ map[index(270,250)]=1;
+ expect(planHumanoidRoute(map,seed)).toBeUndefined();
+ map[index(270,250)]=-.18;
+ expect(planHumanoidRoute(map,seed)).toBeUndefined();
 });
