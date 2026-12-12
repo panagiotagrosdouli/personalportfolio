@@ -23,3 +23,17 @@ describe("adaptive display-only campus lighting",()=>{
   expect(a.material).toBe(standard);adaptive.dispose();standard.dispose();glass.dispose();custom.dispose();g.dispose();
  });
 });
+
+it("shares converted material arrays within a pass and refreshes source colors next frame",()=>{
+ const scene=new THREE.Scene(),g=new THREE.BoxGeometry(),source=new THREE.MeshStandardMaterial({color:0x123456}),custom=new THREE.MeshBasicMaterial(),shared=[source,custom],untouched=[custom];
+ const a=new THREE.Mesh(g,shared),b=new THREE.Mesh(g,shared),c=new THREE.Mesh(g,untouched),d=new THREE.Mesh(g,source),adaptive=new EconomicalCampusMaterials();
+ scene.add(a,b,c,d);
+ adaptive.render(scene,()=>{
+  expect(a.material).toBe(b.material);expect(a.material[0]).toBe(d.material);expect(a.material[1]).toBe(custom);expect(c.material).toBe(untouched);
+ });
+ expect(a.material).toBe(shared);expect(b.material).toBe(shared);expect(d.material).toBe(source);
+ source.color.setHex(0xabcdef);source.opacity=.4;
+ adaptive.render(scene,()=>{expect(d.material.color.getHex()).toBe(0xabcdef);expect(d.material.opacity).toBe(.4);});
+ expect(d.material).toBe(source);
+ adaptive.dispose();source.dispose();custom.dispose();g.dispose();
+});

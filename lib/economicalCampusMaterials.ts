@@ -27,11 +27,23 @@ export class EconomicalCampusMaterials {
  }
  render(scene:THREE.Scene,draw:()=>void){
   const original:{mesh:THREE.Mesh;material:THREE.Material|THREE.Material[]}[]=[];
+  // Shared campus materials need synchronization only once per synchronous
+  // display pass. Recompute on the next pass so animated colors still update.
+  const resolved=new Map<THREE.Material,THREE.Material>(),arrays=new Map<THREE.Material[],THREE.Material[]>();
+  const resolve=(source:THREE.Material)=>{
+   const cached=resolved.get(source);if(cached)return cached;
+   const next=this.simplified(source);resolved.set(source,next);return next;
+  };
+  const resolveArray=(source:THREE.Material[])=>{
+   const cached=arrays.get(source);if(cached)return cached;
+   const mapped=source.map(resolve),next=mapped.every((m,i)=>m===source[i])?source:mapped;
+   arrays.set(source,next);return next;
+  };
   try{
    scene.traverseVisible(object=>{
     if(!(object instanceof THREE.Mesh))return;
     const material=object.material;
-    const next=Array.isArray(material)?material.map(m=>this.simplified(m)):this.simplified(material);
+    const next=Array.isArray(material)?resolveArray(material):resolve(material);
     if(next!==material){original.push({mesh:object,material});object.material=next;}
    });
    draw();
