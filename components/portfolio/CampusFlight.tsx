@@ -1800,9 +1800,11 @@ export function CampusFlight({
               const observed=reconstructDownwardDepth(depth,flowWidth,flowHeight,flowCamera.fov,pose,p=>{
                 aerialExploration?.observe(p,capturedAt);
                 registeredAerialMap?.observe(p,capturedAt,pose2SigmaM,"rgbd");
-                const slot=insertVoxelReturn(voxelMap,p.x,p.y,p.z);if(slot<0)return;
-                pointColor.setHSL(.55-.43*THREE.MathUtils.clamp(pointPositions[slot*3+1]/18,0,1),.65,.59);pointColors.set([pointColor.r,pointColor.g,pointColor.b],slot*3);
+                // Scientific fine-grid evidence must not depend on visual voxel
+                // deduplication, capacity, or eviction. Match the LiDAR path.
                 if(campusEvidence.localRegistration&&accumulateRegisteredGroundReturn(retainedLocalPrior,p.x,p.y,p.z,campusEvidence.localRegistration)){retainedLocalCells++;campusEvidence.depthPriorCells=(campusEvidence.depthPriorCells??0)+1;}
+                const slot=insertVoxelReturn(voxelMap,p.x,p.y,p.z);if(slot<0)return;
+                pointColor.setHSL(.55-.43*THREE.MathUtils.clamp(pointPositions[slot*3+1]/18,0,1),.65,.59);
               },8);
               if(observed){campusEvidence.depthReconstructionReturns=(campusEvidence.depthReconstructionReturns??0)+observed;campusEvidence.depthReconstructionFrames=(campusEvidence.depthReconstructionFrames??0)+1;pointCount=voxelMap.count;pointGeometry.attributes.position.needsUpdate=true;pointGeometry.attributes.color.needsUpdate=true;pointGeometry.setDrawRange(0,pointCount);}
               element.dataset.depthReconstructionReturns=String(campusEvidence.depthReconstructionReturns??0);
