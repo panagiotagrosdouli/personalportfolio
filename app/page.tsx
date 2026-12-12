@@ -20,7 +20,8 @@ const base = process.env.GITHUB_ACTIONS === "true" ? "/personalportfolio" : "";
 // Keep the preload and picture source identical so the browser selects a single
 // responsive portrait; no lower-resolution placeholder or duplicate fallback URL.
 const portraitSrcSet = `${base}/profile-320.webp 320w, ${base}/profile-480.webp 480w, ${base}/profile-640.webp 640w, ${base}/profile-800.webp 800w, ${base}/profile-960.webp 960w, ${base}/profile-1448.webp 1448w`;
-const portraitSizes = "(max-width: 480px) calc(100vw - 36px), (max-width: 760px) 440px, (max-width: 1200px) 40vw, 500px";
+// Match the actual editorial grid, including its compact mobile portrait.
+const portraitSizes = "(max-width: 350px) 78px, (max-width: 600px) 104px, (max-width: 760px) 420px, (max-width: 1200px) 40vw, 480px";
 
 export default function Home() {
   return (

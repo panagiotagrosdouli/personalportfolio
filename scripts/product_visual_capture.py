@@ -77,6 +77,59 @@ def main() -> int:
                             failures.append({"capture":key,"error":str(exc)})
                         finally:
                             page.close()
+            # Inspect the existing interactive research experiment at its largest
+            # uncertainty and horizon, rather than only the static page.
+            for device in ("mobile", "desktop"):
+                width, height = VIEWPORTS[device]
+                for theme in ("light", "dark"):
+                    page = browser.new_page(viewport={"width": width, "height": height},
+                                            color_scheme=theme, reduced_motion="reduce")
+                    errors = []
+                    page.on("pageerror", lambda exc: errors.append(str(exc)))
+                    key = f"trajectory-lab-{device}-{theme}"
+                    try:
+                        page.goto(origin+"/research/", wait_until="load", timeout=25000)
+                        page.get_by_role("button",name="Launch trajectory lab",exact=False).click(timeout=15000)
+                        plot = page.get_by_role("img",name="Observed trajectory, constant velocity forecast",exact=False)
+                        plot.wait_for(state="visible",timeout=15000)
+                        page.get_by_label("Motion scenario").select_option("turn")
+                        page.get_by_label("Forecast horizon:",exact=False).press("End")
+                        page.get_by_label("Assumed velocity uncertainty:",exact=False).press("End")
+                        page.wait_for_function("""() => [...document.querySelectorAll('#trajectory-lab input[type=range]')].map(e=>Number(e.value)).join(',')==='4,0.6'""")
+                        plot.screenshot(path=str(TARGET/f"{key}.png"),animations="disabled")
+                        data=plot.evaluate("""svg => ({
+                          circles:[...svg.querySelectorAll('circle')].map(e=>Number(e.getAttribute('r'))),
+                          equalAxes:svg.textContent.includes('Equal metric axes'),
+                          overflow:document.documentElement.scrollWidth>innerWidth+1
+                        })""")
+                        records.append({"interactive":key,**data,"pageErrors":errors})
+                        if not data["equalAxes"] or data["overflow"] or errors or max(data["circles"],default=0)<=5:
+                            failures.append({"capture":key,"data":data,"pageErrors":errors})
+                    except Exception as exc:
+                        failures.append({"capture":key,"error":str(exc)})
+                    finally:
+                        page.close()
+            # Record actual resource selection on a high-density mobile device.
+            page=browser.new_page(viewport={"width":390,"height":844},device_scale_factor=3,
+                                  reduced_motion="reduce")
+            try:
+                page.goto(origin+"/?view=portfolio",wait_until="load",timeout=25000)
+                portrait=page.locator(".pg-profile-portrait img")
+                portrait.wait_for(state="visible",timeout=15000)
+                portrait.evaluate("img=>img.decode()")
+                data=portrait.evaluate("""img=>({
+                    currentSrc:img.currentSrc, renderedWidth:img.getBoundingClientRect().width,
+                    dpr:devicePixelRatio,
+                    resources:performance.getEntriesByType('resource').filter(e=>/profile-\\d+\\.webp(?:$|\\?)/.test(e.name)).map(e=>({url:e.name,transferBytes:e.transferSize})),
+                    matchingHint:document.querySelector('link[rel=preload][as=image][imagesrcset]')?.getAttribute('imagesizes')===img.closest('picture').querySelector('source').getAttribute('sizes')
+                })""")
+                records.append({"interactive":"mobile-portrait-resource",**data})
+                if not data["matchingHint"] or not data["resources"] or any(e["url"]!=data["currentSrc"] for e in data["resources"]):
+                    failures.append({"capture":"mobile-portrait-resource","data":data})
+            except Exception as exc:
+                failures.append({"capture":"mobile-portrait-resource","error":str(exc)})
+            finally:
+                page.close()
             # Capture real automatic entry, distinct from the professional route.
             context = browser.new_context(viewport={"width":1440,"height":900},
                                           color_scheme="dark", reduced_motion="no-preference",
@@ -92,8 +145,13 @@ def main() -> int:
                 records.append({"automaticEntry":page.evaluate("""() => ({
                     outcome:document.documentElement.dataset.previewBudgetOutcome || null,
                     frameMs:document.querySelector('.pg-campus-render')?.dataset.frameMs || null,
-                    missionPhase:document.querySelector('.pg-campus-render')?.dataset.missionPhase || null
+                    missionPhase:document.querySelector('.pg-campus-render')?.dataset.missionPhase || null,
+                    surfacePreparation:document.querySelector('.pg-campus-render')?.dataset.surfacePreparation || null,
+                    surfaceComputeMs:document.querySelector('.pg-campus-render')?.dataset.surfaceComputeMs || null
                 })""")})
+                page.wait_for_function("() => !!document.documentElement.dataset.previewBudgetOutcome",timeout=75000)
+                page.screenshot(path=str(TARGET/"automatic-entry-outcome.png"),animations="disabled")
+                records.append({"automaticEntryOutcome":page.evaluate("""() => ({outcome:document.documentElement.dataset.previewBudgetOutcome,position:document.querySelector('.pg-campus-render')?.dataset.dronePosition || null,phase:document.querySelector('.pg-campus-render')?.dataset.missionPhase || null})""")})
             except Exception as exc:
                 failures.append({"capture":"automatic-entry","error":str(exc)})
             finally:

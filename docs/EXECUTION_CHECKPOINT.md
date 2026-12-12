@@ -1,5 +1,11 @@
 # Latest exact-head continuation — PR #221
 
+Latest code predecessor bb9c3244938dd6f78b200aa9ff2cc36acde0979c. This commit records evidence, corrects the portrait resource hint and extends actual interaction captures. Exact current SHA is git log -1 -- docs/EXECUTION_CHECKPOINT.md. Review Completion Ledger for current scope and measurements. dfc7934 visual capture 49000886818 artifact 16628495875 passed its 49-record matrix; reviewed real creative overlap correction and identity/thesis. Planner stencil retained exact outputs in 48 seeded maps, isolated elapsed median ~15% lower, nonfinite occupancy rejected. Metric geometry validated across 507 combinations; new UGV measured-history/forecast visual needs real mission review. Older full audit 48996505679 still running browser after failed production audit step at last read. Next inspect exact full mission and latest capture (including interactive lab, high-density portrait, terminal preview) without manually restarting long-running CI. Verify physical landing, transferred map, reached frontier, ground return, prediction, humanoid execution, repeated Lighthouse all 100, accessibility and production gates. No local full build due DNS; no merge/deploy or independently running Codex task.
+
+---
+
+# Latest exact-head continuation — PR #221
+
 After 29da10dcb11ea6d6ee86b60b00cc5770b16ed2e8, b689699 visual evidence became available: artifact 16627437928, 49 captures, no automated failures; manual review exposed creative logo/text overlap. Current revision fixes inherited 220px height and adds actual browser overlap detection. See ledger for full evidence. Confirm new exact-head visual capture and complete release CI without manual restart; inspect revised motor rundown, transfer, ground frontier, return and humanoid execution, repeated Lighthouse gates and final owner approval. No merge/deploy. No independently executing Codex task.
 
 ---
