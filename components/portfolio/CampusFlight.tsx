@@ -1908,7 +1908,7 @@ export function CampusFlight({
       }
       if(!firstRealFrame){firstRealFrame=true;element.dataset.startupState="rendering";element.dataset.startupWaitFrames=String(startupWaitFrames);element.dataset.startupAssetReadyMs=(now-ambientStart).toFixed(2);}
       const landedBeforeFrame=landed;
-      const frameCpuStart=performance.now();let aerialSensorCpuMs=0,headSensorCpuMs=0,lidarCpuMs=0,lidarCandidates=0,lidarPotential=0,aerialRenderCalls=0,aerialRenderTriangles=0;
+      const frameCpuStart=performance.now();let aerialSensorCpuMs=0,headSensorCpuMs=0,lidarCpuMs=0,lidarCandidates=0,lidarPotential=0,lidarBoundsTests=0,aerialRenderCalls=0,aerialRenderTriangles=0;
       const countSensorDraw=()=>{aerialRenderCalls+=renderer.info.render.calls;aerialRenderTriangles+=renderer.info.render.triangles;};
        const frameMs = lastRenderFrame ? Math.max(0, now - lastRenderFrame) : 16.7;
       lastRenderFrame = now;
@@ -2694,7 +2694,7 @@ export function CampusFlight({
           }
           pointCount=voxelMap.count;
         }
-        lidarCandidates=query.candidatesTested;lidarPotential=query.potentialTests;
+        lidarCandidates=query.candidatesTested;lidarPotential=query.potentialTests;lidarBoundsTests+=query.boundsTests;
         element.dataset.lidarRayCandidates=String(lidarCandidates);
         element.dataset.lidarRayPotential=String(lidarPotential);
         const rangeContext=rangeCanvas.current?.getContext("2d");
@@ -3169,7 +3169,7 @@ export function CampusFlight({
       element.dataset.droneQuaternion=drone.quaternion.toArray().map(v=>v.toFixed(6)).join(",");
       element.dataset.frameMs = frameMs.toFixed(1);
       element.dataset.aerialRenderCalls=String(aerialRenderCalls);element.dataset.aerialRenderTriangles=String(aerialRenderTriangles);
-      element.dataset.aerialSensorCpuMs=aerialSensorCpuMs.toFixed(2);element.dataset.headSensorCpuMs=headSensorCpuMs.toFixed(2);element.dataset.lidarCpuMs=lidarCpuMs.toFixed(2);element.dataset.frameLidarCandidates=String(lidarCandidates);element.dataset.frameLidarPotential=String(lidarPotential);
+      element.dataset.aerialSensorCpuMs=aerialSensorCpuMs.toFixed(2);element.dataset.headSensorCpuMs=headSensorCpuMs.toFixed(2);element.dataset.lidarCpuMs=lidarCpuMs.toFixed(2);element.dataset.frameLidarCandidates=String(lidarCandidates);element.dataset.frameLidarPotential=String(lidarPotential);element.dataset.frameLidarBoundsTests=String(lidarBoundsTests);
       element.dataset.mainRenderCpuMs=(performance.now()-mainRenderStart).toFixed(2);element.dataset.finalRenderCalls=String(renderer.info.render.calls);element.dataset.finalRenderTriangles=String(renderer.info.render.triangles);element.dataset.frameCpuMs=(performance.now()-frameCpuStart).toFixed(2);
       element.dataset.humanoidGreetingComplete=String(portraitActive&&androidGreetingRendered);
       element.dataset.humanoidPortraitClock=androidPortraitClock.toFixed(3);

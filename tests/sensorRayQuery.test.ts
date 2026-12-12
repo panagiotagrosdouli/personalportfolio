@@ -35,3 +35,23 @@ describe("conservative static sensor ray broad phase",()=>{
   mesh.geometry.dispose();mesh.material.dispose();
  });
 });
+
+it("prunes a large hierarchy while retaining exact hits and stable ties with unknown objects",()=>{
+ const geometry=new THREE.BoxGeometry(1,1,1),material=new THREE.MeshBasicMaterial({side:THREE.DoubleSide});
+ const meshes:THREE.Mesh[]=[];
+ for(let z=0;z<32;z++)for(let x=0;x<32;x++){
+  const mesh=new THREE.Mesh(geometry,material);mesh.position.set(x*3,0,z*3);mesh.updateMatrixWorld(true);meshes.push(mesh);
+ }
+ const coincident=new THREE.Mesh(geometry,material);coincident.updateMatrixWorld(true);meshes.splice(1,0,coincident);
+ const custom=new THREE.Mesh(geometry,material);custom.position.x=1000;custom.updateMatrixWorld(true);
+ custom.raycast=(_ray,hits)=>{hits.push({distance:4,point:new THREE.Vector3(),object:custom});};
+ meshes.splice(9,0,custom);
+ const query=createSensorRayQuery(meshes),hits:THREE.Intersection[]=[];
+ for(let x=0;x<32;x+=3)for(let z=0;z<32;z+=3){
+  const ray=new THREE.Raycaster(new THREE.Vector3(x*3,4,z*3),new THREE.Vector3(0,-1,0));
+  const signature=(values:THREE.Intersection[])=>values.map(h=>[h.object.id,h.distance,h.faceIndex]);
+  expect(signature(query.intersect(ray,hits))).toEqual(signature(ray.intersectObjects(meshes,false)));
+ }
+ expect(query.boundsTests).toBeLessThan(query.potentialTests/4);
+ geometry.dispose();material.dispose();
+});
