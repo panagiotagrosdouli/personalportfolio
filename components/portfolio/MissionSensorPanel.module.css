@@ -75,3 +75,9 @@
 .scrollHint strong{white-space:nowrap}
 .sensorPanel:focus-visible{outline:2px solid #c2e9db;outline-offset:3px}
 @media(max-width:700px){.sensorPanel{width:clamp(132px,36vw,172px);padding:4px;gap:4px}.scrollHint{display:grid;gap:2px;background:#102421;padding:3px}.scrollHint strong{font-size:9px}.scrollHint span{font-size:9px}}
+
+/* Unavailable channels retain their labels and canvas buffers, but do not
+   reserve large blank image areas before a real observation is published. */
+.sensorPanel canvas[data-sensor-frame="unavailable"],.sensorPanel canvas[data-depth-pixels="0"]{height:8px;max-height:8px;opacity:.5}
+.sensorPanel .groundVision canvas[data-sensor-frame="unavailable"]{height:8px;max-height:8px}
+.sensorPanel .groundVision{align-items:center}
