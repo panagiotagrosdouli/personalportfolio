@@ -1,3 +1,9 @@
+# Cinematic resource lifetime and RGB-D numerical integrity
+
+Parent 1e5c7be0aca641f280c0db7b717558d3c4458908. Prior 6d88023 quality, production security and three fusion jobs passed; full browser still running. Current exact revision retains already allocated optional SSAO targets during transient mapping overlay frames, while mapping still renders directly; releases them on reduced quality, disabled motion, narrow viewport, mode exit or failure. No additional renderer or change to sensor rendering, camera collision constraints, raster resolution or geometry. Add pure policy regression tests. Reject overflowed RGB-D translation, consensus tolerances and predicted shifts before publication. No new Lighthouse score, visual review or full mission success claimed. Existing strict release gates unchanged.
+
+---
+
 # Computer vision performance continuation
 
 On parent 6d880231ddac82bfa741d5213cbd8e4ca021c3cb, replace per-candidate patch match objects with a reusable 19 x 19 Float64 cost window. Preserve row-major tie ordering, full precision, second-best exclusion radius, backward verification and subpixel refinement. Isolated direct comparison of exact function bodies (TypeScript annotations removed only), 12 seeded 128 x 96 textures, 4 translations, with and without cycle check and per-feature prior: 192 cases, 6948 tracks, identical complete outputs. Add deterministic regression fixture. No browser timing measurement, real-image accuracy claim or full mission result. No geometry, sensor cadence, scientific thresholds or release gates changed. CI and screenshots pending. No main merge or deployment.

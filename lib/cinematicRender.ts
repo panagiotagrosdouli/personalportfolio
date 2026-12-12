@@ -16,8 +16,7 @@ export function createCinematicRenderer(renderer:THREE.WebGLRenderer,scene:THREE
  resize(width,height);
  return {
   resize,
-  render:(dt:number,mapping:boolean)=>{
-   ao.enabled=!mapping;
+  render:(dt:number)=>{
    // Three's SSAO material stores near/far at construction; camera.far
    // may grow when the mapped campus loads.
    ao.ssaoMaterial.uniforms["cameraNear"].value=camera.near;
