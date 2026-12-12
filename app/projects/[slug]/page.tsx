@@ -2,6 +2,7 @@ import { publicProfile } from "@/data/publicProfile";
 import { canonical } from "@/lib/siteMetadata";
 import type { Metadata } from "next";
 import Link from "next/link";
+import Image from "next/image";
 import { notFound } from "next/navigation";
 import { SiteNav } from "@/components/portfolio/SiteNav";
 import { Footer } from "@/components/portfolio/Footer";
@@ -32,7 +33,9 @@ export default async function ProjectDetailPage({params}:{params:Promise<{slug:s
           <div className="pg-evidence-tags mt-5"><span>GRU / LSTM</span><span>Transformer / Mamba-inspired SSM</span><span>GCN / MDN</span></div>
           <p className="mt-4 max-w-3xl text-sm leading-7 text-[var(--clean-muted)]">Inputs: trajectory history, velocity, distance, traffic-light state and spatial grids.</p>
           <p className="mt-4 max-w-3xl text-sm leading-7 text-[var(--clean-muted)]">{publicThesisSummary.technicalContribution} Evaluation included average and final displacement error (ADE/FDE) and negative log-likelihood for probabilistic forecasts. Detailed experimental results are not displayed in this public overview.</p>
-          <Link prefetch={false} href="/research" className="clean-link mt-5 inline-block">Research methodology and interests ↗</Link>
         </header>
+        <figure className="pg-thesis-feature-image"><Image src={(process.env.GITHUB_ACTIONS==="true"?"/personalportfolio":"")+"/datasets/imptc/sample_01_overview.jpg"} alt="Smart-intersection dataset sample used in the diploma thesis" width={960} height={540} sizes="(max-width:760px) 90vw, 1000px"/><figcaption>IMPTC dataset sample — research context, not a model prediction.</figcaption></figure>
+        <section className="clean-section" aria-labelledby="thesis-question"><p className="clean-label">01 / RESEARCH QUESTION</p><h2 id="thesis-question">{publicThesisSummary.scientificQuestion}</h2><p className="pg-reading-copy">{publicThesisSummary.technicalContribution}</p></section>
+        <section className="clean-section" aria-labelledby="thesis-method"><p className="clean-label">02 / EXPERIMENTAL DESIGN</p><h2 id="thesis-method">From context to future trajectories</h2><ol className="pg-engineering-sequence pg-thesis-pipeline"><li><span>OBSERVE</span><strong>Motion history</strong><p>Trajectory history and velocity.</p></li><li><span>CONTEXT</span><strong>Spatial information</strong><p>Distance, signal state and spatial grids.</p></li><li><span>FORECAST</span><strong>Model comparison</strong><p>Recurrent, graph, attention, state-space and mixture-density models.</p></li><li><span>EVALUATE</span><strong>Displacement and likelihood</strong><p>ADE, FDE and NLL, according to model output.</p></li></ol><ul className="pg-thesis-experiments">{publicThesisSummary.experiments.map(item=><li key={item}>{item}</li>)}</ul><p className="pg-engineering-scope">Methodology overview; detailed experimental results are not publicly displayed.</p><Link prefetch={false} href="/research" className="clean-primary">Research methodology and interests ↗</Link></section>
       </article><Footer /></main>;
 }

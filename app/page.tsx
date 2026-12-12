@@ -30,16 +30,18 @@ export default function Home() {
       <div id="main-content" tabIndex={-1} className="clean-wrap">
         <section id="professional-profile" className="clean-intro cinematic-hero pg-narrative-hero">
           <div className="pg-hero-copy">
+            <p className="pg-identity-kicker"><span aria-hidden="true"/> ELECTRICAL &amp; COMPUTER ENGINEERING / 2026</p>
             <h1>{publicProfile.name}</h1>
             <p className="clean-lead">{publicProfile.role}</p>
             <p className="pg-hero-degree">{publicProfile.degree} · {publicProfile.university} · {publicProfile.graduation}</p>
-            <p className="pg-personal-thesis">Robotic perception, motion prediction &amp; uncertainty-aware autonomy.</p>
+            <p className="pg-personal-thesis">From perception<br className="pg-desktop-break"/> to intelligent action.</p>
             <div className="clean-actions pg-professional-actions" aria-label="Professional links">
               {base?<a className="clean-primary print-hide" href={base+pdfPath} download>Download CV (PDF) ↗</a>:<Link prefetch={false} className="clean-primary" href="/cv">View CV ↗</Link>}
               {base&&<Link prefetch={false} className="clean-link" href="/cv">View CV ↗</Link>}
               <Link prefetch={false} className="clean-link" href="/projects/diploma-thesis">Diploma thesis ↗</Link>
               <Link prefetch={false} className="clean-link" href="/research">Research ↗</Link>
             </div>
+            <p className="pg-identity-summary">Research in human-motion forecasting. Industry experience in robotic vision. A continuing interest in how intelligent systems act under uncertainty.</p>
             <div className="pg-hero-social" aria-label="Professional contact">
               <a href={publicProfile.contact.linkedin} target="_blank" rel="noopener noreferrer">LinkedIn ↗</a>
               <a href={publicProfile.contact.github} target="_blank" rel="noopener noreferrer">GitHub ↗</a>
@@ -50,13 +52,18 @@ export default function Home() {
           
           <figure className="clean-portrait pg-profile-portrait">
             <picture><source type="image/webp" srcSet={portraitSrcSet} sizes={portraitSizes}/><Image src={base + "/profile-640.webp"} alt="Portrait of Panagiota Grosdouli" width={640} height={480} loading="eager" fetchPriority="high" /></picture>
+            <figcaption className="pg-portrait-credit"><span>PG / 01</span><span>Engineer · Research interests in autonomy</span></figcaption>
           </figure>
           </div>
+          
+        </section>
+        <section className="pg-mission-feature" aria-labelledby="mission-feature-title">
+          <div className="pg-mission-feature-story"><p className="pg-mission-eyebrow">01 / INTERACTIVE ROBOTICS</p><h2 id="mission-feature-title">A world to perceive.<br/>A path to decide.</h2><p>Follow a simulated mission from aerial observations to local mapping and a humanoid motion decision. Explore the science behind each transition.</p><ol className="pg-mission-acts"><li><span>01</span> Perceive</li><li><span>02</span> Map</li><li><span>03</span> Act</li></ol><p className="pg-mission-scope">Educational simulation · separate from academic and professional achievements.</p></div>
           <div className="pg-experience-choice"><WorldLaunch /></div>
         </section>
-        <section className="clean-section" aria-labelledby="engineering-focus-heading">
-          <div className="clean-section-title"><h2 id="engineering-focus-heading">Research &amp; engineering focus</h2></div>
-          <div className="grid gap-4 md:grid-cols-3">
+        <section className="clean-section pg-focus-section" aria-labelledby="engineering-focus-heading">
+          <div className="clean-section-title"><div><p className="clean-label">02 / ENGINEERING PRACTICE</p><h2 id="engineering-focus-heading">The questions behind the work</h2></div></div>
+          <div className="pg-focus-grid">
             <article className="min-w-0 rounded-lg border border-[var(--world-border)] p-5">
               <p className="clean-label">ACADEMIC RESEARCH</p>
               <h3 className="mt-2 font-serif text-xl font-semibold">Human-motion forecasting</h3>
@@ -79,7 +86,7 @@ export default function Home() {
           <p className="mt-4 text-xs leading-6 text-[var(--clean-muted)]">The interactive robotics simulation is an AI-assisted educational demonstration, separate from completed academic research and professional experience.</p>
         </section>
         <section className="clean-section" aria-labelledby="thesis-heading">
-          <div className="clean-section-title"><h2 id="thesis-heading">Diploma thesis</h2></div>
+          <div className="clean-section-title"><div><p className="clean-label">03 / COMPLETED RESEARCH</p><h2 id="thesis-heading">Diploma thesis</h2></div></div>
           <Link prefetch={false} className="clean-thesis" href="/projects/diploma-thesis">
             <div className="clean-thesis-image"><Image src={base + "/datasets/imptc/sample_01_overview.jpg"} alt="Smart-intersection dataset sample used in the diploma thesis" fill sizes="(max-width: 760px) 90vw, 460px" /></div>
             <div className="clean-thesis-copy">
