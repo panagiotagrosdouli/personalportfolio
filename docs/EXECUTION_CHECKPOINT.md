@@ -1,3 +1,15 @@
+# Phase V continuation checkpoint — contact guidance and map accounting — 2026-12-12
+
+Branch `engineering/observed-preview-handoff`, draft [PR #220](https://github.com/panagiotagrosdouli/personalportfolio/pull/220). Latest code/test commit `b40fc61951a0c4ffe65066d14aa50df0bee6c26b`; latest preceding ledger commit `a89daa70310e04cf6e3ad1b2949c4bbf6eafb557`. Resolve this checkpoint's commit with git log -1 -- docs/EXECUTION_CHECKPOINT.md.
+
+Implemented terminal contact-seeking guidance at/above the nominal landing plane while readiness is false; independent RGB-D scientific raw map collection; and transfer accounting for raw/accepted/excluded cells and rejection reasons. Five isolated guidance cases and three isolated map cases passed using fetched source logic with TypeScript annotations removed. No full Vitest, typecheck, application, or browser execution in this environment. See the completion ledger for exact commits and evidence. Do not equate these results with P0/P1 closure.
+
+Historical failing job 150559620238 re-read: 47/241 occluded frames, 1761 transferred cells, cooperative 600000 ms timeout. User-provided run 48971740824 returned no jobs. No confirmed new CI outcome. No acceptance gate relaxed, no merge or deploy.
+
+Next executable work: run the existing quality and browser suites against this exact head in Codex Cloud. For P0 trace position, velocity, attitude, site authorization, contact feet, support duration, motor speeds, gate/transition and final UGV/humanoid outcomes; establish whether contact seeking corrected the timeout. For P1 reconcile actual consumer input with independent raw and filtered counts and rejection categories; enforce conservation with valid input dimensions and unchanged filters. For P2 diagnose mapped/local collision geometry and camera visibility at the recorded blocked poses, preserving physical camera clearance and actual scene geometry. Complete P3–P7 according to the master specification and user directive. Commit verified changes and retain artifacts. No task is running in Codex Cloud from this conversation; repository writes were via GitHub connector, shell cloning failed DNS.
+
+---
+
 # Phase V continuation checkpoint — 2026-12-12
 
 Branch: `engineering/observed-preview-handoff`. Draft PR: https://github.com/panagiotagrosdouli/personalportfolio/pull/220.
