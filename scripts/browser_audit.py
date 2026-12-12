@@ -1164,7 +1164,7 @@ def main() -> int:
                 evidence.observedColumns=Math.max(evidence.observedColumns,Number(d.aerialExplorationObservedColumns??0));
                 evidence.depthReturns=Math.max(evidence.depthReturns,Number(d.depthReconstructionReturns??0));
                 evidence.rangeScans=Math.max(evidence.rangeScans,Number(d.lidarScanCount??0));
-                evidence.last={state,reason:d.aerialExplorationReason,pose:d.dronePosition,simulationScale:d.simulationTimeScale,flightProgress:d.flightProgress};
+                evidence.last={state,reason:d.aerialExplorationReason,pose:d.dronePosition,simulationScale:d.simulationTimeScale,flightProgress:d.flightProgress,landing:JSON.parse(d.landingDiagnostics||'null'),pilotActive:d.pilotActive,landingHoldReason:d.landingHoldReason};
               });
             })();""")
             try:
