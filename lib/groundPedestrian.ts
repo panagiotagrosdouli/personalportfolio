@@ -67,7 +67,7 @@ function candidatePath(pose:Pose,currentSpeed:number,targetSpeed:number,turn:num
  return {points:result,stopped:Math.abs(v)<1e-6,lastMotionStep};
 }
 type RecoveryCheck=(command:DriveCommand,points:readonly Point[],radiusM:number)=>boolean;
-export type ExperimentalRecoveryMode="reverse"|"arc"|"stopping-window"|"braking-relative";
+export type ExperimentalRecoveryMode="reverse"|"arc"|"stopping-window"|"braking-relative"|"goal-relative";
 function forecastMargin(points:readonly Point[],forecast:PedestrianForecast,pose2SigmaM:number,through=points.length-1){
  let margin=Infinity;
  for(let i=1;i<=through;i++)margin=Math.min(margin,segmentClearance(points[i-1],points[i],forecast.points[i-1],forecast.points[i])-ROBOT_RADIUS-PERSON_RADIUS-pose2SigmaM-.06-Math.max(forecast.radii[i-1],forecast.radii[i]));
@@ -84,7 +84,16 @@ export function improvesBrakingMargin(candidate:readonly number[],braking:readon
 function segmentMargins(points:readonly Point[],forecast:PedestrianForecast,pose2SigmaM:number,pad=0){
  return points.slice(1).map((p,i)=>segmentClearance(points[i],p,forecast.points[i],forecast.points[i+1])-ROBOT_RADIUS-PERSON_RADIUS-pose2SigmaM-.06-Math.max(forecast.radii[i],forecast.radii[i+1])-pad);
 }
-export function limitForPedestrian(s:PedestrianState,time:number,pose:Pose,currentSpeed:number,command:DriveCommand,pose2SigmaM:number,scale:number,policy:StudyPolicy="uncertainty-cv",experimentalRecovery?:RecoveryCheck,recoveryMode:ExperimentalRecoveryMode="reverse",experimentalRecentCv=false):DriveCommand{
+/** Offline ranking only, applied AFTER all relative-risk and static filters.
+ * Rank the first command interval and the full modeled stop by progress
+ * toward the estimated route target (all coordinates in metres).
+ * Do not interpret the rank as a physical safety or reachability proof. */
+export function recoveryGoalProgress(points:readonly Point[],goal:Point){
+ if(points.length<2||![goal.x,goal.y].every(Number.isFinite)||points.some(p=>![p.x,p.y].every(Number.isFinite)))return -Infinity;
+ const before=norm(points[0],goal);
+ return .5*(before-norm(points[1],goal))+.5*(before-norm(points[points.length-1],goal));
+}
+export function limitForPedestrian(s:PedestrianState,time:number,pose:Pose,currentSpeed:number,command:DriveCommand,pose2SigmaM:number,scale:number,policy:StudyPolicy="uncertainty-cv",experimentalRecovery?:RecoveryCheck,recoveryMode:ExperimentalRecoveryMode="reverse",experimentalRecentCv=false,experimentalGoal?:Point):DriveCommand{
  const stop=()=>({speed:0,turn:0}),last=s.history.at(-1);
  s.forecast=undefined;s.lastMarginM=null;s.bestCandidateMarginM=null;s.limitReason=null;
  if(![time,pose.x,pose.y,pose.a,currentSpeed,command.speed,command.turn,pose2SigmaM,scale].every(Number.isFinite)||scale<=0||pose2SigmaM<0){s.action="infeasible";s.limitReason="invalid-input";s.infeasibleTicks++;return stop();}
@@ -111,8 +120,8 @@ export function limitForPedestrian(s:PedestrianState,time:number,pose:Pose,curre
  // Braking-relative compares risk against stopping; it can retain negative
  // distant margins and is not authorized for the live controller.
  if(experimentalRecovery&&policy==="uncertainty-cv"&&(Math.abs(command.speed)>1||Math.abs(command.turn)>.05)){
-  let best:{command:DriveCommand;margin:number}|undefined;
-  const windowed=recoveryMode==="stopping-window",relative=recoveryMode==="braking-relative",curved=recoveryMode!=="reverse";
+  let best:{command:DriveCommand;margin:number;rank:number}|undefined;
+  const goalAware=recoveryMode==="goal-relative",windowed=recoveryMode==="stopping-window",relative=recoveryMode==="braking-relative"||goalAware,curved=recoveryMode!=="reverse";
   // A windowed trial requires an actual fresh observation. It uses the
   // original predicted radius AND a separate last-observation reach disc.
   // The illustrative 1.2 m/s actor bound is not a measured real-world bound.
@@ -145,7 +154,12 @@ export function limitForPedestrian(s:PedestrianState,time:number,pose:Pose,curre
     if(!Number.isFinite(margin)||margin<0)continue;
    }
    if(!experimentalRecovery(candidate,path.points,ROBOT_RADIUS+pose2SigmaM+.06+arcPad))continue;
-   if(!best||margin>best.margin)best={command:candidate,margin};
+   // Only the explicit goal-aware offline arm changes selection order.
+   // Goal is from the planner's estimated path, not simulator truth.
+   // Missing/invalid goals cannot authorize new recovery motion.
+   const rank=goalAware?(experimentalGoal?recoveryGoalProgress(path.points,experimentalGoal):-Infinity):margin;
+   if(!Number.isFinite(rank))continue;
+   if(!best||rank>best.rank||(goalAware&&rank===best.rank&&margin>best.margin))best={command:candidate,margin,rank};
   }
   if(best){s.experimentalRecoveryTicks=(s.experimentalRecoveryTicks??0)+1;s.lastMarginM=best.margin;s.action="slow";s.limitedTicks++;return best.command;}
  }

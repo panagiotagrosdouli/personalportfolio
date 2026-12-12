@@ -1,6 +1,6 @@
 import {describe,it,expect} from "vitest";
 import {interpolatedClearance,segmentClearance} from "../lib/predictionStudy";
-import {createGroundPedestrian,observeGroundPedestrian,limitForPedestrian,predictGroundPedestrian,predictExperimentalRecentCv,improvesBrakingMargin,pedestrianClearance,pedestrianAt,pedestrianContact,recordPedestrianContact,summarizeGroundPedestrian} from "../lib/groundPedestrian";
+import {createGroundPedestrian,observeGroundPedestrian,limitForPedestrian,predictGroundPedestrian,predictExperimentalRecentCv,improvesBrakingMargin,recoveryGoalProgress,pedestrianClearance,pedestrianAt,pedestrianContact,recordPedestrianContact,summarizeGroundPedestrian} from "../lib/groundPedestrian";
 import {createCourtyardSimulation,advanceCourtyardSimulation,SCENE_SCALE} from "../lib/portfolioSlam";
 import {snapshotSimulation} from "../lib/slamWorkerProtocol";
 const pose={x:100,y:300,a:0};
@@ -101,4 +101,16 @@ it("allows only finite pointwise improvement over braking in the offline relativ
  expect(improvesBrakingMargin([.2,NaN],[.2,-.5])).toBe(false);
  expect(improvesBrakingMargin([.2],[.2,-.5])).toBe(false);
  expect(improvesBrakingMargin([],[])).toBe(false);
+});
+
+it("ranks forward and retreat motions against the same estimated goal without changing the risk filter",()=>{
+ const start={x:0,y:0},goal={x:2,y:0};
+ const forward=[start,{x:.1,y:0},{x:.5,y:0}],back=[start,{x:-.1,y:0},{x:-.5,y:0}];
+ expect(recoveryGoalProgress(forward,goal)).toBeCloseTo(.3,10);
+ expect(recoveryGoalProgress(back,goal)).toBeCloseTo(-.3,10);
+ expect(recoveryGoalProgress(forward,{x:-2,y:0})).toBeLessThan(recoveryGoalProgress(back,{x:-2,y:0}));
+ expect(recoveryGoalProgress([start],goal)).toBe(-Infinity);
+ expect(recoveryGoalProgress(forward,{x:NaN,y:0})).toBe(-Infinity);
+ expect(recoveryGoalProgress([start,{x:Infinity,y:0}],goal)).toBe(-Infinity);
+ expect(improvesBrakingMargin([.1,-.3],[.2,-.2])).toBe(false);
 });
