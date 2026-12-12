@@ -27,7 +27,7 @@ if(priorFile){
   priorSource={testedCommit:input.testedCommit,sha256Float32LE:digest,priorCells:count,sourceRun:input.sourceRun??null,sourceArtifact:input.sourceArtifact??null};
  }else priorSource={testedCommit:null,sha256Float32LE:digest,priorCells:count};
 }
-const rows=GROUND_MISSION_BATCHES.flatMap(batch=>["uncertainty-cv","unprotected","experimental-reverse","experimental-arc","experimental-recent-arc"].map(policy=>runGroundMissionTrial(scenario,batch,policy,prior)));
+const rows=GROUND_MISSION_BATCHES.flatMap(batch=>["uncertainty-cv","unprotected","experimental-reverse","experimental-arc","experimental-recent-arc","experimental-stopping-window"].map(policy=>runGroundMissionTrial(scenario,batch,policy,prior)));
 mkdirSync(out,{recursive:true});
 writeFileSync(join(out,"ground-mission-study.json"),JSON.stringify({schema:"pg-ground-mission-study/1",testedCommit:revision,priorSource,scope:"Offline ground-only diagnostics; unprotected and all experimental comparators are not deployed; no production acceptance; prior is absent unless explicitly supplied.",rows},null,2)+"\n");
 const summary=rows.map(({trace,...r})=>({...r,traceSamples:trace.length}));

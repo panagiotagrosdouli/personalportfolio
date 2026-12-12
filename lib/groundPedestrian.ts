@@ -59,18 +59,18 @@ export function predictExperimentalRecentCv(s:PedestrianState,time:number):Pedes
 /** Acceleration-limited candidate including a complete modeled braking tail.
  * This is a conservative planar approximation, not a physical guarantee. */
 function candidatePath(pose:Pose,currentSpeed:number,targetSpeed:number,turn:number,scale:number,activeSteps=1,steerThroughPulse=false){
- const result:Point[]=[{x:pose.x*scale,y:pose.y*scale}];let v=currentSpeed*scale,a=pose.a;
+ const result:Point[]=[{x:pose.x*scale,y:pose.y*scale}];let v=currentSpeed*scale,a=pose.a,lastMotionStep=0;
  for(let i=1;i<=HORIZON/SAMPLE;i++){
   const desired=i<=activeSteps?targetSpeed*scale:0,next=v+clamp(desired-v,-MAX_BRAKE*SAMPLE,MAX_BRAKE*SAMPLE),d=(v+next)*SAMPLE/2,da=(steerThroughPulse?i<=activeSteps:i===1)?clamp(turn,-2.5,2.5)*SAMPLE:0,prev=result.at(-1)!;
-  result.push({x:prev.x+d*Math.cos(a+da/2),y:prev.y+d*Math.sin(a+da/2)});a+=da;v=next;
+  result.push({x:prev.x+d*Math.cos(a+da/2),y:prev.y+d*Math.sin(a+da/2)});if(Math.abs(v)>1e-6||Math.abs(next)>1e-6||Math.abs(da)>1e-6)lastMotionStep=i;a+=da;v=next;
  }
- return {points:result,stopped:Math.abs(v)<1e-6};
+ return {points:result,stopped:Math.abs(v)<1e-6,lastMotionStep};
 }
 type RecoveryCheck=(command:DriveCommand,points:readonly Point[],radiusM:number)=>boolean;
-export type ExperimentalRecoveryMode="reverse"|"arc";
-function forecastMargin(points:readonly Point[],forecast:PedestrianForecast,pose2SigmaM:number){
+export type ExperimentalRecoveryMode="reverse"|"arc"|"stopping-window";
+function forecastMargin(points:readonly Point[],forecast:PedestrianForecast,pose2SigmaM:number,through=points.length-1){
  let margin=Infinity;
- for(let i=1;i<points.length;i++)margin=Math.min(margin,segmentClearance(points[i-1],points[i],forecast.points[i-1],forecast.points[i])-ROBOT_RADIUS-PERSON_RADIUS-pose2SigmaM-.06-Math.max(forecast.radii[i-1],forecast.radii[i]));
+ for(let i=1;i<=through;i++)margin=Math.min(margin,segmentClearance(points[i-1],points[i],forecast.points[i-1],forecast.points[i])-ROBOT_RADIUS-PERSON_RADIUS-pose2SigmaM-.06-Math.max(forecast.radii[i-1],forecast.radii[i]));
  return margin;
 }
 export function limitForPedestrian(s:PedestrianState,time:number,pose:Pose,currentSpeed:number,command:DriveCommand,pose2SigmaM:number,scale:number,policy:StudyPolicy="uncertainty-cv",experimentalRecovery?:RecoveryCheck,recoveryMode:ExperimentalRecoveryMode="reverse",experimentalRecentCv=false):DriveCommand{
@@ -95,16 +95,27 @@ export function limitForPedestrian(s:PedestrianState,time:number,pose:Pose,curre
  }
  // Diagnostic-only escape candidates, after the unchanged baseline rejects
  // every command including hold. Re-evaluated at each plant tick. Candidate
- // horizons remain 2 s; no forecast-radius or braking-margin reduction.
+ // baseline and arc horizons remain 2 s. The separate offline windowed
+ // comparator changes the evaluated interval, not radius or braking bounds.
  if(experimentalRecovery&&policy==="uncertainty-cv"&&(Math.abs(command.speed)>1||Math.abs(command.turn)>.05)){
   let best:{command:DriveCommand;margin:number}|undefined;
-  const speeds=recoveryMode==="arc"?[-24,-36,-48,24,36,48]:[-24,-36,-48],turns=recoveryMode==="arc"?[0,-1.2,1.2]:[0];
-  for(const speed of speeds)for(const activeSteps of [2,3,4])for(const turn of turns){
-   const candidate={speed,turn},path=candidatePath(pose,currentSpeed,speed,turn,scale,activeSteps,recoveryMode==="arc");
+  const windowed=recoveryMode==="stopping-window",curved=recoveryMode!=="reverse";
+  // A windowed trial requires an actual fresh observation. It uses the
+  // original predicted radius AND a separate last-observation reach disc.
+  // The illustrative 1.2 m/s actor bound is not a measured real-world bound.
+  const age=last?time-last.t:Infinity;
+  const reachable=windowed&&last&&age>=0&&age<=SAMPLE&&s.history.length>=3?
+   {points:forecast.points.map(()=>({x:last.x,y:last.y})),radii:forecast.points.map((_,i)=>.24+1.2*(age+i*SAMPLE))}:undefined;
+  const speeds=curved?[-24,-36,-48,24,36,48]:[-24,-36,-48],turns=curved?[0,-1.2,1.2]:[0];
+  for(const speed of speeds)for(const activeSteps of windowed?[1,2,3,4]:[2,3,4])for(const turn of turns){
+   const candidate={speed,turn},path=candidatePath(pose,currentSpeed,speed,turn,scale,activeSteps,curved);
    if(!path.stopped)continue;
-   // Arc sampling allowance is additional to the original clearance margin.
+   // Windowed alternatives must contain the complete modeled stop and
+   // another sample interval. No permission is inferred beyond that window.
+   const through=windowed?path.lastMotionStep+1:path.points.length-1;
+   if(through>=path.points.length||windowed&&!reachable)continue;
    const arcPad=turn===0?0:.025;
-   const margin=forecastMargin(path.points,forecast,pose2SigmaM)-arcPad;
+   const margin=Math.min(forecastMargin(path.points,forecast,pose2SigmaM,through),reachable?forecastMargin(path.points,reachable,pose2SigmaM,through):Infinity)-arcPad;
    if(!Number.isFinite(margin)||margin<0||!experimentalRecovery(candidate,path.points,ROBOT_RADIUS+pose2SigmaM+.06+arcPad))continue;
    if(!best||margin>best.margin)best={command:candidate,margin};
   }
