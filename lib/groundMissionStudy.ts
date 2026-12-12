@@ -2,6 +2,8 @@ import {AutonomousGroundMission,EXPLORATION_SECONDS,RETURN_SECONDS} from "./auto
 import {advanceCourtyardSimulation,createCourtyardSimulation,SCENE_SCALE,SLAM_DT,NX,NY,type DriveCommand} from "./portfolioSlam";
 import {GROUND_SCENARIOS,type GroundScenarioId} from "./groundScenario";
 import {groundMetrics} from "./missionResult";
+import {GroundForecastAudit} from "./groundForecastAudit";
+import {pedestrianAt} from "./groundPedestrian";
 
 export const GROUND_MISSION_BATCHES=[2,15] as const;
 export type GroundMissionBatch=typeof GROUND_MISSION_BATCHES[number];
@@ -16,6 +18,7 @@ export function runGroundMissionTrial(scenarioId:GroundScenarioId,batch:GroundMi
  const scenario=GROUND_SCENARIOS[scenarioId];
  const sim=createCourtyardSimulation(scenario.seed,scenario.rangeSigmaUnits,true,prior,scenario.friction,{robust:true,pedestrianPolicy:policy==="unprotected"?"unprotected":"uncertainty-cv",experimentalPedestrianRecovery:policy==="experimental-arc"?"arc":policy==="experimental-reverse"?"reverse":undefined});
  const mission=new AutonomousGroundMission(sim.time,sim.odometry,sim.blockedSteps);
+ const forecastAudit=new GroundForecastAudit();
  const maxSteps=Math.ceil((EXPLORATION_SECONDS+RETURN_SECONDS+5)/SLAM_DT);
  const trace:{time:number;phase:string;pose:{x:number;y:number;a:number};goal:{x:number;y:number}|null;pathPoints:number;requested:DriveCommand;realizedSpeed:number;realizedTurn:number;blocked:number;pedestrianAction:string|null;limitReason:string|null;bestCandidateMarginM:number|null;frontiersReached:number;frontiersRejected:number}[]=[];
  let lastTrace=-Infinity,lastPhase="",lastRejected=-1,lastReached=-1;
@@ -27,8 +30,11 @@ export function runGroundMissionTrial(scenarioId:GroundScenarioId,batch:GroundMi
    trace.push({time:sim.time,phase:evidence.phase,pose:{...sim.odometry},goal:mission.activeGoal?{...mission.activeGoal}:null,pathPoints:mission.activePath.length,requested:{...command},realizedSpeed:sim.linearVelocity,realizedTurn:sim.angularVelocity,blocked:sim.blockedSteps,pedestrianAction:sim.pedestrian?.action??null,limitReason:sim.pedestrian?.limitReason??null,bestCandidateMarginM:sim.pedestrian?.bestCandidateMarginM??null,frontiersReached:evidence.frontiersReached,frontiersRejected:evidence.frontiersRejected});
    lastTrace=sim.time;lastPhase=evidence.phase;lastRejected=evidence.frontiersRejected;lastReached=evidence.frontiersReached;
   }
-  for(let i=0;i<batch&&sim.steps<maxSteps&&!settled();i++)advanceCourtyardSimulation(sim,command);
+  for(let i=0;i<batch&&sim.steps<maxSteps&&!settled();i++){
+   advanceCourtyardSimulation(sim,command);
+   forecastAudit.observe(sim.pedestrian,sim.time,t=>pedestrianAt(t,SCENE_SCALE));
+  }
  }
  const evidence=mission.evidence(sim.time,sim.odometry),metrics=groundMetrics(sim);
- return {scenario:scenarioId,seed:scenario.seed,batch,policy,priorCells:prior?.reduce((n,v)=>n+Number(v<0),0)??0,settled:settled(),steps:sim.steps,scans:sim.scans,homeErrorM:evidence.homeErrorUnits*SCENE_SCALE,evidence,metrics,trace};
+ return {scenario:scenarioId,seed:scenario.seed,batch,policy,priorCells:prior?.reduce((n,v)=>n+Number(v<0),0)??0,settled:settled(),steps:sim.steps,scans:sim.scans,homeErrorM:evidence.homeErrorUnits*SCENE_SCALE,evidence,metrics,forecastAudit:forecastAudit.result(),trace};
 }
