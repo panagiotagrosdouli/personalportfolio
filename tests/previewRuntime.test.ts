@@ -1,7 +1,8 @@
 import {describe,expect,it,vi} from "vitest";
 import type {WebGLRenderer} from "three";
 import {campusProgramQueue} from "../lib/campusProgramQueue";
-import {previewDisplayRatio} from "../lib/renderBudget";
+import {previewDisplayRatio,nextDisplayTier} from "../lib/renderBudget";
+import {AutomaticPreviewLoadGuard} from "../lib/automaticPreviewLoadGuard";
 import {FixedSurveyClock,SurveyPacing} from "../lib/fixedSurveyClock";
 import {visibleFlightElapsed} from "../lib/experienceTiming";
 
@@ -38,4 +39,23 @@ describe("presentation and sensor runtime separation",()=>{
   expect(prepare(32)).toBe(true);expect(getUniforms).toHaveBeenCalledOnce();
   expect(prepare(48)).toBe(true);expect(getUniforms).toHaveBeenCalledOnce();
  });
+});
+
+it("keeps measured preview adaptation and sustained-load interruption in agreement",()=>{
+ const guard=new AutomaticPreviewLoadGuard();
+ expect(nextDisplayTier("normal",true,2,600)).toBe("normal");
+ const tier=nextDisplayTier("normal",true,3,600);
+ expect(tier).toBe("essential");
+ for(let i=1;i<=3;i++)expect(guard.observe(i*600,600,"adaptive-"+tier,true)).toBe(false);
+ expect(guard.observe(2400,600,"adaptive-"+tier,true)).toBe(true);
+ expect(nextDisplayTier("essential",true,0,16)).toBe("essential");
+});
+it("keeps the intermediate tier for explicit research and rejects invalid load measurements",()=>{
+ expect(nextDisplayTier("normal",false,3,600)).toBe("low");
+ expect(nextDisplayTier("low",false,5,600)).toBe("low");
+ expect(nextDisplayTier("low",false,6,180)).toBe("low");
+ expect(nextDisplayTier("low",false,6,181)).toBe("essential");
+ expect(nextDisplayTier("normal",true,NaN,600)).toBe("normal");
+ expect(nextDisplayTier("normal",true,3,Infinity)).toBe("normal");
+ expect(nextDisplayTier("normal",true,3,-1)).toBe("normal");
 });

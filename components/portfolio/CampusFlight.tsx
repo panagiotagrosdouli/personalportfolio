@@ -20,7 +20,7 @@ import MappedEceView from "./MappedEceView";
 import { campusFrameDistance, findClearCameraAltitude } from "@/lib/campusFraming";
 import * as THREE from "three";
 import {campusProgramQueue} from "@/lib/campusProgramQueue";
-import {sharpCampusPixelRatio,previewDisplayRatio} from "@/lib/renderBudget";
+import {sharpCampusPixelRatio,previewDisplayRatio,nextDisplayTier} from "@/lib/renderBudget";
 import { ECE_ELEVATION, facadeOutwardNormal, matchConnectorAnchors } from "@/lib/campusArchitecture";
 import { surfaceTextures, applySurfaceMaps } from "@/lib/campusMaterials";
 import {loadCampusSurfaceData} from "@/lib/campusSurfaceLoader";
@@ -1959,19 +1959,18 @@ export function CampusFlight({
       const cameraDt=Math.min(.20,frameMs/1000);
       if (frameMs > 50) slowFrames += 1; else slowFrames = Math.max(0, slowFrames - 1);
       if(displayWasManual!==pilotRef.current){displayWasManual=pilotRef.current;resize();}
-      if (!reducedResolution && slowFrames >= 3) {
-        displayTier=acceleratedPreview?"essential":"low";
-        reducedResolution = true; rasterCeiling=Math.min(rasterCeiling,1.5); resize();
-        // Software rendering or a constrained GPU: prioritize interaction over dynamic shadows.
-        // Keep the cached shadow map on constrained GPUs; update it less often below.
-        renderer.shadowMap.needsUpdate=true;
-        element.dataset.renderQuality="adaptive-low";
-      }
-      if(reducedResolution&&!essentialResolution&&slowFrames>=6&&frameMs>180){
-        displayTier="essential";
-        essentialResolution=true;renderer.shadowMap.enabled=false;
-        rasterCeiling=Math.min(rasterCeiling,1.5);resize();
-        element.dataset.renderQuality="adaptive-essential";
+      const nextTier=nextDisplayTier(displayTier,acceleratedPreview,slowFrames,frameMs);
+      if(nextTier!==displayTier){
+        displayTier=nextTier;
+        reducedResolution=nextTier!=="normal";
+        essentialResolution=nextTier==="essential";
+        if(essentialResolution)renderer.shadowMap.enabled=false;
+        else renderer.shadowMap.needsUpdate=true;
+        rasterCeiling=Math.min(rasterCeiling,1.5);
+        // Keep raster, lighting and load-guard telemetry in the same tier.
+        // The sensor cameras retain their original target and materials.
+        resize();
+        element.dataset.renderQuality=essentialResolution?"adaptive-essential":"adaptive-low";
       }
       frameHistory[frameHistoryIndex]=frameMs;frameHistoryIndex=(frameHistoryIndex+1)%frameHistory.length;frameHistoryCount=Math.min(frameHistoryCount+1,frameHistory.length);
       if (wasFlight && !introMode.current) { pilotVelocity.set(0,0,0); }

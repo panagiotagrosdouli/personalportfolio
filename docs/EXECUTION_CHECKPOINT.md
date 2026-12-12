@@ -1,3 +1,9 @@
+# Synchronize adaptive rendering quality and automatic preview guard
+
+Parent a0ff25eab8b2a855ca7b86c372acde313c46df89. Previous 83b222f quality (400 tests), three fusion jobs, security and visual capture succeeded; its production audit failed and browser mission remains unconfirmed. Parent full CI pending at inspection. Fix inconsistent accelerated-preview adaptation: after three measured slow frames it previously selected essential raster but retained low lighting/quality telemetry until a separate escalation. Now tier, shadow disable, diffuse display path and load guard agree in the same frame; full research still uses low before essential. No fixed timeout, automatic start, physical step, sensor dimensions, observation criteria or Lighthouse gate changed. Ten isolated policy cases passed, regression tests added including actual guard integration. Browser performance and visual results remain unmeasured on this head. No merge or deployment.
+
+---
+
 # Outdoor rendering and finite-range ray broad phase
 
 Parent 83b222f32b8003c78dbbad9904a42177f75c04dc: quality CI confirmed 400/400 tests, 105 files; security and three fusion jobs passed. Visual evidence succeeded, but production audit step failed and exact-head browser mission still running. Earlier head 6d88023 completed browser with stale-observation landing hold and 600 s timeout; Lighthouse performance 32/59 entry mobile/desktop and 79/99 professional mobile/desktop, two repeats, other categories 100. New work precomputes outdoor HDR latitude/longitude terms, retaining all 131072 Float32 values in isolated synthetic color comparison, and prunes mesh bounds wholly beyond normalized finite sensor range while preserving original narrow phase and custom raycasts. Add actual Three regression tests including exact range boundary and inside-origin. Fix unused parameter warning. No browser performance improvement or visual fidelity certification yet; no release gates changed, merge or deployment.

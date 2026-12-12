@@ -21,3 +21,14 @@ export function previewDisplayRatio(width:number,height:number,dpr:number,tier:"
  const constrained=tier==="essential";
  return Math.max(.5,renderPixelRatio(width,height,dpr,constrained?.75:1,constrained?160_000:420_000));
 }
+
+export type DisplayTier="normal"|"low"|"essential";
+/** Display adaptation is monotonic for one mounted scene. The accelerated
+ * preview goes directly to essential after measured load; full research
+ * retains the intermediate tier. Neither changes sensor dimensions or time. */
+export function nextDisplayTier(current:DisplayTier,accelerated:boolean,slowFrames:number,frameMs:number){
+ if(!Number.isFinite(slowFrames)||!Number.isFinite(frameMs)||slowFrames<0||frameMs<0)return current;
+ if(current==="normal"&&slowFrames>=3)return accelerated?"essential":"low";
+ if(current==="low"&&slowFrames>=6&&frameMs>180)return "essential";
+ return current;
+}
