@@ -3347,9 +3347,9 @@ export function CampusFlight({
         </>}
       </aside>}
       {intro && (
-        <span className="pg-flight-timescale" aria-label={pilot?"Manual flight at real-time simulation speed":"Autonomous flight simulation speed"}>
+        <div className="pg-flight-timescale" aria-label={pilot?"Manual flight at real-time simulation speed":"Autonomous flight simulation speed"}>
           <span className="pg-chapter-kicker">01 / 03 · AERIAL PERCEPTION</span><MissionActRail act={0}/><span ref={livePace}>{pilot?"Manual flight · 1× simulation":timeScale>1?`Cinematic preview · up to ${timeScale}×`:"Research simulation · 1× simulation"}</span>
-        </span>
+        </div>
       )}
       {intro && (
         <button ref={skipButton} className="pg-flight-skip" type="button" onClick={onSkip}>
