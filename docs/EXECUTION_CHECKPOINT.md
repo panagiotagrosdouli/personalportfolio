@@ -1,3 +1,9 @@
+# Ground route search and homepage interaction hierarchy
+
+Parent 5168a3244d8dedcea020a650b384dd45f9f484e1. Stable binary heap replaces linear open-set selection for A* while retaining original insertion-order tie breaks, inflation and known-free occupancy requirements. Direct isolated old/new function comparison on 32 seeded synthetic occupancy maps: identical full paths, 29 reachable and 3 unreachable. Baseline hash regression added. No end-to-end speed or mission claim. Primary cinematic launch uses existing contrast tokens and explicit keyboard focus styling; all four modes and disclosure preserved. Actual browser screenshots and full exact-head CI pending. No thresholds, mission authorization, main merge or deployment changed.
+
+---
+
 # Cinematic resource lifetime and RGB-D numerical integrity
 
 Parent 1e5c7be0aca641f280c0db7b717558d3c4458908. Prior 6d88023 quality, production security and three fusion jobs passed; full browser still running. Current exact revision retains already allocated optional SSAO targets during transient mapping overlay frames, while mapping still renders directly; releases them on reduced quality, disabled motion, narrow viewport, mode exit or failure. No additional renderer or change to sensor rendering, camera collision constraints, raster resolution or geometry. Add pure policy regression tests. Reject overflowed RGB-D translation, consensus tolerances and predicted shifts before publication. No new Lighthouse score, visual review or full mission success claimed. Existing strict release gates unchanged.

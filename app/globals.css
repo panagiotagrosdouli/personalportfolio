@@ -1026,3 +1026,8 @@ body:has(.pg-intro-overlay) .pg-skip-link{visibility:hidden}
 }
 .pg-flight-pause button:first-of-type { background: #b4efe2; color: #10232b; }
 .pg-flight-pause button:focus-visible { outline: 3px solid white; outline-offset: 3px; }
+
+/* Primary experience uses the existing theme contrast tokens, not a new palette. */
+.clean-portfolio.pg-signature-home .pg-experience-choice .pg-mode-picker .pg-signature-launch[data-featured="true"]{background:var(--mode-button);color:var(--mode-button-ink);border-color:var(--mode-button)}
+.clean-portfolio.pg-signature-home .pg-experience-choice .pg-mode-picker .pg-signature-launch[data-featured="true"]:hover{box-shadow:inset 0 0 0 1px var(--mode-button-ink)}
+.clean-portfolio.pg-signature-home .pg-experience-choice .pg-mode-picker .pg-signature-launch:focus-visible{outline:2px solid var(--ink);outline-offset:3px}
