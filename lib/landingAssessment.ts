@@ -89,3 +89,13 @@ export function touchdownEligible(position:{x:number;y:number;z:number},velocity
  if(peakImpactSpeedMps===null||!Number.isFinite(peakImpactSpeedMps)||peakImpactSpeedMps<=0||peakImpactSpeedMps>TOUCHDOWN_SPEED_LIMIT)return false;
  return [position.x,position.y,position.z,velocity.x,velocity.y,velocity.z,tilt,normalForce,target.x,target.z].every(Number.isFinite)&&Math.abs(position.y-.18)<=.003&&Math.hypot(position.x-target.x,position.z-target.z)<=.10&&Math.hypot(velocity.x,velocity.y,velocity.z)<=TOUCHDOWN_SPEED_LIMIT&&Math.abs(tilt)<=7*Math.PI/180&&normalForce>0;
 }
+
+/** In the live survey a waypoint cannot end flight while motors are loaded.
+ * A short loss of a single foot during load transfer restarts the support dwell. */
+export function landingPhase(body:import("./dronePhysics").QuadrotorDynamicsState,target:{x:number;z:number}){
+ const t=body.contactTelemetry;
+ const tilt=Math.acos(Math.max(-1,Math.min(1,Math.cos(body.pitch)*Math.cos(body.roll))));
+ if((t.peakImpactSpeedMps??0)>TOUCHDOWN_SPEED_LIMIT)return "rejected";
+ if(!touchdownEligible(body.position,body.velocity,tilt,body.groundNormalForce,target,t.peakImpactSpeedMps))return "approach";
+ return (t.supportSeconds??0)>=.2&&body.motors.every(m=>m.angularVelocity<1)?"settled":"unloading";
+}

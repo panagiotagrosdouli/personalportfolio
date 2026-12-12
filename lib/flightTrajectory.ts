@@ -72,7 +72,7 @@ export function surveyHeading(state:SurveyGuidance,yaw:number,direction:FlightVe
  state.yawReference=current+clamp(error,-SURVEY_YAW_RATE*dt,SURVEY_YAW_RATE*dt);
  return state.yawReference;
 }
-export function surveyGuidance(state:SurveyGuidance,route:readonly FlightVector[],position:FlightVector,velocity:FlightVector,yaw:number,cruise:number,dt:number,pointToPoint=false){
+export function surveyGuidance(state:SurveyGuidance,route:readonly FlightVector[],position:FlightVector,velocity:FlightVector,yaw:number,cruise:number,dt:number,pointToPoint=false,landingReady=true){
  const zero={x:0,y:0,z:0};
  for(let attempt=0;attempt<2;attempt++){
   if(state.index>=route.length)return {velocityTarget:zero,accelerationFeedforward:zero,yawTarget:yaw};
@@ -89,7 +89,7 @@ export function surveyGuidance(state:SurveyGuidance,route:readonly FlightVector[
    }
    state.legElapsed+=dt;
    const landing=i===route.length-1;
-   if(state.legElapsed>=state.legDuration&&distance<(landing?.08:.28)&&length(velocity)<(landing?.25:.45)&&(!landing||position.y<=waypoint.y+.003)){resetSurveyLeg(state,i+1);continue;}
+   if(state.legElapsed>=state.legDuration&&distance<(landing?.08:.28)&&length(velocity)<(landing?.25:.45)&&(!landing||(landingReady&&position.y<=waypoint.y+.003))){resetSurveyLeg(state,i+1);continue;}
    const q=minimumJerkProgress(state.legElapsed,state.legDuration),span=difference(waypoint,state.legOrigin);
    const target=sum(state.legOrigin,scale(span,q.position)),feedback=scale(difference(target,position),1.6);
    const desired=sum(scale(span,q.velocity),feedback);

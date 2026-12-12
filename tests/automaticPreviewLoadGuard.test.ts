@@ -27,3 +27,15 @@ describe("automatic preview load guard",()=>{
   expect(g.observe(900,1000,"adaptive-essential",true)).toBe(false);
  });
 });
+
+it("recognizes sustained stalls that span more than one load window",()=>{
+ const guard=new AutomaticPreviewLoadGuard();
+ for(const ms of [2000,4000,6000])expect(guard.observe(ms,2000,"adaptive-essential",true)).toBe(false);
+ expect(guard.observe(8000,2000,"adaptive-essential",true)).toBe(true);
+});
+it("breaks severe runs across suspension and recovery",()=>{
+ const guard=new AutomaticPreviewLoadGuard();
+ for(const ms of [2000,4000,6000,18000,20000])expect(guard.observe(ms,2000,"adaptive-essential",true)).toBe(false);
+ expect(guard.observe(20020,20,"adaptive-essential",true)).toBe(false);
+ expect(guard.observe(23020,3000,"adaptive-essential",true)).toBe(false);
+});

@@ -13,3 +13,11 @@ export function sharpCampusPixelRatio(width:number,height:number,deviceRatio:num
  const dpr=Number.isFinite(deviceRatio)&&deviceRatio>0?deviceRatio:1;
  return Math.max(Math.min(1.5,Math.max(1,dpr)),renderPixelRatio(width,height,dpr,ceiling,pixelBudget));
 }
+
+/** Accelerated playback only. Optical targets have independent fixed dimensions.
+ * Keep the full-detail path for manual and research sessions. */
+export function previewDisplayRatio(width:number,height:number,dpr:number,tier:"normal"|"low"|"essential"){
+ if(tier==="normal")return sharpCampusPixelRatio(width,height,dpr,1.5,2_400_000);
+ const constrained=tier==="essential";
+ return Math.max(.5,renderPixelRatio(width,height,dpr,constrained?.75:1,constrained?160_000:420_000));
+}

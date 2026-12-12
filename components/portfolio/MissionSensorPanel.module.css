@@ -53,3 +53,14 @@
 .groundVision figcaption:nth-of-type(2){grid-column:2;grid-row:2}
 .sensorPanel .groundVision canvas{width:100%;height:auto;max-height:none;object-fit:contain;image-rendering:auto}
 @media(max-width:700px){.sensorPanel .groundVision{grid-template-columns:minmax(0,1fr)}.groundVision canvas:first-of-type,.groundVision canvas:nth-of-type(2),.groundVision figcaption:first-of-type,.groundVision figcaption:nth-of-type(2){grid-column:1;grid-row:auto}.sensorPanel .groundVision canvas{max-height:92px}}
+
+/* Keep the central flight path clear on phones. All channels remain in the
+   keyboard-scrollable panel, with actual frame availability driving the size. */
+@media(max-width:700px) and (min-height:521px){
+  .sensorPanel{max-height:min(22dvh,186px)}
+  .sensorPanel .groundVision canvas{max-height:68px}
+  .sensorPanel .groundVision canvas[data-sensor-frame=unavailable]{max-height:12px}
+  .sensorPanel .groundVision figcaption{font-size:10px}
+  .scrollHint{position:sticky;top:0;z-index:1}
+  .sensorPanel:focus-visible{outline:2px solid #a6e2d9;outline-offset:3px}
+}

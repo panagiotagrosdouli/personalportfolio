@@ -18,8 +18,8 @@ export function WorldLaunch(){
  return <div className="pg-preview-actions pg-mode-picker" role="group" aria-labelledby="robotics-experience-label">
   <p id="robotics-experience-label" className="clean-label pg-mode-heading">ROBOTICS SIMULATION · CHOOSE EXPERIENCE</p>
   {modes.map(mode=><button key={mode.id} id={mode.id} type="button" disabled={!ready} className="pg-world-launch pg-signature-launch" onClick={()=>window.dispatchEvent(new Event(mode.event))}>
-   <span className="pg-mode-copy"><strong>{mode.title} · {mode.speed}×</strong><small>{mode.detail}</small></span><span aria-hidden="true">↗</span>
+   <span className="pg-mode-copy"><strong>{mode.title} · {mode.speed>1?"up to ":""}{mode.speed}×</strong><small>{mode.detail}</small></span><span aria-hidden="true">↗</span>
   </button>)}
-  <p className="pg-mode-note">Playback speed is simulated time, not vehicle speed. All modes use simulated sensors; the cooperative mission can stop or fail.</p>
+  <p className="pg-mode-note">Playback can slow under load. Speed refers to simulated time. All modes use simulated sensors; the cooperative mission can stop or fail.</p>
  </div>;
 }

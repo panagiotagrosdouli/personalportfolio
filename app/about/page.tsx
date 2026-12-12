@@ -19,8 +19,8 @@ export default function AboutPage() {
           <h2 className="font-serif text-3xl font-semibold">{publicProfile.name}</h2>
           <p className="mt-4 text-sm leading-7 text-[var(--clean-muted)]">I studied Electrical and Computer Engineering at {publicProfile.university} ({publicProfile.universityShort}) in {publicProfile.location}, from {publicProfile.studyStart} to {publicProfile.graduation}. Through my five-year Integrated MEng, I discovered how mathematics, software and machine learning can help machines interpret their surroundings.</p>
           <p className="mt-4 text-sm leading-7 text-[var(--clean-muted)]">In 2025, I took that interest into industry at OZZIE Robotics, working on semantic segmentation for an autonomous delivery robot. For my diploma thesis in 2026, I turned to a related question: how can we forecast the motion of vulnerable road users?</p>
-          <h3 className="mt-6 font-semibold">Research interests</h3><p className="mt-4 text-sm leading-7 text-[var(--clean-muted)]">I want to explore what connects perception to action: how a robot can estimate its surroundings, anticipate the movement of people and reason about what it does not know. My interest is in reliable autonomy in environments shared with humans.</p><p className="mt-4 text-sm leading-7 text-[var(--clean-muted)]">Engineering is one part of who I am. I also make space for writing, music and creative projects. <Link href="/creative" className="clean-link">Visit Creative ↗</Link></p>
-          <Link href="/cv" className="clean-link mt-5 inline-block">Curriculum vitae ↗</Link>
+          <h3 className="mt-6 font-semibold">Research interests</h3><p className="mt-4 text-sm leading-7 text-[var(--clean-muted)]">I want to explore what connects perception to action: how a robot can estimate its surroundings, anticipate the movement of people and reason about what it does not know. My interest is in reliable autonomy in environments shared with humans.</p><p className="mt-4 text-sm leading-7 text-[var(--clean-muted)]">Engineering is one part of who I am. I also make space for writing, music and creative projects. <Link prefetch={false} href="/creative" className="clean-link">Visit Creative ↗</Link></p>
+          <Link prefetch={false} href="/cv" className="clean-link mt-5 inline-block">Curriculum vitae ↗</Link>
         </div>
       </section>
       <section className="clean-section" aria-labelledby="journey-heading">
@@ -28,7 +28,7 @@ export default function AboutPage() {
         <ol className="pg-career-timeline">
           <li><time>{publicProfile.studyStart}</time><div><h3>Electrical &amp; Computer Engineering</h3><p>Started studies at Democritus University of Thrace, Xanthi.</p></div></li>
           <li><time>{publicProfile.internship.year}</time><div><h3>Computer vision in industry</h3><p>July–August internship at OZZIE Robotics, working on semantic segmentation for autonomous delivery robots.</p></div></li>
-          <li><time>{publicProfile.graduation}</time><div><h3>Integrated MEng &amp; diploma thesis</h3><p>Completed research on vulnerable road-user trajectory prediction. <Link href="/projects/diploma-thesis" className="clean-link">Explore the thesis ↗</Link></p></div></li>
+          <li><time>{publicProfile.graduation}</time><div><h3>Integrated MEng &amp; diploma thesis</h3><p>Completed research on vulnerable road-user trajectory prediction. <Link prefetch={false} href="/projects/diploma-thesis" className="clean-link">Explore the thesis ↗</Link></p></div></li>
         </ol>
       </section>
       <section className="clean-section" aria-labelledby="industry-heading">
@@ -42,7 +42,7 @@ export default function AboutPage() {
           <article><span aria-hidden="true">03</span><h3>Evaluation</h3><p>Evaluating model outputs for robotic scene understanding.</p></article>
         </div>
         <p className="mt-4 text-xs leading-6 text-[var(--clean-muted)]">Public experience summary. Company datasets, proprietary implementation details and confidential performance figures are not disclosed.</p>
-        <Link href="/cv" className="clean-link mt-5 inline-block">View curriculum vitae ↗</Link>
+        <Link prefetch={false} href="/cv" className="clean-link mt-5 inline-block">View curriculum vitae ↗</Link>
       </section>
 
     </div><Footer /></main>;

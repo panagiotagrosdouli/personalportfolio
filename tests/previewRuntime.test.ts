@@ -1,0 +1,41 @@
+import {describe,expect,it,vi} from "vitest";
+import type {WebGLRenderer} from "three";
+import {campusProgramQueue} from "../lib/campusProgramQueue";
+import {previewDisplayRatio} from "../lib/renderBudget";
+import {FixedSurveyClock,SurveyPacing} from "../lib/fixedSurveyClock";
+import {visibleFlightElapsed} from "../lib/experienceTiming";
+
+describe("presentation and sensor runtime separation",()=>{
+ it("tracks lost presentation speed without integrating a catch-up burst",()=>{
+  const pace=new SurveyPacing(),clock=new FixedSurveyClock();
+  let ticks=0;
+  for(const w of [1/60,1,1/60]){
+   const admitted=visibleFlightElapsed(w,3);
+   pace.record(w,3,admitted);
+   const count=clock.advance(admitted);
+   expect(count).toBeLessThanOrEqual(8);
+   ticks+=count;
+  }
+  expect(pace.requestedSeconds).toBeCloseTo(3.1);
+  expect(pace.slowdownSeconds).toBeCloseTo(2.88);
+  expect(ticks/60+clock.remainder).toBeCloseTo(pace.admittedSeconds);
+  expect(pace.effectiveScale(ticks/60)).toBeCloseTo(ticks/60/pace.wallSeconds);
+  expect(pace.effectiveScale(0)).toBe(0);
+ });
+ it("allocates fewer preview pixels only under measured pressure",()=>{
+  expect(previewDisplayRatio(390,844,3,"normal")).toBe(1.5);
+  expect(previewDisplayRatio(390,844,3,"low")).toBe(1);
+  expect(previewDisplayRatio(390,844,3,"essential")).toBeLessThan(.75);
+  expect(previewDisplayRatio(3840,2160,2,"essential")).toBe(.5);
+ });
+ it("defers first-use queries until link completion and never waits in a loop",()=>{
+  const getUniforms=vi.fn(),stage=vi.fn(),getProgramParameter=vi.fn().mockReturnValueOnce(false).mockReturnValue(true);
+  const gl={getExtension:()=>({COMPLETION_STATUS_KHR:1}),getProgramParameter};
+  const renderer={getContext:()=>gl,info:{programs:[{program:{},getUniforms}]}} as unknown as WebGLRenderer;
+  const prepare=campusProgramQueue(renderer,[stage]);
+  expect(prepare(0)).toBe(false);expect(stage).toHaveBeenCalledOnce();
+  expect(prepare(16)).toBe(false);expect(getUniforms).not.toHaveBeenCalled();
+  expect(prepare(32)).toBe(true);expect(getUniforms).toHaveBeenCalledOnce();
+  expect(prepare(48)).toBe(true);expect(getUniforms).toHaveBeenCalledOnce();
+ });
+});

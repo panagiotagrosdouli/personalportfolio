@@ -1,0 +1,357 @@
+{
+  "scope": "Synthetic marker fixtures and isolated drop rig",
+  "markers": {
+    "legacy": {
+      "tp": 60,
+      "fn": 100,
+      "fp": 0,
+      "tn": 20,
+      "recall": 0.375,
+      "precision": 1,
+      "byCondition": {
+        "clear": {
+          "trials": 20,
+          "accepted": 20,
+          "rmseM": 0.006183414200917793
+        },
+        "partial-occlusion": {
+          "trials": 20,
+          "accepted": 20,
+          "rmseM": 0.1443080443676319
+        },
+        "full-occlusion": {
+          "trials": 20,
+          "accepted": 0,
+          "rmseM": null
+        },
+        "dim": {
+          "trials": 20,
+          "accepted": 0,
+          "rmseM": null
+        },
+        "depth-dropout": {
+          "trials": 20,
+          "accepted": 0,
+          "rmseM": null
+        },
+        "speckle-background": {
+          "trials": 20,
+          "accepted": 0,
+          "rmseM": null
+        },
+        "competing-markers": {
+          "trials": 20,
+          "accepted": 0,
+          "rmseM": null
+        },
+        "near": {
+          "trials": 20,
+          "accepted": 20,
+          "rmseM": 0.0061834470688628155
+        },
+        "far": {
+          "trials": 20,
+          "accepted": 0,
+          "rmseM": null
+        }
+      }
+    },
+    "chroma": {
+      "tp": 80,
+      "fn": 80,
+      "fp": 0,
+      "tn": 20,
+      "recall": 0.5,
+      "precision": 1,
+      "byCondition": {
+        "clear": {
+          "trials": 20,
+          "accepted": 20,
+          "rmseM": 0.006183414200917793
+        },
+        "partial-occlusion": {
+          "trials": 20,
+          "accepted": 20,
+          "rmseM": 0.1443080443676319
+        },
+        "full-occlusion": {
+          "trials": 20,
+          "accepted": 0,
+          "rmseM": null
+        },
+        "dim": {
+          "trials": 20,
+          "accepted": 20,
+          "rmseM": 0.006183414200917793
+        },
+        "depth-dropout": {
+          "trials": 20,
+          "accepted": 0,
+          "rmseM": null
+        },
+        "speckle-background": {
+          "trials": 20,
+          "accepted": 0,
+          "rmseM": null
+        },
+        "competing-markers": {
+          "trials": 20,
+          "accepted": 0,
+          "rmseM": null
+        },
+        "near": {
+          "trials": 20,
+          "accepted": 20,
+          "rmseM": 0.0061834470688628155
+        },
+        "far": {
+          "trials": 20,
+          "accepted": 0,
+          "rmseM": null
+        }
+      }
+    }
+  },
+  "drops": [
+    {
+      "speed": 0.12,
+      "tiltZ": 0,
+      "lateral": 0,
+      "hz": 480,
+      "kineticJ": 0.01152,
+      "peakCompressionM": 0.002293803700958441,
+      "peakForceN": 21.762300511546552,
+      "peakMomentNm": 0,
+      "maxReboundMps": 0.003560296971508725,
+      "loads": [
+        3.9240000000000004,
+        3.9240000000000004,
+        3.9240000000000004,
+        3.9240000000000004
+      ],
+      "settledCompressionM": 0.002180000000000043,
+      "finalSpeedMps": 2.0285114195049595e-15,
+      "finalTilt": 0
+    },
+    {
+      "speed": 0.25,
+      "tiltZ": 0.04,
+      "lateral": 0.3,
+      "hz": 480,
+      "kineticJ": 0.122,
+      "peakCompressionM": 0.005820658975048903,
+      "peakForceN": 59.6169096387585,
+      "peakMomentNm": 10.251461475262992,
+      "maxReboundMps": 0.05345625882035024,
+      "loads": [
+        3.9240000000000004,
+        3.9240000000000004,
+        3.9240000000000004,
+        3.9240000000000004
+      ],
+      "settledCompressionM": 0.0021799999999999875,
+      "finalSpeedMps": 6.058992886073378e-16,
+      "finalTilt": 1.6352905114063938e-19
+    },
+    {
+      "speed": 1,
+      "tiltZ": 0,
+      "lateral": 0,
+      "hz": 480,
+      "kineticJ": 0.8,
+      "peakCompressionM": 0.006486790171113421,
+      "peakForceN": 152,
+      "peakMomentNm": 0,
+      "maxReboundMps": 0.1346520732477099,
+      "loads": [
+        3.9240000000000004,
+        3.9240000000000004,
+        3.9240000000000004,
+        3.9240000000000004
+      ],
+      "settledCompressionM": 0.0021799999999999597,
+      "finalSpeedMps": 1.9107537650124276e-15,
+      "finalTilt": 0
+    },
+    {
+      "speed": 0.12,
+      "tiltZ": 0,
+      "lateral": 0,
+      "hz": 960,
+      "kineticJ": 0.01152,
+      "peakCompressionM": 0.0023225279000261834,
+      "peakForceN": 21.725565403776258,
+      "peakMomentNm": 0,
+      "maxReboundMps": 0.004404943443222044,
+      "loads": [
+        3.9240000000000004,
+        3.9240000000000004,
+        3.9240000000000004,
+        3.9240000000000004
+      ],
+      "settledCompressionM": 0.002180000000000182,
+      "finalSpeedMps": 8.606550494393842e-15,
+      "finalTilt": 0
+    },
+    {
+      "speed": 0.25,
+      "tiltZ": 0.04,
+      "lateral": 0.3,
+      "hz": 960,
+      "kineticJ": 0.122,
+      "peakCompressionM": 0.006086167558886047,
+      "peakForceN": 58.85498460823997,
+      "peakMomentNm": 10.005493165788584,
+      "maxReboundMps": 0.055784707275633345,
+      "loads": [
+        3.9240000000000004,
+        3.9240000000000004,
+        3.9240000000000004,
+        3.9240000000000004
+      ],
+      "settledCompressionM": 0.002179999999999821,
+      "finalSpeedMps": 8.48371317449935e-15,
+      "finalTilt": 3.378570986328078e-19
+    },
+    {
+      "speed": 1,
+      "tiltZ": 0,
+      "lateral": 0,
+      "hz": 960,
+      "kineticJ": 0.8,
+      "peakCompressionM": 0.007066780085497881,
+      "peakForceN": 152,
+      "peakMomentNm": 0,
+      "maxReboundMps": 0.15099099644069786,
+      "loads": [
+        3.9240000000000004,
+        3.9240000000000004,
+        3.9240000000000004,
+        3.9240000000000004
+      ],
+      "settledCompressionM": 0.0021799999999998765,
+      "finalSpeedMps": 5.871724337024924e-15,
+      "finalTilt": 0
+    },
+    {
+      "speed": 0.12,
+      "tiltZ": 0,
+      "lateral": 0,
+      "hz": 1920,
+      "kineticJ": 0.01152,
+      "peakCompressionM": 0.0023372666286093635,
+      "peakForceN": 21.713454403451607,
+      "peakMomentNm": 0,
+      "maxReboundMps": 0.00483185797737142,
+      "loads": [
+        3.9240000000000004,
+        3.9240000000000004,
+        3.9240000000000004,
+        3.9240000000000004
+      ],
+      "settledCompressionM": 0.0021800000000003206,
+      "finalSpeedMps": 1.5174823534653895e-14,
+      "finalTilt": 0
+    },
+    {
+      "speed": 0.25,
+      "tiltZ": 0.04,
+      "lateral": 0.3,
+      "hz": 1920,
+      "kineticJ": 0.122,
+      "peakCompressionM": 0.006215777892809112,
+      "peakForceN": 58.46895956489899,
+      "peakMomentNm": 9.882338693432162,
+      "maxReboundMps": 0.05684390406376583,
+      "loads": [
+        3.9240000000000004,
+        3.9240000000000004,
+        3.9240000000000004,
+        3.9240000000000004
+      ],
+      "settledCompressionM": 0.002179999999999599,
+      "finalSpeedMps": 1.9002572558294847e-14,
+      "finalTilt": 3.220706741460306e-19
+    },
+    {
+      "speed": 1,
+      "tiltZ": 0,
+      "lateral": 0,
+      "hz": 1920,
+      "kineticJ": 0.8,
+      "peakCompressionM": 0.0073548884741978515,
+      "peakForceN": 152,
+      "peakMomentNm": 0,
+      "maxReboundMps": 0.15900734765027108,
+      "loads": [
+        3.9240000000000004,
+        3.9240000000000004,
+        3.9240000000000004,
+        3.9240000000000004
+      ],
+      "settledCompressionM": 0.002179999999999793,
+      "finalSpeedMps": 9.810666461096848e-15,
+      "finalTilt": 0
+    },
+    {
+      "speed": 0.12,
+      "tiltZ": 0,
+      "lateral": 0,
+      "hz": 3840,
+      "kineticJ": 0.01152,
+      "peakCompressionM": 0.002344714435813716,
+      "peakForceN": 21.708049034773314,
+      "peakMomentNm": 0,
+      "maxReboundMps": 0.0050473399554734205,
+      "loads": [
+        3.9240000000000004,
+        3.9240000000000004,
+        3.9240000000000004,
+        3.9240000000000004
+      ],
+      "settledCompressionM": 0.0021800000000009867,
+      "finalSpeedMps": 4.672862462117357e-14,
+      "finalTilt": 0
+    },
+    {
+      "speed": 0.25,
+      "tiltZ": 0.04,
+      "lateral": 0.3,
+      "hz": 3840,
+      "kineticJ": 0.122,
+      "peakCompressionM": 0.006279714728049613,
+      "peakForceN": 58.27446096607267,
+      "peakMomentNm": 9.820729135811652,
+      "maxReboundMps": 0.05734738353489146,
+      "loads": [
+        3.9240000000000004,
+        3.9240000000000004,
+        3.9240000000000004,
+        3.9240000000000004
+      ],
+      "settledCompressionM": 0.00217999999999946,
+      "finalSpeedMps": 2.55816313757601e-14,
+      "finalTilt": 3.8088459372615833e-19
+    },
+    {
+      "speed": 1,
+      "tiltZ": 0,
+      "lateral": 0,
+      "hz": 3840,
+      "kineticJ": 0.8,
+      "peakCompressionM": 0.007498548356597273,
+      "peakForceN": 152,
+      "peakMomentNm": 0,
+      "maxReboundMps": 0.1629826696021304,
+      "loads": [
+        3.9240000000000004,
+        3.9240000000000004,
+        3.9240000000000004,
+        3.9240000000000004
+      ],
+      "settledCompressionM": 0.0021799999999993214,
+      "finalSpeedMps": 3.2167241931704286e-14,
+      "finalTilt": 0
+    }
+  ]
+}

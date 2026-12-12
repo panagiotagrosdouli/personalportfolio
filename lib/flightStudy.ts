@@ -1,7 +1,7 @@
 import {campusWind,createQuadrotorDynamicsState,stepQuadrotorDynamics,SURVEY_GENTLE_CRUISE,totalTilt,type FlightVector} from "./dronePhysics";
 import {createSurveyGuidance,resetSurveyLeg,surveyGuidance} from "./flightTrajectory";
 import {createFlightDiagnostics,sampleFlight,summarizeFlight} from "./flightDiagnostics";
-import {touchdownEligible} from "./landingAssessment";
+import {landingPhase,touchdownEligible} from "./landingAssessment";
 export const FLIGHT_CASES=["straight","compact-lap","campus-lap"] as const;
 export type FlightCase=typeof FLIGHT_CASES[number];
 export type HeadingPolicy="previous-reference"|"rate-limited";
@@ -23,9 +23,10 @@ export function runFlightTrial(scenario:FlightCase,windScale:number,policy:Headi
  let lastYaw=body.yaw,peakReferenceYawRate=0,contact=false,iterations=0,peakAltitude=body.position.y;
  const start=performance.now();
  for(;iterations<60*180;iterations++){
-  const u=surveyGuidance(g,route,body.position,body.velocity,body.yaw,SURVEY_GENTLE_CRUISE,dt);
+  const phase=g.index===route.length-1?landingPhase(body,route[route.length-1]):"approach";
+  const u=surveyGuidance(g,route,body.position,body.velocity,body.yaw,SURVEY_GENTLE_CRUISE,dt,false,phase==="settled");
   if(g.index===route.length){
-   contact=touchdownEligible(body.position,body.velocity,totalTilt(body.roll,body.pitch),body.groundNormalForce,route[route.length-1],body.contactTelemetry.peakImpactSpeedMps);
+   contact=body.contactTelemetry.supportFeet===4&&touchdownEligible(body.position,body.velocity,totalTilt(body.roll,body.pitch),body.groundNormalForce,route[route.length-1],body.contactTelemetry.peakImpactSpeedMps);
    if(contact)break;
    resetSurveyLeg(g,route.length-1);continue;
   }
@@ -34,7 +35,7 @@ export function runFlightTrial(scenario:FlightCase,windScale:number,policy:Headi
   peakReferenceYawRate=Math.max(peakReferenceYawRate,Math.abs(angle(heading-lastYaw))/dt);lastYaw=heading;
   const before={position:{...body.position},velocity:{...body.velocity},simulationTime:body.simulationTime,groundContactSteps:body.groundContactSteps,accelerationCommand:{...body.accelerationCommand}};
   const wind=campusWind(body.position,body.simulationTime);
-  stepQuadrotorDynamics(body,{forward:0,right:0,climb:0,yaw:0,...u,yawTarget:heading,environment:{wind:{x:wind.x*windScale,y:wind.y*windScale,z:wind.z*windScale},groundHeight:.18}},dt);
+  stepQuadrotorDynamics(body,{forward:0,right:0,climb:0,yaw:0,...u,unloadGear:phase==="unloading"||phase==="settled",yawTarget:heading,environment:{wind:{x:wind.x*windScale,y:wind.y*windScale,z:wind.z*windScale},groundHeight:.18,distributedGear:true}},dt);
   sampleFlight(d,before,body,v,a,b,false);peakAltitude=Math.max(peakAltitude,body.position.y);
  }
  const goal=route[route.length-1];

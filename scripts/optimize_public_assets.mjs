@@ -2,6 +2,7 @@
 // Preserve STL geometry and URDF transforms; never overwrite the originals.
 import {readFile,readdir,writeFile,rm} from "node:fs/promises";
 import path from "node:path";
+import {gzipSync,gunzipSync} from "node:zlib";
 import sharp from "sharp";
 import * as THREE from "three";
 import {STLLoader} from "three/addons/loaders/STLLoader.js";
@@ -12,7 +13,7 @@ globalThis.FileReader=class {
  onloadend=null;
  readAsArrayBuffer(blob){blob.arrayBuffer().then(result=>{this.result=result;this.onloadend?.();});}
 };
-for(const width of [320,480,640,960,1448]){
+for(const width of [320,480,640,800,960,1448]){
  const file=`public/profile-${width}.webp`;
  const result=await sharp("public/profile.png").resize({width,withoutEnlargement:true}).webp({quality:width<=640?80:86}).toFile(file);
  console.log(file,result.size);
@@ -43,7 +44,13 @@ for(const directory of await readdir(root,{withFileTypes:true})){
    console.log(name,source.length,"->",binary.byteLength,"selected GLB");
   }else{
    await rm(destination,{force:true});
-   console.log(name,source.length,"bytes; retained STL rather than",binary.byteLength,"byte GLB");
+   const packed=gzipSync(source,{level:9});
+   if(packed.length<source.length*.95){
+    if(!gunzipSync(packed).equals(source))throw Error("STL round trip failed for "+name);
+    await writeFile(path.join(dir,name+".gzip.bin"),packed);
+    optimized.push(directory.name+"/"+name+".gzip.bin");
+    console.log(name,source.length,"->",packed.length,"lossless gzip");
+   }
   }
   raw.dispose();indexed.dispose();material.dispose();
  }
