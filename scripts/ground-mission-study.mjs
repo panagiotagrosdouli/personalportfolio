@@ -11,8 +11,8 @@ if(priorFile){
  if(!Array.isArray(values)||!values.every(v=>typeof v==="number"&&Number.isFinite(v)&&v>=-.180001&&v<=0))throw Error("Expected explicit weak-prior array");
  prior=Float32Array.from(values);
 }
-const rows=GROUND_MISSION_BATCHES.flatMap(batch=>["uncertainty-cv","unprotected"].map(policy=>runGroundMissionTrial(scenario,batch,policy,prior)));
+const rows=GROUND_MISSION_BATCHES.flatMap(batch=>["uncertainty-cv","unprotected","experimental-reverse"].map(policy=>runGroundMissionTrial(scenario,batch,policy,prior)));
 mkdirSync(out,{recursive:true});
-writeFileSync(join(out,"ground-mission-study.json"),JSON.stringify({schema:"pg-ground-mission-study/1",testedCommit:revision,scope:"Offline ground-only diagnostics; unprotected comparator is not deployed; no production acceptance; prior is absent unless explicitly supplied.",rows},null,2)+"\n");
+writeFileSync(join(out,"ground-mission-study.json"),JSON.stringify({schema:"pg-ground-mission-study/1",testedCommit:revision,scope:"Offline ground-only diagnostics; unprotected and experimental-reverse comparators are not deployed; no production acceptance; prior is absent unless explicitly supplied.",rows},null,2)+"\n");
 const summary=rows.map(({trace,...r})=>({...r,traceSamples:trace.length}));
 console.log(JSON.stringify({scenario,summary},null,2));

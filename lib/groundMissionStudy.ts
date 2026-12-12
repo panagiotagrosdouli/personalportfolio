@@ -5,7 +5,7 @@ import {groundMetrics} from "./missionResult";
 
 export const GROUND_MISSION_BATCHES=[2,15] as const;
 export type GroundMissionBatch=typeof GROUND_MISSION_BATCHES[number];
-export type GroundMissionStudyPolicy="uncertainty-cv"|"unprotected";
+export type GroundMissionStudyPolicy="uncertainty-cv"|"unprotected"|"experimental-reverse";
 
 /** Diagnostic only: same estimator, controller, plant and range gates as the
  * browser mission. Unprotected is an offline comparator, never a live setting.
@@ -14,7 +14,7 @@ export function runGroundMissionTrial(scenarioId:GroundScenarioId,batch:GroundMi
  if(!GROUND_MISSION_BATCHES.includes(batch))throw Error("Unsupported batch");
  if(prior&&(prior.length!==NX*NY||!prior.every(v=>Number.isFinite(v)&&v>=-.180001&&v<=0)))throw Error("Invalid weak prior");
  const scenario=GROUND_SCENARIOS[scenarioId];
- const sim=createCourtyardSimulation(scenario.seed,scenario.rangeSigmaUnits,true,prior,scenario.friction,{robust:true,pedestrianPolicy:policy});
+ const sim=createCourtyardSimulation(scenario.seed,scenario.rangeSigmaUnits,true,prior,scenario.friction,{robust:true,pedestrianPolicy:policy==="experimental-reverse"?"uncertainty-cv":policy,experimentalPedestrianRecovery:policy==="experimental-reverse"});
  const mission=new AutonomousGroundMission(sim.time,sim.odometry,sim.blockedSteps);
  const maxSteps=Math.ceil((EXPLORATION_SECONDS+RETURN_SECONDS+5)/SLAM_DT);
  const trace:{time:number;phase:string;pose:{x:number;y:number;a:number};goal:{x:number;y:number}|null;pathPoints:number;requested:DriveCommand;realizedSpeed:number;realizedTurn:number;blocked:number;pedestrianAction:string|null;limitReason:string|null;bestCandidateMarginM:number|null;frontiersReached:number;frontiersRejected:number}[]=[];
