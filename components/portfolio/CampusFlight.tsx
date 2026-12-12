@@ -2196,6 +2196,22 @@ export function CampusFlight({
         element.dataset.flightYaw=THREE.MathUtils.radToDeg(drone.rotation.y).toFixed(1);
         element.dataset.flightTilt=THREE.MathUtils.radToDeg(totalTilt(flightBody.roll,flightBody.pitch)).toFixed(3);
         if(now-lastHud>250){lastHud=now;campusEvidence.flight=summarizeFlight(flightDiagnostics,flightBody.energyUsedWh,landed&&settledLanding&&landingContactVerified,flightBody.contactTelemetry);element.dataset.flightPeakTilt=campusEvidence.flight.peakTiltDeg.toFixed(2);element.dataset.flightPeakYawRate=campusEvidence.flight.peakYawRateDegS.toFixed(2);setFlightHud(`Altitude ${drone.position.y.toFixed(1)} u · Speed ${velocity.length().toFixed(1)} u/s · Yaw ${THREE.MathUtils.radToDeg(drone.rotation.y).toFixed(0)}°`);}
+        // Record the actual physical gate inputs once per rendered cooperative frame,
+        // including paused/hold states. Never alter the control or landing decision.
+        if(cooperativeRef.current&&landingCommitted&&surveyRoute.length>0){
+          const target=surveyRoute[surveyRoute.length-1],t=flightBody.contactTelemetry;
+          element.dataset.landingDiagnostics=JSON.stringify({
+            phase:landingPhase(flightBody,target),position:{...flightBody.position},velocity:{...flightBody.velocity},
+            horizontalErrorM:Math.hypot(flightBody.position.x-target.x,flightBody.position.z-target.z),
+            verticalErrorM:flightBody.position.y-target.y,
+            tiltRad:totalTilt(flightBody.roll,flightBody.pitch),normalForceN:flightBody.groundNormalForce,
+            peakImpactSpeedMps:t.peakImpactSpeedMps,supportFeet:t.supportFeet??0,supportSeconds:t.supportSeconds??0,
+            motorSpeedsRadS:flightBody.motors.map(m=>m.angularVelocity),
+            legElapsed:guidance.legElapsed,legDuration:guidance.legDuration,
+            candidateStatus:campusEvidence.landing?.status??"unavailable",
+            pilotActive:pilotRef.current,surveyIndex,simulationSeconds:flightBody.simulationTime
+          });
+        }
         element.dataset.flightController="four-motor-fixed-step-dynamics";
         element.dataset.pilotActive=String(pilotRef.current);
         element.dataset.simulationTimeScale=String(pilotRef.current?1:timeScaleRef.current);
