@@ -26,3 +26,22 @@ describe("procedural PBR roughness",()=>{
   material.map?.dispose();material.bumpMap?.dispose();material.roughnessMap?.dispose();material.dispose();
  });
 });
+
+import {createCampusSurfaceData} from "../lib/campusSurfaceData";
+import {surfaceTextures} from "../lib/campusMaterials";
+import {loadCampusSurfaceData} from "../lib/campusSurfaceLoader";
+it("preserves the complete worker payload and the synchronous fallback",async()=>{
+ const direct=createCampusSurfaceData();
+ const result=await loadCampusSurfaceData(new AbortController().signal,()=>{throw Error("worker unavailable");});
+ expect(result.backend).toBe("synchronous");expect(result.data).toEqual(direct);
+ for(const d of result.data){const maps=surfaceTextures(d,4);expect(maps.color.image.data).toBe(d.color);expect(maps.height.image.data).toBe(d.height);expect(maps.roughness.image.data).toBe(d.roughness);Object.values(maps).forEach(t=>t.dispose());}
+});
+it("terminates pending preparation without generating fallback maps after cancellation",async()=>{
+ const controller=new AbortController();
+ let terminated=0;
+ const worker={postMessage:()=>{},terminate:()=>{terminated++;}} as unknown as Worker;
+ const result=loadCampusSurfaceData(controller.signal,()=>worker);
+ controller.abort();
+ await expect(result).rejects.toMatchObject({name:"AbortError"});
+ expect(terminated).toBe(1);
+});

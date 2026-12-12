@@ -41,7 +41,7 @@ export default function Home() {
               <Link prefetch={false} className="clean-link" href="/projects/diploma-thesis">Diploma thesis ↗</Link>
               <Link prefetch={false} className="clean-link" href="/research">Research ↗</Link>
             </div>
-            <p className="pg-identity-summary">Research in human-motion forecasting. Industry experience in robotic vision. A continuing interest in how intelligent systems act under uncertainty.</p><a className="pg-mission-anchor" href="#mission-feature-title">Explore the interactive engineering story <span aria-hidden="true">↓</span></a>
+            <p className="pg-identity-summary">From electrical and computer engineering at DUTH to robotic vision in industry and human-motion forecasting in my diploma thesis. My research interests connect perception, prediction and decisions under uncertainty. <Link prefetch={false} href="/about" className="pg-inline-link">My journey ↗</Link></p><a className="pg-mission-anchor" href="#mission-feature-title">Explore the interactive engineering story <span aria-hidden="true">↓</span></a>
             <div className="pg-hero-social" aria-label="Professional contact">
               <a href={publicProfile.contact.linkedin} target="_blank" rel="noopener noreferrer">LinkedIn ↗</a>
               <a href={publicProfile.contact.github} target="_blank" rel="noopener noreferrer">GitHub ↗</a>

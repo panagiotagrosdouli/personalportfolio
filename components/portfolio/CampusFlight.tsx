@@ -22,7 +22,8 @@ import * as THREE from "three";
 import {campusProgramQueue} from "@/lib/campusProgramQueue";
 import {sharpCampusPixelRatio,previewDisplayRatio} from "@/lib/renderBudget";
 import { ECE_ELEVATION, facadeOutwardNormal, matchConnectorAnchors } from "@/lib/campusArchitecture";
-import { createSurfaceMaps, applySurfaceMaps } from "@/lib/campusMaterials";
+import { surfaceTextures, applySurfaceMaps } from "@/lib/campusMaterials";
+import {loadCampusSurfaceData} from "@/lib/campusSurfaceLoader";
 import { EconomicalCampusMaterials } from "@/lib/economicalCampusMaterials";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import {
@@ -209,6 +210,9 @@ export function CampusFlight({
     const basePath = process.env.NEXT_PUBLIC_PORTFOLIO_BASE_PATH ?? "";
     // Start real data requests before synchronous scene/texture construction.
     const footprintAbort=new AbortController();
+    const surfaceStart=performance.now();
+    element.dataset.surfacePreparation="loading";
+    const surfaceData=loadCampusSurfaceData(footprintAbort.signal,()=>new Worker(new URL("../../lib/campusSurface.worker.ts",import.meta.url)));
     const terrainRequest=fetch(basePath+"/media/duth-ece-terrain.json",{signal:footprintAbort.signal})
       .then(response=>{if(!response.ok)throw Error("DEM unavailable");return response.json();});
     const footprintRequest=fetch(basePath+"/media/duth-ece-footprint.geojson",{signal:footprintAbort.signal})
@@ -288,12 +292,21 @@ export function CampusFlight({
     const roof = material(0xa6a7a1, 0.05, 0.83);
     const road = material(0x646461, 0, 0.96);
     const grass = material(0x737c48, 0, 0.98);
-    const concreteMaps=createSurfaceMaps("concrete",5,renderer.capabilities.getMaxAnisotropy());
-    const asphaltMaps=createSurfaceMaps("asphalt",11,renderer.capabilities.getMaxAnisotropy());
-    const grassMaps=createSurfaceMaps("grass",13,renderer.capabilities.getMaxAnisotropy());
-    applySurfaceMaps(road,asphaltMaps,3,.012);
-    applySurfaceMaps(grass,grassMaps,5,.008);
-    applySurfaceMaps(roof,concreteMaps,5,.018);
+    let surfaceReady=false,surfaceFailed=false;
+    const surfacePreparation=surfaceData.then(result=>{
+      if(footprintAbort.signal.aborted)return;
+      const [concreteMaps,asphaltMaps,grassMaps]=result.data.map(data=>surfaceTextures(data,renderer.capabilities.getMaxAnisotropy()));
+      applySurfaceMaps(road,asphaltMaps,3,.012);
+      applySurfaceMaps(grass,grassMaps,5,.002);
+      applySurfaceMaps(roof,concreteMaps,5,.018);
+      applySurfaceMaps(concrete,concreteMaps,6,.012);
+      for(const maps of [concreteMaps,asphaltMaps,grassMaps]){maps.color.dispose();maps.height.dispose();maps.roughness.dispose();}
+      element.dataset.surfacePreparation=result.backend;
+      element.dataset.surfaceComputeMs=result.computeMs.toFixed(2);
+      element.dataset.surfaceWallMs=(performance.now()-surfaceStart).toFixed(2);
+      surfaceReady=true;
+    }).catch(()=>{if(!footprintAbort.signal.aborted){surfaceFailed=true;element.dataset.surfacePreparation="unavailable";}});
+
     // Repeated architectural dimensions share identical immutable buffers.
     // Mesh transforms, material, visibility, raycasts and triangle geometry remain unchanged.
     const staticBoxes=new StaticBoxGeometryPool();
@@ -350,8 +363,7 @@ export function CampusFlight({
     freezeStaticCampusTransforms(continuousGround);
     element.dataset.groundSurface="single-flat";
     // Ground UVs already encode world scale. Do not multiply by another 90.
-    for(const tex of [grass.map,grass.bumpMap,grass.roughnessMap])if(tex){tex.repeat.set(5,5);tex.needsUpdate=true;}
-    grass.bumpScale=.002;
+    // The asynchronously prepared grass maps use the same UV repeat and bump scale.
     // These are fallback-only roads and paving, not part of the mapped ECE site.
     const fallbackGroundDetails=new THREE.Group();
     fallbackGroundDetails.name="Fallback-only roads and paving";
@@ -366,8 +378,7 @@ export function CampusFlight({
 
     // The retired indoor scene was permanently invisible and excluded from
     // collision checks. Do not construct its geometry, texture or materials.
-    applySurfaceMaps(concrete,concreteMaps,6,.012);
-    for(const maps of [concreteMaps,asphaltMaps,grassMaps]){maps.color.dispose();maps.height.dispose();maps.roughness.dispose();}
+
     const facadeGlass = new THREE.MeshPhysicalMaterial({ color: 0x7f989b, metalness: 0.34, roughness: 0.21, transmission: 0, transparent: true, opacity: 0.78 });
     const labSteel = material(0x687579, 0.68, 0.34);
 
@@ -649,8 +660,8 @@ export function CampusFlight({
       scene.fog=null;
     };
     element.dataset.terrainGeometry="loading";
-    void terrainRequest
-      .then(data=>{
+    void Promise.all([terrainRequest,surfacePreparation])
+      .then(([data])=>{
         if(disposed||start||data.dataset!=="eudem25m"||data.latitude!==41.13966||data.longitude!==24.91409||data.size!==31||data.step!==100||!Array.isArray(data.heights)||data.heights.length!==961||!data.heights.every(Number.isFinite)){if(!disposed)element.dataset.terrainGeometry="unavailable";return;}
         const size=31,step=100,datum=data.heights[480];
         const positions:number[]=[],indices:number[]=[],colors:number[]=[],uvs:number[]=[];
@@ -685,8 +696,8 @@ export function CampusFlight({
         refreshStatic();
       }).catch(()=>{if(!disposed)element.dataset.terrainGeometry="unavailable";});
     element.dataset.campusGeometry="loading";
-    void footprintRequest
-      .then(data=>{
+    void Promise.all([footprintRequest,surfacePreparation])
+      .then(([data])=>{
         if(disposed||mappedReady)return;
         if(start){element.dataset.campusGeometryError="Footprint arrived after flight initialization";return;}
         const ring=data.geometry?.coordinates?.[0] as number[][]|undefined;
@@ -1872,6 +1883,8 @@ export function CampusFlight({
     const draw = (now: number) => {
       frame = 0;
       if(graphicsLost||disposed||pause?.open)return;
+      if(surfaceFailed){unavailableCallback.current?.();if(introMode.current&&!completed){completed=true;finish.current();}return;}
+      if(!surfaceReady){if(!document.hidden)frame=requestAnimationFrame(draw);return;}
       // Do not advance a cooperative planner against a pending camera frame.
       // The completion handler schedules the next draw, including on failure.
       if(cooperativeRef.current&&previewReadPending)return;
