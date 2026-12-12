@@ -46,7 +46,7 @@ import {sphereIntersectsWall,type VerticalWall} from "@/lib/courtyardWallGeometr
 import {rotorExposure} from "@/lib/rotorExposure";
 import {SURVEY_TARGET_SECONDS,surveyLapLength,timedSurveyCruise} from "@/lib/timedSurvey";
 import {createSurveyGuidance,resetSurveyLeg,surveyGuidance,selectedLandingWaypoints} from "@/lib/flightTrajectory";
-import {scanLandingFootprint} from "@/lib/landingFootprintScan";
+import {scanLandingFootprint,landingScanDue} from "@/lib/landingFootprintScan";
 import {createFlightDiagnostics,sampleFlight,summarizeFlight} from "@/lib/flightDiagnostics";
 import {reconstructDownwardDepth} from "@/lib/depthReconstruction";
 import {ObservedAerialExploration,type ExplorationDecision} from "@/lib/observedAerialExploration";
@@ -1883,6 +1883,37 @@ export function CampusFlight({
     };
     element.addEventListener("pg-pause-flight",pauseFlight);
     pause?.addEventListener("close",resumeFlight);
+    // Independent range acquisition uses its own raycaster and a single
+    // simulated-time cadence, including on-demand pre-gate refresh.
+    const landingRaycaster=new THREE.Raycaster();landingRaycaster.far=8;
+    const acquireLandingFootprint=(reason:"periodic"|"pre-gate")=>{
+      if(!introMode.current||!cooperativeRef.current||!landingCommitted||!selectedLanding||!landingSurvey||!aerialEstimate||landed||!motionAllowed||!landingScanDue(flightBody.simulationTime,lastLandingRange,reason))return false;
+        lastLandingRange=flightBody.simulationTime;
+        scene.updateMatrixWorld(true);
+        const uncertainty=2*Math.sqrt(Math.max(aerialEstimate.covariance[0][0],aerialEstimate.covariance[2][0]));
+        const targets=landingSurvey.footprintCenters(selectedLanding,uncertainty);
+        const visibleSurfaces=surfaces.filter(surface=>{for(let node:THREE.Object3D|null=surface;node;node=node.parent)if(!node.visible)return false;return true;});
+        const query=createSensorRayQuery(visibleSurfaces);
+        landingRayOrigin.copy(drone.position);landingRayOrigin.y+=.24;
+        landingRayEstimate.set(aerialEstimate.position.x,aerialEstimate.position.y+.24,aerialEstimate.position.z);
+        const scan=scanLandingFootprint(targets,target=>{
+         landingRayDirection.set(target.x-landingRayEstimate.x,-landingRayEstimate.y,target.z-landingRayEstimate.z).normalize();
+         landingRaycaster.set(landingRayOrigin,landingRayDirection);landingRayHits.length=0;
+         const mesh=query.intersect(landingRaycaster,landingRayHits)[0],plane=landingRaycaster.ray.intersectPlane(groundPlane,landingPlanePoint);
+         const groundDistance=plane?landingRayOrigin.distanceTo(plane):Infinity,range=Math.min(mesh?.distance??Infinity,groundDistance);
+         if(!Number.isFinite(range)||range<.12||range>8)return;
+         const measured=range+landingRangeNoise();if(measured<.12||measured>8)return;
+         return {x:landingRayEstimate.x+landingRayDirection.x*measured,y:landingRayEstimate.y+landingRayDirection.y*measured,z:landingRayEstimate.z+landingRayDirection.z*measured};
+        });
+        landingSurvey.observeRangeFrame(scan.returns,lastLandingRange);
+        element.dataset.landingRangeReturns=String(scan.returns.length);
+        element.dataset.landingFootprintScan=JSON.stringify({attempts:scan.attempts,correctionAttempts:scan.correctionAttempts,requestedCenters:scan.requestedCenters,coveredCenters:scan.coveredCenters,...landingSurvey.footprintFreshness(selectedLanding,uncertainty,lastLandingRange),estimatedOrigin:{x:landingRayEstimate.x,y:landingRayEstimate.y,z:landingRayEstimate.z},scanTime:lastLandingRange});
+        element.dataset.landingTarget=JSON.stringify(selectedLanding);
+        element.dataset.landingUncertaintyM=String(uncertainty);
+        element.dataset.landingClearance=campusEvidence.landing?.status??"unknown";
+        element.dataset.landingScanTrigger=reason;
+        return true;
+    };
     const draw = (now: number) => {
       frame = 0;
       if(graphicsLost||disposed||pause?.open)return;
@@ -2100,7 +2131,11 @@ export function CampusFlight({
                }
                if(cooperativeRef.current&&landingCommitted&&selectedLanding){
                   const uncertainty=aerialEstimate?2*Math.sqrt(Math.max(aerialEstimate.covariance[0][0],aerialEstimate.covariance[2][0])):Infinity;
-                  const valid=landingSurvey?.assess(uncertainty,{now:flightBody.simulationTime,maxAge:4},selectedLanding);
+                  let valid=landingSurvey?.assess(uncertainty,{now:flightBody.simulationTime,maxAge:4},selectedLanding);
+                  // Reacquire actual observations before declaring an expired
+                  // candidate, but only on the next eligible simulated tick.
+                  // Never renew timestamps from the control loop alone.
+                  if(valid?.status==="hold"&&valid.reason==="stale-observations"&&acquireLandingFootprint("pre-gate"))valid=landingSurvey?.assess(uncertainty,{now:flightBody.simulationTime,maxAge:4},selectedLanding);
                   if(valid?.status!=="candidate"){
                     element.dataset.landingHoldReason=valid?.reason??"insufficient-observations";
                     element.dataset.landingHold=JSON.stringify({reason:element.dataset.landingHoldReason,time:flightBody.simulationTime,estimate:aerialEstimate?.position,position:flightBody.position,target:selectedLanding,footprint:landingSurvey?.footprintFreshness(selectedLanding,uncertainty,flightBody.simulationTime),lastScan:JSON.parse(element.dataset.landingFootprintScan??"null")});
@@ -2744,32 +2779,7 @@ export function CampusFlight({
         rayGeometry.attributes.position.needsUpdate = true;
         lidarCpuMs=performance.now()-lidarStart;
       }
-      // Independent simulated north-aligned range scan of the selected footprint.
-       if(introMode.current&&cooperativeRef.current&&landingCommitted&&selectedLanding&&landingSurvey&&aerialEstimate&&!landed&&motionAllowed&&flightBody.simulationTime-lastLandingRange>=.5){
-        lastLandingRange=flightBody.simulationTime;
-        scene.updateMatrixWorld(true);
-        const uncertainty=2*Math.sqrt(Math.max(aerialEstimate.covariance[0][0],aerialEstimate.covariance[2][0]));
-        const targets=landingSurvey.footprintCenters(selectedLanding,uncertainty);
-        const visibleSurfaces=surfaces.filter(surface=>{for(let node:THREE.Object3D|null=surface;node;node=node.parent)if(!node.visible)return false;return true;});
-        const query=createSensorRayQuery(visibleSurfaces);
-        landingRayOrigin.copy(drone.position);landingRayOrigin.y+=.24;
-        landingRayEstimate.set(aerialEstimate.position.x,aerialEstimate.position.y+.24,aerialEstimate.position.z);
-        const scan=scanLandingFootprint(targets,target=>{
-         landingRayDirection.set(target.x-landingRayEstimate.x,-landingRayEstimate.y,target.z-landingRayEstimate.z).normalize();
-         raycaster.set(landingRayOrigin,landingRayDirection);landingRayHits.length=0;
-         const mesh=query.intersect(raycaster,landingRayHits)[0],plane=raycaster.ray.intersectPlane(groundPlane,landingPlanePoint);
-         const groundDistance=plane?landingRayOrigin.distanceTo(plane):Infinity,range=Math.min(mesh?.distance??Infinity,groundDistance);
-         if(!Number.isFinite(range)||range<.12||range>8)return;
-         const measured=range+landingRangeNoise();if(measured<.12||measured>8)return;
-         return {x:landingRayEstimate.x+landingRayDirection.x*measured,y:landingRayEstimate.y+landingRayDirection.y*measured,z:landingRayEstimate.z+landingRayDirection.z*measured};
-        });
-        landingSurvey.observeRangeFrame(scan.returns,lastLandingRange);
-        element.dataset.landingRangeReturns=String(scan.returns.length);
-        element.dataset.landingFootprintScan=JSON.stringify({attempts:scan.attempts,correctionAttempts:scan.correctionAttempts,requestedCenters:scan.requestedCenters,coveredCenters:scan.coveredCenters,...landingSurvey.footprintFreshness(selectedLanding,uncertainty,lastLandingRange),estimatedOrigin:{x:landingRayEstimate.x,y:landingRayEstimate.y,z:landingRayEstimate.z},scanTime:lastLandingRange});
-        element.dataset.landingTarget=JSON.stringify(selectedLanding);
-        element.dataset.landingUncertaintyM=String(uncertainty);
-        element.dataset.landingClearance=campusEvidence.landing?.status??"unknown";
-       }
+      acquireLandingFootprint("periodic");
        if(introMode.current&&now-lastMissionMap>=200){
         lastMissionMap=now;
         if(aerialEstimate&&flightBody.simulationTime-lastTrackTime>=.2){
