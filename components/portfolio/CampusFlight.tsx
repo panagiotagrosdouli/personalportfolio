@@ -1823,9 +1823,14 @@ export function CampusFlight({
           renderer.compile(scene,flowCamera);
           const proxy=new THREE.Group();
           const geometry=new THREE.BufferGeometry();
-          proxy.add(new THREE.Mesh(geometry,depthMaterial),new THREE.InstancedMesh(geometry,depthMaterial,1));
-          renderer.compile(proxy,flowCamera,scene);
-          geometry.dispose();
+          const plain=new THREE.InstancedMesh(geometry,depthMaterial,1);
+          // Three keys the depth override on instanceColor even though the
+          // range shader only consumes position. The campus uses both variants.
+          const tinted=new THREE.InstancedMesh(geometry,depthMaterial,1);
+          tinted.setColorAt(0,new THREE.Color(0xffffff));
+          proxy.add(new THREE.Mesh(geometry,depthMaterial),plain,tinted);
+          try{renderer.compile(proxy,flowCamera,scene);}
+          finally{plain.dispose();tinted.dispose();geometry.dispose();}
         }finally{renderer.setRenderTarget(previous);}
       },
       ()=>{
@@ -1844,7 +1849,7 @@ export function CampusFlight({
       if(pauseSummary.current)pauseSummary.current.textContent=summary||"Your flight is paused. Resume from this position or return to the portfolio.";
       pause.showModal();
       cancelAnimationFrame(frame);frame=0;
-      clearFlightKeys();audioRef.current?.mute();captureGeneration.invalidate();
+      clearFlightKeys();audioRef.current?.mute();captureGeneration.invalidate();clearVision();
       element.dataset.flightPaused="true";
     };
     const resumeFlight=()=>{
@@ -2069,6 +2074,7 @@ export function CampusFlight({
                   const uncertainty=aerialEstimate?2*Math.sqrt(Math.max(aerialEstimate.covariance[0][0],aerialEstimate.covariance[2][0])):Infinity;
                   const valid=landingSurvey?.assess(uncertainty,{now:flightBody.simulationTime,maxAge:4},selectedLanding);
                   if(valid?.status!=="candidate"){
+                    element.dataset.landingHoldReason=valid?.reason??"insufficient-observations";
                     campusEvidence.landing=valid??{status:"hold",reason:"insufficient-observations",tested:0,scanTime:0};campusEvidence.landingExecuted=false;
                     pilotRef.current=true;setPilot(true);setRecoveryNotice("Landing clearance expired or changed. Automatic descent stopped; resume to reassess or exit.");break;
                   }
@@ -2222,7 +2228,7 @@ export function CampusFlight({
         // then retain the existing parked-aircraft spin-down presentation.
         const rotorCommand=landed?0:dynamicsInitialized?flightBody.throttle:0;
         spinRotors(now,motionAllowed?rotorCommand:0,motionAllowed&&(!landed||!landedBeforeFrame)&&flightBody.motorsInitialized?flightBody.motors:undefined);
-        element.dataset.guidanceStepHz="60";element.dataset.flightPhysicsSeconds=flightBody.simulationTime.toFixed(5);
+        element.dataset.guidanceStepHz="60";element.dataset.flightPhysicsSeconds=String(flightBody.simulationTime);
         if(landed){
           if(landedBeforeFrame&&motionAllowed&&!referenceDialog.current?.open&&document.visibilityState==="visible")touchdownHold=landingHoldElapsed(touchdownHold,dt);
           settledLanding=landingHandoffReady(touchdownHold,rotorParts.map(({motor})=>motor.angularVelocity));
@@ -2713,6 +2719,9 @@ export function CampusFlight({
         }
         landingSurvey.observeRangeFrame(returns,lastLandingRange);
         element.dataset.landingRangeReturns=String(returns.length);
+        element.dataset.landingTarget=JSON.stringify(selectedLanding);
+        element.dataset.landingUncertaintyM=String(uncertainty);
+        element.dataset.landingClearance=campusEvidence.landing?.status??"unknown";
        }
        if(introMode.current&&now-lastMissionMap>=200){
         lastMissionMap=now;

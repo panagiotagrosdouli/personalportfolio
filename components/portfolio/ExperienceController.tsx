@@ -116,7 +116,7 @@ export function ExperienceController({autoStart=false}:{autoStart?:boolean}){
    const d=event.target.dataset,ms=Number(d.frameMs);
    const sample=previewObservation(d);
    if(sample&&!document.querySelector("dialog[open]")){
-    const summary="The short preview ends here. At "+sample.seconds.toFixed(1)+" s of simulated flight, the camera had captured a ground image and LiDAR had mapped "+sample.voxels.toLocaleString("en-US")+" occupied voxels. Landing and the ground stages are still ahead.";
+    const summary="The short preview ends here. The camera captured the ground at "+sample.rgb.toFixed(2)+" s and LiDAR recorded a return at "+sample.range.toFixed(2)+" s of simulated flight. The map contains "+sample.voxels.toLocaleString("en-US")+" occupied voxels. Landing and ground navigation are still ahead.";
     event.target.dispatchEvent(new CustomEvent("pg-pause-flight",{detail:summary}));
     if(d.flightPaused==="true"){
      automatic.current=false;

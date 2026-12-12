@@ -22,7 +22,6 @@ with sync_playwright() as pw:
     page.wait_for_function("document.documentElement.dataset.previewBudgetOutcome", timeout=65000)
     assert page.evaluate("document.documentElement.dataset.previewBudgetOutcome") == "sensor-excerpt", page.evaluate("[document.documentElement.dataset.previewBudgetOutcome,samples.at(-1)]")
     modal.wait_for(timeout=3000)
-    assert page.evaluate("document.documentElement.dataset.previewBudgetOutcome") == "sensor-excerpt"
     assert page.evaluate("document.activeElement.closest('dialog')?.open")
     before = page.evaluate("samples.at(-1)")
     assert before['time'] >= 10 and before['voxels'] > 0 and before['scans'] >= 2
