@@ -21,6 +21,7 @@ import {copySensorImage} from "@/lib/cooperativeMission";
 import {planHumanoidRoute,drawHumanoidRoute,type HumanoidRoutePlan} from "@/lib/humanoidRoute";
 import {MISSION_STAGE_EVENT,type StageEvidence} from "@/lib/missionJournal";
 import {cooperativeAerialAccepted,cooperativeAuthorization,cooperativeEvidence,verifiedAerialHandoff,validatedAerialPriorCount} from "@/lib/cooperativeSupervisor";
+import {AERIAL_PRIOR_EVIDENCE_EVENT,captureAerialPriorEvidence} from "@/lib/aerialPriorEvidence";
 import {drawDepthImage} from "@/lib/simulatedDepth";
 import {drawAerialRangeRaster} from "@/lib/aerialRangeDisplay";
 
@@ -639,6 +640,7 @@ export function RobotIntro({initialMode="flight",firstVisit=false}:{firstVisit?:
         // In cooperative mode the complete acceptance contract is stronger than
         // contact and nonempty registration alone. Never seed with a rejected prior.
         const transferred=accepted?prior:undefined;
+        if(cooperative){const captured=captureAerialPriorEvidence(transferred,accepted,priorCount);if(captured)window.dispatchEvent(new CustomEvent(AERIAL_PRIOR_EVIDENCE_EVENT,{detail:captured}));}
         aerialPriorRef.current=transferred;setAerialPriorCells(transferred?.reduce((n,v)=>n+Number(v!==0),0)??0);
         flightPending.current = false;
         setFlight(false);

@@ -1,0 +1,41 @@
+name: Ground mission diagnostics
+on:
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  ground-study:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        scenario: [nominal, noisy-lidar, low-traction]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: test "$(git rev-parse HEAD)" = "$TESTED_COMMIT"
+        env:
+          TESTED_COMMIT: ${{ github.event.pull_request.head.sha || github.sha }}
+      - run: npm ci --legacy-peer-deps
+      - name: Compile ground experiment
+        run: node node_modules/typescript/bin/tsc --strict --skipLibCheck --target es2022 --module commonjs --outDir /tmp/pg-ground lib/groundMissionStudy.ts
+      - name: Run bounded closed-loop diagnostic
+        env:
+          TESTED_COMMIT: ${{ github.event.pull_request.head.sha || github.sha }}
+          SCENARIO: ${{ matrix.scenario }}
+        run: node scripts/ground-mission-study.mjs /tmp/pg-ground ground-evidence "$TESTED_COMMIT" "$SCENARIO"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ground-mission-${{ matrix.scenario }}
+          path: ground-evidence/
+          if-no-files-found: error
+          retention-days: 14

@@ -7,7 +7,7 @@ const clamp=(x:number,l:number,h:number)=>Math.max(l,Math.min(h,x));
 export type GroundPedestrianPolicy=StudyPolicy|"unprotected";
 export type PedestrianForecast={points:Point[];radii:number[]};
 export type PedestrianLimitReason="invalid-input"|"stale-nearby"|"no-stoppable-candidate"|"insufficient-clearance"|null;
-export type PedestrianState={rng:number;history:Observation[];lastSample:number;observations:number;missed:number;limitedTicks:number;infeasibleTicks:number;blockedTicks:number;conflictTicks:number;minimumSeparationM:number|null;forecast?:PedestrianForecast;action:"unobserved"|"proceed"|"slow"|"hold"|"infeasible";lastMarginM:number|null;bestCandidateMarginM:number|null;limitReason:PedestrianLimitReason;forecastTicks:number;staleHoldTicks:number;clearanceRejectedTicks:number;unstoppableTicks:number};
+export type PedestrianState={rng:number;history:Observation[];lastSample:number;observations:number;missed:number;limitedTicks:number;infeasibleTicks:number;blockedTicks:number;conflictTicks:number;minimumSeparationM:number|null;forecast?:PedestrianForecast;action:"unobserved"|"proceed"|"slow"|"hold"|"infeasible";lastMarginM:number|null;bestCandidateMarginM:number|null;limitReason:PedestrianLimitReason;forecastTicks:number;staleHoldTicks:number;clearanceRejectedTicks:number;unstoppableTicks:number;experimentalRecoveryTicks?:number};
 export function createGroundPedestrian(seed:number):PedestrianState{return {rng:(seed^0x59ad32e1)>>>0,history:[],lastSample:-Infinity,observations:0,missed:0,limitedTicks:0,infeasibleTicks:0,blockedTicks:0,conflictTicks:0,minimumSeparationM:null,action:"unobserved",lastMarginM:null,bestCandidateMarginM:null,limitReason:null,forecastTicks:0,staleHoldTicks:0,clearanceRejectedTicks:0,unstoppableTicks:0};}
 /** Simulator-only synthetic pedestrian follows a bounded lateral crossing in
  * the west walkway of the schematic courtyard. Metres in local map frame. */
@@ -43,15 +43,21 @@ export function predictGroundPedestrian(s:PedestrianState,time:number,policy:Stu
 }
 /** Acceleration-limited candidate including a complete modeled braking tail.
  * This is a conservative planar approximation, not a physical guarantee. */
-function candidatePath(pose:Pose,currentSpeed:number,targetSpeed:number,turn:number,scale:number){
+function candidatePath(pose:Pose,currentSpeed:number,targetSpeed:number,turn:number,scale:number,activeSteps=1){
  const result:Point[]=[{x:pose.x*scale,y:pose.y*scale}];let v=currentSpeed*scale,a=pose.a;
  for(let i=1;i<=HORIZON/SAMPLE;i++){
-  const desired=i===1?targetSpeed*scale:0,next=v+clamp(desired-v,-MAX_BRAKE*SAMPLE,MAX_BRAKE*SAMPLE),d=(v+next)*SAMPLE/2,da=i===1?clamp(turn,-2.5,2.5)*SAMPLE:0,prev=result.at(-1)!;
+  const desired=i<=activeSteps?targetSpeed*scale:0,next=v+clamp(desired-v,-MAX_BRAKE*SAMPLE,MAX_BRAKE*SAMPLE),d=(v+next)*SAMPLE/2,da=i===1?clamp(turn,-2.5,2.5)*SAMPLE:0,prev=result.at(-1)!;
   result.push({x:prev.x+d*Math.cos(a+da/2),y:prev.y+d*Math.sin(a+da/2)});a+=da;v=next;
  }
  return {points:result,stopped:Math.abs(v)<1e-6};
 }
-export function limitForPedestrian(s:PedestrianState,time:number,pose:Pose,currentSpeed:number,command:DriveCommand,pose2SigmaM:number,scale:number,policy:StudyPolicy="uncertainty-cv"):DriveCommand{
+type RecoveryCheck=(command:DriveCommand,points:readonly Point[],radiusM:number)=>boolean;
+function forecastMargin(points:readonly Point[],forecast:PedestrianForecast,pose2SigmaM:number){
+ let margin=Infinity;
+ for(let i=1;i<points.length;i++)margin=Math.min(margin,segmentClearance(points[i-1],points[i],forecast.points[i-1],forecast.points[i])-ROBOT_RADIUS-PERSON_RADIUS-pose2SigmaM-.06-Math.max(forecast.radii[i-1],forecast.radii[i]));
+ return margin;
+}
+export function limitForPedestrian(s:PedestrianState,time:number,pose:Pose,currentSpeed:number,command:DriveCommand,pose2SigmaM:number,scale:number,policy:StudyPolicy="uncertainty-cv",experimentalRecovery?:RecoveryCheck):DriveCommand{
  const stop=()=>({speed:0,turn:0}),last=s.history.at(-1);
  s.forecast=undefined;s.lastMarginM=null;s.bestCandidateMarginM=null;s.limitReason=null;
  if(![time,pose.x,pose.y,pose.a,currentSpeed,command.speed,command.turn,pose2SigmaM,scale].every(Number.isFinite)||scale<=0||pose2SigmaM<0){s.action="infeasible";s.limitReason="invalid-input";s.infeasibleTicks++;return stop();}
@@ -66,11 +72,24 @@ export function limitForPedestrian(s:PedestrianState,time:number,pose:Pose,curre
  for(const fraction of [1,.75,.5,.25,0]){
   const candidate={speed:command.speed*fraction,turn:fraction===0?0:command.turn},path=candidatePath(pose,currentSpeed,candidate.speed,candidate.turn,scale);
   if(!path.stopped)continue;
-  let margin=Infinity;
-  for(let i=1;i<path.points.length;i++)margin=Math.min(margin,segmentClearance(path.points[i-1],path.points[i],forecast.points[i-1],forecast.points[i])-ROBOT_RADIUS-PERSON_RADIUS-pose2SigmaM-.06-Math.max(forecast.radii[i-1],forecast.radii[i]));
+  const margin=forecastMargin(path.points,forecast,pose2SigmaM);
   if(Number.isFinite(margin))s.bestCandidateMarginM=Math.max(s.bestCandidateMarginM??-Infinity,margin);
   if(!Number.isFinite(margin)||margin<0)continue;
   s.lastMarginM=margin;s.action=fraction===1?"proceed":fraction===0?"hold":"slow";s.limitedTicks+=Number(fraction<1&&Math.abs(command.speed)>1);return candidate;
+ }
+ // Diagnostic-only escape candidates, after the unchanged baseline rejects
+ // every command including hold. Re-evaluated at each plant tick. Candidate
+ // horizons remain 2 s; no forecast-radius or braking-margin reduction.
+ if(experimentalRecovery&&policy==="uncertainty-cv"&&(Math.abs(command.speed)>1||Math.abs(command.turn)>.05)){
+  let best:{command:DriveCommand;margin:number}|undefined;
+  for(const speed of [-24,-36,-48])for(const activeSteps of [2,3,4]){
+   const candidate={speed,turn:0},path=candidatePath(pose,currentSpeed,speed,0,scale,activeSteps);
+   if(!path.stopped)continue;
+   const margin=forecastMargin(path.points,forecast,pose2SigmaM);
+   if(!Number.isFinite(margin)||margin<0||!experimentalRecovery(candidate,path.points,ROBOT_RADIUS+pose2SigmaM+.06))continue;
+   if(!best||margin>best.margin)best={command:candidate,margin};
+  }
+  if(best){s.experimentalRecoveryTicks=(s.experimentalRecoveryTicks??0)+1;s.lastMarginM=best.margin;s.action="slow";s.limitedTicks++;return best.command;}
  }
  s.action="infeasible";s.infeasibleTicks++;s.limitReason=s.bestCandidateMarginM===null?"no-stoppable-candidate":"insufficient-clearance";
  if(s.limitReason==="no-stoppable-candidate")s.unstoppableTicks++;else s.clearanceRejectedTicks++;
@@ -87,5 +106,5 @@ export function recordPedestrianContact(s:PedestrianState,clearance:number,block
  s.minimumSeparationM=Math.min(s.minimumSeparationM??Infinity,clearance);s.conflictTicks+=Number(pedestrianContact(clearance));s.blockedTicks+=Number(blocked);
 }
 export function summarizeGroundPedestrian(s:PedestrianState){
- return {observations:s.observations,missed:s.missed,limitedTicks:s.limitedTicks,infeasibleTicks:s.infeasibleTicks,blockedTicks:s.blockedTicks,conflictTicks:s.conflictTicks,minimumSeparationM:s.minimumSeparationM,action:s.action,bestCandidateMarginM:s.bestCandidateMarginM,limitReason:s.limitReason,forecastTicks:s.forecastTicks,staleHoldTicks:s.staleHoldTicks,clearanceRejectedTicks:s.clearanceRejectedTicks,unstoppableTicks:s.unstoppableTicks};
+ return {experimentalRecoveryTicks:s.experimentalRecoveryTicks??0,observations:s.observations,missed:s.missed,limitedTicks:s.limitedTicks,infeasibleTicks:s.infeasibleTicks,blockedTicks:s.blockedTicks,conflictTicks:s.conflictTicks,minimumSeparationM:s.minimumSeparationM,action:s.action,bestCandidateMarginM:s.bestCandidateMarginM,limitReason:s.limitReason,forecastTicks:s.forecastTicks,staleHoldTicks:s.staleHoldTicks,clearanceRejectedTicks:s.clearanceRejectedTicks,unstoppableTicks:s.unstoppableTicks};
 }

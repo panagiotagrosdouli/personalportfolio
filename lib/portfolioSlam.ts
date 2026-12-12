@@ -8,6 +8,7 @@ import {detectRevisit,relativeError,relativePose,optimizePoseGraph,applyGraphCor
 import {refinePointToLine} from "./slamRegistration";
 import {createPoseFilter,simulateGyro,predictPose,updatePose,uncertaintyEllipse,normalizedSquaredError} from "./slamFusion";
 import {resolveWheelContact,DEFAULT_FRICTION,GROUND_TRACK} from "./groundMechanics";
+import {observedGroundSweep} from "./observedGroundSweep";
 // Educational 2-D lidar SLAM: noisy odometry, scan-to-map matching and log-odds occupancy mapping.
 export type Pose={x:number;y:number;a:number};
 export type Segment=readonly [number,number,number,number];
@@ -340,7 +341,7 @@ export function stepGroundDrive(drive:ReturnType<typeof createGroundDrive>,speed
  return {linear:(drive.contactLeft+drive.contactRight)/2,angular:(drive.contactLeft-drive.contactRight)/(2*halfTrack),encoderDistance:(drive.left+drive.right)*dt/2,encoderTurn:(drive.left-drive.right)*dt/(2*halfTrack)};
 }
 
-export type GroundExperimentOptions={robust?:boolean;pedestrianPolicy?:GroundPedestrianPolicy;world?:GroundWorld;dropout?:number;initialOffset?:Pose;speedDropout?:number;initialReference?:ReferenceGrid;mappedProcessNoise?:boolean;correlationAware?:boolean};
+export type GroundExperimentOptions={experimentalPedestrianRecovery?:boolean;robust?:boolean;pedestrianPolicy?:GroundPedestrianPolicy;world?:GroundWorld;dropout?:number;initialOffset?:Pose;speedDropout?:number;initialReference?:ReferenceGrid;mappedProcessNoise?:boolean;correlationAware?:boolean};
 export function createCourtyardSimulation(seed=2026,rangeSigma=1.2,enableLoopClosure=true,aerialPrior?:Float32Array,friction=DEFAULT_FRICTION,options:GroundExperimentOptions={}) {
   const truth:Pose={...route[0],a:-1.2};
   const pedestrian=options.pedestrianPolicy?createGroundPedestrian(seed):undefined;
@@ -392,7 +393,9 @@ export function advanceCourtyardSimulation(sim:CourtyardSimulation,command?:Driv
   if(sim.pedestrian&&sim.options.pedestrianPolicy){
     observeGroundPedestrian(sim.pedestrian,sim.time,sim.truth,sim.odometry,SCENE_SCALE,(bearing,range)=>{const b=ray(sim.truth,bearing,sim.options.world?.segments);return !b.hit||b.r>=range;});
     if(sim.options.pedestrianPolicy!=="unprotected"){
-      const limited=limitForPedestrian(sim.pedestrian,sim.time,sim.odometry,sim.monitor?.speed??0,{speed,turn},uncertaintyEllipse(sim.filter).major*SCENE_SCALE,SCENE_SCALE,sim.options.pedestrianPolicy);
+      const recovery=sim.options.experimentalPedestrianRecovery&&sim.monitor&&sim.monitor.missing<12&&command&&(Math.abs(command.speed)>1||Math.abs(command.turn)>.05)?
+        (candidate:DriveCommand,points:readonly {x:number;y:number}[],radiusM:number)=>Math.abs(safeVelocity(sim.beams,candidate.speed,SAFE_BRAKING_UNITS)-candidate.speed)<1e-8&&observedGroundSweep(sim.map,NX,NY,CELL*SCENE_SCALE,points,radiusM):undefined;
+      const limited=limitForPedestrian(sim.pedestrian,sim.time,sim.odometry,sim.monitor?.speed??0,{speed,turn},uncertaintyEllipse(sim.filter).major*SCENE_SCALE,SCENE_SCALE,sim.options.pedestrianPolicy,recovery);
       speed=limited.speed;turn=limited.turn;
     }
   }

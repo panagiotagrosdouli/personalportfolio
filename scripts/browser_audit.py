@@ -7,6 +7,8 @@ The script serves out/ through a local HTTP server and checks all sitemap URLs a
 from __future__ import annotations
 
 import math
+import hashlib
+import struct
 
 import json
 import os
@@ -1151,6 +1153,7 @@ def main() -> int:
             cooperative_page.add_init_script("""(() => {
               const evidence=window.__cooperativeExplorationAudit={states:[],completed:0,selected:0,observedColumns:0,depthReturns:0,rangeScans:0,last:{},stages:[],result:null,execution:null,exit:null};
               window.addEventListener('pg-mission-stage-evidence',event=>evidence.stages.push(event.detail));
+              window.addEventListener('pg-aerial-prior-evidence',event=>{window.__acceptedAerialPrior=event.detail;});
               window.addEventListener('pg-mission-result',event=>{const r=event.detail;evidence.result={cooperative:r.cooperative??null,independent:r.independent??null,decision:r.decision,priorCells:r.priorCells,scans:r.scans,groundMetrics:r.metrics??null,contactVerified:r.aerial?.flight?.contactVerified??false,landingExecuted:r.aerial?.landingExecuted??false};});
               window.addEventListener('pg-humanoid-route-result',event=>{evidence.execution=event.detail;});
               window.addEventListener('pg-experience-closed',event=>{evidence.exit=event.detail?.reason??'unknown';});
@@ -1198,6 +1201,16 @@ def main() -> int:
             finally:
                 evidence=cooperative_page.evaluate("window.__cooperativeExplorationAudit || {}")
                 (TARGET / "cooperative-exploration-checkpoints.json").write_text(json.dumps(evidence,indent=2))
+                prior = cooperative_page.evaluate("window.__acceptedAerialPrior || null")
+                if prior is not None:
+                    values = prior.get("values", [])
+                    if (prior.get("schema") != "pg-aerial-prior-evidence/1" or prior.get("cols") != 180 or prior.get("rows") != 100 or prior.get("cellSizeUnits") != 5 or prior.get("metersPerUnit") != .012 or len(values) != 18000 or not all(isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v) and -.180001 <= v <= 0 for v in values) or sum(v < 0 for v in values) != prior.get("priorCells")):
+                        failures.append("cooperative prior capture: invalid raster")
+                    else:
+                        prior["testedCommit"] = tested_commit
+                        prior["sha256Float32LE"] = hashlib.sha256(struct.pack("<18000f", *values)).hexdigest()
+                        (TARGET / "cooperative-aerial-prior.json").write_text(json.dumps(prior, separators=(",", ":")))
+                        performance["cooperative_prior_capture"] = {"priorCells": prior["priorCells"], "sha256Float32LE": prior["sha256Float32LE"]}
                 performance["cooperative_inspection_goals_reached"]=evidence.get("completed",0)
                 performance["cooperative_observed_columns"]=evidence.get("observedColumns",0)
                 performance["cooperative_terminal_evidence"]={k:evidence.get(k) for k in ("stages","result","execution","exit","last","rejection")}
