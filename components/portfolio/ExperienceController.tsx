@@ -7,6 +7,7 @@ import {createJournal,recordStage,closeJournal,MISSION_STAGE_EVENT,type MissionJ
 import {MissionJournalPanel} from "./MissionJournalPanel";
 import {AUTO_PREVIEW_BUDGET_MS} from "@/lib/experienceTiming";
 import {schedulePreviewAfterPaint} from "@/lib/previewStartup";
+import {previewObservation} from "@/lib/previewObservation";
 import {AutomaticPreviewLoadGuard} from "@/lib/automaticPreviewLoadGuard";
 const RobotIntro=lazy(()=>import("./RobotIntro").then(m=>({default:m.RobotIntro})));
 import {HUMANOID_ROUTE_RESULT,routeExecutionAccepted,type CooperativeEvidence} from "@/lib/cooperativeSupervisor";
@@ -30,6 +31,7 @@ export function ExperienceController({autoStart=false}:{autoStart?:boolean}){
  const [mountReady,setMountReady]=useState(false);
  const [budgetFallback,setBudgetFallback]=useState<"time-budget"|"slow-renderer"|null>(null);
  const automatic=useRef(false);
+ const [firstVisit,setFirstVisit]=useState(false);
  const [result,setResult]=useState<MissionResult|null>(null);
  const opener=useRef<HTMLElement|null>(null);
  const restoreFocusFrame=useRef<number|null>(null);
@@ -40,7 +42,7 @@ export function ExperienceController({autoStart=false}:{autoStart?:boolean}){
  const append=useCallback((e:StageEvidence)=>{if(journal.current)journal.current=recordStage(journal.current,e,new Date().toISOString());},[]);
  const archive=useCallback((reason:string)=>{if(!journal.current)return;const finished=closeJournal(journal.current,reason,new Date().toISOString());journal.current=null;setJournals(old=>[...old.slice(-7),finished]);},[]);
  useEffect(()=>{
-  const open=(mode:Mode)=>{if(journal.current)return;if(restoreFocusFrame.current!==null){cancelAnimationFrame(restoreFocusFrame.current);restoreFocusFrame.current=null;}begin(mode);planned.current=undefined;setResult(null);if(!opener.current&&document.activeElement instanceof HTMLElement)opener.current=document.activeElement;setMountReady(!automatic.current);setRequest(current=>current??mode);};
+  const open=(mode:Mode)=>{if(journal.current)return;if(restoreFocusFrame.current!==null){cancelAnimationFrame(restoreFocusFrame.current);restoreFocusFrame.current=null;}begin(mode);planned.current=undefined;setResult(null);if(!opener.current&&document.activeElement instanceof HTMLElement)opener.current=document.activeElement;setFirstVisit(automatic.current);setMountReady(!automatic.current);setRequest(current=>current??mode);};
   const flight=()=>open("flight");
   const slam=()=>open("slam");
   const research=()=>open("research");
@@ -112,6 +114,18 @@ export function ExperienceController({autoStart=false}:{autoStart?:boolean}){
   const observe=(event:Event)=>{
    if(!automatic.current||document.visibilityState!=="visible"||!(event.target instanceof HTMLElement))return;
    const d=event.target.dataset,ms=Number(d.frameMs);
+   const sample=previewObservation(d);
+   if(sample&&!document.querySelector("dialog[open]")){
+    const summary="The short preview ends here. The camera captured the ground at "+sample.rgb.toFixed(2)+" s and LiDAR recorded a return at "+sample.range.toFixed(2)+" s of simulated flight. The map contains "+sample.voxels.toLocaleString("en-US")+" occupied voxels. Landing and ground navigation are still ahead.";
+    event.target.dispatchEvent(new CustomEvent("pg-pause-flight",{detail:summary}));
+    if(d.flightPaused==="true"){
+     automatic.current=false;
+     window.clearTimeout(timer);
+     document.documentElement.dataset.previewBudgetOutcome="sensor-excerpt";
+     append({robot:"uav",transition:"sensor-excerpt",simulationSeconds:sample.seconds,outcome:"observed",evidence:sample});
+     return;
+    }
+   }
    if(loadGuard.observe(performance.now(),ms,d.renderQuality,document.visibilityState==="visible"))interrupt("slow-renderer");
   };
   document.addEventListener("pg-rendered-frame",observe);
@@ -119,9 +133,9 @@ export function ExperienceController({autoStart=false}:{autoStart?:boolean}){
   return()=>{window.clearTimeout(timer);document.removeEventListener("pg-rendered-frame",observe);document.removeEventListener("visibilitychange",resetLoad);};
  },[request,append]);
  const close=()=>window.dispatchEvent(new CustomEvent("pg-experience-closed",{detail:{reason:budgetFallback??"skip"}}));
- const retry=()=>{archive(budgetFallback??"restart");if(request)begin(request);planned.current=undefined;setResult(null);automatic.current=false;setMountReady(true);setBudgetFallback(null);};
+ const retry=()=>{archive(budgetFallback??"restart");if(request)begin(request);planned.current=undefined;setResult(null);automatic.current=false;setFirstVisit(false);setMountReady(true);setBudgetFallback(null);};
  if(request&&budgetFallback)return <div className="pg-reduced-summary" role="dialog" aria-modal="true" aria-labelledby="preview-budget-title" onKeyDown={event=>{if(event.key==="Escape")close();}}><div><p className="clean-label">LIGHTWEIGHT INTRODUCTION</p><h2 id="preview-budget-title">A journey through robotics</h2><p role="status">{budgetFallback==="slow-renderer"?"Rendering remained slow at the lowest adaptive quality.":"The automatic preview reached its time budget."} The simulation was interrupted, not completed.</p><ol>{flightNarrative.map(chapter=><li key={chapter.label}><span className="pg-transcript-label">{chapter.label}</span><strong>{chapter.title}</strong><p>{chapter.text}</p></li>)}</ol><button autoFocus type="button" data-preview-dismiss="true" onClick={close}>Continue to portfolio</button> <button type="button" onClick={retry}>Restart full simulation</button></div></div>;
  const loadingCover=<MissionOpeningCover onSkip={close}/>;
  if(request&&!mountReady)return loadingCover;
- return request?<SimulationBoundary fallback={<div className="pg-opening-cover" role="dialog" aria-modal="true" aria-label="Simulation unavailable"><div className="pg-campus-caption"><strong>The simulation could not load.</strong><p>The professional portfolio remains available.</p></div><button type="button" className="pg-loading-skip" onClick={close}>Return to portfolio</button></div>}><Suspense fallback={loadingCover}><RobotIntro initialMode={request}/></Suspense></SimulationBoundary>:result?<Suspense fallback={null}><ResearchAssistant result={result} journals={journals} onDismiss={()=>{setResult(null);setJournals([]);}}/></Suspense>:<MissionJournalPanel journals={journals} onDismiss={()=>setJournals([])}/>;
+ return request?<SimulationBoundary fallback={<div className="pg-opening-cover" role="dialog" aria-modal="true" aria-label="Simulation unavailable"><div className="pg-campus-caption"><strong>The simulation could not load.</strong><p>The professional portfolio remains available.</p></div><button type="button" className="pg-loading-skip" onClick={close}>Return to portfolio</button></div>}><Suspense fallback={loadingCover}><RobotIntro initialMode={request} firstVisit={firstVisit}/></Suspense></SimulationBoundary>:result?<Suspense fallback={null}><ResearchAssistant result={result} journals={journals} onDismiss={()=>{setResult(null);setJournals([]);}}/></Suspense>:<MissionJournalPanel journals={journals} onDismiss={()=>setJournals([])}/>;
 }

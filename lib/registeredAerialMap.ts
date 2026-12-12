@@ -2,7 +2,7 @@ import type {FlightVector} from "./dronePhysics";
 import {CELL,NX,NY,SCENE_SCALE,sceneToMap,index} from "./portfolioSlam";
 export type AerialMapSource="rgbd"|"range";
 type CellEvidence={ground:number;raised:number;overhead:number;sourceMask:number;first:number;last:number;maxPose2SigmaM:number};
-export type RegisteredAerialMapReport={schema:"pg-aerial-map/1";registration:{kind:"launch-area-schematic";x:number;z:number;uncertaintyCalibrated:false;assumedMarginM:number};cellSizeM:number;cols:number;rows:number;cells:{index:number;state:"ground-return"|"elevated-return"|"ambiguous";evidence:CellEvidence}[];unknownCells:number;weakPriorCells:number;excludedPriorCells:number;scope:string};
+export type RegisteredAerialMapReport={schema:"pg-aerial-map/1";registration:{kind:"launch-area-schematic";x:number;z:number;uncertaintyCalibrated:false;assumedMarginM:number};cellSizeM:number;cols:number;rows:number;cells:{index:number;state:"ground-return"|"elevated-return"|"ambiguous";evidence:CellEvidence}[];unknownCells:number;weakPriorCells:number;excludedPriorCells:number;accounting?:{rawPriorCells:number;transferredPriorCells:number;excludedUnknownCells:number;excludedAmbiguousCells:number;excludedElevatedCells:number;excludedClearanceCells:number;inputShapeValid:boolean};scope:string};
 // Align coarse columns to the exact fine UGV lattice (eight cells).
 const STRIDE=8,RES=STRIDE*CELL*SCENE_SCALE,COLS=Math.ceil(NX/STRIDE),ROWS=Math.ceil(NY/STRIDE),MARGIN=.3;
 const MAX_SIGMA=.65;
@@ -29,17 +29,23 @@ export class RegisteredAerialMap{
   * cells are not free. Suppress nearby prior cells using the pose uncertainty
   * plus an explicitly uncalibrated schematic-registration margin. */
  finish(prior:Float32Array){
-  const filtered=new Float32Array(NX*NY);let weakPriorCells=0,excludedPriorCells=0;
+  const filtered=new Float32Array(NX*NY);let weakPriorCells=0,excludedPriorCells=0,excludedUnknownCells=0,excludedAmbiguousCells=0,excludedElevatedCells=0,excludedClearanceCells=0;
+  const inputShapeValid=prior.length===filtered.length;
+  const rawPriorCells=prior.reduce((count,value)=>count+Number(Number.isFinite(value)&&value<0),0);
   const unsafe=[...this.cells.entries()].filter(([,e])=>state(e)!=="ground-return");
-  if(prior.length===filtered.length)for(let k=0;k<prior.length;k++){
+  if(inputShapeValid)for(let k=0;k<prior.length;k++){
    if(!Number.isFinite(prior[k])||prior[k]>=0)continue;
    const i=k%NX,j=Math.floor(k/NX),u=(i+.5)*CELL*SCENE_SCALE,v=(j+.5)*CELL*SCENE_SCALE;
    const ci=Math.floor(i/STRIDE),cj=Math.floor(j/STRIDE),e=this.cells.get(cj*COLS+ci);
    const nearby=unsafe.some(([id,ob])=>Math.hypot(Math.max(0,Math.abs((id%COLS+.5)*RES-u)-RES/2),Math.max(0,Math.abs((Math.floor(id/COLS)+.5)*RES-v)-RES/2))<=MARGIN+ob.maxPose2SigmaM);
-   if(!e||state(e)!=="ground-return"||nearby){excludedPriorCells++;continue;}
+   if(!e){excludedPriorCells++;excludedUnknownCells++;continue;}
+   const classification=state(e);
+   if(classification==="ambiguous"){excludedPriorCells++;excludedAmbiguousCells++;continue;}
+   if(classification==="elevated-return"){excludedPriorCells++;excludedElevatedCells++;continue;}
+   if(nearby){excludedPriorCells++;excludedClearanceCells++;continue;}
    filtered[k]=Math.max(-.18,prior[k]);weakPriorCells++;
   }
-  const report:RegisteredAerialMapReport={schema:"pg-aerial-map/1",registration:{kind:"launch-area-schematic",...this.origin,uncertaintyCalibrated:false,assumedMarginM:MARGIN},cellSizeM:RES,cols:COLS,rows:ROWS,cells:[...this.cells.entries()].sort(([a],[b])=>a-b).map(([index,e])=>({index,state:state(e),evidence:{...e}})),unknownCells:COLS*ROWS-this.cells.size,weakPriorCells,excludedPriorCells,scope:"observed surfaces only; positive occupancy not injected into schematic UGV map; sourceMask 1 RGB-D, 2 range"};
+  const report:RegisteredAerialMapReport={schema:"pg-aerial-map/1",registration:{kind:"launch-area-schematic",...this.origin,uncertaintyCalibrated:false,assumedMarginM:MARGIN},cellSizeM:RES,cols:COLS,rows:ROWS,cells:[...this.cells.entries()].sort(([a],[b])=>a-b).map(([index,e])=>({index,state:state(e),evidence:{...e}})),unknownCells:COLS*ROWS-this.cells.size,weakPriorCells,excludedPriorCells,accounting:{rawPriorCells,transferredPriorCells:filtered.reduce((count,value)=>count+Number(Number.isFinite(value)&&value<0),0),excludedUnknownCells,excludedAmbiguousCells,excludedElevatedCells,excludedClearanceCells,inputShapeValid},scope:"observed surfaces only; positive occupancy not injected into schematic UGV map; sourceMask 1 RGB-D, 2 range"};
   return {filtered,report};
  }
 }

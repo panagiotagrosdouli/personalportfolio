@@ -40,7 +40,7 @@ function markIntroductionSeen() {
   }
 }
 
-export function RobotIntro({initialMode="flight"}:{initialMode?:"flight"|"slam"|"research"|"engineering"|"cooperative"}) {
+export function RobotIntro({initialMode="flight",firstVisit=false}:{firstVisit?:boolean;initialMode?:"flight"|"slam"|"research"|"engineering"|"cooperative"}) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const cooperative=initialMode==="cooperative",cooperativeRef=useRef(cooperative);
   const [active, setActive] = useState(false);
@@ -609,6 +609,7 @@ export function RobotIntro({initialMode="flight"}:{initialMode?:"flight"|"slam"|
     </div>}
     {(flight || active) && <CampusFlight
       key={flightRun}
+      firstVisit={firstVisit}
       enabled={flight || active}
       intro={flight}
       timeScale={automatic?CINEMATIC_PREVIEW_TIME_SCALE:1}

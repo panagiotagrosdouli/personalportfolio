@@ -82,6 +82,7 @@ export function CampusFlight({
   intro,
   timeScale,
   finaleDecision,
+  firstVisit=false,
   visitorOffset=0,
   cooperative=false,
   humanoidRoute,
@@ -93,6 +94,7 @@ export function CampusFlight({
   intro: boolean;
   timeScale: number;
   finaleDecision?: HumanoidHandoff;
+  firstVisit?:boolean;
   visitorOffset?:number;
   cooperative?:boolean;
   humanoidRoute?:HumanoidRoutePlan;
@@ -120,6 +122,8 @@ export function CampusFlight({
   const liveWaypoint=useRef<HTMLSpanElement>(null),liveLidar=useRef<HTMLSpanElement>(null),liveProgress=useRef<HTMLSpanElement>(null);
   const livePace=useRef<HTMLSpanElement>(null);
   const liveMissionPhase=useRef<HTMLElement>(null);
+  const pauseDialog=useRef<HTMLDialogElement>(null);
+  const pauseSummary=useRef<HTMLParagraphElement>(null);
   const referenceDialog=useRef<HTMLDialogElement>(null);
   const [pilot,setPilot]=useState(false);
   const pilotRef=useRef(false);
@@ -168,9 +172,6 @@ export function CampusFlight({
     element.dataset.photoGate="disabled";
     if(introMode.current){element.dataset.storyScene="takeoff";element.dataset.cameraSubject="drone";element.dataset.flightCamera="cinematic-follow";}
     const acceleratedPreview=timeScaleRef.current>1&&!cooperativeRef.current;
-    // Preserve the validated synchronous cooperative authorization path.
-    const asyncAerialReadback=!cooperativeRef.current;
-    element.dataset.aerialReadbackMode=asyncAerialReadback?"bounded-async":"cooperative-synchronous";
     const compactPreview=acceleratedPreview&&window.innerWidth<700;
     let renderer: THREE.WebGLRenderer;
     try {
@@ -181,6 +182,11 @@ export function CampusFlight({
       frame=requestAnimationFrame(tick);
       return ()=>cancelAnimationFrame(frame);
     }
+    // Cooperative guidance must see the completed optical batch before the
+    // next control step. Await GPU fences off the UI thread's call stack.
+    const asyncAerialReadback=typeof renderer.readRenderTargetPixelsAsync==="function";
+    element.dataset.aerialReadbackMode=asyncAerialReadback?
+      (cooperativeRef.current?"cooperative-fenced":"bounded-async"):"synchronous";
     let displayTier:"normal"|"low"|"essential"="normal";
     let rasterCeiling=acceleratedPreview?1.5:2;
     const rasterBudget=acceleratedPreview?2_400_000:4_000_000;
@@ -1496,6 +1502,7 @@ export function CampusFlight({
     };
     const publishDownwardRgb=(pixels:Uint8Array,time:number,trackingEligible:boolean)=>{
       lastDownwardRgb=pixels.slice();lastDownwardTime=time;
+      element.dataset.downwardRgbSeconds=String(time);
       const ctx=sensorCamera.current?.getContext("2d");
       if(ctx){copySensorImage(ctx,pixels,flowWidth,flowHeight);ctx.canvas.dataset.captureTime=time.toFixed(3);}
       if(sensorState.current)sensorState.current.textContent=`Downward RGB · t=${time.toFixed(1)} s${trackingEligible?"":" · near ground"}`;
@@ -1546,7 +1553,7 @@ export function CampusFlight({
     const groundPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
     let pointCount = 0;
     let architectureHits = 0;
-    let lastScan = 0;
+    let lastScan = 0,lastRangeReturn=-Infinity;
     const hitPoint = new THREE.Vector3();
     
     const rayData = new Float32Array(beamsPerScan * 6);
@@ -1568,7 +1575,7 @@ export function CampusFlight({
       const width = element.clientWidth;
       const height = element.clientHeight;
       if (!width || !height) return;
-      const ratio=acceleratedPreview&&!pilotRef.current?
+      const ratio=firstVisit&&acceleratedPreview&&!pilotRef.current?
         previewDisplayRatio(width,height,window.devicePixelRatio,displayTier):
         sharpCampusPixelRatio(width,height,window.devicePixelRatio,rasterCeiling,rasterBudget);
       element.dataset.displaySampling=ratio<1?"adaptive-subnative":"native-or-higher";
@@ -1678,7 +1685,7 @@ export function CampusFlight({
     const pilotBounds=new THREE.Box3();
     const sweptDroneBounds=new THREE.Box3();
     const keyDown=(event:KeyboardEvent)=>{
-      if(referenceDialog.current?.open||!introMode.current||!pilotRef.current||event.altKey||event.ctrlKey||event.metaKey)return;
+      if(pauseDialog.current?.open||referenceDialog.current?.open||!introMode.current||!pilotRef.current||event.altKey||event.ctrlKey||event.metaKey)return;
       if(event.target instanceof HTMLElement&&event.target.closest("input,textarea,select,[contenteditable=true]"))return;
       const key=event.key.toLowerCase();
       if(event.defaultPrevented||(key===" "&&event.target instanceof HTMLElement&&event.target.closest("button,a[href],[role=button]")))return;
@@ -1781,7 +1788,11 @@ export function CampusFlight({
       const active=()=>captureGeneration.isCurrent(generation)&&!disposed&&!graphicsLost&&!document.hidden&&!referenceDialog.current?.open&&motionAllowed&&introMode.current&&!landed&&Boolean(aerialEstimate&&aerialEstimate.position.y>minAltitude);
       const submittedAt=performance.now();asyncBatchesSubmitted++;element.dataset.asyncBatchesSubmitted=String(asyncBatchesSubmitted);
       void read.then(result=>{if(active()){publish(result);asyncBatchesPublished++;}else asyncBatchesDiscarded++;}).catch(()=>{if(active())fail();else asyncBatchesDiscarded++;})
-        .finally(()=>{previewReadPending=false;if(!disposed){element.dataset.asyncBatchesPublished=String(asyncBatchesPublished);element.dataset.asyncBatchesDiscarded=String(asyncBatchesDiscarded);element.dataset.asyncBatchWallMs=(performance.now()-submittedAt).toFixed(2);}});
+        .finally(()=>{previewReadPending=false;if(!disposed){element.dataset.asyncBatchesPublished=String(asyncBatchesPublished);element.dataset.asyncBatchesDiscarded=String(asyncBatchesDiscarded);element.dataset.asyncBatchWallMs=(performance.now()-submittedAt).toFixed(2);
+          if(cooperativeRef.current&&!graphicsLost&&!document.hidden&&motionAllowed&&!pause?.open&&!frame){
+            frame=requestAnimationFrame(draw);
+          }
+        }});
     };
     // Every real depth channel uses identical capture-time registration.
     const publishDownwardDepth=(depth:Float32Array,pose:{x:number;y:number;z:number},capturedAt:number,pose2SigmaM:number)=>{
@@ -1789,12 +1800,16 @@ export function CampusFlight({
               const observed=reconstructDownwardDepth(depth,flowWidth,flowHeight,flowCamera.fov,pose,p=>{
                 aerialExploration?.observe(p,capturedAt);
                 registeredAerialMap?.observe(p,capturedAt,pose2SigmaM,"rgbd");
-                const slot=insertVoxelReturn(voxelMap,p.x,p.y,p.z);if(slot<0)return;
-                pointColor.setHSL(.55-.43*THREE.MathUtils.clamp(pointPositions[slot*3+1]/18,0,1),.65,.59);pointColors.set([pointColor.r,pointColor.g,pointColor.b],slot*3);
+                // Scientific fine-grid evidence must not depend on visual voxel
+                // deduplication, capacity, or eviction. Match the LiDAR path.
                 if(campusEvidence.localRegistration&&accumulateRegisteredGroundReturn(retainedLocalPrior,p.x,p.y,p.z,campusEvidence.localRegistration)){retainedLocalCells++;campusEvidence.depthPriorCells=(campusEvidence.depthPriorCells??0)+1;}
+                const slot=insertVoxelReturn(voxelMap,p.x,p.y,p.z);if(slot<0)return;
+                pointColor.setHSL(.55-.43*THREE.MathUtils.clamp(pointPositions[slot*3+1]/18,0,1),.65,.59);
               },8);
               if(observed){campusEvidence.depthReconstructionReturns=(campusEvidence.depthReconstructionReturns??0)+observed;campusEvidence.depthReconstructionFrames=(campusEvidence.depthReconstructionFrames??0)+1;pointCount=voxelMap.count;pointGeometry.attributes.position.needsUpdate=true;pointGeometry.attributes.color.needsUpdate=true;pointGeometry.setDrawRange(0,pointCount);}
               element.dataset.depthReconstructionReturns=String(campusEvidence.depthReconstructionReturns??0);
+              // RGB-D can add registered cells between LiDAR scans; publish the raw count at acquisition time.
+              element.dataset.retainedLocalPriorCells=String(retainedLocalCells);
               const registration=campusEvidence.localRegistration;
               if(registration){
                 landingSurvey??=new LandingSurvey(registration);
@@ -1812,9 +1827,14 @@ export function CampusFlight({
           renderer.compile(scene,flowCamera);
           const proxy=new THREE.Group();
           const geometry=new THREE.BufferGeometry();
-          proxy.add(new THREE.Mesh(geometry,depthMaterial),new THREE.InstancedMesh(geometry,depthMaterial,1));
-          renderer.compile(proxy,flowCamera,scene);
-          geometry.dispose();
+          const plain=new THREE.InstancedMesh(geometry,depthMaterial,1);
+          // Three keys the depth override on instanceColor even though the
+          // range shader only consumes position. The campus uses both variants.
+          const tinted=new THREE.InstancedMesh(geometry,depthMaterial,1);
+          tinted.setColorAt(0,new THREE.Color(0xffffff));
+          proxy.add(new THREE.Mesh(geometry,depthMaterial),plain,tinted);
+          try{renderer.compile(proxy,flowCamera,scene);}
+          finally{plain.dispose();tinted.dispose();geometry.dispose();}
         }finally{renderer.setRenderTarget(previous);}
       },
       ()=>{
@@ -1826,9 +1846,29 @@ export function CampusFlight({
       }
     ]);
     let startupWaitFrames=0,firstRealFrame=false,preparationStarted:number|undefined;
+    const pause=pauseDialog.current;
+    const pauseFlight=(event:Event)=>{
+      if(!pause||pause.open||dialog?.open||!introMode.current||disposed||graphicsLost)return;
+      const summary=(event as CustomEvent<string>).detail;
+      if(pauseSummary.current)pauseSummary.current.textContent=summary||"Your flight is paused. Resume from this position or return to the portfolio.";
+      pause.showModal();
+      cancelAnimationFrame(frame);frame=0;
+      clearFlightKeys();audioRef.current?.mute();captureGeneration.invalidate();clearVision();
+      element.dataset.flightPaused="true";
+    };
+    const resumeFlight=()=>{
+      if(disposed)return;
+      element.dataset.flightPaused="false";
+      resume();
+    };
+    element.addEventListener("pg-pause-flight",pauseFlight);
+    pause?.addEventListener("close",resumeFlight);
     const draw = (now: number) => {
       frame = 0;
-      if(graphicsLost||disposed)return;
+      if(graphicsLost||disposed||pause?.open)return;
+      // Do not advance a cooperative planner against a pending camera frame.
+      // The completion handler schedules the next draw, including on failure.
+      if(cooperativeRef.current&&previewReadPending)return;
       if(!introMode.current||landed||referenceDialog.current?.open||!motionAllowed){captureGeneration.invalidate();}
       if (!ambientStart) ambientStart = now;
       // The flight has always required the selected footprint and terrain
@@ -1855,7 +1895,7 @@ export function CampusFlight({
           element.dataset.programPreparationMs=preparationMs.toFixed(1);
           // Allocate before submitting display work. Reallocating a busy
           // default framebuffer can synchronize the whole graphics queue.
-          if(acceleratedPreview&&preparationMs>600){
+          if(preparationMs>600){
             displayTier="essential";
             reducedResolution=true;
             essentialResolution=true;
@@ -2038,6 +2078,7 @@ export function CampusFlight({
                   const uncertainty=aerialEstimate?2*Math.sqrt(Math.max(aerialEstimate.covariance[0][0],aerialEstimate.covariance[2][0])):Infinity;
                   const valid=landingSurvey?.assess(uncertainty,{now:flightBody.simulationTime,maxAge:4},selectedLanding);
                   if(valid?.status!=="candidate"){
+                    element.dataset.landingHoldReason=valid?.reason??"insufficient-observations";
                     campusEvidence.landing=valid??{status:"hold",reason:"insufficient-observations",tested:0,scanTime:0};campusEvidence.landingExecuted=false;
                     pilotRef.current=true;setPilot(true);setRecoveryNotice("Landing clearance expired or changed. Automatic descent stopped; resume to reassess or exit.");break;
                   }
@@ -2156,6 +2197,7 @@ export function CampusFlight({
         element.dataset.flightTilt=THREE.MathUtils.radToDeg(totalTilt(flightBody.roll,flightBody.pitch)).toFixed(3);
         if(now-lastHud>250){lastHud=now;campusEvidence.flight=summarizeFlight(flightDiagnostics,flightBody.energyUsedWh,landed&&settledLanding&&landingContactVerified,flightBody.contactTelemetry);element.dataset.flightPeakTilt=campusEvidence.flight.peakTiltDeg.toFixed(2);element.dataset.flightPeakYawRate=campusEvidence.flight.peakYawRateDegS.toFixed(2);setFlightHud(`Altitude ${drone.position.y.toFixed(1)} u · Speed ${velocity.length().toFixed(1)} u/s · Yaw ${THREE.MathUtils.radToDeg(drone.rotation.y).toFixed(0)}°`);}
         element.dataset.flightController="four-motor-fixed-step-dynamics";
+        element.dataset.pilotActive=String(pilotRef.current);
         element.dataset.simulationTimeScale=String(pilotRef.current?1:timeScaleRef.current);
         if(!pilotRef.current&&now-lastMetricsUpdate>=1000){
           element.dataset.activeSurveyWallSeconds=pacing.wallSeconds.toFixed(3);
@@ -2190,7 +2232,7 @@ export function CampusFlight({
         // then retain the existing parked-aircraft spin-down presentation.
         const rotorCommand=landed?0:dynamicsInitialized?flightBody.throttle:0;
         spinRotors(now,motionAllowed?rotorCommand:0,motionAllowed&&(!landed||!landedBeforeFrame)&&flightBody.motorsInitialized?flightBody.motors:undefined);
-        element.dataset.guidanceStepHz="60";element.dataset.flightPhysicsSeconds=flightBody.simulationTime.toFixed(5);
+        element.dataset.guidanceStepHz="60";element.dataset.flightPhysicsSeconds=String(flightBody.simulationTime);
         if(landed){
           if(landedBeforeFrame&&motionAllowed&&!referenceDialog.current?.open&&document.visibilityState==="visible")touchdownHold=landingHoldElapsed(touchdownHold,dt);
           settledLanding=landingHandoffReady(touchdownHold,rotorParts.map(({motor})=>motor.angularVelocity));
@@ -2616,7 +2658,7 @@ export function CampusFlight({
             continue;
           }
           const measuredRange=THREE.MathUtils.clamp(origin.distanceTo(point)+rangeNoise(),.12,AERIAL_SENSOR_RANGE);
-          scanRanges[index]=measuredRange;
+          scanRanges[index]=measuredRange;lastRangeReturn=lastScan;
           measuredPoint.copy(origin).addScaledVector(direction,measuredRange);
           rayData.set([origin.x,origin.y,origin.z,measuredPoint.x,measuredPoint.y,measuredPoint.z],index*6);
           // The raycast belongs to the sensor simulator; reconstruction uses
@@ -2653,6 +2695,7 @@ export function CampusFlight({
         element.dataset.architectureHits = String(architectureHits);
         element.dataset.lidarMissedReturns=String(missedReturns);
         element.dataset.lidarScanCount=String(scanNumber);
+        if(Number.isFinite(lastRangeReturn))element.dataset.lastRangeReturnSeconds=String(lastRangeReturn);
         element.dataset.retainedLocalPriorCells=String(retainedLocalCells);
         rayGeometry.setDrawRange(0,activeBeams*2);
         rayGeometry.attributes.position.needsUpdate = true;
@@ -2680,6 +2723,9 @@ export function CampusFlight({
         }
         landingSurvey.observeRangeFrame(returns,lastLandingRange);
         element.dataset.landingRangeReturns=String(returns.length);
+        element.dataset.landingTarget=JSON.stringify(selectedLanding);
+        element.dataset.landingUncertaintyM=String(uncertainty);
+        element.dataset.landingClearance=campusEvidence.landing?.status??"unknown";
        }
        if(introMode.current&&now-lastMissionMap>=200){
         lastMissionMap=now;
@@ -3141,7 +3187,7 @@ export function CampusFlight({
         element.dataset.gpuTextures=String(renderer.info.memory.textures);
       }
       if (introMode.current && !pilotRef.current && surveyIndex >= surveyRoute.length && !completed && (!mappedReady||(landed&&settledLanding))) { completed = true;campusEvidence.flight=summarizeFlight(flightDiagnostics,flightBody.energyUsedWh,landed&&settledLanding&&landingContactVerified,flightBody.contactTelemetry);const transfer=landed&&registeredAerialMap?registeredAerialMap.finish(retainedLocalPrior):undefined;if(transfer)campusEvidence.aerialTransfer=transfer.report;finish.current(landed&&transfer?transfer.filtered:undefined,campusEvidence); }
-      if (document.visibilityState === "visible" && (motionAllowed || !modelReady)) frame = requestAnimationFrame(draw);
+      if (!(cooperativeRef.current&&previewReadPending) && !pause?.open && document.visibilityState === "visible" && (motionAllowed || !modelReady)) frame = requestAnimationFrame(draw);
     };
 
     refreshStatic = () => { if (!graphicsLost && !motionAllowed && document.visibilityState === "visible" && !frame) frame = requestAnimationFrame(draw); };
@@ -3180,6 +3226,8 @@ export function CampusFlight({
       window.removeEventListener("pg-slam-camera-rotate",cameraRotateListener);
       window.removeEventListener("pg-intro-stage", sceneListener);
       window.removeEventListener("pg-cinematic-graphics",graphicsListener);
+      element.removeEventListener("pg-pause-flight",pauseFlight);
+      pause?.removeEventListener("close",resumeFlight);
       document.removeEventListener("visibilitychange", resume);
       document.removeEventListener("visibilitychange",muteWhenHidden);
       audioRef.current?.mute();
@@ -3214,7 +3262,7 @@ export function CampusFlight({
       renderer.forceContextLoss();
       renderer.domElement.remove();
     };
-  }, [enabled]);
+  }, [enabled,firstVisit]);
 
   return (
     <div
@@ -3231,6 +3279,13 @@ export function CampusFlight({
         <p ref={storyText} aria-live="polite">{flightNarrative[0].text}</p>
         <div className="pg-flight-hud" aria-label="Live synthetic flight telemetry"><span>120 Hz dynamics</span><span>Waypoint <b ref={liveWaypoint}>Preparing</b></span><span>LiDAR <b ref={liveLidar}>Awaiting returns</b></span></div><div className="pg-flight-progress" aria-hidden="true"><span ref={liveProgress}/></div><small className="pg-flight-story-status"><span ref={liveMissionPhase}>Preparing aerial survey</span><span>{timeScale>1&&!pilot?`Up to ${timeScale}×`:"1× simulation"}</span></small><small className="pg-flight-scope">{missionExplanation.aerial} · Illustrative campus reconstruction</small>
       </div>
+      {intro && <dialog ref={pauseDialog} className="pg-flight-pause" aria-labelledby="flight-pause-title" aria-describedby="flight-pause-summary">
+        <p className="pg-chapter-kicker">01 / 03 · AERIAL PERCEPTION</p>
+        <h2 id="flight-pause-title">Flight paused</h2>
+        <p ref={pauseSummary} id="flight-pause-summary"/>
+        <button type="button" data-preview-dismiss="true" onClick={onSkip}>Continue to portfolio</button>
+        <button type="button" onClick={()=>pauseDialog.current?.close()}>Resume flight</button>
+      </dialog>}
       {intro && <dialog ref={referenceDialog} aria-labelledby="campus-reference-title" onClose={()=>flightKeys.current.clear()} style={{width:"min(92vw, 900px)",maxHeight:"86dvh",overflow:"auto",background:"#f5f4ef",color:"#222",border:"1px solid #aaa",borderRadius:8,padding:20}}>
         <button type="button" onClick={()=>referenceDialog.current?.close()} style={{float:"right"}}>Return to simulation</button>
         <h2 id="campus-reference-title">Electrical and Computer Engineering · Xanthi</h2>
@@ -3254,6 +3309,7 @@ export function CampusFlight({
       {intro&&flightReady&&timeScale>1&&!pilot&&<button type="button" className="pg-preview-flight-controls" aria-expanded={showFlightControls} onClick={()=>setShowFlightControls(v=>!v)}>{showFlightControls?"Hide flight controls":"Flight controls"}</button>}
       {intro && flightReady && (timeScale<=1||pilot||showFlightControls) && <aside className="pg-flight-console" aria-label="Drone flight controls">
         {recoveryNotice&&<p role="status">{recoveryNotice}</p>}
+        <button type="button" onClick={()=>host.current?.dispatchEvent(new Event("pg-pause-flight"))}>Pause flight</button>
         <button type="button" onClick={()=>{flightKeys.current.clear();referenceDialog.current?.showModal();}}>Environment references</button>
         <button type="button" aria-pressed={sound} onClick={toggleSound}>{sound?"Mute rotor audio":"Enable rotor audio"}</button>
         <button type="button" aria-pressed={cinematic} onClick={()=>{cinematicRef.current=!cinematicRef.current;setCinematic(cinematicRef.current);}}>{cinematic?"Balanced graphics":"Enable cinematic graphics"}</button>

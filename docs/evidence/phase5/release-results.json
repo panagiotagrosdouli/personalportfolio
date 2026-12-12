@@ -1,0 +1,665 @@
+{
+  "lighthouse_repeats": 2,
+  "launch_score_target_met": false,
+  "tested_commit": "91107fc48774948afc06d7ba13cf2351c939dda9",
+  "cross_browser": [
+    {
+      "engine": "chromium",
+      "route": "/",
+      "viewport": 390,
+      "http": 200,
+      "overflow": 0,
+      "errors": []
+    },
+    {
+      "engine": "chromium",
+      "route": "/",
+      "viewport": 1280,
+      "http": 200,
+      "overflow": 0,
+      "errors": []
+    },
+    {
+      "engine": "chromium",
+      "route": "/about/",
+      "viewport": 390,
+      "http": 200,
+      "overflow": 0,
+      "errors": []
+    },
+    {
+      "engine": "chromium",
+      "route": "/about/",
+      "viewport": 1280,
+      "http": 200,
+      "overflow": 0,
+      "errors": []
+    },
+    {
+      "engine": "chromium",
+      "route": "/contact/",
+      "viewport": 390,
+      "http": 200,
+      "overflow": 0,
+      "errors": []
+    },
+    {
+      "engine": "chromium",
+      "route": "/contact/",
+      "viewport": 1280,
+      "http": 200,
+      "overflow": 0,
+      "errors": []
+    },
+    {
+      "engine": "chromium",
+      "route": "/creative/",
+      "viewport": 390,
+      "http": 200,
+      "overflow": 0,
+      "errors": []
+    },
+    {
+      "engine": "chromium",
+      "route": "/creative/",
+      "viewport": 1280,
+      "http": 200,
+      "overflow": 0,
+      "errors": []
+    },
+    {
+      "engine": "chromium",
+      "route": "/cv/",
+      "viewport": 390,
+      "http": 200,
+      "overflow": 0,
+      "errors": []
+    },
+    {
+      "engine": "chromium",
+      "route": "/cv/",
+      "viewport": 1280,
+      "http": 200,
+      "overflow": 0,
+      "errors": []
+    },
+    {
+      "engine": "chromium",
+      "route": "/projects/",
+      "viewport": 390,
+      "http": 200,
+      "overflow": 0,
+      "errors": []
+    },
+    {
+      "engine": "chromium",
+      "route": "/projects/",
+      "viewport": 1280,
+      "http": 200,
+      "overflow": 0,
+      "errors": []
+    },
+    {
+      "engine": "chromium",
+      "route": "/projects/diploma-thesis/",
+      "viewport": 390,
+      "http": 200,
+      "overflow": 0,
+      "errors": []
+    },
+    {
+      "engine": "chromium",
+      "route": "/projects/diploma-thesis/",
+      "viewport": 1280,
+      "http": 200,
+      "overflow": 0,
+      "errors": []
+    },
+    {
+      "engine": "chromium",
+      "route": "/research/",
+      "viewport": 390,
+      "http": 200,
+      "overflow": 0,
+      "errors": []
+    },
+    {
+      "engine": "chromium",
+      "route": "/research/",
+      "viewport": 1280,
+      "http": 200,
+      "overflow": 0,
+      "errors": []
+    },
+    {
+      "engine": "firefox",
+      "route": "/",
+      "viewport": 390,
+      "http": 200,
+      "overflow": 0,
+      "errors": []
+    },
+    {
+      "engine": "firefox",
+      "route": "/",
+      "viewport": 1280,
+      "http": 200,
+      "overflow": 0,
+      "errors": []
+    },
+    {
+      "engine": "firefox",
+      "route": "/about/",
+      "viewport": 390,
+      "http": 200,
+      "overflow": 0,
+      "errors": []
+    },
+    {
+      "engine": "firefox",
+      "route": "/about/",
+      "viewport": 1280,
+      "http": 200,
+      "overflow": 0,
+      "errors": []
+    },
+    {
+      "engine": "firefox",
+      "route": "/contact/",
+      "viewport": 390,
+      "http": 200,
+      "overflow": 0,
+      "errors": []
+    },
+    {
+      "engine": "firefox",
+      "route": "/contact/",
+      "viewport": 1280,
+      "http": 200,
+      "overflow": 0,
+      "errors": []
+    },
+    {
+      "engine": "firefox",
+      "route": "/creative/",
+      "viewport": 390,
+      "http": 200,
+      "overflow": 0,
+      "errors": []
+    },
+    {
+      "engine": "firefox",
+      "route": "/creative/",
+      "viewport": 1280,
+      "http": 200,
+      "overflow": 0,
+      "errors": []
+    },
+    {
+      "engine": "firefox",
+      "route": "/cv/",
+      "viewport": 390,
+      "http": 200,
+      "overflow": 0,
+      "errors": []
+    },
+    {
+      "engine": "firefox",
+      "route": "/cv/",
+      "viewport": 1280,
+      "http": 200,
+      "overflow": 0,
+      "errors": []
+    },
+    {
+      "engine": "firefox",
+      "route": "/projects/",
+      "viewport": 390,
+      "http": 200,
+      "overflow": 0,
+      "errors": []
+    },
+    {
+      "engine": "firefox",
+      "route": "/projects/",
+      "viewport": 1280,
+      "http": 200,
+      "overflow": 0,
+      "errors": []
+    },
+    {
+      "engine": "firefox",
+      "route": "/projects/diploma-thesis/",
+      "viewport": 390,
+      "http": 200,
+      "overflow": 0,
+      "errors": []
+    },
+    {
+      "engine": "firefox",
+      "route": "/projects/diploma-thesis/",
+      "viewport": 1280,
+      "http": 200,
+      "overflow": 0,
+      "errors": []
+    },
+    {
+      "engine": "firefox",
+      "route": "/research/",
+      "viewport": 390,
+      "http": 200,
+      "overflow": 0,
+      "errors": []
+    },
+    {
+      "engine": "firefox",
+      "route": "/research/",
+      "viewport": 1280,
+      "http": 200,
+      "overflow": 0,
+      "errors": []
+    },
+    {
+      "engine": "webkit",
+      "route": "/",
+      "viewport": 390,
+      "http": 200,
+      "overflow": 0,
+      "errors": []
+    },
+    {
+      "engine": "webkit",
+      "route": "/",
+      "viewport": 1280,
+      "http": 200,
+      "overflow": 0,
+      "errors": []
+    },
+    {
+      "engine": "webkit",
+      "route": "/about/",
+      "viewport": 390,
+      "http": 200,
+      "overflow": 0,
+      "errors": []
+    },
+    {
+      "engine": "webkit",
+      "route": "/about/",
+      "viewport": 1280,
+      "http": 200,
+      "overflow": 0,
+      "errors": []
+    },
+    {
+      "engine": "webkit",
+      "route": "/contact/",
+      "viewport": 390,
+      "http": 200,
+      "overflow": 0,
+      "errors": []
+    },
+    {
+      "engine": "webkit",
+      "route": "/contact/",
+      "viewport": 1280,
+      "http": 200,
+      "overflow": 0,
+      "errors": []
+    },
+    {
+      "engine": "webkit",
+      "route": "/creative/",
+      "viewport": 390,
+      "http": 200,
+      "overflow": 0,
+      "errors": []
+    },
+    {
+      "engine": "webkit",
+      "route": "/creative/",
+      "viewport": 1280,
+      "http": 200,
+      "overflow": 0,
+      "errors": []
+    },
+    {
+      "engine": "webkit",
+      "route": "/cv/",
+      "viewport": 390,
+      "http": 200,
+      "overflow": 0,
+      "errors": []
+    },
+    {
+      "engine": "webkit",
+      "route": "/cv/",
+      "viewport": 1280,
+      "http": 200,
+      "overflow": 0,
+      "errors": []
+    },
+    {
+      "engine": "webkit",
+      "route": "/projects/",
+      "viewport": 390,
+      "http": 200,
+      "overflow": 0,
+      "errors": []
+    },
+    {
+      "engine": "webkit",
+      "route": "/projects/",
+      "viewport": 1280,
+      "http": 200,
+      "overflow": 0,
+      "errors": []
+    },
+    {
+      "engine": "webkit",
+      "route": "/projects/diploma-thesis/",
+      "viewport": 390,
+      "http": 200,
+      "overflow": 0,
+      "errors": []
+    },
+    {
+      "engine": "webkit",
+      "route": "/projects/diploma-thesis/",
+      "viewport": 1280,
+      "http": 200,
+      "overflow": 0,
+      "errors": []
+    },
+    {
+      "engine": "webkit",
+      "route": "/research/",
+      "viewport": 390,
+      "http": 200,
+      "overflow": 0,
+      "errors": []
+    },
+    {
+      "engine": "webkit",
+      "route": "/research/",
+      "viewport": 1280,
+      "http": 200,
+      "overflow": 0,
+      "errors": []
+    }
+  ],
+  "lighthouse": [
+    {
+      "surface": "entry",
+      "preset": "mobile",
+      "repeat": 1,
+      "lighthouse_version": "12.8.2",
+      "fetch_time": "2026-12-12T07:41:34.377Z",
+      "scores": {
+        "performance": 0.38,
+        "accessibility": 1,
+        "best-practices": 1,
+        "seo": 1
+      },
+      "lab_metrics": {
+        "largest-contentful-paint": 5406.652,
+        "cumulative-layout-shift": 0.07515570207259131,
+        "total-blocking-time": 9652,
+        "first-contentful-paint": 1804.652
+      },
+      "accessibility_issues": [],
+      "engineering_target_gaps": [
+        {
+          "metric": "performance",
+          "value": 0.38,
+          "target": 1.0
+        },
+        {
+          "metric": "largest-contentful-paint",
+          "value": 5406.652,
+          "target": 2500
+        },
+        {
+          "metric": "total-blocking-time",
+          "value": 9652,
+          "target": 200
+        }
+      ]
+    },
+    {
+      "surface": "entry",
+      "preset": "desktop",
+      "repeat": 1,
+      "lighthouse_version": "12.8.2",
+      "fetch_time": "2026-12-12T07:42:01.942Z",
+      "scores": {
+        "performance": 0.58,
+        "accessibility": 1,
+        "best-practices": 1,
+        "seo": 1
+      },
+      "lab_metrics": {
+        "largest-contentful-paint": 1074.02,
+        "cumulative-layout-shift": 0.028601079461395226,
+        "total-blocking-time": 2247.5,
+        "first-contentful-paint": 403.02
+      },
+      "accessibility_issues": [],
+      "engineering_target_gaps": [
+        {
+          "metric": "performance",
+          "value": 0.58,
+          "target": 1.0
+        },
+        {
+          "metric": "total-blocking-time",
+          "value": 2247.5,
+          "target": 200
+        }
+      ]
+    },
+    {
+      "surface": "professional",
+      "preset": "mobile",
+      "repeat": 1,
+      "lighthouse_version": "12.8.2",
+      "fetch_time": "2026-12-12T07:42:29.907Z",
+      "scores": {
+        "performance": 0.88,
+        "accessibility": 1,
+        "best-practices": 1,
+        "seo": 1
+      },
+      "lab_metrics": {
+        "largest-contentful-paint": 3765.3499999999995,
+        "cumulative-layout-shift": 0,
+        "total-blocking-time": 87,
+        "first-contentful-paint": 1815.35
+      },
+      "accessibility_issues": [],
+      "engineering_target_gaps": [
+        {
+          "metric": "performance",
+          "value": 0.88,
+          "target": 1.0
+        },
+        {
+          "metric": "largest-contentful-paint",
+          "value": 3765.3499999999995,
+          "target": 2500
+        }
+      ]
+    },
+    {
+      "surface": "professional",
+      "preset": "desktop",
+      "repeat": 1,
+      "lighthouse_version": "12.8.2",
+      "fetch_time": "2026-12-12T07:42:49.807Z",
+      "scores": {
+        "performance": 0.98,
+        "accessibility": 1,
+        "best-practices": 1,
+        "seo": 1
+      },
+      "lab_metrics": {
+        "largest-contentful-paint": 1070.46,
+        "cumulative-layout-shift": 0,
+        "total-blocking-time": 0,
+        "first-contentful-paint": 411.46000000000004
+      },
+      "accessibility_issues": [],
+      "engineering_target_gaps": [
+        {
+          "metric": "performance",
+          "value": 0.98,
+          "target": 1.0
+        }
+      ]
+    },
+    {
+      "surface": "entry",
+      "preset": "mobile",
+      "repeat": 2,
+      "lighthouse_version": "12.8.2",
+      "fetch_time": "2026-12-12T07:43:07.960Z",
+      "scores": {
+        "performance": 0.37,
+        "accessibility": 1,
+        "best-practices": 1,
+        "seo": 1
+      },
+      "lab_metrics": {
+        "largest-contentful-paint": 5459.969999999999,
+        "cumulative-layout-shift": 0.07515570207259131,
+        "total-blocking-time": 23562.5,
+        "first-contentful-paint": 1804.9700000000003
+      },
+      "accessibility_issues": [],
+      "engineering_target_gaps": [
+        {
+          "metric": "performance",
+          "value": 0.37,
+          "target": 1.0
+        },
+        {
+          "metric": "largest-contentful-paint",
+          "value": 5459.969999999999,
+          "target": 2500
+        },
+        {
+          "metric": "total-blocking-time",
+          "value": 23562.5,
+          "target": 200
+        }
+      ]
+    },
+    {
+      "surface": "entry",
+      "preset": "desktop",
+      "repeat": 2,
+      "lighthouse_version": "12.8.2",
+      "fetch_time": "2026-12-12T07:43:43.527Z",
+      "scores": {
+        "performance": 0.58,
+        "accessibility": 1,
+        "best-practices": 1,
+        "seo": 1
+      },
+      "lab_metrics": {
+        "largest-contentful-paint": 1098.266,
+        "cumulative-layout-shift": 0.028601079461395226,
+        "total-blocking-time": 4300.499999999999,
+        "first-contentful-paint": 412.26599999999996
+      },
+      "accessibility_issues": [],
+      "engineering_target_gaps": [
+        {
+          "metric": "performance",
+          "value": 0.58,
+          "target": 1.0
+        },
+        {
+          "metric": "total-blocking-time",
+          "value": 4300.499999999999,
+          "target": 200
+        }
+      ]
+    },
+    {
+      "surface": "professional",
+      "preset": "mobile",
+      "repeat": 2,
+      "lighthouse_version": "12.8.2",
+      "fetch_time": "2026-12-12T07:44:25.247Z",
+      "scores": {
+        "performance": 0.79,
+        "accessibility": 1,
+        "best-practices": 1,
+        "seo": 1
+      },
+      "lab_metrics": {
+        "largest-contentful-paint": 5420.610000000001,
+        "cumulative-layout-shift": 0,
+        "total-blocking-time": 56.5,
+        "first-contentful-paint": 1803.6100000000001
+      },
+      "accessibility_issues": [],
+      "engineering_target_gaps": [
+        {
+          "metric": "performance",
+          "value": 0.79,
+          "target": 1.0
+        },
+        {
+          "metric": "largest-contentful-paint",
+          "value": 5420.610000000001,
+          "target": 2500
+        }
+      ]
+    },
+    {
+      "surface": "professional",
+      "preset": "desktop",
+      "repeat": 2,
+      "lighthouse_version": "12.8.2",
+      "fetch_time": "2026-12-12T07:44:43.310Z",
+      "scores": {
+        "performance": 0.98,
+        "accessibility": 1,
+        "best-practices": 1,
+        "seo": 1
+      },
+      "lab_metrics": {
+        "largest-contentful-paint": 1108.858,
+        "cumulative-layout-shift": 0,
+        "total-blocking-time": 13.5,
+        "first-contentful-paint": 411.858
+      },
+      "accessibility_issues": [],
+      "engineering_target_gaps": [
+        {
+          "metric": "performance",
+          "value": 0.98,
+          "target": 1.0
+        }
+      ]
+    }
+  ],
+  "contact_http": [
+    {
+      "url": "https://github.com/panagiotagrosdouli",
+      "status": 200
+    },
+    {
+      "url": "https://www.linkedin.com/in/panagiota-g-b468b0201/",
+      "status": 405,
+      "note": "External platform response; manual verification may be needed"
+    }
+  ],
+  "pdf_bytes": 61874,
+  "failures": [
+    "Perfect Lighthouse launch target not met on all four audited surfaces in all 2 repeats"
+  ],
+  "scope": "Local static export; automated engine checks and Lighthouse lab metrics only."
+}
