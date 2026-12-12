@@ -1,11 +1,12 @@
 "use client";
+import {publicProfile} from "@/data/publicProfile";
 /** A meaningful opening frame while the real simulation loads.
  * This is a schematic mission illustration, never presented as sensor data. */
 export function MissionOpeningCover({onSkip}:{onSkip:()=>void}){
  return <div className="pg-opening-cover pg-mission-opening" role="dialog" aria-modal="true" aria-label="Preparing simulation" onKeyDown={event=>{if(event.key==="Escape"){event.preventDefault();onSkip();}}}>
-  <header className="pg-opening-header"><span>PG / PORTFOLIO</span><span>ROBOTICS · PERCEPTION · AUTONOMY</span></header>
+  <header className="pg-opening-header"><span className="pg-opening-identity">{publicProfile.name} <span>· {publicProfile.role}</span></span><span>ROBOTICS · PERCEPTION · AUTONOMY</span></header>
   <div className="pg-opening-content">
-   <div className="pg-opening-copy"><p className="pg-opening-kicker">INTERACTIVE ENGINEERING SHOWCASE</p><h2>Every journey<br/>begins somewhere.</h2><p>Explore a simulated aerial survey, ground mapping and humanoid motion. From perception to decisions, one connected robotics story.</p><p className="pg-opening-state" role="status"><span aria-hidden="true"/>Preparing the live simulation</p></div>
+   <div className="pg-opening-copy"><p className="pg-opening-kicker">INTERACTIVE ENGINEERING SHOWCASE</p><h2>Every journey<br/>begins somewhere.</h2><p>Mine began at Democritus University of Thrace. Follow a simulated journey from perception to intelligent action: aerial observations, local mapping and a humanoid motion decision.</p><p className="pg-opening-state" role="status"><span aria-hidden="true"/>Preparing the live simulation</p></div>
    <div className="pg-opening-diagram">
     <svg viewBox="0 0 480 340" role="img" aria-label="Conceptual mission diagram: aerial survey, ground mapping, humanoid decision">
      <defs><pattern id="pg-opening-grid" width="24" height="24" patternUnits="userSpaceOnUse"><path d="M24 0H0V24" fill="none" stroke="#416360" strokeOpacity=".36" strokeWidth="1"/></pattern></defs>

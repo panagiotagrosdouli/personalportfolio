@@ -1,18 +1,28 @@
 import {CELL,NX,NY,index,angleResidual,type Pose,type DriveCommand} from "./portfolioSlam";
 export type Goal={x:number;y:number};
+// Reuse the exact circular inflation stencil; interior cells need no
+// repeated Euclidean distance or coordinate-bound calculations.
+const inflationRadius=Math.ceil(30/CELL);
+const inflationOffsets:number[]=[];
+const inflationX:number[]=[],inflationY:number[]=[];
+for(let dy=-inflationRadius;dy<=inflationRadius;dy++)for(let dx=-inflationRadius;dx<=inflationRadius;dx++){
+ if(Math.hypot(dx,dy)*CELL<=30){inflationOffsets.push(dy*NX+dx);inflationX.push(dx);inflationY.push(dy);}
+}
+const offsets=Int32Array.from(inflationOffsets),offsetX=Int32Array.from(inflationX),offsetY=Int32Array.from(inflationY);
 // Four-connected A* on observed free cells. Unknown cells are not traversable.
 // Inflate occupied cells by the illustrative robot radius plus grid margin.
 export function planKnownPath(map:Float32Array,start:Goal,goal:Goal):Goal[]{
  const from=index(start.x,start.y),to=index(goal.x,goal.y);
  if(map.length!==NX*NY||from<0||to<0)return [];
+ for(const value of map)if(!Number.isFinite(value))return [];
  const inflation=Math.ceil(30/CELL);
  const cache=new Int8Array(NX*NY).fill(-1);
  const computeFree=(k:number)=>{
   if(!Number.isFinite(map[k])||map[k]>-.34)return false;
   const x=k%NX,y=Math.floor(k/NX);
   if(x<inflation||y<inflation||x>=NX-inflation||y>=NY-inflation)return false;
-  for(let dy=-inflation;dy<=inflation;dy++)for(let dx=-inflation;dx<=inflation;dx++){
-   if(Math.hypot(dx,dy)*CELL<=30&&map[(y+dy)*NX+x+dx]>.2)return false;
+  for(let i=0;i<offsets.length;i++){
+   if(map[k+offsets[i]]>.2)return false;
   }
   return true;
  };
@@ -61,10 +71,11 @@ export function planFrontier(map:Float32Array,start:Goal,excluded:readonly Goal[
  for(let y=0;y<NY;y++){
   let running=0;
   for(let x=0;x<NX;x++){
-   const k=y*NX+x,v=map[k];running+=Number(Math.abs(v)<=.2);
+   const k=y*NX+x,v=map[k];if(!Number.isFinite(v))return;running+=Number(Math.abs(v)<=.2);
    integral[(y+1)*stride+x+1]=integral[y*stride+x+1]+running;
-   if(v>.2)for(let dy=-radius;dy<=radius;dy++)for(let dx=-radius;dx<=radius;dx++){
-    const X=x+dx,Y=y+dy;if(X>=0&&X<NX&&Y>=0&&Y<NY&&Math.hypot(dx,dy)*CELL<=30)blocked[Y*NX+X]=1;
+   if(v>.2){
+    if(x>=radius&&x<NX-radius&&y>=radius&&y<NY-radius){for(let i=0;i<offsets.length;i++)blocked[k+offsets[i]]=1;}
+    else for(let i=0;i<offsets.length;i++){const X=x+offsetX[i],Y=y+offsetY[i];if(X>=0&&X<NX&&Y>=0&&Y<NY)blocked[k+offsets[i]]=1;}
    }
   }
  }

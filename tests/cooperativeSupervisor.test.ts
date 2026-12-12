@@ -12,11 +12,12 @@ describe("guarded cooperative handoff",()=>{
  });
  it("rejects incomplete or invalid physical execution observations",()=>{
   const plan:CooperativeEvidence={version:1,aerial:"accepted",priorCells:12,ground:"returned",groundScans:50,groundTime:40,humanoid:"planned",reason:"test",routePoints:[],steps:4,plannedDistanceM:1,plannedDuration:4};
-  const measured={elapsed:4,endpointErrorM:.001,steps:4,samples:100,maxAnkleErrorM:.002,maxStanceErrorM:.003,observedStepIndices:5};
+  const measured={elapsed:4,endpointErrorM:.001,steps:4,samples:100,maxAnkleErrorM:.002,maxStanceErrorM:.003,maxSoleErrorM:.003,observedStepIndices:5};
   expect(routeExecutionAccepted(plan,measured)).toBe(true);
   expect(routeExecutionAccepted(plan,{...measured,observedStepIndices:4})).toBe(false);
   expect(routeExecutionAccepted(plan,{...measured,maxAnkleErrorM:-1})).toBe(false);
   expect(routeExecutionAccepted(plan,{...measured,maxStanceErrorM:.02})).toBe(false);
+  for(const value of [undefined,NaN,Infinity,-.001,.011])expect(routeExecutionAccepted(plan,{...measured,maxSoleErrorM:value})).toBe(false);
   for(const samples of [Infinity,NaN,4.5])expect(routeExecutionAccepted(plan,{...measured,samples})).toBe(false);
   expect(routeExecutionAccepted(plan,{...measured,observedStepIndices:6})).toBe(false);
   expect(routeExecutionAccepted({...plan,plannedDuration:-1},measured)).toBe(false);
@@ -32,13 +33,25 @@ describe("guarded cooperative handoff",()=>{
   expect(cooperativeAuthorization(aerial,2,ground,5,.1).allowed).toBe(false);
   expect(cooperativeAuthorization(aerial,2,ground,50,.1).allowed).toBe(false);
   aerial.exploration={state:"land",reason:"returned-to-launch-hover",observedColumns:30,selectedGoals:1,completedGoals:1,returned:true};
-  aerial.aerialTransfer={schema:"pg-aerial-map/1",registration:{kind:"launch-area-schematic",x:0,z:0,uncertaintyCalibrated:false,assumedMarginM:.3},cellSizeM:.5,cols:22,rows:12,cells:[],unknownCells:264,weakPriorCells:2,excludedPriorCells:0,scope:"test fixture"};
+  aerial.aerialTransfer={schema:"pg-aerial-map/1",registration:{kind:"launch-area-schematic",x:0,z:0,uncertaintyCalibrated:false,assumedMarginM:.3},cellSizeM:.5,cols:22,rows:12,cells:[],unknownCells:264,weakPriorCells:2,excludedPriorCells:1,accounting:{rawPriorCells:3,transferredPriorCells:2,excludedUnknownCells:1,excludedAmbiguousCells:0,excludedElevatedCells:0,excludedClearanceCells:0,inputShapeValid:true},scope:"test fixture"};
   expect(cooperativeAuthorization(aerial,3,ground,50,.1).allowed).toBe(false);
   expect(cooperativeAuthorization(aerial,2,ground,50,.1).allowed).toBe(false); // Missing physical contact.
   aerial.flight=summarizeFlight(createFlightDiagnostics(),0,true);
   aerial.landingEndpointErrorM=.05;
   expect(cooperativeAuthorization(aerial,2,ground,50,.1).allowed).toBe(true);
+  for(const frontiersReached of [0,-1,.5,NaN,Infinity])expect(cooperativeAuthorization(aerial,2,{...ground,frontiersReached},50,.1).allowed).toBe(false);
   expect(verifiedAerialHandoff(aerial,2)).toBe(true);
+  const report=aerial.aerialTransfer;
+  const accounting=report.accounting!;
+  for(const broken of [
+    {...accounting,rawPriorCells:4},
+    {...accounting,transferredPriorCells:1},
+    {...accounting,excludedUnknownCells:0},
+    {...accounting,excludedUnknownCells:-1,excludedAmbiguousCells:2},
+    {...accounting,inputShapeValid:false},
+    {...accounting,rawPriorCells:NaN}
+  ]) expect(verifiedAerialHandoff({...aerial,aerialTransfer:{...report,accounting:broken}},2)).toBe(false);
+  expect(verifiedAerialHandoff({...aerial,aerialTransfer:{...report,accounting:undefined}},2)).toBe(false);
   expect(verifiedAerialHandoff({...aerial,landingEndpointErrorM:.101},2)).toBe(false);
   expect(verifiedAerialHandoff({...aerial,landingEndpointErrorM:NaN},2)).toBe(false);
   expect(verifiedAerialHandoff({...aerial,localRegistration:{...aerial.localRegistration,x:1}},2)).toBe(false);

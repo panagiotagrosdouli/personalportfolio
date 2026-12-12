@@ -160,7 +160,10 @@ export function stepQuadrotorDynamics(state:QuadrotorDynamicsState,controls:Flig
     const rates={roll:state.rollRate,pitch:state.pitchRate,yaw:state.yawRate};
     const torque=attitudeTorque(state,rates,{roll:rollAccel,pitch:pitchAccel,yaw:yawAccel});
     const demand=mixRotorThrust(collective,-torque.z/AIRFRAME_INERTIA.z,torque.x/AIRFRAME_INERTIA.x,torque.y/AIRFRAME_INERTIA.y);
-    for(let i=0;i<4;i++)stepRotorMotor(state.motors[i],controls.unloadGear?0:Math.sqrt(demand[i]),h,ROTOR_MAX_ANGULAR_SPEED,.035);
+    // Contact transfers the aircraft weight to compliant feet. Use the existing
+    // motor rundown time constant rather than the fast attitude-control response
+    // to avoid a sudden thrust collapse while only part of the gear is supported.
+    for(let i=0;i<4;i++)stepRotorMotor(state.motors[i],controls.unloadGear?0:Math.sqrt(demand[i]),h,ROTOR_MAX_ANGULAR_SPEED,controls.unloadGear?ROTOR_MOTOR_TIME_CONSTANT:.035);
     state.electricalPowerW=modeledRotorPower(state.motors);
     state.energyUsedWh+=state.electricalPowerW*h/3600;
     const loads=rotorLoads(state.motors);

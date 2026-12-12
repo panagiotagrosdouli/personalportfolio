@@ -507,7 +507,7 @@ def main() -> int:
                 const host = document.querySelector('.pg-campus-render');
                 if (!host) return;
                 const d = host.dataset;
-                if(event?.type==='pg-rendered-frame'&&Number.isFinite(Number(d.frameCpuMs))){const p=evidence.cpuProfile??={frames:0,frameMs:0,aerialSensorMs:0,headSensorMs:0,mainRenderMs:0};p.frames++;p.frameMs+=Number(d.frameCpuMs);p.aerialSensorMs+=Number(d.aerialSensorCpuMs);p.headSensorMs+=Number(d.headSensorCpuMs);p.mainRenderMs+=Number(d.mainRenderCpuMs);p.lidarMs=(p.lidarMs??0)+Number(d.lidarCpuMs??0);p.lidarCandidates=(p.lidarCandidates??0)+Number(d.frameLidarCandidates??0);p.lidarPotential=(p.lidarPotential??0)+Number(d.frameLidarPotential??0);p.aerialRenderCalls=(p.aerialRenderCalls??0)+Number(d.aerialRenderCalls??0);p.aerialRenderTriangles=(p.aerialRenderTriangles??0)+Number(d.aerialRenderTriangles??0);p.displayRenderCalls=(p.displayRenderCalls??0)+Number(d.finalRenderCalls??0);p.displayRenderTriangles=(p.displayRenderTriangles??0)+Number(d.finalRenderTriangles??0);p.facadeSpatialBatches=Number(d.facadeSpatialBatches??0);p.facadeInstances=Number(d.facadeInstances??0);p.retiredFallbackRoots=Number(d.retiredFallbackRoots??0);p.frozenCampusTransforms=Number(d.frozenCampusTransforms??0);p.rasterResizes=Number(d.rasterResizes??0);p.startupWaitFrames=Number(d.startupWaitFrames??0);p.startupAssetReadyMs=Number(d.startupAssetReadyMs??0);p.airframeMeshesBefore=Number(d.airframeMeshesBefore??0);p.airframeMeshesAfter=Number(d.airframeMeshesAfter??0);p.asyncBatchesSubmitted=Math.max(p.asyncBatchesSubmitted??0,Number(d.asyncBatchesSubmitted??0));p.asyncBatchesPublished=Math.max(p.asyncBatchesPublished??0,Number(d.asyncBatchesPublished??0));p.asyncBatchesDiscarded=Math.max(p.asyncBatchesDiscarded??0,Number(d.asyncBatchesDiscarded??0));}
+                if(event?.type==='pg-rendered-frame'&&Number.isFinite(Number(d.frameCpuMs))){const p=evidence.cpuProfile??={frames:0,frameMs:0,aerialSensorMs:0,headSensorMs:0,mainRenderMs:0};p.frames++;p.frameMs+=Number(d.frameCpuMs);p.aerialSensorMs+=Number(d.aerialSensorCpuMs);p.headSensorMs+=Number(d.headSensorCpuMs);p.mainRenderMs+=Number(d.mainRenderCpuMs);p.lidarMs=(p.lidarMs??0)+Number(d.lidarCpuMs??0);p.lidarCandidates=(p.lidarCandidates??0)+Number(d.frameLidarCandidates??0);p.lidarPotential=(p.lidarPotential??0)+Number(d.frameLidarPotential??0);p.lidarBoundsTests=(p.lidarBoundsTests??0)+Number(d.frameLidarBoundsTests??0);p.aerialRenderCalls=(p.aerialRenderCalls??0)+Number(d.aerialRenderCalls??0);p.aerialRenderTriangles=(p.aerialRenderTriangles??0)+Number(d.aerialRenderTriangles??0);p.displayRenderCalls=(p.displayRenderCalls??0)+Number(d.finalRenderCalls??0);p.displayRenderTriangles=(p.displayRenderTriangles??0)+Number(d.finalRenderTriangles??0);p.facadeSpatialBatches=Number(d.facadeSpatialBatches??0);p.facadeInstances=Number(d.facadeInstances??0);p.retiredFallbackRoots=Number(d.retiredFallbackRoots??0);p.frozenCampusTransforms=Number(d.frozenCampusTransforms??0);p.rasterResizes=Number(d.rasterResizes??0);p.startupWaitFrames=Number(d.startupWaitFrames??0);p.startupAssetReadyMs=Number(d.startupAssetReadyMs??0);p.airframeMeshesBefore=Number(d.airframeMeshesBefore??0);p.airframeMeshesAfter=Number(d.airframeMeshesAfter??0);p.asyncBatchesSubmitted=Math.max(p.asyncBatchesSubmitted??0,Number(d.asyncBatchesSubmitted??0));p.asyncBatchesPublished=Math.max(p.asyncBatchesPublished??0,Number(d.asyncBatchesPublished??0));p.asyncBatchesDiscarded=Math.max(p.asyncBatchesDiscarded??0,Number(d.asyncBatchesDiscarded??0));}
                 if (Number(d.rotorCount) === 4 && Number.isFinite(Number(d.rotorAngle)) && Number.isFinite(Number(d.rotorAngularVelocity))) {
                   const phase = Number(d.rotorAngle);
                   if (previousRotorPhase === null || Math.abs(phase - previousRotorPhase) > 0.02) {
@@ -604,7 +604,7 @@ def main() -> int:
                 const bridge=document.querySelector('.pg-scientific-bridge');
                 if (d.storyScene === 'slam' && visible(bridge) && bridge.dataset.missionExplanation !== 'complete' && !evidence.scientificHandoff) {
                   const overlay=bridge.closest('.pg-intro-overlay');
-                  evidence.scientificHandoff={source:overlay.dataset.mappingSource,priorCells:Number(overlay.dataset.aerialPriorCells),registration:overlay.dataset.localRegistration,text:bridge.querySelector('p').textContent,scope:bridge.querySelector('small').textContent,elapsed:(performance.now()-startedAt)/1000};
+                  evidence.scientificHandoff={source:overlay.dataset.mappingSource,priorCells:Number(overlay.dataset.aerialPriorCells),accounting:JSON.parse(overlay.dataset.aerialTransferAccounting||'null'),registration:overlay.dataset.localRegistration,text:bridge.querySelector('p').textContent,scope:bridge.querySelector('small').textContent,elapsed:(performance.now()-startedAt)/1000};
                 }
                 const survey=document.querySelector(".pg-campus-survey-map canvas");
                 if (d.storyScene==="slam" && visible(survey) && Number(survey.dataset.observedCells)>0 && document.querySelector(".pg-intro-overlay")?.dataset.campusSurvey==="osm-468190902") save("campus-survey");
@@ -826,8 +826,18 @@ def main() -> int:
                     failures.append("cinematic [handoff] visible scientific explanation did not follow settled landing")
                 if handoff.get("source") != "aerial-prior" or handoff.get("priorCells", 0) <= 0 or handoff.get("registration") != "launch-area-schematic":
                     failures.append(f"cinematic [handoff] mapped flight did not supply a nonempty local prior: {handoff}")
-                if handoff.get("priorCells") != int(settled.get("retainedLocalPriorCells", "0")):
-                    failures.append(f"cinematic [handoff] transferred prior count differs from retained aerial observations: {handoff}")
+                accounting = handoff.get("accounting") or {}
+                exclusion_keys = ("excludedUnknownCells", "excludedAmbiguousCells", "excludedElevatedCells", "excludedClearanceCells")
+                counts = [accounting.get(key) for key in ("rawPriorCells", "transferredPriorCells", "weakPriorCells", "excludedPriorCells", *exclusion_keys)]
+                if not (
+                    accounting.get("inputShapeValid") is True
+                    and all(type(value) is int and value >= 0 for value in counts)
+                    and accounting["rawPriorCells"] == int(settled.get("retainedLocalPriorCells", "0"))
+                    and handoff.get("priorCells") == accounting["transferredPriorCells"] == accounting["weakPriorCells"]
+                    and accounting["rawPriorCells"] == accounting["transferredPriorCells"] + accounting["excludedPriorCells"]
+                    and accounting["excludedPriorCells"] == sum(accounting[key] for key in exclusion_keys)
+                ):
+                    failures.append(f"cinematic [handoff] raw/filtered/receiver counts or exclusion accounting inconsistent: {handoff}")
                 if "LiDAR and wheel odometry" not in handoff.get("text", "") or "not hardware-validated research" not in handoff.get("scope", ""):
                     failures.append("cinematic [handoff] scientific explanation or simulation scope is missing")
                 # Validate one actual horizontal circuit, independent of waypoint counters.
@@ -1154,7 +1164,7 @@ def main() -> int:
                 evidence.observedColumns=Math.max(evidence.observedColumns,Number(d.aerialExplorationObservedColumns??0));
                 evidence.depthReturns=Math.max(evidence.depthReturns,Number(d.depthReconstructionReturns??0));
                 evidence.rangeScans=Math.max(evidence.rangeScans,Number(d.lidarScanCount??0));
-                evidence.last={state,reason:d.aerialExplorationReason,pose:d.dronePosition,simulationScale:d.simulationTimeScale,flightProgress:d.flightProgress};
+                evidence.last={state,reason:d.aerialExplorationReason,pose:d.dronePosition,simulationScale:d.simulationTimeScale,flightProgress:d.flightProgress,landing:JSON.parse(d.landingDiagnostics||'null'),pilotActive:d.pilotActive,landingHoldReason:d.landingHoldReason,footprintScan:JSON.parse(d.landingFootprintScan||'null')};if(d.landingHold&&!evidence.hold)evidence.hold=JSON.parse(d.landingHold);if(d.landingRejection&&!evidence.rejection)evidence.rejection=JSON.parse(d.landingRejection);
               });
             })();""")
             try:
@@ -1167,18 +1177,19 @@ def main() -> int:
                     failures.append(f"cooperative exploration: missing actual observations or inspection evidence {evidence}")
                 # Do not stop at the first inspected goal. A nominal end-to-end
                 # mission must authorize the actual prior, return and execute.
-                cooperative_page.wait_for_function("() => window.__cooperativeExplorationAudit.result !== null || window.__cooperativeExplorationAudit.exit !== null",timeout=600000)
+                cooperative_page.wait_for_function("() => window.__cooperativeExplorationAudit.result !== null || window.__cooperativeExplorationAudit.exit !== null || !!window.__cooperativeExplorationAudit.rejection",timeout=600000)
                 terminal=cooperative_page.evaluate("window.__cooperativeExplorationAudit")
                 result=terminal.get("result") or {}
                 plan=result.get("cooperative") or {}
                 aerial=next((e for e in reversed(terminal["stages"]) if e.get("robot")=="uav" and e.get("transition")=="aerial-handoff"),{})
-                if aerial.get("outcome")!="accepted" or not result.get("contactVerified") or not result.get("landingExecuted") or plan.get("aerial")!="accepted" or not result.get("priorCells") or plan.get("ground")!="returned" or plan.get("humanoid")!="planned":
+                reached=(result.get("independent") or {}).get("frontiersReached",0)
+                if aerial.get("outcome")!="accepted" or not result.get("contactVerified") or not result.get("landingExecuted") or plan.get("aerial")!="accepted" or not result.get("priorCells") or plan.get("ground")!="returned" or not isinstance(reached,int) or isinstance(reached,bool) or reached<=0 or plan.get("humanoid")!="planned":
                     failures.append(f"cooperative full mission: nominal handoff or plan unverified {terminal}")
                 else:
                     cooperative_page.wait_for_function("() => window.__cooperativeExplorationAudit.execution !== null || window.__cooperativeExplorationAudit.exit !== null",timeout=120000)
                     terminal=cooperative_page.evaluate("window.__cooperativeExplorationAudit")
                     execution=terminal.get("execution") or {}
-                    if not (execution.get("steps")==plan.get("steps") and isinstance(execution.get("endpointErrorM"),(int,float)) and 0<=execution["endpointErrorM"]<=.025 and isinstance(execution.get("maxAnkleErrorM"),(int,float)) and 0<=execution["maxAnkleErrorM"]<=.01 and isinstance(execution.get("maxStanceErrorM"),(int,float)) and 0<=execution["maxStanceErrorM"]<=.01 and execution.get("elapsed",0)>=plan.get("plannedDuration",math.inf) and execution.get("observedStepIndices")==plan.get("steps",0)+1 and execution.get("samples",0)>plan.get("steps",0)):
+                    if not (execution.get("steps")==plan.get("steps") and isinstance(execution.get("endpointErrorM"),(int,float)) and 0<=execution["endpointErrorM"]<=.025 and isinstance(execution.get("maxAnkleErrorM"),(int,float)) and 0<=execution["maxAnkleErrorM"]<=.01 and isinstance(execution.get("maxStanceErrorM"),(int,float)) and 0<=execution["maxStanceErrorM"]<=.01 and isinstance(execution.get("maxSoleErrorM"),(int,float)) and 0<=execution["maxSoleErrorM"]<=.01 and execution.get("elapsed",0)>=plan.get("plannedDuration",math.inf) and execution.get("observedStepIndices")==plan.get("steps",0)+1 and execution.get("samples",0)>plan.get("steps",0)):
                         failures.append(f"cooperative full mission: execution missing or outside acceptance limits {terminal}")
                 if cooperative_errors:
                     failures.append(f"cooperative exploration: JS errors {cooperative_errors[:3]}")
@@ -1189,7 +1200,7 @@ def main() -> int:
                 (TARGET / "cooperative-exploration-checkpoints.json").write_text(json.dumps(evidence,indent=2))
                 performance["cooperative_inspection_goals_reached"]=evidence.get("completed",0)
                 performance["cooperative_observed_columns"]=evidence.get("observedColumns",0)
-                performance["cooperative_terminal_evidence"]={k:evidence.get(k) for k in ("stages","result","execution","exit","last")}
+                performance["cooperative_terminal_evidence"]={k:evidence.get(k) for k in ("stages","result","execution","exit","last","rejection")}
                 try:
                     cooperative_page.screenshot(path=str(TARGET / "cooperative-exploration.png"),full_page=False,timeout=15000)
                 except Exception as exc:

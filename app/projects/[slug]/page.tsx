@@ -2,6 +2,7 @@ import { publicProfile } from "@/data/publicProfile";
 import { canonical } from "@/lib/siteMetadata";
 import type { Metadata } from "next";
 import Link from "next/link";
+import Image from "next/image";
 import { notFound } from "next/navigation";
 import { SiteNav } from "@/components/portfolio/SiteNav";
 import { Footer } from "@/components/portfolio/Footer";
@@ -24,15 +25,17 @@ export default async function ProjectDetailPage({params}:{params:Promise<{slug:s
 
   return <main className="folio clean-portfolio pg-inner pg-thesis-study"><SiteNav />
       <article id="main-content" tabIndex={-1} className="clean-wrap clean-projects-body">
-        <header className="clean-projects-head">
+        <header className="clean-projects-head pg-thesis-editorial-head">
           <Link prefetch={false} href="/projects" className="clean-link">← Selected projects</Link>
           <p className="clean-label mt-8">Diploma thesis · {publicProfile.graduation} · {publicProfile.university}</p>
-          <h1 className="font-serif text-4xl font-semibold leading-tight tracking-tight md:text-5xl mt-4 max-w-4xl">{publicThesisSummary.title}</h1>
+          <div className="pg-thesis-lead-grid"><div><p className="pg-case-kicker">FORECASTING MOTION / 2026</p><h1>{publicThesisSummary.title}</h1>
           <p className="mt-5 max-w-3xl text-sm leading-7 text-[var(--clean-muted)]">Trajectory forecasting for pedestrians, cyclists, scooter riders and motorcyclists using the IMPTC dataset.</p>
           <div className="pg-evidence-tags mt-5"><span>GRU / LSTM</span><span>Transformer / Mamba-inspired SSM</span><span>GCN / MDN</span></div>
-          <p className="mt-4 max-w-3xl text-sm leading-7 text-[var(--clean-muted)]">Inputs: trajectory history, velocity, distance, traffic-light state and spatial grids.</p>
-          <p className="mt-4 max-w-3xl text-sm leading-7 text-[var(--clean-muted)]">{publicThesisSummary.technicalContribution} Evaluation included average and final displacement error (ADE/FDE) and negative log-likelihood for probabilistic forecasts. Detailed experimental results are not displayed in this public overview.</p>
-          <Link prefetch={false} href="/research" className="clean-link mt-5 inline-block">Research methodology and interests ↗</Link>
-        </header>
+          <p className="pg-thesis-byline">{publicProfile.name} · {publicProfile.degree} · Grade {publicProfile.thesisGrade}</p></div>
+        <figure className="pg-thesis-feature-image"><Image src={(process.env.GITHUB_ACTIONS==="true"?"/personalportfolio":"")+"/datasets/imptc/sample_01_overview.jpg"} alt="Smart-intersection dataset sample used in the diploma thesis" width={960} height={540} sizes="(max-width:760px) 90vw, 1000px"/><figcaption>IMPTC dataset sample — research context, not a model prediction.</figcaption></figure></div></header>
+        <div className="pg-thesis-summary-strip" aria-label="Thesis research overview">
+          <div><p className="clean-label">RESEARCH QUESTION</p><p className="pg-reading-copy">{publicThesisSummary.scientificQuestion}</p></div>
+          <div><p className="clean-label">METHODOLOGY</p><p className="pg-reading-copy">{publicThesisSummary.technicalContribution} Evaluation included ADE, FDE and NLL, according to model output. Detailed experimental results are not publicly displayed.</p><Link prefetch={false} href="/research#method-heading" className="clean-link">Explore the full methodology ↗</Link></div>
+        </div>
       </article><Footer /></main>;
 }

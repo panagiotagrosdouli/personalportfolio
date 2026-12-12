@@ -26,6 +26,9 @@ export function resetSurveyLeg(state:SurveyGuidance,index=state.index){state.ind
  * zero endpoint velocity and acceleration quintics. Cruise steers along
  * a short continuous look-ahead on the rounded polyline. */
 export const SURVEY_YAW_RATE=.85;
+// Conservative terminal reference limits. Disturbed approaches retain the
+// independent impact, contact, footprint and motor-rundown acceptance gates.
+export const TERMINAL_DESCENT_SPEED=.85,TERMINAL_DESCENT_ACCELERATION=.8,TERMINAL_DESCENT_JERK=2;
 /** Follow the horizontal polyline by arc length, not by jumping the target
  * at waypoint boundaries. The projection is clamped to the current segment.
  * Never look past the last horizontal stop or a vertical/reversing leg. */
@@ -72,6 +75,11 @@ export function surveyHeading(state:SurveyGuidance,yaw:number,direction:FlightVe
  state.yawReference=current+clamp(error,-SURVEY_YAW_RATE*dt,SURVEY_YAW_RATE*dt);
  return state.yawReference;
 }
+/** The authorized footprint and flown terminal waypoint must be identical. */
+export function selectedLandingWaypoints(hover:FlightVector,site:{x:number;z:number}):FlightVector[]{
+ const target={x:site.x,y:.18,z:site.z};
+ return Math.hypot(site.x-hover.x,site.z-hover.z)>1e-6?[{...target,y:hover.y},target]:[target];
+}
 export function surveyGuidance(state:SurveyGuidance,route:readonly FlightVector[],position:FlightVector,velocity:FlightVector,yaw:number,cruise:number,dt:number,pointToPoint=false,landingReady=true){
  const zero={x:0,y:0,z:0};
  for(let attempt=0;attempt<2;attempt++){
@@ -82,10 +90,12 @@ export function surveyGuidance(state:SurveyGuidance,route:readonly FlightVector[
   const gate=!next||Math.abs(leg.y)>1||Math.abs(next.y-waypoint.y)>1;
   const reversal=next&&dot(unit(leg),unit(difference(next,waypoint)))<.35;
   const blend=!gate&&!reversal;
-  if(vertical||pointToPoint){
+  const terminalContact=!next&&!landingReady&&Math.abs(waypoint.y-.18)<=.003;
+  if(vertical||pointToPoint||terminalContact){
    if(!state.legOrigin){state.legOrigin={...position};const d=length(difference(waypoint,state.legOrigin));
-    const maxSpeed=pointToPoint?Math.min(2,Math.max(.5,cruise)):i===route.length-1?SURVEY_LANDING_SPEED:SURVEY_MAX_VERTICAL_SPEED;
-    state.legDuration=minimumJerkDuration(d,maxSpeed,pointToPoint?1.5:2.5,pointToPoint?4:8);
+    const contactDescent=i===route.length-1&&Math.abs(waypoint.y-.18)<=.003;
+    const maxSpeed=pointToPoint?Math.min(2,Math.max(.5,cruise)):contactDescent?TERMINAL_DESCENT_SPEED:i===route.length-1?SURVEY_LANDING_SPEED:SURVEY_MAX_VERTICAL_SPEED;
+    state.legDuration=minimumJerkDuration(d,maxSpeed,pointToPoint?1.5:contactDescent?TERMINAL_DESCENT_ACCELERATION:2.5,pointToPoint?4:contactDescent?TERMINAL_DESCENT_JERK:8);
    }
    state.legElapsed+=dt;
    const landing=i===route.length-1;
@@ -104,7 +114,7 @@ export function surveyGuidance(state:SurveyGuidance,route:readonly FlightVector[
    return {velocityTarget:{x:clamp(desired.x,-1.5,1.5),y:clamp(desired.y,-SURVEY_MAX_VERTICAL_SPEED,SURVEY_MAX_VERTICAL_SPEED),z:clamp(desired.z,-1.5,1.5)},accelerationFeedforward:scale(span,q.acceleration),yawTarget:surveyHeading(state,yaw,zero,0,dt)};
   }
   const along=dot(difference(position,previous),unit(leg)),cross=length(difference(difference(position,previous),scale(unit(leg),along)));
-  if((blend&&(distance<1.6||(along>=length(leg)&&cross<2.8)))||(!blend&&distance<.32&&length(velocity)<.65)){resetSurveyLeg(state,i+1);continue;}
+  if((blend&&(distance<1.6||(along>=length(leg)&&cross<2.8)))||(!blend&&distance<.32&&length(velocity)<.65&&(!!next||landingReady))){resetSurveyLeg(state,i+1);continue;}
   let remaining=distance,cornerDistance=Infinity;
   for(let j=i;j<route.length-2;j++){
    const l=length(difference(route[j+1],route[j]));if(l<5&&cornerDistance===Infinity)cornerDistance=remaining;remaining+=l;

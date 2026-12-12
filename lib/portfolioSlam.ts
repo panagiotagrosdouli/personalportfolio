@@ -44,8 +44,15 @@ export function integrate(map:Float32Array,p:Pose,beams:Beam[]){
 // Interpolate occupied evidence at grid-cell centres rather than rewarding
 // arbitrary adjacent cells. A conservative odometry prior suppresses drift
 // along long, weakly observable facades.
-function occupiedEvidence(map:Float32Array,x:number,y:number) {
+export function occupiedEvidence(map:Float32Array,x:number,y:number) {
   const fx=x/CELL-.5,fy=y/CELL-.5,ix=Math.floor(fx),iy=Math.floor(fy);
+  // Interior samples are overwhelmingly common. Use the same four
+  // bilinear terms, in the same order, without repeated bounds checks.
+  if(ix>=0&&iy>=0&&ix+1<NX&&iy+1<NY){
+    const k=iy*NX+ix,wx0=1-fx+ix,wx1=fx-ix,wy0=1-fy+iy,wy1=fy-iy;
+    return ((Math.max(0,map[k])*wx0*wy0+Math.max(0,map[k+1])*wx1*wy0)+
+      Math.max(0,map[k+NX])*wx0*wy1)+Math.max(0,map[k+NX+1])*wx1*wy1;
+  }
   let score=0;
   for(let j=0;j<2;j++)for(let i=0;i<2;i++){
     const X=ix+i,Y=iy+j;

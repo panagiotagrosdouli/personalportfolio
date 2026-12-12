@@ -1,3 +1,69 @@
+# Current robotics continuation — PR #221
+
+Parent 5a6ad218b4a2b7cba572be9a214cad856c43f2d7 actual full CI 49005318853 failed only Lighthouse in release audit and cooperative stale-observation hold in complete browser. Artifact 16631168107. No peak contact measurement, no handoff. Current revision (git log -1 -- docs/EXECUTION_CHECKPOINT.md) implements actual adaptive footprint scanning, per-cell freshness and first-hold diagnostics, shared humanoid link/sole geometry and new sampled sole alignment gate, revalidates initial corridor, and ties personal home narrative to engineering purpose. Numerical fan study 90/90 continuously accepted in isolated flat geometry, existing body-rate integrator retained after comparison; full browser and actual rig tests pending. Read current Completion Ledger. Require latest exact-head full audit, check per-cell freshness then landing physics, map handoff, reached ground frontier/return, pedestrian policy, humanoid execution, repeated Lighthouse all 100; no weakened thresholds or timeouts. External patch unavailable; prior ground retreat not enabled. No local clone, no Codex agent launched, no merge/deploy.
+
+---
+
+# Current exact continuation — PR #221
+
+Parent 2214020565287b77f4e7b73b8489f10e808588f7 failed typecheck on two DataTexture Buffer.from calls; current commit fixes the known concrete Uint8Array typing and Python RGB regex. Exact revision is git log -1 -- docs/EXECUTION_CHECKPOINT.md. Review Completion Ledger for current verified evidence. Full exact-head CI must run before further branch updates if no new defect is identified. External transcript reported a local alternative landing controller, but source/patch absent and substitute campus geometry not acceptance. Existing stricter safety/ground return contracts retained. Stationary 40-seed controlled comparison suggests a direction-aware retreat might recover dynamic feasibility without reducing full-horizon margins, but it is NOT enabled or verified in the full plant; validate swept observed map, range constraints and actual closed-loop dynamics before integration. Actual integrated landing, map handoff, UGV exploration/return, humanoid execution, repeated Lighthouse all 100 and owner approval remain outstanding. No local clone (DNS), no independent Codex task, no merge/deploy.
+
+---
+
+# Latest continuation — PR #221
+
+Current parent 2b1a8fb1607025e49b1a3b45fbf41c970b7b82f4. Exact new commit is git log -1 -- docs/EXECUTION_CHECKPOINT.md. Review Completion Ledger for current evidence and external diagnostic scope. Quality 49002013311 failed only on byte-array deep equality timeout; fixed exact comparison without changing timeout. Old full audit 48996505679 failed old landing, opening story, thesis brevity and Lighthouse; current commit restores original story and concise thesis gate while preserving research content on Research. Visual 49002013168 passed 55 captures, real sensor excerpt and worker backend; manual inspection found invisible prediction curve, now theme contrast corrected and checked in browser. External Claude local fix not provided and substitute campus not production. Current ground policy has extremely sparse feasible commands in isolated 40-seed stationary reproduction; preserve full uncertainty/clearance gate and use new actual reason/margin telemetry to diagnose integrated mission, distinguish home-unexplored. No manufactured success, no merge/deploy. Full exact-head CI and actual cooperative mission including latest motor rundown, transfer, ground frontier, return, prediction and humanoid execution, repeated 100 scores still outstanding. No persistent Codex task running.
+
+---
+
+# Latest exact-head continuation — PR #221
+
+Latest code predecessor bb9c3244938dd6f78b200aa9ff2cc36acde0979c. This commit records evidence, corrects the portrait resource hint and extends actual interaction captures. Exact current SHA is git log -1 -- docs/EXECUTION_CHECKPOINT.md. Review Completion Ledger for current scope and measurements. dfc7934 visual capture 49000886818 artifact 16628495875 passed its 49-record matrix; reviewed real creative overlap correction and identity/thesis. Planner stencil retained exact outputs in 48 seeded maps, isolated elapsed median ~15% lower, nonfinite occupancy rejected. Metric geometry validated across 507 combinations; new UGV measured-history/forecast visual needs real mission review. Older full audit 48996505679 still running browser after failed production audit step at last read. Next inspect exact full mission and latest capture (including interactive lab, high-density portrait, terminal preview) without manually restarting long-running CI. Verify physical landing, transferred map, reached frontier, ground return, prediction, humanoid execution, repeated Lighthouse all 100, accessibility and production gates. No local full build due DNS; no merge/deploy or independently running Codex task.
+
+---
+
+# Latest exact-head continuation — PR #221
+
+After 29da10dcb11ea6d6ee86b60b00cc5770b16ed2e8, b689699 visual evidence became available: artifact 16627437928, 49 captures, no automated failures; manual review exposed creative logo/text overlap. Current revision fixes inherited 220px height and adds actual browser overlap detection. See ledger for full evidence. Confirm new exact-head visual capture and complete release CI without manual restart; inspect revised motor rundown, transfer, ground frontier, return and humanoid execution, repeated Lighthouse gates and final owner approval. No merge/deploy. No independently executing Codex task.
+
+---
+
+# Current continuation — PR #221
+
+Latest code predecessor b689699a28bb7c9ccb529173d30a586d5ae119db. This checkpoint also records the ground frontier authorization correction and its tests; exact revision is git log -1 -- docs/EXECUTION_CHECKPOINT.md. Review Completion Ledger for current evidence and authoritative matrix. Actual browser artifacts 16626534803 (b8e0ce3) and 16627567026 (885ac91) passed narrower 49-record visual capture; actual reviewed opening identifies the owner. Latest thesis/creative/personal narrative and off-thread deterministic texture preparation need exact-head browser verification. Preserve all texture fingerprints, cancellation and fallback semantics. Require the complete cooperative browser mission, including measured accepted landing, conserved transfer, reached UGV frontier, settled estimated return, valid humanoid route and sampled execution; existing Lighthouse and release criteria unchanged. Older full audit 48996505679 still running at last check; do not cancel it or repeatedly restart CI. No local full build due DNS; no merge or deployment. No independently executing Codex Cloud agent.
+
+---
+
+# Current exact continuation — PR #221
+
+Branch engineering/handoff-conservation. Latest physics code b8e0ce35a10b5f9c23750999994bb1ec29937ee5. Resolve latest checkpoint commit with git log -1 -- docs/EXECUTION_CHECKPOINT.md. Current ledger commit also adds opening identity and seed 984117 regression. Single authoritative completion matrix is at the top of COMPLETION_LEDGER.md.
+
+Previous exact-head full CI 48994120384 failed with actual hard landing rejection (.2518443 m/s) and recurring 37/180 UGV occlusion, while quality/security/3 fusion passed and the old handoff-count failure was absent. Reviewed actual visual artifact 16626765203 for a5a3d83, successful narrower matrix across all eight routes. Main remaining critical path: exact current CI/visual capture, full cooperative landing then handoff/UGV return/humanoid execution, repeated Lighthouse 100/100, cross-browser accessibility and owner design/production approval. New terminal reference, gradual modeled motor rundown, exact wall geometry, LiDAR hierarchy and mobile/identity changes implemented. Independent numerical disturbance cases 96/96 with max impact .2017357 and all existing physical gates retained; full browser not yet validated. No main merge or deployment.
+
+At last check a5a3d83 CI 48996505679 had completed quality/security/fusion, browser running. Long CI group does not cancel in-progress jobs; pending newer runs may coalesce. Let the exact current release run complete, preserve older failed evidence and inspect final actual captures. Do not equate isolated checks or screenshot capture success with full product acceptance. No Codex task running from this conversation; GitHub Actions only.
+
+---
+
+# Current product continuation checkpoint — PR #221
+
+Branch engineering/handoff-conservation; latest implementation bfd743cff4c0ae74adce4822032fc3eeec443647. This checkpoint also adds independent exact-head visual capture workflow and evidence script. No new development phase. All master engineering requirements remain active.
+
+Baseline browser artifact 16617903841 reviewed; redesigned homepage, shared public pages, thesis case study, screen CV, mission entry and live act rail now implemented. Camera composition change needs actual screenshots and recordings. Exact selected-site terminal guidance and strict four-foot completion retained; a prealignment candidate was removed after unfavorable isolated comparisons. Exact SLAM interpolation fast path measured ~26% lower time in isolated 64-call trials, not whole-product speed. See current ledger for evidence, methods and limitations.
+
+Continue from the exact latest PR head: inspect the full CI and product visual evidence, compare actual captures against baseline, resolve the first actual cooperative landing diagnostic predicate, then verify UGV exploration and humanoid execution, repeated Lighthouse 100/100, all remaining professional and release gates. Do not equate any test count or isolated result with product acceptance. New browser results are not available in this session. No merge or deploy authorized beyond previous PRs; no active Codex task started here. Preserve all requirements, no acceptance thresholds changed.
+
+---
+
+# Phase V checkpoint — receiver conservation and cooperative landing evidence — 2026-12-12
+
+Continuation branch: engineering/handoff-conservation, forked from PR #220 head b0d3de94fef1d50d29d7655aa07c7daa7d651115. Latest code commit b200bf9009a68d72a9f433866a4623c90db30ef9; preceding ledger commit aac2eef8584cdb101514b838e62eb8bd979881e7. Resolve checkpoint commit with git log -1 -- docs/EXECUTION_CHECKPOINT.md. Intended integration is a non-force fast-forward of the existing development branch only; no main merge until all required gates pass.
+
+Parent CI 48972838139 failed Lighthouse and browser; quality, three fusion benchmarks and dependency audit passed. Browser UGV occlusion zero, handoff 1736 cells, cooperative landing timed out at 0.999 progress with no terminal result. New receiver accounting rejects malformed or inconsistent transfers, and browser audit independently reconciles raw, accepted, excluded and received cells. Eight isolated guard cases passed; full CI remains required. New landing diagnostics record physical gate inputs without altering the controller or thresholds.
+
+Next: validate exact integrated development head via CI. Inspect landing diagnostics for the actual blocking predicate before changing physics. Check all existing scientific, timing, browser and Lighthouse gates. Preserve master specification and previous evidence. No main merge/deploy performed. No independently executing Codex Cloud task started from this chat.
+
+---
+
 # Phase V continuation checkpoint — contact guidance and map accounting — 2026-12-12
 
 Branch `engineering/observed-preview-handoff`, draft [PR #220](https://github.com/panagiotagrosdouli/personalportfolio/pull/220). Latest code/test commit `b40fc61951a0c4ffe65066d14aa50df0bee6c26b`; latest preceding ledger commit `a89daa70310e04cf6e3ad1b2949c4bbf6eafb557`. Resolve this checkpoint's commit with git log -1 -- docs/EXECUTION_CHECKPOINT.md.

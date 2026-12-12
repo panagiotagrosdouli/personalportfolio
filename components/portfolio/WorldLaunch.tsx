@@ -10,15 +10,15 @@ export function WorldLaunch(){
   sync();return()=>observer.disconnect();
  },[]);
  const modes=[
+  {id:"world-research",event:"pg-research-simulation",title:"Cinematic experience",detail:"The complete visual journey",speed:1},
   {id:"world-replay",event:"pg-replay-intro",title:"Quick preview",detail:"Accelerated presentation",speed:CINEMATIC_PREVIEW_TIME_SCALE},
-  {id:"world-research",event:"pg-research-simulation",title:"Cinematic experience",detail:"Full visual presentation",speed:1},
   {id:"world-engineering",event:"pg-engineering-lab",title:"Engineering mode",detail:"Live sensors and algorithm evidence",speed:1},
   {id:"world-cooperative",event:"pg-cooperative-mission",title:"Cooperative mission",detail:"Experimental UAV → UGV → humanoid",speed:1},
  ];
  return <div className="pg-preview-actions pg-mode-picker" role="group" aria-labelledby="robotics-experience-label">
-  <p id="robotics-experience-label" className="clean-label pg-mode-heading">ROBOTICS SIMULATION · CHOOSE EXPERIENCE</p>
+  <p id="robotics-experience-label" className="clean-label pg-mode-heading">ENTER THE MISSION</p>
   {modes.map(mode=><button key={mode.id} id={mode.id} type="button" disabled={!ready} className="pg-world-launch pg-signature-launch" onClick={()=>window.dispatchEvent(new Event(mode.event))}>
-   <span className="pg-mode-copy"><strong>{mode.title} · {mode.speed>1?"up to ":""}{mode.speed}×</strong><small>{mode.detail}</small></span><span aria-hidden="true">↗</span>
+   <span className="pg-mode-copy"><strong>{mode.title}</strong><small>{mode.detail} · {mode.speed>1?"up to ":""}{mode.speed}×</small></span><span aria-hidden="true">↗</span>
   </button>)}
   <p className="pg-mode-note">Playback can slow under load. Speed refers to simulated time. All modes use simulated sensors; the cooperative mission can stop or fail.</p>
  </div>;

@@ -1,0 +1,35 @@
+import {expect,it} from "vitest";
+import {LandingSurvey} from "../lib/landingAssessment";
+import {scanLandingFootprint} from "../lib/landingFootprintScan";
+import {createRangeNoise} from "../lib/dronePhysics";
+it("reacquires actual cells despite near-ground projection error, without renewing misses",()=>{
+ const target={x:0,z:0};
+ for(const height of [.18,.26,.4,.7,1.2,3])for(const bias of [-.08,-.04,0,.04,.08])for(const seed of [2031,9217,9239]){
+  const survey=new LandingSurvey(target),centers=survey.footprintCenters(target,.2),noise=createRangeNoise(seed,.02),jitter=createRangeNoise(seed^987,.015);
+  survey.observeRangeFrame(centers.map(p=>({...p,y:0})),1);
+  for(let f=1;f<=24;f++){
+   const now=1+f*.5,y=height+.24,estimatedY=y+bias+jitter(),ex=.05,ez=-.03;
+   noise(); // independent simulated nadir sample in matched diagnostic stream
+   const frame=scanLandingFootprint(centers,aim=>{
+    const dx=aim.x-ex,dz=aim.z-ez,len=Math.hypot(dx,estimatedY,dz),range=y*len/estimatedY;
+    if(range<.12||range>8)return;
+    const r=range+noise();if(r<.12||r>8)return;
+    return {x:ex+dx*r/len,y:estimatedY-estimatedY*r/len,z:ez+dz*r/len};
+   });
+   expect(frame.attempts).toBeLessThanOrEqual(9*centers.length);
+   survey.observeRangeFrame(frame.returns,now);
+   expect(survey.assess(.2,{now,maxAge:4},target).status,JSON.stringify({height,bias,seed,f})).toBe("candidate");
+  }
+ }
+});
+it("records misses and obstacle returns without pretending that the footprint was observed",()=>{
+ const s=new LandingSurvey({x:0,z:0}),target={x:0,z:0},centers=s.footprintCenters(target,.2);
+ s.observeRangeFrame(centers.map(p=>({...p,y:0})),1);
+ const result=scanLandingFootprint(centers,()=>({x:0,y:.8,z:0}));
+ expect(result.coveredCenters).toBe(1);
+ s.observeRangeFrame(result.returns,6);
+ expect(s.footprintFreshness(target,.2,6)).toMatchObject({fresh:1,stale:centers.length-1,unknown:0});
+ expect(s.assess(.2,{now:6,maxAge:4},target).status).toBe("hold");
+ const empty=scanLandingFootprint(centers,()=>undefined);
+ expect(empty.returns).toHaveLength(0);expect(empty.coveredCenters).toBe(0);
+});

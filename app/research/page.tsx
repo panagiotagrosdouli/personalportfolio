@@ -24,7 +24,7 @@ export default function ResearchPage() {
       <article id="main-content" tabIndex={-1} className="clean-wrap clean-projects-body">
         <header className="clean-projects-head">
           <p className="clean-label pg-edition">RESEARCH / ROBOTICS &amp; INTELLIGENT SYSTEMS</p>
-          <h1 className="clean-page-title">Research</h1>
+          <h1 className="clean-page-title">Research</h1><p className="pg-editorial-deck">Understanding motion under uncertainty.</p>
           <p className="pg-research-lead">How can machines reason about motion when their observations are incomplete? I am interested in the link between perception, prediction and autonomous decision-making.</p>
         </header>
 

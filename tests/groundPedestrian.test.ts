@@ -17,7 +17,7 @@ describe("observation-driven ground pedestrian policy",()=>{
   expect(limitForPedestrian(s,.5,r,0,cmd,.05,SCENE_SCALE,"position")).toEqual(cmd);
   s.history=[{t:0,x:x+.35,y},{t:.25,x:x+.35,y},{t:.5,x:x+.35,y}];
   expect(limitForPedestrian(s,.5,r,0,cmd,.05,SCENE_SCALE,"position").speed).toBe(0);
-  expect(s.action).toBe("infeasible");
+  expect(s.action).toBe("infeasible");expect(s.limitReason).toBe("insufficient-clearance");expect(s.bestCandidateMarginM).toBeLessThan(0);expect(s.clearanceRejectedTicks).toBe(1);
  });
  it("grows a one-observation uncertainty envelope and holds on stale nearby evidence",()=>{
   const s=createGroundPedestrian(1);s.history=[{t:0,x:1.3,y:3.6}];
@@ -25,6 +25,7 @@ describe("observation-driven ground pedestrian policy",()=>{
   expect(f.radii.at(-1)).toBeGreaterThan(f.radii[0]);
   expect(predictGroundPedestrian(s,2)).toBeUndefined();
   expect(limitForPedestrian(s,2,pose,0,{speed:40,turn:0},.1,SCENE_SCALE).speed).toBe(0);
+  expect(s.limitReason).toBe("stale-nearby");expect(s.staleHoldTicks).toBe(1);
  });
  it("records realized contacts without treating a blocked candidate as successful motion",()=>{
   const p=pedestrianAt(0,SCENE_SCALE),at={x:p.x/SCENE_SCALE,y:p.y/SCENE_SCALE,a:0},s=createGroundPedestrian(1);

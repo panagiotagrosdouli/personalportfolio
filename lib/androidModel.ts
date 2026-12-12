@@ -3,6 +3,7 @@ import {RoundedBoxGeometry} from "three/addons/geometries/RoundedBoxGeometry.js"
 import type {RobotRig,RobotJoint} from "./icubModel";
 import {batchRigidAndroidMeshes} from "./androidMeshBatch";
 import {sampleHumanoidRoute,type HumanoidRoutePlan} from "./humanoidRoute";
+import {ANDROID_HIP_OFFSET,ANDROID_THIGH,ANDROID_SHIN,ANDROID_ANKLE_HEIGHT,ANDROID_HIP_ROOT_HEIGHT,ANDROID_SOLE_WIDTH,ANDROID_SOLE_LENGTH,ANDROID_SOLE_THICKNESS,ANDROID_SOLE_Z,ANDROID_SOLE_Y,ANDROID_SOLE_POINTS} from "./humanoidGeometry";
 import {balanceSample,DYNAMIC_APPROACH_DURATION,portraitClockStep} from "./humanoidBalance";
 
 // Original, life-size kinematic android. Geometry is real 3-D, not a billboard.
@@ -123,7 +124,7 @@ export function createAndroid():RobotRig{
   }
   const thumb=pivot(hand,n+"_thumb",side*-.047,-.034,0,[0,0,1],-.6,.6);
   ell(thumb,metal,side*-.012,-.025,0,.012,.035,.012);
-  const hipYaw=pivot(root,n+"_hip_yaw",side*.105,.91,0,[0,1,0],-.7,.7);
+  const hipYaw=pivot(root,n+"_hip_yaw",side*ANDROID_HIP_OFFSET,ANDROID_HIP_ROOT_HEIGHT,0,[0,1,0],-.7,.7);
   const hipRoll=pivot(hipYaw,n+"_hip_roll",0,0,0,[0,0,1],-.24,.24);
   const hip=pivot(hipRoll,n+"_hip",0,0,0,[1,0,0],-.7,.7);motor(hip,.083);
   tube(hip,metal,0,-.21,0,.045,.33);
@@ -131,24 +132,24 @@ export function createAndroid():RobotRig{
   armor(hip,0,-.19,-.048,.115,.245,.038,.72);
   tube(hip,metal,side*.048,-.20,-.026,.012,.22);
   bolt(hip,side*.042,-.085,.098);bolt(hip,side*.039,-.27,.098);
-  const knee=pivot(hip,n+"_knee",0,-.40,0,[1,0,0],0,1.4);motor(knee,.065);
+  const knee=pivot(hip,n+"_knee",0,-ANDROID_THIGH,0,[1,0,0],0,1.4);motor(knee,.065);
   tube(knee,metal,0,-.19,0,.035,.31);
   armor(knee,0,-.17,.05,.108,.255,.057,.69);
   tube(knee,metal,side*.034,-.181,-.037,.013,.235);
   rounded(knee,dark,0,-.12,.084,.034,.064,.006,.004);
   for(let i=0;i<3;i++)rounded(knee,metal,0,-.105-i*.016,.088,.025,.004,.002,.001);
-  const ankle=pivot(knee,n+"_ankle",0,-.39,0,[1,0,0],-.65,.65);motor(ankle,.042);
+  const ankle=pivot(knee,n+"_ankle",0,-ANDROID_SHIN,0,[1,0,0],-.65,.65);motor(ankle,.042);
   const sole=pivot(ankle,n+"_ankle_roll",0,0,0,[0,0,1],-.24,.24);
-  rounded(sole,rubber,0,-.095,.055,.142,.038,.26,.014);
+  rounded(sole,rubber,0,ANDROID_SOLE_Y,ANDROID_SOLE_Z,ANDROID_SOLE_WIDTH,ANDROID_SOLE_THICKNESS,ANDROID_SOLE_LENGTH,.014);
   rounded(sole,shell,0,-.058,.062,.131,.057,.23,.023);
-  for(const z of [-.03,.03,.09,.15])rounded(sole,dark,0,-.109,z,.116,.006,.013,.002);
+  for(const z of [-.03,.03,.09,.15])rounded(sole,dark,0,-ANDROID_ANKLE_HEIGHT+.003,z,.116,.006,.013,.002);
  }
  batchRigidAndroidMeshes(root);
  return {root,joints};
 }
 // Short, scripted approach using sagittal two-link inverse kinematics.
 export const ANDROID_APPROACH_DURATION=2.4;
-const STEP_TIME=.6,THIGH=.40,SHIN=.39;
+const STEP_TIME=.6,THIGH=ANDROID_THIGH,SHIN=ANDROID_SHIN;
 export function androidApproachPose(time:number,balanced=false){
  const t=THREE.MathUtils.clamp(time,0,ANDROID_APPROACH_DURATION);
  const step=Math.min(3,Math.floor(t/STEP_TIME)),u=THREE.MathUtils.clamp((t-step*STEP_TIME)/STEP_TIME,0,1);
@@ -276,12 +277,29 @@ export function animateAndroid(rig:RobotRig,time:number,attention:number,greetin
  * Feet are fixed in the world during support; yaw changes are swing targets. */
 export function applyHumanoidRoute(rig:RobotRig,plan:HumanoidRoutePlan,time:number){
  const p=sampleHumanoidRoute(plan,time);
- rig.root.position.set(p.center.x,p.hipHeight-.79,p.center.z);rig.root.rotation.y=p.yaw;
+ rig.root.position.set(p.center.x,p.hipHeight-ANDROID_THIGH-ANDROID_SHIN,p.center.z);rig.root.rotation.y=p.yaw;
  for(const [side,leg] of [["l",p.legs[0]],["r",p.legs[1]]] as const){
   for(const [name,value] of Object.entries({hip_yaw:leg.yaw,hip_roll:leg.roll,hip:leg.hip,knee:leg.knee,ankle:leg.ankle,ankle_roll:leg.ankleRoll})){
    const joint=rig.joints.get(side+"_"+name);if(joint)joint.node.quaternion.setFromAxisAngle(joint.axis,value);
   }
  }
+ // Smooth counter-swing follows the actual swing-foot lift, not a separate gait clock.
+ const swing=(p.lift[0]-p.lift[1])/.05;
+ if(p.step<plan.steps.length){for(const [side,direction] of [["l",-1],["r",1]] as const){const joint=rig.joints.get(side+"_shoulder_pitch");if(joint)joint.node.quaternion.setFromAxisAngle(joint.axis,THREE.MathUtils.clamp(direction*.18*swing,joint.lower,joint.upper));}}
  rig.root.userData.balanceModel="world-frame-lipm-route";rig.root.userData.support=p.support;rig.root.userData.zmpX=p.zmp.x;rig.root.userData.zmpZ=p.zmp.z;
  return p;
+}
+
+/** Sample actual authored sole-frame points, not just ankle joint centers.
+ * The rig's matrixWorld must be up to date. A reference alignment check;
+ * not a force/contact measurement or proof of full articulated dynamics. */
+export function sampleAndroidSoleError(rig:RobotRig,sample:ReturnType<typeof sampleHumanoidRoute>,side:number,scratch=new THREE.Vector3()){
+ const joint=rig.joints.get(side===0?"l_ankle_roll":"r_ankle_roll"),foot=sample.feet[side];
+ if(!joint||!foot)return Infinity;
+ const c=Math.cos(foot.yaw),s=Math.sin(foot.yaw);let error=0;
+ for(const [x,y,z] of ANDROID_SOLE_POINTS){
+  scratch.set(x,y,z);joint.node.localToWorld(scratch);
+  error=Math.max(error,Math.hypot(scratch.x-(foot.x+c*x+s*z),scratch.y-sample.lift[side],scratch.z-(foot.z-s*x+c*z)));
+ }
+ return error;
 }

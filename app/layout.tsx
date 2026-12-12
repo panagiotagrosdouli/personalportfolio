@@ -1,6 +1,7 @@
 import { publicProfile, professionalTitle } from "@/data/publicProfile";
 import type { Metadata } from "next";
 import "./globals.css";
+import "./portfolio-editorial.css";
 
 
 import { portfolioSiteUrl as siteUrl } from "@/lib/siteMetadata";

@@ -1,6 +1,7 @@
 import {describe,expect,it} from "vitest";
-import {LandingSurvey,touchdownEligible} from "../lib/landingAssessment";
-import {createSurveyGuidance,surveyGuidance} from "../lib/flightTrajectory";
+import {LandingSurvey,touchdownEligible,landingPhase} from "../lib/landingAssessment";
+import {createSurveyGuidance,surveyGuidance,selectedLandingWaypoints} from "../lib/flightTrajectory";
+import {createQuadrotorDynamicsState,stepQuadrotorDynamics,campusWind,ROTOR_MAX_ANGULAR_SPEED} from "../lib/dronePhysics";
 function plane(s:LandingSurvey,gradient=0,time?:number){for(let z=-6;z<=6;z+=.5)for(let x=-6;x<=6;x+=.5)s.observe(x,gradient*x,z,time);}
 describe("landing patch from reconstructed observations",()=>{
  it("selects a flat fully observed patch, accounting for uncertainty",()=>{
@@ -93,3 +94,89 @@ describe("terminal contact-seeking guidance",()=>{
   expect(guidance.index).toBe(route.length);
  });
 });
+
+describe("authorized terminal approach and four-foot completion",()=>{
+ it("uses the exact selected footprint even for a sub-decimetre offset",()=>{
+  const hover={x:4,y:5.8,z:72},site={x:4.04,z:72.02};
+  expect(selectedLandingWaypoints(hover,site)).toEqual([{...site,y:5.8},{...site,y:.18}]);
+  expect(selectedLandingWaypoints(hover,hover)).toEqual([{x:4,y:.18,z:72}]);
+ });
+ it("cannot bypass terminal readiness through a nonvertical leg",()=>{
+  const route=[{x:-1,y:1,z:0},{x:0,y:.18,z:0}],g=createSurveyGuidance();
+  surveyGuidance(g,route,route[1],{x:0,y:0,z:0},0,6.7,1/60,false,false);
+  expect(g.index).toBe(1);
+ });
+ it("requires four currently supporting feet and four finite motor readings",()=>{
+  const body=createQuadrotorDynamicsState({x:0,y:.178,z:0});
+  body.groundNormalForce=15;body.contactTelemetry.peakImpactSpeedMps=.12;
+  body.contactTelemetry.supportFeet=3;body.contactTelemetry.supportSeconds=.3;
+  expect(landingPhase(body,{x:0,z:0})).not.toBe("settled");
+  body.contactTelemetry.supportFeet=4;
+  body.motors[0].angularVelocity=-1;
+  expect(landingPhase(body,{x:0,z:0})).not.toBe("settled");
+  body.motors[0].angularVelocity=0;
+  expect(landingPhase(body,{x:0,z:0})).toBe("settled");
+ });
+ it("settles a physical descent from eight lateral offsets in deterministic wind",()=>{
+  for(const dx of [0,.08,.2,.3])for(const dz of [0,.1]){
+   const site={x:4.5,y:.18,z:72.45},route=[{...site,y:5.8},site];
+   const body=createQuadrotorDynamicsState({x:site.x+dx,y:5.8,z:site.z+dz},.8);
+   body.contactTelemetry.clearedGround=true;body.motor.angularVelocity=ROTOR_MAX_ANGULAR_SPEED/Math.sqrt(2.15);
+   const g=createSurveyGuidance();
+   for(let i=0;i<60*35&&g.index<route.length;i++){
+    const phase=landingPhase(body,site);
+    expect(phase).not.toBe("rejected");
+    const control=surveyGuidance(g,route,body.position,body.velocity,body.yaw,6.7,1/60,false,phase==="settled");
+    if(g.index===route.length)break;
+    stepQuadrotorDynamics(body,{forward:0,right:0,climb:0,yaw:0,...control,unloadGear:phase==="unloading"||phase==="settled",environment:{wind:campusWind(body.position,body.simulationTime),groundHeight:.18,distributedGear:true}},1/60);
+   }
+   expect(g.index).toBe(route.length);expect(landingPhase(body,site)).toBe("settled");
+   expect(body.contactTelemetry.supportFeet).toBe(4);
+   expect(body.contactTelemetry.peakImpactSpeedMps).toBeLessThanOrEqual(.25);
+  }
+ },30000);
+});
+
+it("settles disturbed terminal descents without loosening the impact envelope",()=>{
+ for(const offset of [0,.3,1.39])for(const lateral of [-.6,0,.6])for(const integral of [-1,0,1])for(const start of [0,78]){
+  const site={x:4.5,y:.18,z:72.45},hover={...site,y:5.8},route=[hover,site];
+  const body=createQuadrotorDynamicsState({x:hover.x+offset,y:hover.y,z:hover.z+.1},.8);
+  body.motor.angularVelocity=ROTOR_MAX_ANGULAR_SPEED/Math.sqrt(2.15);
+  body.contactTelemetry.clearedGround=true;body.velocity.x=lateral;body.velocityIntegral.y=integral;body.simulationTime=start;
+  const g=createSurveyGuidance();
+  for(let i=0;i<60*35&&g.index<route.length;i++){
+   const phase=landingPhase(body,site);
+   if(phase==="rejected")break;
+   const control=surveyGuidance(g,route,body.position,body.velocity,body.yaw,2,1/60,false,phase==="settled");
+   if(g.index===route.length)break;
+   stepQuadrotorDynamics(body,{forward:0,right:0,climb:0,yaw:0,...control,unloadGear:phase==="unloading"||phase==="settled",environment:{groundHeight:.18,distributedGear:true,wind:campusWind(body.position,body.simulationTime)}},1/60);
+  }
+  expect(g.index,JSON.stringify({offset,lateral,integral,start})).toBe(route.length);
+  expect(landingPhase(body,site)).toBe("settled");
+  expect(body.contactTelemetry.supportFeet).toBe(4);
+  expect(body.contactTelemetry.peakImpactSpeedMps).toBeLessThanOrEqual(.25);
+ }
+},30000);
+
+it.each([[20261212,64],[984117,96]])("transfers load safely across residual-velocity and attitude disturbances (seed %i, %i cases)",(initialSeed,count)=>{
+ let seed=initialSeed;
+ const random=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296),signed=(x:number)=>(2*random()-1)*x;
+ for(let i=0;i<count;i++){
+  const c={dx:signed(1.4),dz:signed(.4),height:4+2.5*random(),vx:signed(.6),vy:signed(.2),vz:signed(.6),yaw:signed(Math.PI),roll:signed(.04),pitch:signed(.04),iy:signed(1),time:random()*120};
+  const site={x:4.5,y:.18,z:72.45},hover={...site,y:c.height},route=[hover,site];
+  const body=createQuadrotorDynamicsState({x:hover.x+c.dx,y:hover.y,z:hover.z+c.dz},c.yaw);
+  body.motor.angularVelocity=ROTOR_MAX_ANGULAR_SPEED/Math.sqrt(2.15);
+  body.contactTelemetry.clearedGround=true;body.velocity={x:c.vx,y:c.vy,z:c.vz};body.roll=c.roll;body.pitch=c.pitch;body.velocityIntegral.y=c.iy;body.simulationTime=c.time;
+  const g=createSurveyGuidance();
+  for(let tick=0;tick<60*35&&g.index<route.length;tick++){
+   const phase=landingPhase(body,site);if(phase==="rejected")break;
+   const control=surveyGuidance(g,route,body.position,body.velocity,body.yaw,2,1/60,false,phase==="settled");
+   if(g.index===route.length)break;
+   stepQuadrotorDynamics(body,{forward:0,right:0,climb:0,yaw:0,...control,unloadGear:phase==="unloading"||phase==="settled",environment:{groundHeight:.18,distributedGear:true,wind:campusWind(body.position,body.simulationTime)}},1/60);
+  }
+  expect(g.index,JSON.stringify(c)).toBe(route.length);
+  expect(landingPhase(body,site)).toBe("settled");
+  expect(body.contactTelemetry.supportFeet).toBe(4);
+  expect(body.contactTelemetry.peakImpactSpeedMps).toBeLessThanOrEqual(.25);
+ }
+},30000);
