@@ -411,7 +411,7 @@ export function advanceCourtyardSimulation(sim:CourtyardSimulation,command?:Driv
     if(sim.options.pedestrianPolicy!=="unprotected"){
       const recovery=sim.options.experimentalPedestrianRecovery&&sim.monitor&&sim.monitor.missing<12&&command&&(Math.abs(command.speed)>1||Math.abs(command.turn)>.05)?
         (candidate:DriveCommand,points:readonly {x:number;y:number}[],radiusM:number)=>Math.abs(safeVelocity(sim.beams,candidate.speed,SAFE_BRAKING_UNITS)-candidate.speed)<1e-8&&observedGroundSweep(sim.map,NX,NY,CELL*SCENE_SCALE,points,radiusM):undefined;
-      const limited=limitForPedestrian(sim.pedestrian,sim.time,sim.odometry,sim.monitor?.speed??0,{speed,turn},uncertaintyEllipse(sim.filter).major*SCENE_SCALE,SCENE_SCALE,sim.options.pedestrianPolicy,recovery,sim.options.experimentalPedestrianRecovery,sim.options.experimentalRecentCv,sim.options.experimentalPedestrianRecovery==="goal-relative"&&experimentalGoal?{x:experimentalGoal.x*SCENE_SCALE,y:experimentalGoal.y*SCENE_SCALE}:undefined);
+      const limited=limitForPedestrian(sim.pedestrian,sim.time,sim.odometry,sim.monitor?.speed??0,{speed,turn},uncertaintyEllipse(sim.filter).major*SCENE_SCALE,SCENE_SCALE,sim.options.pedestrianPolicy,recovery,sim.options.experimentalPedestrianRecovery,sim.options.experimentalRecentCv,(sim.options.experimentalPedestrianRecovery==="goal-relative"||sim.options.experimentalPedestrianRecovery==="goal-relative-turn")&&experimentalGoal?{x:experimentalGoal.x*SCENE_SCALE,y:experimentalGoal.y*SCENE_SCALE}:undefined,sim.options.experimentalPedestrianRecovery==="goal-relative-turn"&&command?.speed===0&&Math.abs(command.turn)>.05);
       speed=limited.speed;turn=limited.turn;
     }
   }

@@ -114,3 +114,15 @@ it("ranks forward and retreat motions against the same estimated goal without ch
  expect(recoveryGoalProgress([start,{x:Infinity,y:0}],goal)).toBe(-Infinity);
  expect(improvesBrakingMargin([.1,-.3],[.2,-.2])).toBe(false);
 });
+
+it("permits only explicit near-rest rotation in the offline stale-hold comparator with an observed footprint",()=>{
+ const s=createGroundPedestrian(10),p={x:100,y:100,a:0},x=p.x*SCENE_SCALE,y=p.y*SCENE_SCALE;
+ s.history=[{t:0,x:x+2,y}];
+ const cmd={speed:0,turn:1.6},guard=(candidate:{speed:number;turn:number})=>candidate.speed===0;
+ expect(limitForPedestrian(s,2,p,0,cmd,.05,SCENE_SCALE)).toEqual({speed:0,turn:0});
+ expect(limitForPedestrian(s,2,p,0,cmd,.05,SCENE_SCALE,"uncertainty-cv",guard,"goal-relative-turn",false,undefined,true)).toEqual({speed:0,turn:.8});
+ expect(limitForPedestrian(s,2,p,3,cmd,.05,SCENE_SCALE,"uncertainty-cv",guard,"goal-relative-turn",false,undefined,true)).toEqual({speed:0,turn:0});
+ expect(limitForPedestrian(s,2,p,0,cmd,.05,SCENE_SCALE,"uncertainty-cv",()=>false,"goal-relative-turn",false,undefined,true)).toEqual({speed:0,turn:0});
+ expect(limitForPedestrian(s,2,p,0,cmd,.05,SCENE_SCALE,"uncertainty-cv",guard,"goal-relative-turn",false,undefined,false)).toEqual({speed:0,turn:0});
+ expect(limitForPedestrian(s,2,p,0,{speed:24,turn:1.6},.05,SCENE_SCALE,"uncertainty-cv",guard,"goal-relative-turn",false,undefined,true)).toEqual({speed:0,turn:0});
+});

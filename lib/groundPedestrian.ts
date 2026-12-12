@@ -67,7 +67,7 @@ function candidatePath(pose:Pose,currentSpeed:number,targetSpeed:number,turn:num
  return {points:result,stopped:Math.abs(v)<1e-6,lastMotionStep};
 }
 type RecoveryCheck=(command:DriveCommand,points:readonly Point[],radiusM:number)=>boolean;
-export type ExperimentalRecoveryMode="reverse"|"arc"|"stopping-window"|"braking-relative"|"goal-relative";
+export type ExperimentalRecoveryMode="reverse"|"arc"|"stopping-window"|"braking-relative"|"goal-relative"|"goal-relative-turn";
 function forecastMargin(points:readonly Point[],forecast:PedestrianForecast,pose2SigmaM:number,through=points.length-1){
  let margin=Infinity;
  for(let i=1;i<=through;i++)margin=Math.min(margin,segmentClearance(points[i-1],points[i],forecast.points[i-1],forecast.points[i])-ROBOT_RADIUS-PERSON_RADIUS-pose2SigmaM-.06-Math.max(forecast.radii[i-1],forecast.radii[i]));
@@ -93,13 +93,27 @@ export function recoveryGoalProgress(points:readonly Point[],goal:Point){
  const before=norm(points[0],goal);
  return .5*(before-norm(points[1],goal))+.5*(before-norm(points[points.length-1],goal));
 }
-export function limitForPedestrian(s:PedestrianState,time:number,pose:Pose,currentSpeed:number,command:DriveCommand,pose2SigmaM:number,scale:number,policy:StudyPolicy="uncertainty-cv",experimentalRecovery?:RecoveryCheck,recoveryMode:ExperimentalRecoveryMode="reverse",experimentalRecentCv=false,experimentalGoal?:Point):DriveCommand{
+export function limitForPedestrian(s:PedestrianState,time:number,pose:Pose,currentSpeed:number,command:DriveCommand,pose2SigmaM:number,scale:number,policy:StudyPolicy="uncertainty-cv",experimentalRecovery?:RecoveryCheck,recoveryMode:ExperimentalRecoveryMode="reverse",experimentalRecentCv=false,experimentalGoal?:Point,experimentalTurnRequested=false):DriveCommand{
  const stop=()=>({speed:0,turn:0}),last=s.history.at(-1);
  s.forecast=undefined;s.lastMarginM=null;s.bestCandidateMarginM=null;s.limitReason=null;
  if(![time,pose.x,pose.y,pose.a,currentSpeed,command.speed,command.turn,pose2SigmaM,scale].every(Number.isFinite)||scale<=0||pose2SigmaM<0){s.action="infeasible";s.limitReason="invalid-input";s.infeasibleTicks++;return stop();}
  const forecast=experimentalRecentCv&&policy==="uncertainty-cv"?predictExperimentalRecentCv(s,time):predictGroundPedestrian(s,time,policy);s.forecast=forecast;
+ // Offline-only rotation comparator. The circular planar model does not
+ // increase its nominal radius when rotating, but wheel slip and stale
+ // observations prevent claiming that actual rotation is risk-free.
+ // No translation command; require near-rest measured speed, explicit
+ // planner rotation and an observed full stopping footprint with extra pad.
+ const rotation=():DriveCommand|undefined=>{
+  if(recoveryMode!=="goal-relative-turn"||policy!=="uncertainty-cv"||!experimentalTurnRequested||!experimentalRecovery||command.speed!==0||Math.abs(command.turn)<=.05||Math.abs(currentSpeed)>2)return;
+  const candidate={speed:0,turn:clamp(command.turn,-.8,.8)},path=candidatePath(pose,currentSpeed,0,candidate.turn,scale,1,true);
+  if(!path.stopped||!experimentalRecovery(candidate,path.points,ROBOT_RADIUS+pose2SigmaM+.06+.04))return;
+  // For a current forecast, do not introduce a negative immediate margin
+  // even though the full stationary forecast may itself be infeasible.
+  if(forecast&&!(forecastMargin(path.points,forecast,pose2SigmaM,1)-.04>=0))return;
+  s.experimentalRecoveryTicks=(s.experimentalRecoveryTicks??0)+1;s.action="slow";return candidate;
+ };
  if(!forecast){
-  if(last&&norm({x:pose.x*scale,y:pose.y*scale},last)<3.2){s.action="hold";s.limitReason="stale-nearby";s.staleHoldTicks++;s.limitedTicks+=Number(Math.abs(command.speed)>1);return stop();}
+  if(last&&norm({x:pose.x*scale,y:pose.y*scale},last)<3.2){s.action="hold";s.limitReason="stale-nearby";s.staleHoldTicks++;s.limitedTicks+=Number(Math.abs(command.speed)>1);return rotation()??stop();}
   s.action="unobserved";return command;
  }
  s.forecastTicks++;
@@ -111,8 +125,9 @@ export function limitForPedestrian(s:PedestrianState,time:number,pose:Pose,curre
   const margin=forecastMargin(path.points,forecast,pose2SigmaM);
   if(Number.isFinite(margin))s.bestCandidateMarginM=Math.max(s.bestCandidateMarginM??-Infinity,margin);
   if(!Number.isFinite(margin)||margin<0)continue;
-  s.lastMarginM=margin;s.action=fraction===1?"proceed":fraction===0?"hold":"slow";s.limitedTicks+=Number(fraction<1&&Math.abs(command.speed)>1);return candidate;
+  s.lastMarginM=margin;s.action=fraction===1?"proceed":fraction===0?"hold":"slow";s.limitedTicks+=Number(fraction<1&&Math.abs(command.speed)>1);return fraction===0?rotation()??candidate:candidate;
  }
+ const rotate=rotation();if(rotate)return rotate;
  // Diagnostic-only escape candidates, after the unchanged baseline rejects
  // every command including hold. Re-evaluated at each plant tick. Candidate
  // baseline and arc horizons remain 2 s. The separate offline windowed
@@ -121,7 +136,7 @@ export function limitForPedestrian(s:PedestrianState,time:number,pose:Pose,curre
  // distant margins and is not authorized for the live controller.
  if(experimentalRecovery&&policy==="uncertainty-cv"&&(Math.abs(command.speed)>1||Math.abs(command.turn)>.05)){
   let best:{command:DriveCommand;margin:number;rank:number}|undefined;
-  const goalAware=recoveryMode==="goal-relative",windowed=recoveryMode==="stopping-window",relative=recoveryMode==="braking-relative"||goalAware,curved=recoveryMode!=="reverse";
+  const goalAware=recoveryMode==="goal-relative"||recoveryMode==="goal-relative-turn",windowed=recoveryMode==="stopping-window",relative=recoveryMode==="braking-relative"||goalAware,curved=recoveryMode!=="reverse";
   // A windowed trial requires an actual fresh observation. It uses the
   // original predicted radius AND a separate last-observation reach disc.
   // The illustrative 1.2 m/s actor bound is not a measured real-world bound.
