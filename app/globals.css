@@ -1031,3 +1031,18 @@ body:has(.pg-intro-overlay) .pg-skip-link{visibility:hidden}
 .clean-portfolio.pg-signature-home .pg-experience-choice .pg-mode-picker .pg-signature-launch[data-featured="true"]{background:var(--mode-button);color:var(--mode-button-ink);border-color:var(--mode-button)}
 .clean-portfolio.pg-signature-home .pg-experience-choice .pg-mode-picker .pg-signature-launch[data-featured="true"]:hover{box-shadow:inset 0 0 0 1px var(--mode-button-ink)}
 .clean-portfolio.pg-signature-home .pg-experience-choice .pg-mode-picker .pg-signature-launch:focus-visible{outline:2px solid var(--ink);outline-offset:3px}
+
+/* Automatic interruption is a compact, truthful exit, not a second opening experience. */
+.pg-reduced-summary.pg-preview-interruption{background:rgba(15,21,21,.66)}
+.pg-reduced-summary.pg-preview-interruption>div{width:min(520px,100%);background:var(--mode-paper);color:var(--mode-ink);border-color:var(--world-border);border-radius:12px}
+.pg-preview-interruption .clean-label{color:var(--mode-quiet);margin:0 0 12px}
+.pg-preview-interruption h2{color:var(--mode-ink);margin-bottom:14px}
+.pg-preview-interruption [role="status"],.pg-interruption-context{color:var(--mode-text);line-height:1.55;font-size:14px}
+.pg-interruption-actions{display:flex;flex-wrap:wrap;gap:8px;margin:20px 0}
+.pg-preview-interruption .pg-interruption-actions button{margin:0;border-radius:6px;border-color:var(--mode-line);background:var(--mode-panel);color:var(--mode-ink)}
+.pg-preview-interruption .pg-interruption-actions .pg-interruption-primary{background:var(--mode-button);color:var(--mode-button-ink);border-color:var(--mode-button)}
+.pg-preview-interruption button:focus-visible,.pg-interruption-transcript summary:focus-visible{outline:2px solid var(--mode-accent);outline-offset:3px}
+.pg-interruption-transcript{border-top:1px solid var(--mode-line);padding-top:12px;color:var(--mode-text)}
+.pg-interruption-transcript summary{cursor:pointer;min-height:44px;display:list-item;padding:12px 0;font-size:13px;font-weight:600;color:var(--mode-ink)}
+.pg-preview-interruption .pg-transcript-label{color:var(--mode-quiet)}
+@media(max-width:480px){.pg-interruption-actions{flex-direction:column}.pg-interruption-actions button{width:100%}}

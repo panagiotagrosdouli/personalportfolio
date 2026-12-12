@@ -178,6 +178,28 @@ def main() -> int:
                 page.wait_for_function("() => !!document.documentElement.dataset.previewBudgetOutcome",timeout=75000)
                 page.screenshot(path=str(TARGET/"automatic-entry-outcome.png"),animations="disabled")
                 records.append({"automaticEntryOutcome":page.evaluate("""() => ({outcome:document.documentElement.dataset.previewBudgetOutcome,position:document.querySelector('.pg-campus-render')?.dataset.dronePosition || null,phase:document.querySelector('.pg-campus-render')?.dataset.missionPhase || null})""")})
+                if page.evaluate("() => (document.documentElement.dataset.previewBudgetOutcome || '').startsWith('partial-')"):
+                    panel = page.locator(".pg-preview-interruption")
+                    panel.wait_for(state="visible", timeout=10000)
+                    transcript = panel.locator("details")
+                    dismiss = panel.get_by_role("button", name="Continue to portfolio")
+                    restart = panel.get_by_role("button", name="Restart full simulation")
+                    state = panel.evaluate("""el => ({
+                        collapsed: !el.querySelector('details').open,
+                        overflow: el.firstElementChild.scrollWidth > el.firstElementChild.clientWidth + 3,
+                        truthful: el.querySelector('[role=status]').textContent.includes('interrupted, not completed'),
+                        transcriptChapters: el.querySelectorAll('details li').length
+                    })""")
+                    records.append({"automaticInterruption":state})
+                    if not state["collapsed"] or state["overflow"] or not state["truthful"] or state["transcriptChapters"] < 1 or not dismiss.is_visible() or not restart.is_visible():
+                        failures.append({"capture":"automatic-interruption","data":state})
+                    transcript.locator("summary").click()
+                    if not transcript.evaluate("el => el.open"):
+                        failures.append({"capture":"automatic-interruption","error":"Narrative did not expand"})
+                    transcript.locator("summary").click()
+                    dismiss.click()
+                    page.wait_for_function("() => !document.querySelector('.pg-preview-interruption,.pg-campus-render') && !document.querySelector('#main-content')?.inert", timeout=10000)
+
             except Exception as exc:
                 failures.append({"capture":"automatic-entry","error":str(exc)})
             finally:
