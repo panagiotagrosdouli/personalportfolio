@@ -1,5 +1,5 @@
 import {describe,it,expect} from "vitest";
-import {trackImageTranslation,trackImageTranslationMultiscale,flowVelocity,previewCameraChannel,predictedImageShift,type GrayFrame} from "../lib/aerialOpticalFlow";
+import {matchImageFeatureCandidates,trackImageTranslation,trackImageTranslationMultiscale,flowVelocity,previewCameraChannel,predictedImageShift,type GrayFrame} from "../lib/aerialOpticalFlow";
 function frame(dx=0,dy=0):GrayFrame{
  const width=128,height=96,pixels=new Uint8Array(width*height);let seed=2026;
  const base=new Uint8Array(width*height);for(let i=0;i<base.length;i++){seed=(Math.imul(seed,1664525)+1013904223)>>>0;base[i]=seed>>>24;}
@@ -80,3 +80,22 @@ describe("fixed-lag visual velocity correction",()=>{
   expect(fuseAerialIntervalVelocity(history,state,{x:1,z:0},.16,.3,.7)).toBe("outside-history");
  });
 });
+
+it("retains the baseline tracks for seeded pixel translations and per-feature priors",()=>{
+ let count=0,hash=2166136261;
+ for(let seed=1;seed<=12;seed++){
+  const width=128,height=96,pixels=new Uint8Array(width*height);let s=seed;
+  for(let i=0;i<pixels.length;i++){s=(Math.imul(s,1664525)+1013904223)>>>0;pixels[i]=s>>>24;}
+  for(const [dx,dy] of [[4,-3],[0,0],[-7,6],[12,-9]]){
+   const moved=new Uint8Array(pixels.length);
+   for(let y=0;y<height;y++)for(let x=0;x<width;x++){const a=x-dx,b=y-dy;if(a>=0&&a<width&&b>=0&&b<height)moved[y*width+x]=pixels[b*width+a];}
+   for(const backward of [false,true])for(const perFeature of [false,true]){
+    const tracks=matchImageFeatureCandidates({width,height,pixels},{width,height,pixels:moved},dx-2,dy+1,backward,perFeature?(x,y)=>({x:dx-2+x%3,y:dy+1-y%3}):undefined);
+    count+=tracks.length;
+    const signature=tracks.map(f=>[f.x,f.y,Math.round(f.dx*1e6),Math.round(f.dy*1e6)].join(",")).join(";")+"|";
+    for(let i=0;i<signature.length;i++)hash=Math.imul(hash^signature.charCodeAt(i),16777619)>>>0;
+   }
+  }
+ }
+ expect(count).toBe(6948);expect(hash).toBe(3293030399);
+},30000);

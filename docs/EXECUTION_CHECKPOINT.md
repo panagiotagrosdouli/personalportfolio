@@ -1,3 +1,9 @@
+# Computer vision performance continuation
+
+On parent 6d880231ddac82bfa741d5213cbd8e4ca021c3cb, replace per-candidate patch match objects with a reusable 19 x 19 Float64 cost window. Preserve row-major tie ordering, full precision, second-best exclusion radius, backward verification and subpixel refinement. Isolated direct comparison of exact function bodies (TypeScript annotations removed only), 12 seeded 128 x 96 textures, 4 translations, with and without cycle check and per-feature prior: 192 cases, 6948 tracks, identical complete outputs. Add deterministic regression fixture. No browser timing measurement, real-image accuracy claim or full mission result. No geometry, sensor cadence, scientific thresholds or release gates changed. CI and screenshots pending. No main merge or deployment.
+
+---
+
 # Follow-up after merged PR #223
 
 Base 087fc9a21056d7265b346451545d8fcb3e9d3c47. CI 49013013107 quality (389 tests), production security, three fusion jobs and independent visual 49013013110 passed; production audit step failed, browser still running at inspection. Candidate keeps fixed nine-ray landing fan and permits at most two bounded residual-based retries after a miss, with raw reconstructed returns and unchanged freshness, height, uncertainty and contact gates. Adds correction-attempt telemetry and targeted regressions. Replaces temporary two-point slices in pedestrian and prediction margin loops with exact segment clearance; nonfinite candidate margins cannot authorize movement. No measured whole-product performance benefit or full cooperative success claimed. Existing Lighthouse and release criteria remain unchanged. Exact-head tests and actual browser artifacts required. Local clone unavailable (DNS); no merge or deployment authorized.
