@@ -1,3 +1,18 @@
+# Phase V continuation — receiver-side handoff conservation and landing diagnostics (2026-12-12)
+
+Exact parent PR #220 head b0d3de94fef1d50d29d7655aa07c7daa7d651115, CI [48972838139](https://github.com/panagiotagrosdouli/personalportfolio/actions/runs/48972838139): quality, three fusion benchmarks and security passed; browser audit and Lighthouse failed; deploy skipped. Browser evidence: zero occluded SLAM frames (improvement over previous run); cinematic transfer 1736 cells, old raw-equals-filtered assertion failed; cooperative terminal state land, pose 4.44,0.18,72.47, progress 0.999, no stage/result/execution/exit, 600000 ms timeout. Do not mark the mission accepted.
+
+Changes on engineering/handoff-conservation:
+- 0f5661ae12bd1e6466985e3cd130c7b6e79bcdbc: receiver requires valid shape, bounded nonnegative integer counts, raw = transferred + excluded, exclusion breakdown conservation, and independent receiver count equal to sender accepted payload. Missing accounting rejects handoff.
+- 884a14b0029a755bdb19065b96101f2f57a4be05: retain previous acceptance tests and add seven corrupted/missing accounting cases.
+- 42af470920ed89c478cc81832f88bba57f59becb: publish sender accounting alongside actual receiver count.
+- 02e578823f33e11944e0e8ee0f75470963baea1d: replace raw-equals-filtered assumption with explicit conservation, independent sender raw counter, receiver count and all rejection categories; nonempty, contact, registration, timing and other acceptance gates remain.
+- 82f92fabfb7617c8c56efe998e3ac8b517ea3592 and b200bf9009a68d72a9f433866a4623c90db30ef9: record actual cooperative terminal landing gate inputs (position, velocity, target error, tilt, force, impact speed, support, motor speed, timing, candidate status, pilot mode) once per rendered frame and retain in browser evidence. No physical control changes or timeout increase.
+
+Isolated execution of fetched receiver guard with TypeScript annotations removed: 8/8 cases matched expected outcomes (valid + seven invalid). Not a full Vitest/build/browser run. A first diagnostic edit failed its source-match assertion; no write, corrected with once-per-frame placement. Full integrated CI on these changes pending. User authorized merge, but required gates failed; do not merge to main or deploy. Codex Cloud launch interface remains unavailable in this chat.
+
+---
+
 # Phase V continuation — contact guidance and map accounting (2026-12-12)
 
 - `194f89a7c6f71a7583da04678c9372cab7da6e70`: continue the existing -0.12 m/s contact-seeking velocity reference at/above the nominal plane while the external landing gate is false. Below the plane, preserve upward position feedback. No contact gate, timeout, or impact limit relaxed.
