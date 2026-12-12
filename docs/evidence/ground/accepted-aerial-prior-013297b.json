@@ -1,0 +1,15 @@
+{
+  "schema": "pg-aerial-prior-evidence/1",
+  "cols": 180,
+  "rows": 100,
+  "cellSizeUnits": 5,
+  "metersPerUnit": 0.012,
+  "priorCells": 1423,
+  "testedCommit": "013297b3bf107f03cb723fac923bcd28ef3fddbc",
+  "sha256Float32LE": "c97fff88101f19ff2f652a40e7bf4818e4ba1c9b5a75f4023667d83eb0ca9dba",
+  "sourceRun": 49023787994,
+  "sourceArtifact": 16639481937,
+  "encoding": "zlib-base64-lsb-bitset",
+  "nonzeroValue": -0.18000000715255737,
+  "packed": "eNptVs9vG0UYfTOeOLOLCeON0xrEYWzsygqhciOEOFBpvDIh4YfkllJF4rIJOXDoIZwQUg/jxShWVJALCFU9WYhDDxyMuCBxWaFSQOIQIf4ADr1w6z+AxOx61561M9Lu2m+/fd/73jczu2j4z9fb5T88IEA8qDmEUqqgqEeYSDDo9BaT7JdtkAtIxyVztFTbnAeSdzJUsPhsnmV+rUbeTFGXJ5ciaj4EulkwiU9VhzWb8oew20jRhwkPBHdDjPtZLBLikHP3uFVXM1QkHKplVITIGKDDGDQldJR2ySxYJTK4ySsr/gyO4MaPmHta+mwW7HyfZD3Eo6t7F2corsUmuR1UxYeRPxc3jMtpSeof4F06g2WskHOuCh0yl6EdgaFY4SZjx3gyU+eXFPTkRJfegjV6ZarWeHFAgrPtOfHrd7n0nF9N5mfnZpheFUx9Crtw9iyKMfptcQTx0WF3rgJ+4sWuU8HPIHPN+m/u9Negbp99Sq9YJPQb7VUVKTZevkAt2JPMC1m0uf+Ua6EXQQ9GFSUCfGBlBNeEaDQ4//0nC5VgqkEQUpwxu3LTqIBfr5wOu7YMVdX8ATXN7Vgy9GVVNZcatogtDt4IpSKaPTIhtkvfCQ71GfSNl2xm4QppJn1E/yS2OGVyFi+NfguUrVn4lyOJSQmupVlyMyFpiRKJF2wZZvWUSWfrNJ3yaXBVYCwwsg3KWExgIw+Sh4ZlNGR5NJCcQr+B1Ryqykz3qKwsMUOfrt/q56E2x7fj7UEyV+cj2qDhBtZoM89x/9XHX3KHBSs5dPwAtI2SGOS8v9UlJlUJPBfbur2BPvlrF/YEhfjiYyN7Ryg0c+1rrhFodkTetpl7j0Al7mpNArtoWqY6kjLbsbKKB0YAFwtWBKi1mRYL7qh/na8Yby25Jk5kj5UXwLGuPrcncGcBfk+vXFHumC8wb71zTwdTK6xSbn7irq7TF5MIe37qHdPR7kIwg7yjtMYCbNaJC1FIvM0VXgHpFPLMcbtHXqGP5VHPNkPkl2BIso3MnqF1Z74nzxKaZN4ysU5ollCx0Cf7lXAexTmDnQ+T+aqzO7DkRPy8MsFBJYcep0Ze37f4o1fMPh3Q+BVRs2L3vbS4kT0TowN36gaU7VudphKGdrA+eRq4Z9aTEr7t8P3ClJmv0rncCGk+OSuulSuUpZqD1ISNxDq3kL2Hp5fPdTHhS4OOp7vHk6zl6fg640x0q/Xpv0maocXjp4O0NerHQlKaZz4dzKWbruLjzendnbIxKpRpcO+ommTpls5M3ewZPaX85/H7/8UtqQ+HhiN0biToa9X61fgzoq6ElsG1/c0keHKzPZnEPw5XWmU5/B9w860F"
+}

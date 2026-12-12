@@ -32,6 +32,11 @@ jobs:
           TESTED_COMMIT: ${{ github.event.pull_request.head.sha || github.sha }}
           SCENARIO: ${{ matrix.scenario }}
         run: node scripts/ground-mission-study.mjs /tmp/pg-ground ground-evidence "$TESTED_COMMIT" "$SCENARIO"
+      - name: Replay captured accepted aerial prior
+        env:
+          TESTED_COMMIT: ${{ github.event.pull_request.head.sha || github.sha }}
+          SCENARIO: ${{ matrix.scenario }}
+        run: node scripts/ground-mission-study.mjs /tmp/pg-ground ground-evidence/replay "$TESTED_COMMIT" "$SCENARIO" docs/evidence/ground/accepted-aerial-prior-013297b.json
       - uses: actions/upload-artifact@v4
         if: always()
         with:
