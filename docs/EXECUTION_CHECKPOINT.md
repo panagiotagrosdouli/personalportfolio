@@ -1,3 +1,9 @@
+# Bounded landing revalidation recovery
+
+PR #225 was externally merged into 5dcab82f061346f20f2e284cce55b15a988e132d before complete browser acceptance. Parent head fb1ad44 exact CI was pending at inspection; earlier 83b222f passed 400 tests, security and three fusion jobs, but production audit failed and browser mission remained unverified. For committed landing only, stale observed coverage can trigger at most 2 cumulative simulated seconds of zero-velocity reference with no descent feedforward or unloading, under the existing physics and collision checks. Only a candidate from the unchanged fresh footprint assessment permits a new terminal leg; other failures, contact, or exhausted budget stop autonomous flight. Preserve first hold diagnostics. No safety thresholds, automatic preview, or mission acceptance gates relaxed. Isolated policy checks and regression tests; not a claim of physical hover safety or integrated mission success. No merge or deployment performed here.
+
+---
+
 # Synchronize adaptive rendering quality and automatic preview guard
 
 Parent a0ff25eab8b2a855ca7b86c372acde313c46df89. Previous 83b222f quality (400 tests), three fusion jobs, security and visual capture succeeded; its production audit failed and browser mission remains unconfirmed. Parent full CI pending at inspection. Fix inconsistent accelerated-preview adaptation: after three measured slow frames it previously selected essential raster but retained low lighting/quality telemetry until a separate escalation. Now tier, shadow disable, diffuse display path and load guard agree in the same frame; full research still uses low before essential. No fixed timeout, automatic start, physical step, sensor dimensions, observation criteria or Lighthouse gate changed. Ten isolated policy cases passed, regression tests added including actual guard integration. Browser performance and visual results remain unmeasured on this head. No merge or deployment.

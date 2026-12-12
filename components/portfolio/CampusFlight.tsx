@@ -47,6 +47,7 @@ import {rotorExposure} from "@/lib/rotorExposure";
 import {SURVEY_TARGET_SECONDS,surveyLapLength,timedSurveyCruise} from "@/lib/timedSurvey";
 import {createSurveyGuidance,resetSurveyLeg,surveyGuidance,selectedLandingWaypoints} from "@/lib/flightTrajectory";
 import {scanLandingFootprint,landingScanDue} from "@/lib/landingFootprintScan";
+import {createLandingRecovery,landingRecoveryDecision} from "@/lib/landingRecovery";
 import {createFlightDiagnostics,sampleFlight,summarizeFlight} from "@/lib/flightDiagnostics";
 import {reconstructDownwardDepth} from "@/lib/depthReconstruction";
 import {ObservedAerialExploration,type ExplorationDecision} from "@/lib/observedAerialExploration";
@@ -1433,6 +1434,7 @@ export function CampusFlight({
     let landingSurvey:LandingSurvey|undefined,landingCommitted=false,lastLandingAssessmentScan=-Infinity;
     let selectedLanding:{x:number;z:number}|undefined;
     let lastLandingRange=-Infinity,landingContactVerified=false;
+    const landingRecovery=createLandingRecovery();
     const landingRangeNoise=createRangeNoise(2031,.02),landingRayOrigin=new THREE.Vector3(),landingRayEstimate=new THREE.Vector3(),landingRayDirection=new THREE.Vector3(),landingPlanePoint=new THREE.Vector3();
     const landingRayHits:THREE.Intersection[]=[];
     const retainedLocalPrior=new Float32Array(NX*NY);let retainedLocalCells=0;
@@ -2121,13 +2123,24 @@ export function CampusFlight({
                   // candidate, but only on the next eligible simulated tick.
                   // Never renew timestamps from the control loop alone.
                   if(valid?.status==="hold"&&valid.reason==="stale-observations"&&acquireLandingFootprint("pre-gate"))valid=landingSurvey?.assess(uncertainty,{now:flightBody.simulationTime,maxAge:4},selectedLanding);
+                  const contact=flightBody.groundNormalForce>0||(flightBody.contactTelemetry.supportFeet??0)>0||flightBody.contactTelemetry.peakImpactSpeedMps!==null;
+                  const recovery=landingRecoveryDecision(landingRecovery,valid,surveyStep,contact);
+                  element.dataset.landingRecovery=recovery;
+                  element.dataset.landingRecoverySeconds=landingRecovery.usedSeconds.toFixed(3);
                   if(valid?.status!=="candidate"){
                     element.dataset.landingHoldReason=valid?.reason??"insufficient-observations";
-                    element.dataset.landingHold=JSON.stringify({reason:element.dataset.landingHoldReason,time:flightBody.simulationTime,estimate:aerialEstimate?.position,position:flightBody.position,target:selectedLanding,footprint:landingSurvey?.footprintFreshness(selectedLanding,uncertainty,flightBody.simulationTime),lastScan:JSON.parse(element.dataset.landingFootprintScan??"null")});
+                    if(!element.dataset.landingHold)element.dataset.landingHold=JSON.stringify({reason:element.dataset.landingHoldReason,time:flightBody.simulationTime,estimate:aerialEstimate?.position,position:flightBody.position,target:selectedLanding,footprint:landingSurvey?.footprintFreshness(selectedLanding,uncertainty,flightBody.simulationTime),lastScan:JSON.parse(element.dataset.landingFootprintScan??"null")});
                     campusEvidence.landing=valid??{status:"hold",reason:"insufficient-observations",tested:0,scanTime:0};campusEvidence.landingExecuted=false;
-                    pilotRef.current=true;setPilot(true);setRecoveryNotice("Landing clearance expired or changed. Automatic descent stopped; resume to reassess or exit.");break;
+                    if(recovery!=="brake"){
+                      pilotRef.current=true;setPilot(true);setRecoveryNotice("Landing clearance expired or changed. Automatic descent stopped; resume to reassess or exit.");break;
+                    }
+                    // Zero velocity reference, no descent feedforward or gear
+                    // unloading. Existing physics and swept collision checks remain active.
+                    holdControl={velocityTarget:{x:0,y:0,z:0},accelerationFeedforward:{x:0,y:0,z:0},yawTarget:guidance.yawReference??flightBody.yaw};
+                  }else{
+                    campusEvidence.landing=valid;
+                    if(recovery==="restart-leg"){resetSurveyLeg(guidance,surveyIndex);delete element.dataset.landingHoldReason;}
                   }
-                  campusEvidence.landing=valid;
                 }
                 const oldIndex=guidance.index;
               const estimatedCruise=!!explorationTarget&&!!aerialEstimate&&!landingCommitted;
