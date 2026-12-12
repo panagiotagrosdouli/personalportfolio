@@ -67,11 +67,22 @@ function candidatePath(pose:Pose,currentSpeed:number,targetSpeed:number,turn:num
  return {points:result,stopped:Math.abs(v)<1e-6,lastMotionStep};
 }
 type RecoveryCheck=(command:DriveCommand,points:readonly Point[],radiusM:number)=>boolean;
-export type ExperimentalRecoveryMode="reverse"|"arc"|"stopping-window";
+export type ExperimentalRecoveryMode="reverse"|"arc"|"stopping-window"|"braking-relative";
 function forecastMargin(points:readonly Point[],forecast:PedestrianForecast,pose2SigmaM:number,through=points.length-1){
  let margin=Infinity;
  for(let i=1;i<=through;i++)margin=Math.min(margin,segmentClearance(points[i-1],points[i],forecast.points[i-1],forecast.points[i])-ROBOT_RADIUS-PERSON_RADIUS-pose2SigmaM-.06-Math.max(forecast.radii[i-1],forecast.radii[i]));
  return margin;
+}
+/** Diagnostic-only pointwise relative-risk criterion. A candidate may have
+ * negative distant margins; it is NOT an absolutely safe trajectory.
+ * Require every continuous segment to be no worse than braking in place,
+ * a nonnegative immediate interval, and improvement of the worst margin. */
+export function improvesBrakingMargin(candidate:readonly number[],braking:readonly number[]){
+ if(!candidate.length||candidate.length!==braking.length||!candidate.every(Number.isFinite)||!braking.every(Number.isFinite))return false;
+ return candidate[0]>=0&&candidate.every((m,i)=>m>=braking[i])&&Math.min(...candidate)>=Math.min(...braking)+.01;
+}
+function segmentMargins(points:readonly Point[],forecast:PedestrianForecast,pose2SigmaM:number,pad=0){
+ return points.slice(1).map((p,i)=>segmentClearance(points[i],p,forecast.points[i],forecast.points[i+1])-ROBOT_RADIUS-PERSON_RADIUS-pose2SigmaM-.06-Math.max(forecast.radii[i],forecast.radii[i+1])-pad);
 }
 export function limitForPedestrian(s:PedestrianState,time:number,pose:Pose,currentSpeed:number,command:DriveCommand,pose2SigmaM:number,scale:number,policy:StudyPolicy="uncertainty-cv",experimentalRecovery?:RecoveryCheck,recoveryMode:ExperimentalRecoveryMode="reverse",experimentalRecentCv=false):DriveCommand{
  const stop=()=>({speed:0,turn:0}),last=s.history.at(-1);
@@ -97,17 +108,21 @@ export function limitForPedestrian(s:PedestrianState,time:number,pose:Pose,curre
  // every command including hold. Re-evaluated at each plant tick. Candidate
  // baseline and arc horizons remain 2 s. The separate offline windowed
  // comparator changes the evaluated interval, not radius or braking bounds.
+ // Braking-relative compares risk against stopping; it can retain negative
+ // distant margins and is not authorized for the live controller.
  if(experimentalRecovery&&policy==="uncertainty-cv"&&(Math.abs(command.speed)>1||Math.abs(command.turn)>.05)){
   let best:{command:DriveCommand;margin:number}|undefined;
-  const windowed=recoveryMode==="stopping-window",curved=recoveryMode!=="reverse";
+  const windowed=recoveryMode==="stopping-window",relative=recoveryMode==="braking-relative",curved=recoveryMode!=="reverse";
   // A windowed trial requires an actual fresh observation. It uses the
   // original predicted radius AND a separate last-observation reach disc.
   // The illustrative 1.2 m/s actor bound is not a measured real-world bound.
   const age=last?time-last.t:Infinity;
-  const reachable=windowed&&last&&age>=0&&age<=SAMPLE&&s.history.length>=3?
+  const reachable=(windowed||relative)&&last&&age>=0&&age<=SAMPLE&&s.history.length>=3?
    {points:forecast.points.map(()=>({x:last.x,y:last.y})),radii:forecast.points.map((_,i)=>.24+1.2*(age+i*SAMPLE))}:undefined;
+  const brakingPath=relative?candidatePath(pose,currentSpeed,0,0,scale):undefined;
+  const brakingMargins=brakingPath?.stopped?segmentMargins(brakingPath.points,forecast,pose2SigmaM):undefined;
   const speeds=curved?[-24,-36,-48,24,36,48]:[-24,-36,-48],turns=curved?[0,-1.2,1.2]:[0];
-  for(const speed of speeds)for(const activeSteps of windowed?[1,2,3,4]:[2,3,4])for(const turn of turns){
+  for(const speed of speeds)for(const activeSteps of windowed||relative?[1,2,3,4]:[2,3,4])for(const turn of turns){
    const candidate={speed,turn},path=candidatePath(pose,currentSpeed,speed,turn,scale,activeSteps,curved);
    if(!path.stopped)continue;
    // Windowed alternatives must contain the complete modeled stop and
@@ -115,8 +130,21 @@ export function limitForPedestrian(s:PedestrianState,time:number,pose:Pose,curre
    const through=windowed?path.lastMotionStep+1:path.points.length-1;
    if(through>=path.points.length||windowed&&!reachable)continue;
    const arcPad=turn===0?0:.025;
-   const margin=Math.min(forecastMargin(path.points,forecast,pose2SigmaM,through),reachable?forecastMargin(path.points,reachable,pose2SigmaM,through):Infinity)-arcPad;
-   if(!Number.isFinite(margin)||margin<0||!experimentalRecovery(candidate,path.points,ROBOT_RADIUS+pose2SigmaM+.06+arcPad))continue;
+   let margin:number;
+   if(relative){
+    if(!reachable||!brakingMargins)continue;
+    const candidateMargins=segmentMargins(path.points,forecast,pose2SigmaM,arcPad);
+    if(!improvesBrakingMargin(candidateMargins,brakingMargins))continue;
+    // Independent observed-position reach envelope during the first
+    // sample interval; later negative margins are deliberately retained
+    // as relative-risk outcomes, never as safety certificates.
+    if(!(forecastMargin(path.points,reachable,pose2SigmaM,1)-arcPad>=0))continue;
+    margin=Math.min(...candidateMargins);
+   }else{
+    margin=Math.min(forecastMargin(path.points,forecast,pose2SigmaM,through),reachable?forecastMargin(path.points,reachable,pose2SigmaM,through):Infinity)-arcPad;
+    if(!Number.isFinite(margin)||margin<0)continue;
+   }
+   if(!experimentalRecovery(candidate,path.points,ROBOT_RADIUS+pose2SigmaM+.06+arcPad))continue;
    if(!best||margin>best.margin)best={command:candidate,margin};
   }
   if(best){s.experimentalRecoveryTicks=(s.experimentalRecoveryTicks??0)+1;s.lastMarginM=best.margin;s.action="slow";s.limitedTicks++;return best.command;}
