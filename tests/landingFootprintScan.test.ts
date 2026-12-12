@@ -1,6 +1,6 @@
 import {expect,it} from "vitest";
 import {LandingSurvey} from "../lib/landingAssessment";
-import {scanLandingFootprint} from "../lib/landingFootprintScan";
+import {scanLandingFootprint,landingScanDue} from "../lib/landingFootprintScan";
 import {createRangeNoise} from "../lib/dronePhysics";
 it("reacquires actual cells despite near-ground projection error, without renewing misses",()=>{
  const target={x:0,z:0};
@@ -50,4 +50,24 @@ it("never renews a missing return or manufactures coverage after correction",()=
  expect(blocked.coveredCenters).toBe(0);
  expect(blocked.returns.every(p=>p.x===0&&p.y===.8&&p.z===0)).toBe(true);
  expect(blocked.attempts).toBeLessThanOrEqual(11);
+});
+
+it("bounds actual acquisition cadence across periodic and pre-gate requests",()=>{
+ expect(landingScanDue(0,-Infinity,"periodic")).toBe(true);
+ expect(landingScanDue(10,10,"pre-gate")).toBe(false);
+ expect(landingScanDue(10.24,10,"pre-gate")).toBe(false);
+ expect(landingScanDue(10.25,10,"pre-gate")).toBe(true);
+ expect(landingScanDue(10.25,10,"periodic")).toBe(false);
+ expect(landingScanDue(10.5,10,"periodic")).toBe(true);
+ expect(landingScanDue(10.5,10.5,"periodic")).toBe(false);
+ for(const invalid of [NaN,Infinity,-Infinity,-1])expect(landingScanDue(invalid,0,"pre-gate")).toBe(false);
+});
+it("requires complete newly reconstructed evidence even after an early scan",()=>{
+ const target={x:0,z:0},s=new LandingSurvey(target),cells=s.footprintCenters(target,.2);
+ s.observeRangeFrame(cells.map(p=>({...p,y:0})),1);
+ expect(s.assess(.2,{now:6,maxAge:4},target).status).toBe("hold");
+ s.observeRangeFrame(scanLandingFootprint(cells,()=>undefined).returns,6);
+ expect(s.assess(.2,{now:6,maxAge:4},target).status).toBe("hold");
+ s.observeRangeFrame(scanLandingFootprint(cells,p=>({...p,y:0})).returns,6.25);
+ expect(s.assess(.2,{now:6.25,maxAge:4},target).status).toBe("candidate");
 });

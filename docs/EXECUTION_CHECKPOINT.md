@@ -1,3 +1,9 @@
+# Capture-time landing revalidation
+
+Parent df9af3468af18c6487903b4fc887e39c568142ee. Product visual evidence 49015718986 succeeded; exact-head CI pending at inspection. Earlier browser audit step failed; job log endpoint returned BlobNotFound while running, so no new failure cause established. Move selected-footprint acquisition into a shared helper with its own 8 m raycaster. If a candidate becomes stale before the periodic scan, permit a real pre-gate scan at >=0.25 simulated seconds since the last attempt; nominal periodic cadence remains 0.5 s. Reassess unchanged freshness and geometry gates; absent, incomplete or obstructed observations cannot authorize descent. No duplicate acquisition at the same timestamp. Add acquisition trigger telemetry and cadence/dropout regression tests. This is a candidate timing fix, not proof of complete cooperative flight or production readiness. No merge or deploy.
+
+---
+
 # Ground route search and homepage interaction hierarchy
 
 Parent 5168a3244d8dedcea020a650b384dd45f9f484e1. Stable binary heap replaces linear open-set selection for A* while retaining original insertion-order tie breaks, inflation and known-free occupancy requirements. Direct isolated old/new function comparison on 32 seeded synthetic occupancy maps: identical full paths, 29 reachable and 3 unreachable. Baseline hash regression added. No end-to-end speed or mission claim. Primary cinematic launch uses existing contrast tokens and explicit keyboard focus styling; all four modes and disclosure preserved. Actual browser screenshots and full exact-head CI pending. No thresholds, mission authorization, main merge or deployment changed.
