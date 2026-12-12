@@ -89,6 +89,14 @@ def main() -> int:
                     key = f"trajectory-lab-{device}-{theme}"
                     try:
                         page.goto(origin+"/research/", wait_until="load", timeout=25000)
+                        method=page.locator("#method-heading")
+                        if method.get_attribute("open") is not None:
+                            failures.append({"capture":key,"error":"Scientific depth must be optional by default"})
+                        method.locator("summary").click()
+                        method.locator(".pg-metric-definitions").wait_for(state="visible",timeout=5000)
+                        page.screenshot(path=str(TARGET/f"methodology-{device}-{theme}.png"),animations="disabled")
+                        method.locator("summary").click()
+                        method.locator(".pg-metric-definitions").wait_for(state="hidden",timeout=5000)
                         page.get_by_role("button",name="Launch trajectory lab",exact=False).click(timeout=15000)
                         plot = page.get_by_role("img",name="Observed trajectory, constant velocity forecast",exact=False)
                         plot.wait_for(state="visible",timeout=15000)
@@ -164,7 +172,8 @@ def main() -> int:
                     frameMs:document.querySelector('.pg-campus-render')?.dataset.frameMs || null,
                     missionPhase:document.querySelector('.pg-campus-render')?.dataset.missionPhase || null,
                     surfacePreparation:document.querySelector('.pg-campus-render')?.dataset.surfacePreparation || null,
-                    surfaceComputeMs:document.querySelector('.pg-campus-render')?.dataset.surfaceComputeMs || null
+                    surfaceComputeMs:document.querySelector('.pg-campus-render')?.dataset.surfaceComputeMs || null,
+                    airframeGeometryBytes:JSON.parse(document.querySelector('.pg-campus-render')?.dataset.airframeGeometryBytes || 'null')
                 })""")})
                 page.wait_for_function("() => !!document.documentElement.dataset.previewBudgetOutcome",timeout=75000)
                 page.screenshot(path=str(TARGET/"automatic-entry-outcome.png"),animations="disabled")

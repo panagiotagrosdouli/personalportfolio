@@ -20,6 +20,6 @@ export function WorldLaunch(){
   {modes.map(mode=><button key={mode.id} id={mode.id} type="button" disabled={!ready} className="pg-world-launch pg-signature-launch" onClick={()=>window.dispatchEvent(new Event(mode.event))}>
    <span className="pg-mode-copy"><strong>{mode.title}</strong><small>{mode.detail} · {mode.speed>1?"up to ":""}{mode.speed}×</small></span><span aria-hidden="true">↗</span>
   </button>)}
-  <p className="pg-mode-note">Playback can slow under load. Speed refers to simulated time. All modes use simulated sensors; the cooperative mission can stop or fail.</p>
+  <p className="pg-mode-note">Simulated time · Playback may slow under load. All modes use simulated sensors. The cooperative mission may stop or fail.</p>
  </div>;
 }

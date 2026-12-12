@@ -1319,7 +1319,7 @@ export function CampusFlight({
       // Only fixed airframe children share a draw call. Rotor subtrees and
       // the named survey housing retain their separate transforms/identity.
       const airframeCounts=batchRigidAndroidMeshes(rig,{rootOnly:true,preserveNamed:true,batchName:"Rigid quadrotor material batch"});
-      element.dataset.airframeMeshesBefore=String(airframeCounts.before);element.dataset.airframeMeshesAfter=String(airframeCounts.after);
+      element.dataset.airframeMeshesBefore=String(airframeCounts.before);element.dataset.airframeMeshesAfter=String(airframeCounts.after);element.dataset.airframeGeometryBytes=JSON.stringify(rig.userData.rigidBatchGeometryBytes);
       drone.add(rig);
       // Include full rotor swept envelopes, independent of propeller phase.
       droneLocalBounds=new THREE.Box3(new THREE.Vector3(-.95,0,-.90),new THREE.Vector3(.95,.36,.90));

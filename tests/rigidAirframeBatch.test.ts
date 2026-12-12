@@ -32,3 +32,21 @@ describe("rigid airframe render batching",()=>{
   expect(root.children).toEqual([a,b,c,d]);geo.dispose();opaque.dispose();glass.dispose();
  });
 });
+
+it("retains indexed triangles, normals and UVs with less merged buffer storage",()=>{
+ const root=new THREE.Group(),g=new THREE.BoxGeometry(1,2,3,4,4,4),m=new THREE.MeshStandardMaterial();
+ const parts=[new THREE.Mesh(g,m),new THREE.Mesh(g,m)];parts[1].position.set(2,1,-1);parts[1].rotation.y=.4;root.add(...parts);root.updateMatrixWorld(true);
+ const read=(part:THREE.Mesh)=>{
+  const geometry=part.geometry,normalMatrix=new THREE.Matrix3().getNormalMatrix(part.matrixWorld),p=geometry.getAttribute("position"),n=geometry.getAttribute("normal"),uv=geometry.getAttribute("uv");
+  return Array.from({length:geometry.index?.count??p.count},(_,i)=>{const j=geometry.index?.getX(i)??i;return [...new THREE.Vector3().fromBufferAttribute(p,j).applyMatrix4(part.matrixWorld).toArray(),...new THREE.Vector3().fromBufferAttribute(n,j).applyNormalMatrix(normalMatrix).toArray(),uv.getX(j),uv.getY(j)];});
+ };
+ const expected=parts.flatMap(read);
+ batchRigidAndroidMeshes(root);root.updateMatrixWorld(true);
+ const merged=root.children[0] as THREE.Mesh;
+ expect(merged.geometry.index).not.toBeNull();const actual=read(merged);
+ expect(actual.length).toBe(expected.length);
+ actual.forEach((v,i)=>v.forEach((x,j)=>expect(x).toBeCloseTo(expected[i][j],5)));
+ const bytes=root.userData.rigidBatchGeometryBytes;
+ expect(bytes.mergedBytes).toBeLessThan(bytes.expandedBytes);
+ merged.geometry.dispose();m.dispose();
+});

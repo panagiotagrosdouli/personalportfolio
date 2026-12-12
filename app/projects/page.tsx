@@ -19,7 +19,7 @@ export default function ProjectsPage() {
         <header className="clean-projects-head">
           
           <p className="clean-label pg-edition">SELECTED WORK</p><h1 className="clean-page-title">Projects</h1>
-          <p className="pg-reading-copy">My completed academic work explores how machines can anticipate human motion. The interactive campus mission on the homepage illustrates related robotics concepts; it is not an additional research case study.</p>
+          <p className="pg-reading-copy">My completed academic research: anticipating human motion. The interactive campus mission is a separate educational simulation.</p>
           
         </header>
         <section className="clean-section" aria-label="Diploma thesis">
