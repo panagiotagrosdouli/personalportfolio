@@ -40,6 +40,7 @@ import type {CinematicRenderer} from "@/lib/cinematicRender";
 import {MissionControl} from "./MissionControl";
 import {MissionActRail} from "./MissionActRail";
 import {clearView,findSlamEye} from "@/lib/slamCamera";
+import {sphereIntersectsWall,type VerticalWall} from "@/lib/courtyardWallGeometry";
 import {rotorExposure} from "@/lib/rotorExposure";
 import {SURVEY_TARGET_SECONDS,surveyLapLength,timedSurveyCruise} from "@/lib/timedSurvey";
 import {createSurveyGuidance,resetSurveyLeg,surveyGuidance,selectedLandingWaypoints} from "@/lib/flightTrajectory";
@@ -313,7 +314,7 @@ export function CampusFlight({
       parent.add(mesh);
       return mesh;
     };
-    type CampusObstacle={name:string;bounds:THREE.Box3;triangle?:THREE.Triangle};
+    type CampusObstacle={name:string;bounds:THREE.Box3;triangle?:THREE.Triangle;wall?:VerticalWall};
     const obstacles: CampusObstacle[] = [];
     // Exact triangle-vs-box narrow phase for the mapped polygon extrusion.
     const intersectsObstacle=(bounds:THREE.Box3, obstacle:CampusObstacle)=>{
@@ -329,6 +330,7 @@ export function CampusFlight({
     const cameraCollisionSize=new THREE.Vector3();
     const cameraIntersectsObstacle=(sphere:THREE.Sphere,obstacle:CampusObstacle)=>{
       if(!sphere.intersectsBox(obstacle.bounds))return false;
+      if(obstacle.wall)return sphereIntersectsWall(sphere.center,sphere.radius,obstacle.wall);
       if(!obstacle.triangle)return true;
       return intersectsObstacle(cameraCollisionBox.setFromCenterAndSize(sphere.center,cameraCollisionSize.setScalar(sphere.radius*2)),obstacle);
     };
@@ -403,6 +405,7 @@ export function CampusFlight({
     }
     box(1.15,2.1,0.035,0,1.09,-2.48,courtyardGlass,slamLab);
     const edgeMaterial = new THREE.LineBasicMaterial({color:0x70868a,transparent:true,opacity:0.6});
+    const courtyardWallGeometry=new Map<THREE.Mesh,VerticalWall>();
     walls.forEach(([x,y,X,Y],index) => {
       const a = mapToScene(x,y), b = mapToScene(X,Y);
       const length = Math.hypot(b.x-a.x,b.z-a.z);
@@ -413,6 +416,7 @@ export function CampusFlight({
       mesh.castShadow = true;
       mesh.receiveShadow = true;
       mesh.add(new THREE.LineSegments(new THREE.EdgesGeometry(mesh.geometry),edgeMaterial));
+      courtyardWallGeometry.set(mesh,{ax:a.x,az:a.z,bx:b.x,bz:b.z,bottom:.04,top:height+.04,clearance:.08});
       slamLab.add(mesh);
     });
     const slamRayGeometry = new THREE.BufferGeometry();
@@ -435,6 +439,7 @@ export function CampusFlight({
         surfaces.push(object);
         if (object.geometry instanceof THREE.PlaneGeometry && object.position.y > 0.1) {
           registerObstacle("courtyard-surface-" + object.id, object);
+          obstacles[obstacles.length-1].wall=courtyardWallGeometry.get(object);
         }
       }
     });

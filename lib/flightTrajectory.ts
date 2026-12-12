@@ -26,6 +26,9 @@ export function resetSurveyLeg(state:SurveyGuidance,index=state.index){state.ind
  * zero endpoint velocity and acceleration quintics. Cruise steers along
  * a short continuous look-ahead on the rounded polyline. */
 export const SURVEY_YAW_RATE=.85;
+// Conservative terminal reference limits. Disturbed approaches retain the
+// independent impact, contact, footprint and motor-rundown acceptance gates.
+export const TERMINAL_DESCENT_SPEED=.85,TERMINAL_DESCENT_ACCELERATION=.8,TERMINAL_DESCENT_JERK=2;
 /** Follow the horizontal polyline by arc length, not by jumping the target
  * at waypoint boundaries. The projection is clamped to the current segment.
  * Never look past the last horizontal stop or a vertical/reversing leg. */
@@ -90,8 +93,9 @@ export function surveyGuidance(state:SurveyGuidance,route:readonly FlightVector[
   const terminalContact=!next&&!landingReady&&Math.abs(waypoint.y-.18)<=.003;
   if(vertical||pointToPoint||terminalContact){
    if(!state.legOrigin){state.legOrigin={...position};const d=length(difference(waypoint,state.legOrigin));
-    const maxSpeed=pointToPoint?Math.min(2,Math.max(.5,cruise)):i===route.length-1?SURVEY_LANDING_SPEED:SURVEY_MAX_VERTICAL_SPEED;
-    state.legDuration=minimumJerkDuration(d,maxSpeed,pointToPoint?1.5:2.5,pointToPoint?4:8);
+    const contactDescent=i===route.length-1&&Math.abs(waypoint.y-.18)<=.003;
+    const maxSpeed=pointToPoint?Math.min(2,Math.max(.5,cruise)):contactDescent?TERMINAL_DESCENT_SPEED:i===route.length-1?SURVEY_LANDING_SPEED:SURVEY_MAX_VERTICAL_SPEED;
+    state.legDuration=minimumJerkDuration(d,maxSpeed,pointToPoint?1.5:contactDescent?TERMINAL_DESCENT_ACCELERATION:2.5,pointToPoint?4:contactDescent?TERMINAL_DESCENT_JERK:8);
    }
    state.legElapsed+=dt;
    const landing=i===route.length-1;

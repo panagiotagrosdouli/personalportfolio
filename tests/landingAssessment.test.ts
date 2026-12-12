@@ -136,3 +136,24 @@ describe("authorized terminal approach and four-foot completion",()=>{
   }
  },30000);
 });
+
+it("settles disturbed terminal descents without loosening the impact envelope",()=>{
+ for(const offset of [0,.3,1.39])for(const lateral of [-.6,0,.6])for(const integral of [-1,0,1])for(const start of [0,78]){
+  const site={x:4.5,y:.18,z:72.45},hover={...site,y:5.8},route=[hover,site];
+  const body=createQuadrotorDynamicsState({x:hover.x+offset,y:hover.y,z:hover.z+.1},.8);
+  body.motor.angularVelocity=ROTOR_MAX_ANGULAR_SPEED/Math.sqrt(2.15);
+  body.contactTelemetry.clearedGround=true;body.velocity.x=lateral;body.velocityIntegral.y=integral;body.simulationTime=start;
+  const g=createSurveyGuidance();
+  for(let i=0;i<60*35&&g.index<route.length;i++){
+   const phase=landingPhase(body,site);
+   if(phase==="rejected")break;
+   const control=surveyGuidance(g,route,body.position,body.velocity,body.yaw,2,1/60,false,phase==="settled");
+   if(g.index===route.length)break;
+   stepQuadrotorDynamics(body,{forward:0,right:0,climb:0,yaw:0,...control,unloadGear:phase==="unloading"||phase==="settled",environment:{groundHeight:.18,distributedGear:true,wind:campusWind(body.position,body.simulationTime)}},1/60);
+  }
+  expect(g.index,JSON.stringify({offset,lateral,integral,start})).toBe(route.length);
+  expect(landingPhase(body,site)).toBe("settled");
+  expect(body.contactTelemetry.supportFeet).toBe(4);
+  expect(body.contactTelemetry.peakImpactSpeedMps).toBeLessThanOrEqual(.25);
+ }
+},30000);
