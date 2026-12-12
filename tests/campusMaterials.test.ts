@@ -17,7 +17,7 @@ describe("procedural PBR roughness",()=>{
  it("uses deterministic linear data and shares UV repeats with albedo and bump",()=>{
   const a=createSurfaceMaps("concrete",5,4),b=createSurfaceMaps("concrete",5,4);
   expect(a.roughness.colorSpace).toBe(THREE.NoColorSpace);
-  expect(Buffer.compare(Buffer.from(a.roughness.image.data),Buffer.from(b.roughness.image.data))).toBe(0);
+  expect(Buffer.compare(Buffer.from(a.roughness.image.data as Uint8Array),Buffer.from(b.roughness.image.data as Uint8Array))).toBe(0);
   const material=new THREE.MeshStandardMaterial();
   applySurfaceMaps(material,a,6,.012);
   expect(material.roughnessMap?.repeat.toArray()).toEqual([6,6]);

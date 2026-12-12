@@ -108,7 +108,7 @@ def main() -> int:
                         # Essential scientific paths and axis labels must remain visible.
                         def luminance(rgb):
                             import re
-                            values = [int(x)/255 for x in re.findall(r"\\d+",rgb)[:3]]
+                            values = [int(x)/255 for x in re.findall(r"\d+",rgb)[:3]]
                             if len(values) != 3:
                                 return None
                             return sum(w*(v/12.92 if v<=.04045 else ((v+.055)/1.055)**2.4) for w,v in zip((.2126,.7152,.0722),values))
