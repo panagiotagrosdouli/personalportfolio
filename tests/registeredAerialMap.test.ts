@@ -14,6 +14,9 @@ describe("registered aerial surface evidence",()=>{
   expect(filtered[registeredPriorIndex(origin,unknown)]).toBe(0);
   expect(report).toMatchObject({schema:"pg-aerial-map/1",weakPriorCells:1,excludedPriorCells:2,registration:{uncertaintyCalibrated:false}});
   expect(report.cells.find(c=>c.state==="ground-return")?.evidence).toMatchObject({sourceMask:3,first:1,last:2,maxPose2SigmaM:.2});
+  expect(report.accounting).toMatchObject({rawPriorCells:3,transferredPriorCells:1,excludedUnknownCells:1,excludedElevatedCells:1,excludedAmbiguousCells:0,excludedClearanceCells:0,inputShapeValid:true});
+  expect(report.weakPriorCells+report.excludedPriorCells).toBe(prior.filter(value=>Number.isFinite(value)&&value<0).length);
+  expect(report.accounting?.transferredPriorCells).toBe(filtered.filter(value=>Number.isFinite(value)&&value<0).length);
  });
  it("suppresses conflicting observations and rejects excessive uncertainty",()=>{
   const map=new RegisteredAerialMap(origin),prior=new Float32Array(NX*NY),p={x:10.12,y:0,z:-9.88};
@@ -24,5 +27,12 @@ describe("registered aerial surface evidence",()=>{
   const out=map.finish(prior);
   expect(out.report.cells[0].state).toBe("ambiguous");
   expect(out.report.weakPriorCells).toBe(0);
+  expect(out.report.accounting).toMatchObject({rawPriorCells:1,transferredPriorCells:0,excludedAmbiguousCells:1});
  });
+});
+
+it("reports invalid prior dimensions without transferring any cell",()=>{
+ const {filtered,report}=new RegisteredAerialMap(origin).finish(new Float32Array([-.18]));
+ expect(filtered.some(value=>value!==0)).toBe(false);
+ expect(report.accounting).toMatchObject({rawPriorCells:1,transferredPriorCells:0,inputShapeValid:false});
 });

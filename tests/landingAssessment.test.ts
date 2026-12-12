@@ -1,5 +1,6 @@
 import {describe,expect,it} from "vitest";
 import {LandingSurvey,touchdownEligible} from "../lib/landingAssessment";
+import {createSurveyGuidance,surveyGuidance} from "../lib/flightTrajectory";
 function plane(s:LandingSurvey,gradient=0,time?:number){for(let z=-6;z<=6;z+=.5)for(let x=-6;x<=6;x+=.5)s.observe(x,gradient*x,z,time);}
 describe("landing patch from reconstructed observations",()=>{
  it("selects a flat fully observed patch, accounting for uncertainty",()=>{
@@ -64,4 +65,31 @@ it("requires a measured, finite pre-impulse speed within the mission budget",()=
  const eligible=(speed:number|null)=>touchdownEligible({x:0,y:.18,z:0},{x:0,y:0,z:0},0,16,{x:0,z:0},speed);
  expect(eligible(.25)).toBe(true);
  for(const speed of [null,NaN,Infinity,-1,0,.251,1.5])expect(eligible(speed)).toBe(false);
+});
+
+describe("terminal contact-seeking guidance",()=>{
+ const route=[{x:0,y:5.8,z:0},{x:0,y:.18,z:0}];
+ const velocity={x:0,y:0,z:0};
+ function atHeight(y:number,ready:boolean){
+  const guidance=createSurveyGuidance();
+  guidance.legOrigin={...route[0]};guidance.legDuration=6;guidance.legElapsed=6;
+  const control=surveyGuidance(guidance,route,{x:0,y,z:0},velocity,0,2,1/60,false,ready);
+  return {guidance,control};
+ }
+ it("does not hover at the nominal plane while physical contact remains unverified",()=>{
+  for(const height of [.18,.1805,.181]){
+   const {guidance,control}=atHeight(height,false);
+   expect(guidance.index).toBe(1);
+   expect(control.velocityTarget.y).toBeCloseTo(-.12);
+  }
+ });
+ it("does not command penetration below the nominal plane",()=>{
+  const {guidance,control}=atHeight(.177,false);
+  expect(guidance.index).toBe(1);
+  expect(control.velocityTarget.y).toBeGreaterThan(0);
+ });
+ it("advances the terminal waypoint only after external landing readiness",()=>{
+  const {guidance}=atHeight(.18,true);
+  expect(guidance.index).toBe(route.length);
+ });
 });
