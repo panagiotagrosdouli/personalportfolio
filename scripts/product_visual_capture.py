@@ -100,10 +100,25 @@ def main() -> int:
                         data=plot.evaluate("""svg => ({
                           circles:[...svg.querySelectorAll('circle')].map(e=>Number(e.getAttribute('r'))),
                           equalAxes:svg.textContent.includes('Equal metric axes'),
-                          overflow:document.documentElement.scrollWidth>innerWidth+1
+                          overflow:document.documentElement.scrollWidth>innerWidth+1,
+                          background:getComputedStyle(svg.querySelector('rect')).fill,
+                          forecast:getComputedStyle(svg.querySelector('polyline[stroke-dasharray="7 5"]')).stroke,
+                          label:getComputedStyle(svg.querySelector('text')).fill
                         })""")
+                        # Essential scientific paths and axis labels must remain visible.
+                        def luminance(rgb):
+                            import re
+                            values = [int(x)/255 for x in re.findall(r"\\d+",rgb)[:3]]
+                            if len(values) != 3:
+                                return None
+                            return sum(w*(v/12.92 if v<=.04045 else ((v+.055)/1.055)**2.4) for w,v in zip((.2126,.7152,.0722),values))
+                        def contrast(a,b):
+                            x,y=luminance(a),luminance(b)
+                            return (max(x,y)+.05)/(min(x,y)+.05) if x is not None and y is not None else 0
+                        data["forecastContrast"]=contrast(data["background"],data["forecast"])
+                        data["labelContrast"]=contrast(data["background"],data["label"])
                         records.append({"interactive":key,**data,"pageErrors":errors})
-                        if not data["equalAxes"] or data["overflow"] or errors or max(data["circles"],default=0)<=5:
+                        if not data["equalAxes"] or data["overflow"] or errors or max(data["circles"],default=0)<=5 or data["forecastContrast"]<3 or data["labelContrast"]<4.5:
                             failures.append({"capture":key,"data":data,"pageErrors":errors})
                     except Exception as exc:
                         failures.append({"capture":key,"error":str(exc)})

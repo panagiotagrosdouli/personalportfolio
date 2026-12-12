@@ -357,7 +357,7 @@ export function RobotIntro({initialMode="flight",firstVisit=false}:{firstVisit?:
       if(independent){
         const e=independent.evidence(sim.time,sim.odometry);
         const message=e.phase==="explore"?`Independent exploration · ${independent.frontier?.informationGain??0} nearby unknown cells · ${e.frontiersReached} reached`:e.phase==="return"?"Returning to initial estimated pose through observed free space":`Holding · ${e.returnOutcome} · estimated home error ${(e.homeErrorUnits*SCENE_SCALE).toFixed(2)} m`;
-        const prediction=sim.pedestrian?` · Pedestrian ${sim.pedestrian.action} · ${sim.pedestrian.observations} observations`:"";
+        const prediction=sim.pedestrian?` · Pedestrian ${sim.pedestrian.action}${sim.pedestrian.limitReason?` (${sim.pedestrian.limitReason})`:""} · ${sim.pedestrian.observations} observations`:"";
         if(message+prediction!==autoMessage){autoMessage=message+prediction;setGoalStatus(autoMessage);}
       }
       const autonomous=!explorationRef.current&&!manualRef.current&&!engineeringRef.current&&!goal;

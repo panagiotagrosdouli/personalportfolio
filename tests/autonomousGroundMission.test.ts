@@ -10,6 +10,9 @@ describe("independent ground mission",()=>{
   expect(mission.phase).toBe("explore");
   expect(mission.frontier?.informationGain).toBeGreaterThan(0);
   expect(mission.activePath.every(p=>map[Math.floor(p.y/CELL)*NX+Math.floor(p.x/CELL)]<=-.34)).toBe(true);
+  const target=mission.frontier?.goal;if(!target)throw Error("Expected eligible frontier");
+  mission.update(12,map,{...target,a:Math.PI},0);
+  expect(mission.evidence(12,target).frontiersReached).toBe(1);
   const away={x:300,y:250,a:Math.PI};
   mission.update(EXPLORATION_SECONDS,map,away,0);
   expect(mission.phase).toBe("return");expect(mission.activePath.length).toBeGreaterThan(0);
@@ -41,4 +44,11 @@ it("does not count a contact at a frontier as an observed exploration success",(
  mission.update(1,map,pose,1);
  expect(mission.evidence(1,pose).frontiersReached).toBe(0);
  expect(mission.evidence(1,pose).frontiersRejected).toBeGreaterThan(0);
+});
+
+it("does not label a stationary unexplored mission as returned",()=>{
+ const mission=new AutonomousGroundMission(0,home,0),map=known();
+ mission.update(0,map,home,0);
+ expect(mission.update(EXPLORATION_SECONDS,map,home,0)).toEqual({speed:0,turn:0});
+ expect(mission.evidence(EXPLORATION_SECONDS,home)).toMatchObject({returnOutcome:"home-unexplored",frontiersReached:0});
 });

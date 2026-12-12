@@ -3,7 +3,7 @@ import type {DriveCommand,Pose} from "./portfolioSlam";
 
 export const EXPLORATION_SECONDS=36;
 export const RETURN_SECONDS=30;
-export type ReturnOutcome="returned"|"return-unreachable"|"return-timeout"|"return-stalled";
+export type ReturnOutcome="returned"|"home-unexplored"|"return-unreachable"|"return-timeout"|"return-stalled";
 export type GroundMissionPhase="explore"|"return"|"hold";
 export type GroundMissionEvidence={phase:GroundMissionPhase;explorationEnd:"budget"|"no-eligible-frontier"|null;returnOutcome:ReturnOutcome|null;frontiersReached:number;frontiersRejected:number;home:Goal;homeErrorUnits:number;elapsedSeconds:number};
 const stop:DriveCommand={speed:0,turn:0};
@@ -73,7 +73,9 @@ export class AutonomousGroundMission {
     }
     // Return is independently bounded. No path means a visible hold, not a
     // blind drive towards the origin or a fabricated successful mission.
-    if(distance(pose,this.home)<3)return this.hold("returned");
+    // Arrival at home is not an explored-and-returned mission if no
+    // measured frontier was reached, including a robot that never departed.
+    if(distance(pose,this.home)<3)return this.hold(this.reached>0?"returned":"home-unexplored");
     if(time-this.returnStart>=RETURN_SECONDS)return this.hold("return-timeout");
     if(time-this.progressTime>=6)return this.hold("return-stalled");
     if(time-this.lastPlan>=1||contact){

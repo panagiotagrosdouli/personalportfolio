@@ -1,4 +1,5 @@
 import {describe,expect,it} from "vitest";
+import {Buffer} from "node:buffer";
 import * as THREE from "three";
 import {createSurfaceMaps,applySurfaceMaps} from "../lib/campusMaterials";
 describe("procedural PBR roughness",()=>{
@@ -16,7 +17,7 @@ describe("procedural PBR roughness",()=>{
  it("uses deterministic linear data and shares UV repeats with albedo and bump",()=>{
   const a=createSurfaceMaps("concrete",5,4),b=createSurfaceMaps("concrete",5,4);
   expect(a.roughness.colorSpace).toBe(THREE.NoColorSpace);
-  expect(a.roughness.image.data).toEqual(b.roughness.image.data);
+  expect(Buffer.compare(Buffer.from(a.roughness.image.data),Buffer.from(b.roughness.image.data))).toBe(0);
   const material=new THREE.MeshStandardMaterial();
   applySurfaceMaps(material,a,6,.012);
   expect(material.roughnessMap?.repeat.toArray()).toEqual([6,6]);
@@ -33,7 +34,12 @@ import {loadCampusSurfaceData} from "../lib/campusSurfaceLoader";
 it("preserves the complete worker payload and the synchronous fallback",async()=>{
  const direct=createCampusSurfaceData();
  const result=await loadCampusSurfaceData(new AbortController().signal,()=>{throw Error("worker unavailable");});
- expect(result.backend).toBe("synchronous");expect(result.data).toEqual(direct);
+ expect(result.backend).toBe("synchronous");expect(result.data.length).toBe(direct.length);
+ // Compare every byte, not millions of individual JS matcher operations.
+ for(let i=0;i<direct.length;i++){
+  expect(result.data[i].size).toBe(direct[i].size);
+  for(const key of ["color","height","roughness"] as const)expect(Buffer.compare(Buffer.from(result.data[i][key]),Buffer.from(direct[i][key]))).toBe(0);
+ }
  for(const d of result.data){const maps=surfaceTextures(d,4);expect(maps.color.image.data).toBe(d.color);expect(maps.height.image.data).toBe(d.height);expect(maps.roughness.image.data).toBe(d.roughness);Object.values(maps).forEach(t=>t.dispose());}
 });
 it("terminates pending preparation without generating fallback maps after cancellation",async()=>{
