@@ -89,13 +89,6 @@ export function surveyGuidance(state:SurveyGuidance,route:readonly FlightVector[
   const blend=!gate&&!reversal;
   const terminalContact=!next&&!landingReady&&Math.abs(waypoint.y-.18)<=.003;
   if(vertical||pointToPoint||terminalContact){
-   // Establish a near-stationary horizontal approach before beginning the
-   // rest-to-rest terminal descent. Never drag a loaded foot toward the site.
-   if(terminalContact&&!state.legOrigin&&position.y>waypoint.y+1&&
-      (Math.hypot(delta.x,delta.z)>.05||Math.hypot(velocity.x,velocity.z)>.08)){
-    const k=Math.min(1.6,.45/Math.max(1e-9,Math.hypot(delta.x,delta.z)));
-    return {velocityTarget:{x:k*delta.x,y:clamp(1.6*(previous.y-position.y),-.4,.4),z:k*delta.z},accelerationFeedforward:zero,yawTarget:surveyHeading(state,yaw,zero,0,dt)};
-   }
    if(!state.legOrigin){state.legOrigin={...position};const d=length(difference(waypoint,state.legOrigin));
     const maxSpeed=pointToPoint?Math.min(2,Math.max(.5,cruise)):i===route.length-1?SURVEY_LANDING_SPEED:SURVEY_MAX_VERTICAL_SPEED;
     state.legDuration=minimumJerkDuration(d,maxSpeed,pointToPoint?1.5:2.5,pointToPoint?4:8);

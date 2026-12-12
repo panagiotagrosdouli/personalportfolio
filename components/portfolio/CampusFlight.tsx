@@ -38,6 +38,7 @@ import {createAndroid,animateAndroid,applyHumanoidRoute} from "@/lib/androidMode
 import {DYNAMIC_APPROACH_DURATION,portraitClockStep} from "@/lib/humanoidBalance";
 import type {CinematicRenderer} from "@/lib/cinematicRender";
 import {MissionControl} from "./MissionControl";
+import {MissionActRail} from "./MissionActRail";
 import {clearView,findSlamEye} from "@/lib/slamCamera";
 import {rotorExposure} from "@/lib/rotorExposure";
 import {SURVEY_TARGET_SECONDS,surveyLapLength,timedSurveyCruise} from "@/lib/timedSurvey";
@@ -2854,10 +2855,10 @@ export function CampusFlight({
           // Restrained variation over the perimeter circuit: survey close-up,
           // then a slightly wider context view. No discontinuous camera cuts.
           const contextBlend=Math.sin(Math.PI*THREE.MathUtils.smoothstep(progress,.18,.84))**2;
-          const exteriorDistance=(5.2+.65*contextBlend)*aspectAllowance;
+          const exteriorDistance=(5.0+1.25*contextBlend)*aspectAllowance;
           cameraGoal.x=THREE.MathUtils.lerp(cameraGoal.x,drone.position.x+outwardCamera.x*exteriorDistance,blend);
           cameraGoal.z=THREE.MathUtils.lerp(cameraGoal.z,drone.position.z+outwardCamera.z*exteriorDistance,blend);
-          cameraGoal.y=THREE.MathUtils.lerp(cameraGoal.y,drone.position.y+1.6+.32*contextBlend,blend);
+          cameraGoal.y=THREE.MathUtils.lerp(cameraGoal.y,drone.position.y+1.5+.95*contextBlend,blend);
           // Keep the aircraft above the bottom caption; the campus remains context,
           // never the optical target of the automatic tracking camera.
         }
@@ -3290,7 +3291,7 @@ export function CampusFlight({
       aria-hidden={intro ? "false" : "true"}
     >
       <div className="pg-campus-render" ref={host} />
-      {intro&&<aside className={missionStyles.sensorPanel} tabIndex={0} aria-label="Live simulated aerial sensors; scroll to inspect all channels"><div className={missionStyles.scrollHint}>Live sensors · scroll ↓</div><figure className={missionStyles.groundVision}><canvas ref={sensorCamera} className={missionStyles.camera} width={128} height={96} data-sensor-frame="unavailable" aria-label="Simulated downward-facing camera"/><figcaption><strong>DOWNWARD RGB · GROUND VIEW</strong><span ref={sensorState}>Awaiting first camera frame</span></figcaption><canvas ref={flowEvidenceCanvas} width={128} height={96} aria-label="Rendered RGB image with measured feature tracks"/><figcaption><strong>COMPUTER VISION · FEATURE TRACKS</strong><span ref={flowEvidenceLabel}>Awaiting first camera frame</span></figcaption></figure><figure><canvas ref={missionMap} width={220} height={180} aria-label="Planned campus route, estimated drone position and reconstructed range observations"/><figcaption><strong>LIVE SURVEY MAP</strong>Dashed: planned · teal: estimated · dotted amber: truth · points: range / depth returns</figcaption></figure><figure><div><canvas ref={forwardSensor} className={missionStyles.camera} width={128} height={96} data-sensor-frame="unavailable" aria-label="Simulated body-fixed forward camera"/><div className={missionStyles.cameraCaption}><strong>FORWARD RGB</strong><span ref={forwardState}>Awaiting altitude</span></div></div><canvas ref={aerialDepth} width={128} height={96} style={{maxHeight:48,objectFit:"contain"}} aria-label="Downward dense simulated axial depth"/><figcaption><strong>AXIAL DEPTH · 128 × 96</strong></figcaption><canvas ref={rangeCanvas} width={128} height={24} className={missionStyles.range} aria-label="Measured LiDAR ranges in four interleaved acquisition channels"/><figcaption><strong>LiDAR RANGE · NEAR BRIGHT / MISS DARK</strong><span ref={rangeState}>Awaiting scan</span></figcaption><figcaption><span ref={navigationState}>Awaiting navigation estimate</span></figcaption></figure></aside>}
+      {intro&&<aside className={missionStyles.sensorPanel} tabIndex={0} aria-label="Live simulated aerial sensors; scroll to inspect all channels"><div className={missionStyles.scrollHint}><strong>LIVE PERCEPTION</strong><span>Simulated observations · scroll ↓</span></div><figure className={missionStyles.groundVision}><canvas ref={sensorCamera} className={missionStyles.camera} width={128} height={96} data-sensor-frame="unavailable" aria-label="Simulated downward-facing camera"/><figcaption><strong>DOWNWARD RGB · GROUND VIEW</strong><span ref={sensorState}>Awaiting first camera frame</span></figcaption><canvas ref={flowEvidenceCanvas} width={128} height={96} aria-label="Rendered RGB image with measured feature tracks"/><figcaption><strong>COMPUTER VISION · FEATURE TRACKS</strong><span ref={flowEvidenceLabel}>Awaiting first camera frame</span></figcaption></figure><figure><canvas ref={missionMap} width={220} height={180} aria-label="Planned campus route, estimated drone position and reconstructed range observations"/><figcaption><strong>LIVE SURVEY MAP</strong>Dashed: planned · teal: estimated · dotted amber: truth · points: range / depth returns</figcaption></figure><figure><div><canvas ref={forwardSensor} className={missionStyles.camera} width={128} height={96} data-sensor-frame="unavailable" aria-label="Simulated body-fixed forward camera"/><div className={missionStyles.cameraCaption}><strong>FORWARD RGB</strong><span ref={forwardState}>Awaiting altitude</span></div></div><canvas ref={aerialDepth} width={128} height={96} style={{maxHeight:48,objectFit:"contain"}} aria-label="Downward dense simulated axial depth"/><figcaption><strong>AXIAL DEPTH · 128 × 96</strong></figcaption><canvas ref={rangeCanvas} width={128} height={24} className={missionStyles.range} aria-label="Measured LiDAR ranges in four interleaved acquisition channels"/><figcaption><strong>LiDAR RANGE · NEAR BRIGHT / MISS DARK</strong><span ref={rangeState}>Awaiting scan</span></figcaption><figcaption><span ref={navigationState}>Awaiting navigation estimate</span></figcaption></figure></aside>}
       <div className="pg-campus-caption">
         <span ref={storyMarker}>{flightNarrative[0].label}</span>
         <strong ref={storyTitle}>{flightNarrative[0].title}</strong>
@@ -3347,7 +3348,7 @@ export function CampusFlight({
       </aside>}
       {intro && (
         <span className="pg-flight-timescale" aria-label={pilot?"Manual flight at real-time simulation speed":"Autonomous flight simulation speed"}>
-          <span className="pg-chapter-kicker">01 / 03 · AERIAL PERCEPTION</span><span ref={livePace}>{pilot?"Manual flight · 1× simulation":timeScale>1?`Cinematic preview · up to ${timeScale}×`:"Research simulation · 1× simulation"}</span>
+          <span className="pg-chapter-kicker">01 / 03 · AERIAL PERCEPTION</span><MissionActRail act={0}/><span ref={livePace}>{pilot?"Manual flight · 1× simulation":timeScale>1?`Cinematic preview · up to ${timeScale}×`:"Research simulation · 1× simulation"}</span>
         </span>
       )}
       {intro && (

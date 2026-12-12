@@ -79,3 +79,18 @@
 .clean-portfolio .pg-contact-sheet .pg-editorial-deck{margin-block:18px}
 .clean-portfolio .pg-thesis-study .pg-engineering-scope{margin-bottom:16px}
 }
+
+/* A shared visual language across the three live acts. This rail indicates
+   narrative position only; accepted stages still come from the mission journal. */
+.pg-act-rail{display:flex;gap:5px;list-style:none;padding:0;margin:3px 0;color:#d0dfd5;font:500 10px/1.4 Arial,sans-serif}
+.pg-act-rail li{display:flex;align-items:center;gap:4px;padding:3px 5px;border-top:1px solid #739287;white-space:nowrap}
+.pg-act-rail li span:first-child{font-variant-numeric:tabular-nums;color:#c5e2d6}
+.pg-act-rail li[aria-current="step"]{color:#fff3d4;border-top:2px solid #e6ca8e;padding-top:2px;font-weight:650}
+.pg-campus-flight .pg-flight-timescale{background:#102421e8;border:1px solid #6b8980;border-radius:3px;box-shadow:none}
+.pg-campus-flight .pg-campus-caption>strong{font-family:Georgia,serif;font-weight:400;letter-spacing:-.03em}
+.pg-campus-flight .pg-flight-story-status{color:#c6e4d7}
+.clean-portfolio .pg-intro-overlay .pg-intro-top{background:#102421;border-color:#587a6e;box-shadow:none}
+.clean-portfolio .pg-intro-overlay .pg-chapter-heading h2{font-family:Georgia,serif;font-weight:400;letter-spacing:-.03em}
+.clean-portfolio .pg-intro-overlay .pg-scientific-bridge{background:#102421e8;border-left-color:#b6dfcf}
+.clean-portfolio .pg-intro-overlay .pg-finale-caption{background:#102421ee;border:1px solid #587a6e}
+@media(max-width:600px){.pg-flight-timescale .pg-act-rail{gap:3px}.pg-flight-timescale .pg-act-rail li{padding-inline:3px;font-size:9px}.pg-flight-timescale .pg-act-rail li span:nth-child(2){display:none}.pg-intro-overlay .pg-act-rail{flex-wrap:wrap}}

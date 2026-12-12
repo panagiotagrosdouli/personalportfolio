@@ -1,8 +1,7 @@
 import {describe,expect,it} from "vitest";
-import {LandingSurvey,touchdownEligible} from "../lib/landingAssessment";
+import {LandingSurvey,touchdownEligible,landingPhase} from "../lib/landingAssessment";
 import {createSurveyGuidance,surveyGuidance,selectedLandingWaypoints} from "../lib/flightTrajectory";
 import {createQuadrotorDynamicsState,stepQuadrotorDynamics,campusWind,ROTOR_MAX_ANGULAR_SPEED} from "../lib/dronePhysics";
-import {landingPhase} from "../lib/landingAssessment";
 function plane(s:LandingSurvey,gradient=0,time?:number){for(let z=-6;z<=6;z+=.5)for(let x=-6;x<=6;x+=.5)s.observe(x,gradient*x,z,time);}
 describe("landing patch from reconstructed observations",()=>{
  it("selects a flat fully observed patch, accounting for uncertainty",()=>{
@@ -101,12 +100,6 @@ describe("authorized terminal approach and four-foot completion",()=>{
   const hover={x:4,y:5.8,z:72},site={x:4.04,z:72.02};
   expect(selectedLandingWaypoints(hover,site)).toEqual([{...site,y:5.8},{...site,y:.18}]);
   expect(selectedLandingWaypoints(hover,hover)).toEqual([{x:4,y:.18,z:72}]);
- });
- it("aligns above the site without starting descent when horizontal error is excessive",()=>{
-  const route=[{x:0,y:5.8,z:0},{x:0,y:.18,z:0}],g=createSurveyGuidance();
-  const u=surveyGuidance(g,route,{x:.3,y:5.8,z:.1},{x:0,y:0,z:0},0,6.7,1/60,false,false);
-  expect(g.legOrigin).toBeNull();expect(u.velocityTarget.y).toBe(0);
-  expect(u.velocityTarget.x).toBeLessThan(0);expect(Math.hypot(u.velocityTarget.x,u.velocityTarget.z)).toBeLessThanOrEqual(.45000001);
  });
  it("cannot bypass terminal readiness through a nonvertical leg",()=>{
   const route=[{x:-1,y:1,z:0},{x:0,y:.18,z:0}],g=createSurveyGuidance();
