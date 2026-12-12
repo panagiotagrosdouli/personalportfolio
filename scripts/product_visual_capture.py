@@ -154,6 +154,8 @@ def main() -> int:
                 page.goto(origin+"/", wait_until="domcontentloaded", timeout=25000)
                 page.wait_for_function("() => document.documentElement.dataset.cinematicIntroReady === 'true'", timeout=15000)
                 page.screenshot(path=str(TARGET/"automatic-entry.png"), animations="disabled")
+                if page.locator(".pg-opening-cover,.pg-mission-opening").count():
+                    failures.append({"capture":"automatic-entry","error":"Rejected full-screen opening returned"})
                 page.wait_for_function("""() => document.querySelector('.pg-campus-render')?.dataset.frameMs ||
                     document.querySelector('.pg-reduced-summary')""", timeout=75000)
                 page.screenshot(path=str(TARGET/"automatic-entry-observed.png"), animations="disabled")

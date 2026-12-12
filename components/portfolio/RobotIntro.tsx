@@ -5,6 +5,7 @@ import { flightNarrative, missionExplanation } from "@/data/flightNarrative";
 import { createCourtyardSimulation, advanceCourtyardSimulation, courtyardRouteComplete, SLAM_DT, SCENE_SCALE, simulationDiagnostics, occupancyProbability, route, cameraFrame, mapToScene, type CampusEvidence, W, H, NX, NY } from "@/lib/portfolioSlam";
 import dynamic from "next/dynamic";
 import {MissionActRail} from "./MissionActRail";
+import {ExperienceLoading} from "./ExperienceLoading";
 import {planKnownPath,followKnownPath,type Goal} from "@/lib/slamNavigation";
 import {uncertaintyEllipse} from "@/lib/slamFusion";
 import type {SimulationBatch,SlamWorkerRequest,SlamWorkerResponse} from "@/lib/slamWorkerProtocol";
@@ -601,7 +602,7 @@ export function RobotIntro({initialMode="flight",firstVisit=false}:{firstVisit?:
     if(!flight&&!active&&!summary)return;
     const dismiss=(event:KeyboardEvent)=>{
       if(event.key!=="Escape"||document.querySelector("dialog[open]"))return;
-      const button=document.querySelector<HTMLButtonElement>(".pg-campus-flight .pg-flight-skip,.pg-opening-cover .pg-loading-skip,.pg-intro-top button,.pg-reduced-summary button");
+      const button=document.querySelector<HTMLButtonElement>(".pg-campus-flight .pg-flight-skip,.pg-intro-top button,.pg-reduced-summary button");
       if(button){event.preventDefault();button.click();}
     };
     window.addEventListener("keydown",dismiss);
@@ -609,10 +610,7 @@ export function RobotIntro({initialMode="flight",firstVisit=false}:{firstVisit?:
   },[flight,active,summary]);
 
   return <>
-    {flight && <div className="pg-opening-cover" role="dialog" aria-modal="true" aria-label="Preparing campus flight">
-      <div className="pg-campus-caption"><span>{flightNarrative[0].label}</span><strong>{flightNarrative[0].title}</strong><p>{flightNarrative[0].text}</p><small>Preparing the interactive campus reconstruction…</small></div>
-      <button autoFocus type="button" className="pg-loading-skip" onClick={finish}>Skip to portfolio ↗</button>
-    </div>}
+    {flight && <ExperienceLoading onCancel={finish}/>}
     {(flight || active) && <CampusFlight
       key={flightRun}
       firstVisit={firstVisit}

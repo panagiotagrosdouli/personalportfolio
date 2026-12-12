@@ -113,15 +113,15 @@ def dismiss_initial_intro(page) -> None:
     """Dismiss the first-visit experience before checking professional content."""
     page.wait_for_function("() => document.documentElement.dataset.cinematicIntroReady === 'true'", timeout=10000)
     if page.locator("html[data-cinematic-auto-started=true]").count():
-        page.locator(".pg-campus-flight .pg-flight-skip:visible, .pg-opening-cover .pg-loading-skip:visible, .pg-intro-top .pg-experience-exit:visible, [data-preview-dismiss=true]:visible").first.click(timeout=25000)
+        page.locator(".pg-campus-flight .pg-flight-skip:visible, .pg-experience-loading .pg-loading-skip:visible, .pg-intro-top .pg-experience-exit:visible, [data-preview-dismiss=true]:visible").first.click(timeout=25000)
     elif page.get_by_role("dialog", name="A journey through robotics").is_visible():
         page.get_by_role("button", name="Continue to portfolio").click()
-    elif page.locator(".pg-campus-flight .pg-flight-skip, .pg-opening-cover .pg-loading-skip").count():
-        page.locator(".pg-campus-flight .pg-flight-skip, .pg-opening-cover .pg-loading-skip").last.click(timeout=15000)
+    elif page.locator(".pg-campus-flight .pg-flight-skip, .pg-experience-loading .pg-loading-skip").count():
+        page.locator(".pg-campus-flight .pg-flight-skip, .pg-experience-loading .pg-loading-skip").last.click(timeout=15000)
     elif page.locator(".pg-intro-overlay").count():
         page.get_by_role("button", name="Continue to portfolio").click()
     page.get_by_role("heading", name="Panagiota Grosdouli", exact=True).wait_for(state="visible", timeout=10000)
-    page.wait_for_function("() => !document.querySelector('.pg-opening-cover,.pg-campus-render,.pg-intro-overlay,.pg-reduced-summary')", timeout=10000)
+    page.wait_for_function("() => !document.querySelector('.pg-experience-loading,.pg-campus-render,.pg-intro-overlay,.pg-reduced-summary')", timeout=10000)
 
 
 def wait_for_automatic_preview(page) -> str:
@@ -444,7 +444,7 @@ def main() -> int:
                 dismiss_initial_intro(controls)
                 controls.reload(wait_until="domcontentloaded", timeout=25000)
                 controls.wait_for_function("() => document.documentElement.dataset.cinematicIntroReady === 'true'", timeout=10000)
-                if controls.locator(".pg-opening-cover,.pg-campus-flight,.pg-campus-render,.pg-intro-overlay,.pg-reduced-summary").count():
+                if controls.locator(".pg-experience-loading,.pg-campus-flight,.pg-campus-render,.pg-intro-overlay,.pg-reduced-summary").count():
                     failures.append("professional mode: refreshed homepage opened simulation without consent")
                 controls.get_by_role("heading",name="Panagiota Grosdouli",exact=True).wait_for(state="visible")
                 if not controls.get_by_role("link",name="Download CV (PDF)",exact=False).first.is_visible():
@@ -455,7 +455,7 @@ def main() -> int:
                     controls.locator(".pg-campus-flight .pg-flight-skip").wait_for(state="visible", timeout=25000)
                     controls.wait_for_function("() => document.querySelector('.pg-campus-flight .pg-campus-render canvas')?.isConnected && document.querySelector('.pg-campus-render')?.dataset.simulationTimeScale === '3'", timeout=30000)
                     controls.locator(".pg-campus-flight .pg-flight-skip").evaluate("el => el.click()")
-                    controls.wait_for_function("() => !document.querySelector('.pg-opening-cover,.pg-campus-flight,.pg-campus-render,.pg-intro-overlay,.pg-reduced-summary') && !document.querySelector('#main-content')?.inert", timeout=20000)
+                    controls.wait_for_function("() => !document.querySelector('.pg-experience-loading,.pg-campus-flight,.pg-campus-render,.pg-intro-overlay,.pg-reduced-summary') && !document.querySelector('#main-content')?.inert", timeout=20000)
             except Exception as exc:
                 state = controls.evaluate("""() => {
                   return {flight: Boolean(document.querySelector('.pg-flight-skip')),
@@ -1222,7 +1222,7 @@ def main() -> int:
             finally:
                 chapters.close()
 
-            # Only this targeted cover interaction test extends the existing
+            # Only this targeted loading-cancellation test extends the existing
             # cancellation grace; Lighthouse uses normal production timing.
             opening = browser.new_page(viewport={"width":390,"height":860}, reduced_motion="no-preference")
             opening.add_init_script("""(() => {
@@ -1231,13 +1231,13 @@ def main() -> int:
             })();""")
             try:
                 opening.goto(origin + "/",wait_until="domcontentloaded",timeout=25000)
-                cover=opening.get_by_role("dialog",name="Preparing simulation")
-                cover.wait_for(state="visible",timeout=10000)
-                if not cover.get_by_role("heading",name="Every journey begins somewhere.").is_visible() or not cover.get_by_role("img",name="Conceptual mission diagram: aerial survey, ground mapping, humanoid decision").is_visible():
-                    failures.append("opening showcase: missing visible story or conceptual architecture")
+                loading=opening.locator("[data-experience-loading=pending]")
+                loading.wait_for(state="visible",timeout=10000)
+                if opening.locator(".pg-opening-cover,.pg-mission-opening").count() or not opening.get_by_role("heading",name="Panagiota Grosdouli",exact=True).is_visible() or not opening.get_by_role("img",name="Portrait of Panagiota Grosdouli").is_visible() or opening.locator("#main-content").evaluate("el=>el.inert") or not opening.get_by_role("link",name="Download CV (PDF)",exact=False).first.is_visible():
+                    failures.append("direct opening: portrait, name and CV must remain available while preparing the scene, without the rejected splash")
                 opening.screenshot(path=str(TARGET/"opening-showcase-mobile.png"),full_page=False)
-                cover.get_by_role("button",name="Skip to portfolio",exact=False).click(timeout=5000)
-                opening.wait_for_function("() => !document.querySelector('.pg-opening-cover,.pg-campus-render,.pg-intro-overlay') && !document.querySelector('#main-content')?.inert",timeout=10000)
+                loading.get_by_role("button",name="Skip to portfolio",exact=False).click(timeout=5000)
+                opening.wait_for_function("() => !document.querySelector('.pg-experience-loading,.pg-campus-render,.pg-intro-overlay') && !document.querySelector('#main-content')?.inert",timeout=10000)
                 if not opening.get_by_role("heading",name="Panagiota Grosdouli",exact=True).is_visible():
                     failures.append("opening showcase: professional handoff unavailable")
             except Exception as exc:
@@ -1271,7 +1271,7 @@ def main() -> int:
                         failures.append(f"{name} campus: unintended scene blur {clarity}")
                     page.screenshot(path=str(TARGET / f"explicit-preview-simulation-{name}.png"), full_page=False)
                     page.locator(".pg-campus-flight .pg-flight-skip").evaluate("el => el.click()")
-                    page.wait_for_function("() => !document.querySelector('.pg-opening-cover,.pg-campus-flight,.pg-campus-render,.pg-intro-overlay,.pg-reduced-summary') && !document.querySelector('#main-content')?.inert", timeout=20000)
+                    page.wait_for_function("() => !document.querySelector('.pg-experience-loading,.pg-campus-flight,.pg-campus-render,.pg-intro-overlay,.pg-reduced-summary') && !document.querySelector('#main-content')?.inert", timeout=20000)
                     if not page.get_by_role("link", name="Download CV (PDF)", exact=False).first.is_visible():
                         failures.append(f"{name} first visit: CV action unavailable after skip")
                     page.get_by_role("heading", name="Panagiota Grosdouli").wait_for(state="visible")
@@ -1317,7 +1317,7 @@ def main() -> int:
             try:
                 direct.goto(origin + "/?view=portfolio",wait_until="domcontentloaded",timeout=25000)
                 direct.wait_for_function("() => document.documentElement.dataset.cinematicIntroReady === 'true'",timeout=10000)
-                if direct.locator("html[data-cinematic-auto-started=true],.pg-opening-cover,.pg-campus-flight,.pg-intro-overlay").count():
+                if direct.locator("html[data-cinematic-auto-started=true],.pg-experience-loading,.pg-campus-flight,.pg-intro-overlay").count():
                     failures.append("direct professional link unexpectedly launched simulation")
                 if not direct.get_by_role("link",name="Download CV (PDF)",exact=False).first.is_visible():
                     failures.append("direct professional link: CV unavailable")
