@@ -9,6 +9,18 @@ export type CooperativeEvidence={
  execution?:{elapsed:number;endpointErrorM:number;steps:number;samples?:number;maxAnkleErrorM?:number;maxStanceErrorM?:number;observedStepIndices?:number};
 };
 export const HUMANOID_ROUTE_RESULT="pg-humanoid-route-result";
+/** A new transfer must conserve every valid raw weak-prior cell and reconcile
+ * the separately counted receiver payload with the sender's accepted count.
+ * No inferred-free or contradictory cell may bypass this accounting. */
+export function verifiedAerialAccounting(aerial:CampusEvidence|undefined,priorCells:number){
+ const report=aerial?.aerialTransfer,a=report?.accounting;
+ if(!report||!a||a.inputShapeValid!==true)return false;
+ const counts=[priorCells,report.weakPriorCells,report.excludedPriorCells,a.rawPriorCells,a.transferredPriorCells,a.excludedUnknownCells,a.excludedAmbiguousCells,a.excludedElevatedCells,a.excludedClearanceCells];
+ if(!counts.every(n=>Number.isSafeInteger(n)&&n>=0&&n<=NX*NY))return false;
+ return priorCells>0&&a.transferredPriorCells===priorCells&&report.weakPriorCells===priorCells&&
+  a.rawPriorCells===priorCells+report.excludedPriorCells&&
+  report.excludedPriorCells===a.excludedUnknownCells+a.excludedAmbiguousCells+a.excludedElevatedCells+a.excludedClearanceCells;
+}
 /** The same contact, frame and registered surface-evidence contract applies
  * to prescribed cinematic surveys and independently explored missions. */
 export function verifiedAerialHandoff(aerial:CampusEvidence|undefined,priorCells:number){
@@ -16,7 +28,7 @@ export function verifiedAerialHandoff(aerial:CampusEvidence|undefined,priorCells
  return !!aerial&&aerial.flight?.contactVerified===true&&typeof error==="number"&&Number.isFinite(error)&&error>=0&&error<=.10&&
   !!local&&local.kind==="launch-area-schematic"&&Number.isFinite(local.x)&&Number.isFinite(local.z)&&
   report?.schema==="pg-aerial-map/1"&&report.registration.kind===local.kind&&report.registration.x===local.x&&report.registration.z===local.z&&
-  Number.isSafeInteger(priorCells)&&priorCells>0&&priorCells<=NX*NY&&report.weakPriorCells===priorCells;
+  Number.isSafeInteger(priorCells)&&priorCells>0&&priorCells<=NX*NY&&report.weakPriorCells===priorCells&&verifiedAerialAccounting(aerial,priorCells);
 }
 /** Reject a malformed raster instead of silently counting NaN/occupied
  * cells or allowing a partial-length prior to enter the ground estimator. */
