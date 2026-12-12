@@ -1,3 +1,17 @@
+# Phase V continuation — contact guidance and map accounting (2026-12-12)
+
+- `194f89a7c6f71a7583da04678c9372cab7da6e70`: continue the existing -0.12 m/s contact-seeking velocity reference at/above the nominal plane while the external landing gate is false. Below the plane, preserve upward position feedback. No contact gate, timeout, or impact limit relaxed.
+- `20be5de4bf29917e9b432dcfa3f37c9b629aa0b5`: three terminal-guidance regression tests.
+- `77bd84ac34887745bdad79cafa0ca18198bd9d91`: collect raw registered RGB-D observations independently of successful visual voxel insertion, matching the LiDAR path.
+- `14663b1f9c6af83f7cb9f75fe0803f6f639b0336`: expose raw and independently counted filtered payload cells, exclusion reasons (unknown, ambiguous, elevated, clearance), and valid input dimensions; preserve all existing map filters.
+- `b40fc61951a0c4ffe65066d14aa50df0bee6c26b`: assert conservation, independent payload count, conflicting evidence rejection and malformed input dimensions.
+
+Isolated direct execution of fetched source logic after removing TypeScript annotations (not Vitest or the full application): five terminal-guidance cases passed, including three unverified contact heights (.18, .1805, .181 m) with -0.12 m/s command, .177 m with +.0048 m/s command, and verified contact at .18 m advancing the route index. Three map cases passed: valid input 3 raw = 1 transferred + 2 excluded (1 unknown, 1 elevated); contradictory input 1 raw = 0 transferred + 1 ambiguous; malformed dimensions yield zero transfer and invalid shape. The first attempt at type stripping had a syntax error; corrected and reran successfully. These are isolated logic checks, not an end-to-end landing, build, typecheck, browser, or scientific mission pass.
+
+Re-read historical failed job [150559620238](https://github.com/panagiotagrosdouli/personalportfolio/actions/runs/48948804872/job/150559620238): 47/241 occluded SLAM frames, 1761 transferred prior cells, cooperative 600000 ms timeout. User-provided run 48971740824 returned no jobs via the connector. Do not infer a new pass. P0 integrated landing, P1 consumer-side handoff reconciliation, P2 visual geometry, P3 scientific validation, P4 performance, P5-P7 portfolio/product/release acceptance remain open. No merge or deploy. Codex Cloud task-launch interface unavailable in this chat; shell DNS prevented repository clone. Continue with the exact branch in a provisioned environment.
+
+---
+
 # Phase V continuation — CI evidence, 2026-12-12
 
 Source: [CI run 48948804872](https://github.com/panagiotagrosdouli/personalportfolio/actions/runs/48948804872), head `6814163c7f167319a3a2799222789e7bf9d26990`. Quality, production dependency audit and all three research fusion benchmarks passed. Browser audit failed; deployment skipped.
