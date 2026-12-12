@@ -13,6 +13,36 @@ export function solveLinear(matrix:number[][],rhs:number[]):number[]|undefined {
  return x.every(Number.isFinite)?x:undefined;
 }
 
+/** Factor once for repeated right-hand sides. Preserve solveLinear's pivot
+ * order, skipped tiny multipliers and exact arithmetic order per RHS. */
+export function factorLinear(matrix:readonly (readonly number[])[]){
+ const n=matrix.length;
+ if(!n||matrix.some(row=>row.length!==n))return;
+ const a=matrix.map(row=>[...row]),pivots:number[]=[],factors:number[][]=[];
+ for(let k=0;k<n;k++){
+  let pivot=k;for(let i=k+1;i<n;i++)if(Math.abs(a[i][k])>Math.abs(a[pivot][k]))pivot=i;
+  if(!Number.isFinite(a[pivot][k])||Math.abs(a[pivot][k])<1e-10)return;
+  pivots.push(pivot);[a[k],a[pivot]]=[a[pivot],a[k]];
+  const fs=new Array<number>(n).fill(0);
+  for(let i=k+1;i<n;i++){
+   const f=a[i][k]/a[k][k];if(Math.abs(f)<1e-14)continue;
+   fs[i]=f;for(let j=k;j<n;j++)a[i][j]-=f*a[k][j];
+  }
+  factors.push(fs);
+ }
+ return (rhs:readonly number[]):number[]|undefined=>{
+  if(rhs.length!==n)return;
+  const b=[...rhs];
+  for(let k=0;k<n;k++){
+   const pivot=pivots[k];[b[k],b[pivot]]=[b[pivot],b[k]];
+   for(let i=k+1;i<n;i++){const f=factors[k][i];if(f===0)continue;b[i]-=f*b[k];}
+  }
+  const x=new Array<number>(n).fill(0);
+  for(let i=n-1;i>=0;i--){let v=b[i];for(let j=i+1;j<n;j++)v-=a[i][j]*x[j];x[i]=v/a[i][i];}
+  return x.every(Number.isFinite)?x:undefined;
+ };
+}
+
 type Point={x:number;y:number};
 type Line={x:number;y:number;nx:number;ny:number;tx:number;ty:number;length:number};
 const point=(p:Pose,b:Beam):Point=>({x:p.x+b.r*Math.cos(p.a+b.a),y:p.y+b.r*Math.sin(p.a+b.a)});

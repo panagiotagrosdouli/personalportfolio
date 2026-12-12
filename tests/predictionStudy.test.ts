@@ -1,4 +1,5 @@
 import {describe,it,expect} from "vitest";
+import {factorLinear,solveLinear} from "../lib/slamRegistration";
 import {forecastObserved,interpolatedClearance,createStudyCase,decideFromHistory,runPredictionStudy,summarizePrediction} from "../lib/predictionStudy";
 describe("irregular observation prediction study",()=>{
  it("fits exact constant acceleration with missing timestamps",()=>{
@@ -19,4 +20,16 @@ describe("irregular observation prediction study",()=>{
   const rows=runPredictionStudy();expect(rows).toHaveLength(640);expect(rows.every(r=>Number.isFinite(r.executedClearance)&&r.forecastAgents>0)).toBe(true);
   expect(summarizePrediction(rows).every(r=>r.n===160)).toBe(true);
  });
+});
+
+it("reuses elimination without changing any solution or singular rejection",()=>{
+ let seed=8122026;const value=()=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296-.5)*20;
+ for(const n of [2,3])for(let i=0;i<256;i++){
+  const a=Array.from({length:n},()=>Array.from({length:n},value));
+  if(i%8===0)a[n-1]=[...a[0]];
+  const solve=factorLinear(a);
+  for(let j=0;j<12;j++){const b=Array.from({length:n},value),old=solveLinear(a,b),next=solve?.(b);expect(next).toEqual(old);}
+ }
+ expect(factorLinear([[1,2],[2,4]])).toBeUndefined();
+ expect(factorLinear([[NaN,2],[0,1]])).toBeUndefined();
 });
