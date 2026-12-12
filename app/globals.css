@@ -1014,3 +1014,33 @@ body:has(.pg-intro-overlay) .pg-skip-link{visibility:hidden}
 .pg-mission-opening .pg-loading-skip{border-color:#a3c4b8;background:#183c37;color:#f0f3e9}
 @media(max-width:700px){.pg-opening-content{grid-template-columns:1fr;gap:18px;padding-block:28px}.pg-opening-header{padding-right:0;margin-top:52px}.pg-opening-copy h2{margin:10px 0 12px}.pg-opening-state{margin-top:14px}.pg-opening-diagram svg{max-height:29dvh}.pg-opening-footer{font-size:9px;gap:8px 14px;padding-top:12px}}
 @media(max-height:500px) and (orientation:landscape){.pg-opening-content{padding-block:14px}.pg-opening-copy h2{font-size:32px}.pg-opening-diagram svg{max-height:46dvh}}
+
+.pg-flight-pause {
+  margin: auto;
+  width: min(28rem, calc(100vw - 2rem));
+  max-height: 88dvh;
+  overflow: auto;
+  padding: clamp(1.2rem, 5vw, 2rem);
+  border: 1px solid #729492;
+  border-radius: 16px;
+  color: #f5faf9;
+  background: #10232b;
+  line-height: 1.55;
+}
+.pg-flight-pause::backdrop { background: rgb(5 17 21 / 64%); }
+.pg-flight-pause h2 { font-size: 1.65rem; margin: .55rem 0; color: inherit; }
+.pg-flight-pause .pg-chapter-kicker { color: #a4e7db; letter-spacing: .12em; font-size: .73rem; }
+.pg-flight-pause button {
+  display: block;
+  width: 100%;
+  min-height: 48px;
+  margin-top: .8rem;
+  padding: .6rem;
+  border: 1px solid #89b3ad;
+  border-radius: .5rem;
+  color: inherit;
+  background: transparent;
+  cursor: pointer;
+}
+.pg-flight-pause button:first-of-type { background: #b4efe2; color: #10232b; }
+.pg-flight-pause button:focus-visible { outline: 3px solid white; outline-offset: 3px; }
