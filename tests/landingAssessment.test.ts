@@ -1,6 +1,8 @@
 import {describe,expect,it} from "vitest";
 import {LandingSurvey,touchdownEligible} from "../lib/landingAssessment";
-import {createSurveyGuidance,surveyGuidance} from "../lib/flightTrajectory";
+import {createSurveyGuidance,surveyGuidance,selectedLandingWaypoints} from "../lib/flightTrajectory";
+import {createQuadrotorDynamicsState,stepQuadrotorDynamics,campusWind,ROTOR_MAX_ANGULAR_SPEED} from "../lib/dronePhysics";
+import {landingPhase} from "../lib/landingAssessment";
 function plane(s:LandingSurvey,gradient=0,time?:number){for(let z=-6;z<=6;z+=.5)for(let x=-6;x<=6;x+=.5)s.observe(x,gradient*x,z,time);}
 describe("landing patch from reconstructed observations",()=>{
  it("selects a flat fully observed patch, accounting for uncertainty",()=>{
@@ -92,4 +94,52 @@ describe("terminal contact-seeking guidance",()=>{
   const {guidance}=atHeight(.18,true);
   expect(guidance.index).toBe(route.length);
  });
+});
+
+describe("authorized terminal approach and four-foot completion",()=>{
+ it("uses the exact selected footprint even for a sub-decimetre offset",()=>{
+  const hover={x:4,y:5.8,z:72},site={x:4.04,z:72.02};
+  expect(selectedLandingWaypoints(hover,site)).toEqual([{...site,y:5.8},{...site,y:.18}]);
+  expect(selectedLandingWaypoints(hover,hover)).toEqual([{x:4,y:.18,z:72}]);
+ });
+ it("aligns above the site without starting descent when horizontal error is excessive",()=>{
+  const route=[{x:0,y:5.8,z:0},{x:0,y:.18,z:0}],g=createSurveyGuidance();
+  const u=surveyGuidance(g,route,{x:.3,y:5.8,z:.1},{x:0,y:0,z:0},0,6.7,1/60,false,false);
+  expect(g.legOrigin).toBeNull();expect(u.velocityTarget.y).toBe(0);
+  expect(u.velocityTarget.x).toBeLessThan(0);expect(Math.hypot(u.velocityTarget.x,u.velocityTarget.z)).toBeLessThanOrEqual(.45000001);
+ });
+ it("cannot bypass terminal readiness through a nonvertical leg",()=>{
+  const route=[{x:-1,y:1,z:0},{x:0,y:.18,z:0}],g=createSurveyGuidance();
+  surveyGuidance(g,route,route[1],{x:0,y:0,z:0},0,6.7,1/60,false,false);
+  expect(g.index).toBe(1);
+ });
+ it("requires four currently supporting feet and four finite motor readings",()=>{
+  const body=createQuadrotorDynamicsState({x:0,y:.178,z:0});
+  body.groundNormalForce=15;body.contactTelemetry.peakImpactSpeedMps=.12;
+  body.contactTelemetry.supportFeet=3;body.contactTelemetry.supportSeconds=.3;
+  expect(landingPhase(body,{x:0,z:0})).not.toBe("settled");
+  body.contactTelemetry.supportFeet=4;
+  body.motors[0].angularVelocity=-1;
+  expect(landingPhase(body,{x:0,z:0})).not.toBe("settled");
+  body.motors[0].angularVelocity=0;
+  expect(landingPhase(body,{x:0,z:0})).toBe("settled");
+ });
+ it("settles a physical descent from eight lateral offsets in deterministic wind",()=>{
+  for(const dx of [0,.08,.2,.3])for(const dz of [0,.1]){
+   const site={x:4.5,y:.18,z:72.45},route=[{...site,y:5.8},site];
+   const body=createQuadrotorDynamicsState({x:site.x+dx,y:5.8,z:site.z+dz},.8);
+   body.contactTelemetry.clearedGround=true;body.motor.angularVelocity=ROTOR_MAX_ANGULAR_SPEED/Math.sqrt(2.15);
+   const g=createSurveyGuidance();
+   for(let i=0;i<60*35&&g.index<route.length;i++){
+    const phase=landingPhase(body,site);
+    expect(phase).not.toBe("rejected");
+    const control=surveyGuidance(g,route,body.position,body.velocity,body.yaw,6.7,1/60,false,phase==="settled");
+    if(g.index===route.length)break;
+    stepQuadrotorDynamics(body,{forward:0,right:0,climb:0,yaw:0,...control,unloadGear:phase==="unloading"||phase==="settled",environment:{wind:campusWind(body.position,body.simulationTime),groundHeight:.18,distributedGear:true}},1/60);
+   }
+   expect(g.index).toBe(route.length);expect(landingPhase(body,site)).toBe("settled");
+   expect(body.contactTelemetry.supportFeet).toBe(4);
+   expect(body.contactTelemetry.peakImpactSpeedMps).toBeLessThanOrEqual(.25);
+  }
+ },30000);
 });

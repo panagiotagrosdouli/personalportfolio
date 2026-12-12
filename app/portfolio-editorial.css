@@ -20,7 +20,7 @@
 .clean-portfolio .clean-page-title{font-family:Georgia,serif;font-size:clamp(44px,7vw,86px);font-weight:400;line-height:1.04;letter-spacing:-.055em;color:var(--pg-editorial-ink)}
 .clean-portfolio .clean-projects-head>.pg-editorial-deck,.clean-portfolio .pg-editorial-deck{font-family:Georgia,serif;font-size:clamp(21px,3vw,34px);line-height:1.28;max-width:35ch;color:var(--pg-editorial-ink);margin:14px 0}
 .clean-portfolio .clean-section{padding-block:clamp(28px,5vw,60px)}
-.clean-portfolio .clean-section-title h2,.clean-portfolio .pg-thesis-study .clean-section h2{font-family:Georgia,serif;font-weight:400;font-size:clamp(28px,3.8vw,46px);line-height:1.12;letter-spacing:-.04em}
+.clean-portfolio .clean-section-title h2,.clean-portfolio.pg-thesis-study .clean-section h2{font-family:Georgia,serif;font-weight:400;font-size:clamp(28px,3.8vw,46px);line-height:1.12;letter-spacing:-.04em}
 .clean-portfolio .pg-reading-copy{max-width:68ch;color:var(--pg-editorial-muted);font-size:16px;line-height:1.75;margin-top:14px}
 .clean-portfolio .clean-thesis{border-radius:0;box-shadow:none;border-color:var(--pg-editorial-line)}
 .clean-portfolio .clean-thesis-copy{padding:clamp(20px,4vw,48px)}
@@ -70,4 +70,12 @@
  .pg-desktop-break{display:none}
 }
 @media(max-width:360px){.pg-mission-feature{padding:16px}.pg-mission-acts{gap:5px}.pg-identity-kicker{font-size:10px}}
+}
+
+@media screen {
+.clean-portfolio.pg-cv .pg-cv-editorial-head h1{font:400 clamp(38px,5vw,68px)/1.08 Georgia,serif;letter-spacing:-.045em;color:var(--pg-editorial-ink)}
+.clean-portfolio.pg-cv .pg-cv-editorial-head{border-bottom:1px solid var(--pg-editorial-line);margin-bottom:20px}
+.clean-portfolio.pg-cv .pg-cv-sheet{max-width:1060px}
+.clean-portfolio .pg-contact-sheet .pg-editorial-deck{margin-block:18px}
+.clean-portfolio .pg-thesis-study .pg-engineering-scope{margin-bottom:16px}
 }

@@ -35,7 +35,7 @@ export default function CVPage() {
       <SiteNav />
       <div id="main-content" tabIndex={-1} className="clean-wrap pg-cv-sheet">
         <div className="p-0">
-          <div className="flex flex-wrap items-start justify-between gap-6 pb-10">
+          <div className="pg-cv-editorial-head flex flex-wrap items-start justify-between gap-6 pb-10">
             <div>
               <p className={`mb-4 font-mono text-xs font-bold uppercase tracking-[0.26em] ${accent}`}>Curriculum Vitae</p>
               <h1 className="font-serif text-4xl leading-tight tracking-tight text-[var(--foreground)] md:text-5xl">{publicProfile.name}</h1>

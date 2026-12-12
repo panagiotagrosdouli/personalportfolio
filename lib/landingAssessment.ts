@@ -97,5 +97,5 @@ export function landingPhase(body:import("./dronePhysics").QuadrotorDynamicsStat
  const tilt=Math.acos(Math.max(-1,Math.min(1,Math.cos(body.pitch)*Math.cos(body.roll))));
  if((t.peakImpactSpeedMps??0)>TOUCHDOWN_SPEED_LIMIT)return "rejected";
  if(!touchdownEligible(body.position,body.velocity,tilt,body.groundNormalForce,target,t.peakImpactSpeedMps))return "approach";
- return (t.supportSeconds??0)>=.2&&body.motors.every(m=>m.angularVelocity<1)?"settled":"unloading";
+ return t.supportFeet===4&&Number.isFinite(t.supportSeconds)&& (t.supportSeconds??0)>=.2&&body.motors.length===4&&body.motors.every(m=>Number.isFinite(m.angularVelocity)&&m.angularVelocity>=0&&m.angularVelocity<1)?"settled":"unloading";
 }

@@ -41,7 +41,7 @@ import {MissionControl} from "./MissionControl";
 import {clearView,findSlamEye} from "@/lib/slamCamera";
 import {rotorExposure} from "@/lib/rotorExposure";
 import {SURVEY_TARGET_SECONDS,surveyLapLength,timedSurveyCruise} from "@/lib/timedSurvey";
-import {createSurveyGuidance,resetSurveyLeg,surveyGuidance} from "@/lib/flightTrajectory";
+import {createSurveyGuidance,resetSurveyLeg,surveyGuidance,selectedLandingWaypoints} from "@/lib/flightTrajectory";
 import {createFlightDiagnostics,sampleFlight,summarizeFlight} from "@/lib/flightDiagnostics";
 import {reconstructDownwardDepth} from "@/lib/depthReconstruction";
 import {ObservedAerialExploration,type ExplorationDecision} from "@/lib/observedAerialExploration";
@@ -2071,7 +2071,9 @@ export function CampusFlight({
                    pilotRef.current=true;setPilot(true);setRecoveryNotice("Landing assessment: "+assessment.reason+". Automatic descent not authorized. Resume to reassess or exit.");break;
                  }
                  const c=assessment.candidate,hover=surveyRoute[surveyRoute.length-2];
-                 if(Math.hypot(c.x-hover.x,c.z-hover.z)>.1)surveyRoute.splice(surveyRoute.length-1,1,new THREE.Vector3(c.x,hover.y,c.z),new THREE.Vector3(c.x,.18,c.z));
+                 const terminal=selectedLandingWaypoints(hover,c).map(p=>new THREE.Vector3(p.x,p.y,p.z));
+                 surveyRoute.splice(surveyRoute.length-1,1,...terminal);
+                 resetSurveyLeg(guidance,surveyIndex);
                  selectedLanding={x:c.x,z:c.z};landingCommitted=true;
                }
                if(cooperativeRef.current&&landingCommitted&&selectedLanding){
