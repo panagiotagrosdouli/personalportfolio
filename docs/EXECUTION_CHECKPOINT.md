@@ -1,3 +1,9 @@
+# Current flagship continuation
+
+Parent main c7d1fb1c4966681f1b2e4f541da7eff259e179c9 (PR #222 externally merged, prior 334819f visually verified direct entry, no rejected splash, 55 records, artifact 16632941169, actual sensor-excerpt). Current revision implements owner's conceptual identity, lower text density, optional research depth, and indexed rigid-geometry batching with new real capture/test checks. Exact SHA is git log -1 -- docs/EXECUTION_CHECKPOINT.md. Review Completion Ledger. Full audits 49011853264 and 49010734504 were running at inspection; inspect first actual cooperative failure or success rather than assume the adaptive footprint fixed it. Mandatory repeated Lighthouse 100, actual verified mission, release and final approval still outstanding. No direct production update.
+
+---
+
 # Current owner-directed correction
 
 Main 0bf0413c37749ed77fab9cd111818971398ca68b (PR #221 merged externally). Owner rejected the opening conceptual diagram card. This correction removes the component and the second full-screen loading layer; retains direct personal homepage and small loading/cancellation status, real simulation, and mandatory acceptance. New exact SHA is git log -1 -- docs/EXECUTION_CHECKPOINT.md. Run quality, visual and full browser evidence without changing scientific gates; previous run 49010734504 is independent and still running as of inspection. No production authorization inferred.
