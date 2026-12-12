@@ -1,3 +1,56 @@
+# Product acceptance ledger · Phase IV
+
+Draft PR #219, baseline 8350991 and runtime 507cbf8. The local browser used Chromium 138 with SwiftShader and a 390 × 844 CSS viewport at DPR 2. These are instrumented software-renderer observations. A physical phone, hardware GPU timers and cross-device repeatability remain UNVERIFIED.
+
+| Gate | State | Evidence and remaining work |
+|---|---|---|
+| Runtime attribution | PARTIAL | [Equal 60-frame windows](evidence/phase4/frames.csv) show first rendered event at 2.36 → 3.23 s and event 60 at 17.02 → 6.88 s. Median interval fell from 116.7 to 33.3 ms. Startup regressed by 0.87 s. Flight physics at frame 60 reached 5.48 → 5.30 s. |
+| Clock and rendering separation | PARTIAL | Fixed solver increments preserved. Requested, admitted and integrated times are separate. A 0.697 display ratio replaces 1.5 under measured preview pressure. This costs image detail. Optical target size, LiDAR beam count and sensor scheduling no longer depend on display degradation. Acquisition still needs a render opportunity. No independent worker timing guarantee. |
+| First visit | FAIL | [Automatic run](evidence/phase4/automatic.csv) reached 882 rendered events and 96.61667 simulated seconds before the 60 s wall budget interrupted the aerial survey. Median and p95 frame intervals were 66.6 and 133.3 ms. No browser exception. Retain the interruption status. |
+| Explicit accelerated replay through aerial handoff | PASS | [Replay](evidence/phase4/replay.csv) recorded 932 survey, 61 landing, 11 landed and 2 ground frames. At 79.51 s wall time the 547.69 m survey reported 107.95 simulated seconds, peak contact speed 0.1751 m/s, four loaded feet for 0.212 s and four displayed motor speeds of 0 rpm. The observation stops at handoff. No browser exception. |
+| Research and cooperative execution | UNVERIFIED | This replay uses the prescribed survey. It cannot establish unknown-map return, independent localization accuracy, autonomous landing authorization, ground completion or executed humanoid locomotion. Carry forward each open scientific gate below. |
+| Regression | PARTIAL | 360 Vitest cases, 16 Python tests, TypeScript, lint and root production export passed on the runtime revision. 45 route checks per engine plus menu, theme, CV and history on Chromium 138, Firefox 153 and WebKit 26.5. Production dependency audit records four low findings and none moderate or higher. Physical accessibility testing remains open. |
+
+The initial WebGL probe measured 8.59 s combined in program and shader log queries over 60 events. The candidate measured 0.95 s over 91 events. These windows differ in length and include driver synchronization. They cannot isolate GPU execution time. The implementation separates shader preparation across animation frames, polls parallel linking when available and retains native compilation on timeout. It keeps diagnostics enabled. The replay overlapped other local checks and is used for event ordering only.
+
+Serve the root export with gzip. Set CHROME_PATH to Chromium and run `python3 scripts/preview-profile.py http://127.0.0.1:8173/` for the automatic case. For the replay use `python3 scripts/preview-profile.py 'http://127.0.0.1:8173/?view=portfolio' --replay`. The latter triggers the quick preview event after hydration. The profiler outputs JSON including instrumented WebGL calls and frame samples. CSV files retain selected fields rounded to 0.01 ms for wall time. The earlier automatic trace omitted contact fields. Run `python3 scripts/check-preview-trace.py docs/evidence/phase4/replay.csv` to validate order, bounded time increments, support and motor telemetry. The automatic trace correctly fails this check. This checks recorded observations and shares the application's telemetry source.
+
+### Automatic preview performance
+
+| Nonzero samples | Count | Median ms | p95 ms | p99 ms |
+|---|---:|---:|---:|---:|
+| Frame interval | 882 | 66.60 | 133.30 | 183.30 |
+| Frame CPU | 882 | 4.45 | 10.90 | 22.61 |
+| Aerial camera CPU | 75 | 1.50 | 3.70 | 68.01 |
+| LiDAR CPU | 466 | 1.40 | 4.10 | 9.78 |
+
+Inclusive interpolated quantiles. Timings are nested and should not be added. Nonzero CPU measurements do not count accepted observations. The interval gap warrants measuring GPU fences, asynchronous readbacks and compositor latency on hardware. Compare accepted sensor timestamps against nominal schedules before claiming sensor equivalence.
+
+### Delivery and visual review
+
+Local gzip export, Lighthouse 12.8.2, one run per profile on the tree of 1893020. Accessibility, best practices and SEO each scored 100 in all four cases. These automated scores do not establish accessibility conformance.
+
+| Profile | Performance | LCP ms | TBT ms | Transferred bytes |
+|---|---:|---:|---:|---:|
+| Professional desktop | 100 | 539 | 0 | 249714 |
+| Professional mobile | 98 | 2450 | 28 | 258163 |
+| Cinematic desktop | 60 | 541 | 1776 | 2804225 |
+| Cinematic mobile | 56 | 2455 | 22212 | 2812674 |
+
+Performance gate FAIL. Against Phase III mobile entry, TBT decreased from 75355 ms but performance fell from 57 to 56. This is a single comparison with different observed mission lengths. Repeat the same-length workload before attributing the score change.
+
+| [Before](evidence/phase4/before.webp) | [After](evidence/phase4/after.webp) |
+|---|---|
+| ![Earlier takeoff](evidence/phase4/before.webp) | ![Adaptive takeoff](evidence/phase4/after.webp) |
+
+Chromium takeoff captures at 390 × 844, DPR 1. Both started after the first simulated second. The last sample after capture was 2.62 s before and 2.22 s after. The images are not synchronized. The new upper bound fits on one line. The airframe edges are softer and the sensor panel still occupies substantial image area.
+
+### Integration checkpoint
+
+Pages prefix smoke test PASS on 1893020. GITHUB_ACTIONS=true npm run build exported 14 pages. Chromium loaded the prefixed home, About, Research and Contact routes with reduced motion, one main landmark per page and no observed HTTP errors or page exceptions. Public Pages returned HTTP 200 with gzip and a Last-Modified date of 11 December 2026. Deployment of these changes is UNVERIFIED. No merge or deployment performed.
+
+CI PARTIAL. On 507cbf8, [run 48946381580](https://github.com/panagiotagrosdouli/personalportfolio/actions/runs/48946381580) passed quality, production audit and all three fusion benchmarks. Browser audit was still running at this checkpoint. Check the latest PR head independently. Next reproduce the 60 s automatic interruption with sensor capture and acceptance timestamps, compare sustained GPU and acquisition cost, then trace the cooperative mode through ground return and humanoid execution. Preserve all existing acceptance thresholds.
+
 # Product acceptance ledger · Phase III
 
 Base 17e27ff on PR #219. Runtime revisions 5aae94c (delivery), 60b3e2d (navigation), 0ef88fe (flight and startup), 20262c6 (phone layout). The integration is a draft. The local export uses the root path. The Pages prefix and published version require independent checks.
