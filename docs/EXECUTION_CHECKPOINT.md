@@ -1,3 +1,27 @@
+# Ground frontier departure diversity after verified aerial handoff
+
+Parent 3370336aa7b2b84a6388ff56832af91ff46d7e69. Completed browser run 49017092943 on 83b222f provides actual accepted aerial handoff: 2 inspection goals, 209 scans, 57/57 fresh footprint cells, 0.0180167 m endpoint error, 0.1806705 m/s peak impact, four support feet and 1426 transferred prior cells. Ground stopped at 42 s with 0 reached, 6 rejected frontiers, return-stalled and 3.82519 map-unit home error. No humanoid authorization. Actual detailed pedestrian/drive metrics were omitted from the browser result summary; include the existing metrics in next audit, without changing acceptance. Re-rank observed reachable frontiers using a bounded record of rejected departure headings near the current estimated pose. Same clearance, free-cell checks, local pedestrian gate and mission time/arrival thresholds; nearby repeated heading receives a soft 0.25 score multiplier, never grants motion authorization. Isolated symmetric-map test selected an alternative observed departure with distant history unchanged. This is a candidate exploration improvement, not evidence of solved UGV or complete mission. Previous visual capture 49019504578 passed, parent CI pending. No merge or deploy.
+
+---
+
+# Grounded takeoff presentation and honest sensor placeholders
+
+Parent 1fa7abae43ed65655be79892db65fd3c3fc418c1. Previous 9ff24a2 quality CI confirmed 407/407 tests in 107 files, security and three fusion jobs passed; browser still running. Directly inspected automatic-entry-observed.png from artifact 16634928630 (tested 83b222f): near-ground drone lacked a grounding cue in adaptive rendering and blank sensor canvases occupied much of the view. Reuse radial texture for a fading, local-flat-scene display-only drone ground cue when dynamic shadows are disabled; visible exclusively during the final display render, never registered as a sensor surface or contact evidence. Compact unavailable sensor canvases across viewport sizes while keeping original backing resolutions, text and observation publication. No new sensor pixels, physics, automatic start, or acceptance threshold changed. Numerical cue policy tests added. New visual appearance, FPS, and full mission remain unverified. No merge or deployment.
+
+---
+
+# Real screenshot review and compact interruption UX
+
+Parent 9ff24a2243c5a6a2a98d828c435c3ac019bbdac0. Downloaded product visual evidence artifact 16634928630 (tested 83b222f) and inspected actual desktop/mobile light/dark homepage and automatic-entry images. The authentic portrait and direct identity were visible; the observed simulation frame reported 733.3 ms and the outcome was partial-slow-renderer. The old interruption dialog foregrounded the entire flight narrative rather than the exit. New compact theme-aware dialog prioritizes return to the real portfolio, keeps explicit full restart, preserves all narrative text in an optional disclosure, retains truthful incomplete status and keyboard focus trapping. Added conditional real-browser capture assertions for partial outcome, expandable transcript and restoration of portfolio interaction. No automatic-start requirement, scientific threshold or release criterion changed. Exact-head tests and new screenshots pending; no merge or deployment. Earlier #226 CI was still running when inspected.
+
+---
+
+# Bounded landing revalidation recovery
+
+PR #225 was externally merged into 5dcab82f061346f20f2e284cce55b15a988e132d before complete browser acceptance. Parent head fb1ad44 exact CI was pending at inspection; earlier 83b222f passed 400 tests, security and three fusion jobs, but production audit failed and browser mission remained unverified. For committed landing only, stale observed coverage can trigger at most 2 cumulative simulated seconds of zero-velocity reference with no descent feedforward or unloading, under the existing physics and collision checks. Only a candidate from the unchanged fresh footprint assessment permits a new terminal leg; other failures, contact, or exhausted budget stop autonomous flight. Preserve first hold diagnostics. No safety thresholds, automatic preview, or mission acceptance gates relaxed. Isolated policy checks and regression tests; not a claim of physical hover safety or integrated mission success. No merge or deployment performed here.
+
+---
+
 # Synchronize adaptive rendering quality and automatic preview guard
 
 Parent a0ff25eab8b2a855ca7b86c372acde313c46df89. Previous 83b222f quality (400 tests), three fusion jobs, security and visual capture succeeded; its production audit failed and browser mission remains unconfirmed. Parent full CI pending at inspection. Fix inconsistent accelerated-preview adaptation: after three measured slow frames it previously selected essential raster but retained low lighting/quality telemetry until a separate escalation. Now tier, shadow disable, diffuse display path and load guard agree in the same frame; full research still uses low before essential. No fixed timeout, automatic start, physical step, sensor dimensions, observation criteria or Lighthouse gate changed. Ten isolated policy cases passed, regression tests added including actual guard integration. Browser performance and visual results remain unmeasured on this head. No merge or deployment.

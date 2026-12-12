@@ -51,3 +51,18 @@ it("preserves exact baseline path ordering on seeded maps including unreachable 
  }
  expect(reached).toBe(29);expect(hash).toBe(3986748458);
 },30000);
+
+it("prefers another observed departure after a nearby rejected approach",()=>{
+ const map=new Float32Array(NX*NY);
+ for(let y=25;y<=74;y++)for(let x=65;x<=114;x++)map[y*NX+x]=-1;
+ const home={x:447.5,y:247.5},first=planFrontier(map,home);
+ if(!first)throw Error("frontier");
+ const aim=first.path[3],heading=Math.atan2(aim.y-home.y,aim.x-home.x);
+ const next=planFrontier(map,home,[],[{origin:home,heading}]);
+ if(!next)throw Error("alternative frontier");
+ const p=next.path[3],h=Math.atan2(p.y-home.y,p.x-home.x);
+ expect(Math.abs(Math.atan2(Math.sin(h-heading),Math.cos(h-heading)))).toBeGreaterThan(Math.PI/4);
+ expect(next.path.every(p=>map[index(p.x,p.y)]<=-.34)).toBe(true);
+ expect(planFrontier(map,home,[],[{origin:{x:home.x+16,y:home.y},heading}])).toEqual(first);
+ expect(planFrontier(new Float32Array(NX*NY),home,[],[{origin:home,heading}])).toBeUndefined();
+});

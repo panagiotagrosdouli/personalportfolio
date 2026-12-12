@@ -86,10 +86,11 @@ export function followKnownPath(pose:Pose,path:Goal[]):DriveCommand{
  return {speed,turn:Math.max(-2.5,Math.min(2.5,2*speed*Math.sin(error)/distance))};
 }
 export type FrontierPlan={goal:Goal;path:Goal[];informationGain:number};
+export type RejectedApproach={origin:Goal;heading:number};
 /** Reachability and information gain use only the accumulated occupancy map.
  * A breadth-first search excludes unknown cells, inflates occupied cells by
  * the robot footprint, and selects observed free viewpoints near unknown cells. */
-export function planFrontier(map:Float32Array,start:Goal,excluded:readonly Goal[]=[]):FrontierPlan|undefined{
+export function planFrontier(map:Float32Array,start:Goal,excluded:readonly Goal[]=[],rejected:readonly RejectedApproach[]=[]):FrontierPlan|undefined{
  const source=index(start.x,start.y);if(map.length!==NX*NY||source<0)return;
  const count=NX*NY,blocked=new Uint8Array(count),radius=Math.ceil(30/CELL);
  const integral=new Int32Array((NX+1)*(NY+1)),stride=NX+1;
@@ -113,18 +114,25 @@ export function planFrontier(map:Float32Array,start:Goal,excluded:readonly Goal[
  const queue=new Int32Array(count),parent=new Int32Array(count).fill(-1),distance=new Int32Array(count).fill(-1);
  let head=0,tail=1,best=-1,bestScore=-Infinity,bestGain=0;queue[0]=source;distance[source]=0;
  const r=Math.ceil(55/CELL);
+ // Re-rank only routes close to a previously rejected departure. This is
+ // a preference, not new free-space evidence or a change to the safety gate.
+ const nearby=rejected.filter(p=>Math.hypot(p.origin.x-start.x,p.origin.y-start.y)<=15&&Number.isFinite(p.heading));
+ const departure=new Int32Array(count).fill(-1);
  while(head<tail){
   const k=queue[head++],x=k%NX,y=Math.floor(k/NX),goal={x:(x+.5)*CELL,y:(y+.5)*CELL};
   // Stay at least two robot radii away from the starting pose before selecting
   // a new viewpoint; reject excluded/stale target neighbourhoods.
   if(distance[k]*CELL>=40&&unknown(x,y,Math.ceil(25/CELL))>=3&&!excluded.some(p=>Math.hypot(p.x-goal.x,p.y-goal.y)<38)){
-   const gain=unknown(x,y,r),score=gain/(1+distance[k]*CELL/100);
+   const gain=unknown(x,y,r);
+   const first=departure[k],heading=Math.atan2(Math.floor(first/NX)-Math.floor(source/NX),first%NX-source%NX);
+   const repeated=nearby.some(p=>Math.abs(angleResidual(heading,p.heading))<=Math.PI/4);
+   const score=gain/(1+distance[k]*CELL/100)*(repeated?.25:1);
    if(gain>=16&&score>bestScore){bestScore=score;best=k;bestGain=gain;}
   }
   for(const [dx,dy] of [[1,0],[-1,0],[0,1],[0,-1]]){
    const X=x+dx,Y=y+dy;if(X<0||X>=NX||Y<0||Y>=NY)continue;
    const n=Y*NX+X;if(distance[n]>=0||!free(n))continue;
-   distance[n]=distance[k]+1;parent[n]=k;queue[tail++]=n;
+   distance[n]=distance[k]+1;parent[n]=k;departure[n]=distance[n]<=4?n:departure[k];queue[tail++]=n;
   }
  }
  if(best<0)return;

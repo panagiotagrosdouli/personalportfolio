@@ -1,4 +1,4 @@
-import {followKnownPath,planFrontier,planKnownPath,type FrontierPlan,type Goal} from "./slamNavigation";
+import {followKnownPath,planFrontier,planKnownPath,type FrontierPlan,type Goal,type RejectedApproach} from "./slamNavigation";
 import type {DriveCommand,Pose} from "./portfolioSlam";
 
 export const EXPLORATION_SECONDS=36;
@@ -18,6 +18,7 @@ export class AutonomousGroundMission {
   returnPath:Goal[]=[];
   readonly home:Goal;
   private excluded:Goal[]=[];
+  private rejectedApproaches:RejectedApproach[]=[];
   private lastPlan=-Infinity;
   private progressTime:number;
   private progressPose:Goal;
@@ -52,6 +53,14 @@ export class AutonomousGroundMission {
       else{
         const reached=!!this.frontier&&distance(pose,this.frontier.goal)<8;
         if(this.frontier&&(reached||contact||stalled)){
+          if(contact||stalled&&!reached){
+            // Record the actual initial route direction near the estimated
+            // stopping pose, rather than blacklist entire map regions.
+            const path=this.frontier.path;let closest=0;
+            for(let i=1;i<path.length;i++)if(distance(pose,path[i])<distance(pose,path[closest]))closest=i;
+            const aim=path[Math.min(closest+3,path.length-1)];
+            if(aim&&distance(pose,aim)>=3){this.rejectedApproaches.push({origin:{x:pose.x,y:pose.y},heading:Math.atan2(aim.y-pose.y,aim.x-pose.x)});if(this.rejectedApproaches.length>8)this.rejectedApproaches.shift();}
+          }
           this.excluded.push(this.frontier.goal);this.frontier=undefined;
           // A bumper/contact event is a rejected approach, even if the
           // estimated pose simultaneously enters the goal tolerance.
@@ -65,7 +74,7 @@ export class AutonomousGroundMission {
             if(path.length)this.frontier={...this.frontier,path};
             else{this.excluded.push(this.frontier.goal);this.frontier=undefined;this.rejected++;}
           }
-          this.frontier??=planFrontier(map,pose,this.excluded);
+          this.frontier??=planFrontier(map,pose,this.excluded,this.rejectedApproaches);
           if(!this.frontier)this.beginReturn(time,pose,"no-eligible-frontier");
         }
         if(this.phase==="explore")return this.frontier?followKnownPath(pose,this.frontier.path):stop;

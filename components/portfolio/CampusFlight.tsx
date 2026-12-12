@@ -47,6 +47,7 @@ import {rotorExposure} from "@/lib/rotorExposure";
 import {SURVEY_TARGET_SECONDS,surveyLapLength,timedSurveyCruise} from "@/lib/timedSurvey";
 import {createSurveyGuidance,resetSurveyLeg,surveyGuidance,selectedLandingWaypoints} from "@/lib/flightTrajectory";
 import {scanLandingFootprint,landingScanDue} from "@/lib/landingFootprintScan";
+import {createLandingRecovery,landingRecoveryDecision} from "@/lib/landingRecovery";
 import {createFlightDiagnostics,sampleFlight,summarizeFlight} from "@/lib/flightDiagnostics";
 import {reconstructDownwardDepth} from "@/lib/depthReconstruction";
 import {ObservedAerialExploration,type ExplorationDecision} from "@/lib/observedAerialExploration";
@@ -57,6 +58,7 @@ import {DOWNWARD_SENSOR_VERTICAL_FOV_DEG,focalPixelsFromVerticalFov} from "@/lib
 import {isCurrentVisionReply,SensorCaptureGeneration} from "@/lib/visionReplyGate";
 import {createSensorRayQuery} from "@/lib/sensorRayQuery";
 import {createOutdoorRadiance} from "@/lib/outdoorRadiance";
+import {aerialGroundCue} from "@/lib/aerialGroundCue";
 import type {AerialVisionRequest,AerialVisionResponse} from "@/lib/aerialVision.worker";
 import {createRobotMicrotexture} from "@/lib/robotMicrotexture";
 import {batchRigidAndroidMeshes} from "@/lib/androidMeshBatch";
@@ -626,6 +628,9 @@ export function CampusFlight({
     // used as contact or balance evidence, and excluded from sensor rendering.
     const humanoidContact=new THREE.Mesh(new THREE.PlaneGeometry(.72,.60),new THREE.MeshBasicMaterial({map:contactTexture,transparent:true,opacity:.32,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-1}));
     humanoidContact.rotation.x=-Math.PI/2;humanoidContact.visible=false;scene.add(humanoidContact);
+    // Reuse the authored radial texture; never add this cue to ray surfaces.
+    const aerialContact=new THREE.Mesh(new THREE.PlaneGeometry(2.5,2.5),new THREE.MeshBasicMaterial({map:contactTexture,transparent:true,opacity:0,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-1}));
+    aerialContact.rotation.x=-Math.PI/2;aerialContact.visible=false;scene.add(aerialContact);
     let modelReady = false;
     let disposed = false;
     let droneLocalBounds: THREE.Box3 | undefined;
@@ -1433,6 +1438,7 @@ export function CampusFlight({
     let landingSurvey:LandingSurvey|undefined,landingCommitted=false,lastLandingAssessmentScan=-Infinity;
     let selectedLanding:{x:number;z:number}|undefined;
     let lastLandingRange=-Infinity,landingContactVerified=false;
+    const landingRecovery=createLandingRecovery();
     const landingRangeNoise=createRangeNoise(2031,.02),landingRayOrigin=new THREE.Vector3(),landingRayEstimate=new THREE.Vector3(),landingRayDirection=new THREE.Vector3(),landingPlanePoint=new THREE.Vector3();
     const landingRayHits:THREE.Intersection[]=[];
     const retainedLocalPrior=new Float32Array(NX*NY);let retainedLocalCells=0;
@@ -2121,13 +2127,24 @@ export function CampusFlight({
                   // candidate, but only on the next eligible simulated tick.
                   // Never renew timestamps from the control loop alone.
                   if(valid?.status==="hold"&&valid.reason==="stale-observations"&&acquireLandingFootprint("pre-gate"))valid=landingSurvey?.assess(uncertainty,{now:flightBody.simulationTime,maxAge:4},selectedLanding);
+                  const contact=flightBody.groundNormalForce>0||(flightBody.contactTelemetry.supportFeet??0)>0||flightBody.contactTelemetry.peakImpactSpeedMps!==null;
+                  const recovery=landingRecoveryDecision(landingRecovery,valid,surveyStep,contact);
+                  element.dataset.landingRecovery=recovery;
+                  element.dataset.landingRecoverySeconds=landingRecovery.usedSeconds.toFixed(3);
                   if(valid?.status!=="candidate"){
                     element.dataset.landingHoldReason=valid?.reason??"insufficient-observations";
-                    element.dataset.landingHold=JSON.stringify({reason:element.dataset.landingHoldReason,time:flightBody.simulationTime,estimate:aerialEstimate?.position,position:flightBody.position,target:selectedLanding,footprint:landingSurvey?.footprintFreshness(selectedLanding,uncertainty,flightBody.simulationTime),lastScan:JSON.parse(element.dataset.landingFootprintScan??"null")});
+                    if(!element.dataset.landingHold)element.dataset.landingHold=JSON.stringify({reason:element.dataset.landingHoldReason,time:flightBody.simulationTime,estimate:aerialEstimate?.position,position:flightBody.position,target:selectedLanding,footprint:landingSurvey?.footprintFreshness(selectedLanding,uncertainty,flightBody.simulationTime),lastScan:JSON.parse(element.dataset.landingFootprintScan??"null")});
                     campusEvidence.landing=valid??{status:"hold",reason:"insufficient-observations",tested:0,scanTime:0};campusEvidence.landingExecuted=false;
-                    pilotRef.current=true;setPilot(true);setRecoveryNotice("Landing clearance expired or changed. Automatic descent stopped; resume to reassess or exit.");break;
+                    if(recovery!=="brake"){
+                      pilotRef.current=true;setPilot(true);setRecoveryNotice("Landing clearance expired or changed. Automatic descent stopped; resume to reassess or exit.");break;
+                    }
+                    // Zero velocity reference, no descent feedforward or gear
+                    // unloading. Existing physics and swept collision checks remain active.
+                    holdControl={velocityTarget:{x:0,y:0,z:0},accelerationFeedforward:{x:0,y:0,z:0},yawTarget:guidance.yawReference??flightBody.yaw};
+                  }else{
+                    campusEvidence.landing=valid;
+                    if(recovery==="restart-leg"){resetSurveyLeg(guidance,surveyIndex);delete element.dataset.landingHoldReason;}
                   }
-                  campusEvidence.landing=valid;
                 }
                 const oldIndex=guidance.index;
               const estimatedCruise=!!explorationTarget&&!!aerialEstimate&&!landingCommitted;
@@ -2742,7 +2759,7 @@ export function CampusFlight({
         element.dataset.lidarRayCandidates=String(lidarCandidates);
         element.dataset.lidarRayPotential=String(lidarPotential);
         const rangeContext=rangeCanvas.current?.getContext("2d");
-        if(rangeContext){const summary=drawAerialRangeRaster(rangeContext,scanRanges.subarray(0,activeBeams),scanChannels,AERIAL_SENSOR_RANGE);if(rangeState.current)rangeState.current.textContent=summary.hits?`${summary.hits}/${activeBeams} returns · ${summary.min?.toFixed(1)}–${summary.max?.toFixed(1)} m`:`0/${activeBeams} returns`;}
+        if(rangeContext){const summary=drawAerialRangeRaster(rangeContext,scanRanges.subarray(0,activeBeams),scanChannels,AERIAL_SENSOR_RANGE);rangeContext.canvas.dataset.sensorFrame="available";if(rangeState.current)rangeState.current.textContent=summary.hits?`${summary.hits}/${activeBeams} returns · ${summary.min?.toFixed(1)}–${summary.max?.toFixed(1)} m`:`0/${activeBeams} returns`;}
         pointGeometry.attributes.position.needsUpdate = true;
         pointGeometry.attributes.color.needsUpdate = true;
         pointGeometry.setDrawRange(0, pointCount);
@@ -3168,6 +3185,12 @@ export function CampusFlight({
         catch{cinematicFailed=true;}
       }
       if(cinematicRenderer&&(!effects.retain||cinematicFailed)){cinematicRenderer.dispose();cinematicRenderer=undefined;}
+      const groundCue=aerialGroundCue(drone.position.y,mappedReady,introMode.current&&drone.visible,renderer.shadowMap.enabled);
+      aerialContact.position.set(drone.position.x,.052,drone.position.z);aerialContact.scale.setScalar(groundCue.scale);aerialContact.material.opacity=groundCue.opacity;
+      aerialContact.visible=groundCue.opacity>0;
+      // All sensor submissions are complete before this display-only cue is
+      // made visible; restore even when display rendering throws.
+      try{
       if(cinematicRenderer&&effectsAllowed){
         try{
           cinematicRenderer.render(dt);
@@ -3184,6 +3207,8 @@ export function CampusFlight({
         element.dataset.displayLighting=essentialResolution?"diffuse-adaptive":"original-pbr";
         element.dataset.cinematicEffects=cinematicRef.current?(cinematicFailed?"fallback":mappingOverlay?"mapping-safe":"adaptive-disabled"):"balanced";
       }
+      }finally{aerialContact.visible=false;}
+      element.dataset.aerialGroundCue=groundCue.opacity>0?"display-only":"disabled";
       element.dataset.cameraPosition=camera.position.toArray().map(v=>v.toFixed(4)).join(",");
       element.dataset.cameraQuaternion=camera.quaternion.toArray().map(v=>v.toFixed(6)).join(",");
       element.dataset.droneQuaternion=drone.quaternion.toArray().map(v=>v.toFixed(6)).join(",");
@@ -3311,7 +3336,7 @@ export function CampusFlight({
       aria-hidden={intro ? "false" : "true"}
     >
       <div className="pg-campus-render" ref={host} />
-      {intro&&<aside className={missionStyles.sensorPanel} tabIndex={0} aria-label="Live simulated aerial sensors; scroll to inspect all channels"><div className={missionStyles.scrollHint}><strong>LIVE PERCEPTION</strong><span>Simulated observations · scroll ↓</span></div><figure className={missionStyles.groundVision}><canvas ref={sensorCamera} className={missionStyles.camera} width={128} height={96} data-sensor-frame="unavailable" aria-label="Simulated downward-facing camera"/><figcaption><strong>DOWNWARD RGB · GROUND VIEW</strong><span ref={sensorState}>Awaiting first camera frame</span></figcaption><canvas ref={flowEvidenceCanvas} width={128} height={96} aria-label="Rendered RGB image with measured feature tracks"/><figcaption><strong>COMPUTER VISION · FEATURE TRACKS</strong><span ref={flowEvidenceLabel}>Awaiting first camera frame</span></figcaption></figure><figure><canvas ref={missionMap} width={220} height={180} aria-label="Planned campus route, estimated drone position and reconstructed range observations"/><figcaption><strong>LIVE SURVEY MAP</strong>Dashed: planned · teal: estimated · dotted amber: truth · points: range / depth returns</figcaption></figure><figure><div><canvas ref={forwardSensor} className={missionStyles.camera} width={128} height={96} data-sensor-frame="unavailable" aria-label="Simulated body-fixed forward camera"/><div className={missionStyles.cameraCaption}><strong>FORWARD RGB</strong><span ref={forwardState}>Awaiting altitude</span></div></div><canvas ref={aerialDepth} width={128} height={96} style={{maxHeight:48,objectFit:"contain"}} aria-label="Downward dense simulated axial depth"/><figcaption><strong>AXIAL DEPTH · 128 × 96</strong></figcaption><canvas ref={rangeCanvas} width={128} height={24} className={missionStyles.range} aria-label="Measured LiDAR ranges in four interleaved acquisition channels"/><figcaption><strong>LiDAR RANGE · NEAR BRIGHT / MISS DARK</strong><span ref={rangeState}>Awaiting scan</span></figcaption><figcaption><span ref={navigationState}>Awaiting navigation estimate</span></figcaption></figure></aside>}
+      {intro&&<aside className={missionStyles.sensorPanel} tabIndex={0} aria-label="Live simulated aerial sensors; scroll to inspect all channels"><div className={missionStyles.scrollHint}><strong>LIVE PERCEPTION</strong><span>Simulated observations · scroll ↓</span></div><figure className={missionStyles.groundVision}><canvas ref={sensorCamera} className={missionStyles.camera} width={128} height={96} data-sensor-frame="unavailable" aria-label="Simulated downward-facing camera"/><figcaption><strong>DOWNWARD RGB · GROUND VIEW</strong><span ref={sensorState}>Awaiting first camera frame</span></figcaption><canvas ref={flowEvidenceCanvas} width={128} height={96} data-sensor-frame="unavailable" aria-label="Rendered RGB image with measured feature tracks"/><figcaption><strong>COMPUTER VISION · FEATURE TRACKS</strong><span ref={flowEvidenceLabel}>Awaiting first camera frame</span></figcaption></figure><figure><canvas ref={missionMap} width={220} height={180} aria-label="Planned campus route, estimated drone position and reconstructed range observations"/><figcaption><strong>LIVE SURVEY MAP</strong>Dashed: planned · teal: estimated · dotted amber: truth · points: range / depth returns</figcaption></figure><figure><div><canvas ref={forwardSensor} className={missionStyles.camera} width={128} height={96} data-sensor-frame="unavailable" aria-label="Simulated body-fixed forward camera"/><div className={missionStyles.cameraCaption}><strong>FORWARD RGB</strong><span ref={forwardState}>Awaiting altitude</span></div></div><canvas ref={aerialDepth} width={128} height={96} data-depth-pixels="0" style={{maxHeight:48,objectFit:"contain"}} aria-label="Downward dense simulated axial depth"/><figcaption><strong>AXIAL DEPTH · 128 × 96</strong></figcaption><canvas ref={rangeCanvas} width={128} height={24} data-sensor-frame="unavailable" className={missionStyles.range} aria-label="Measured LiDAR ranges in four interleaved acquisition channels"/><figcaption><strong>LiDAR RANGE · NEAR BRIGHT / MISS DARK</strong><span ref={rangeState}>Awaiting scan</span></figcaption><figcaption><span ref={navigationState}>Awaiting navigation estimate</span></figcaption></figure></aside>}
       <div className="pg-campus-caption">
         <span ref={storyMarker}>{flightNarrative[0].label}</span>
         <strong ref={storyTitle}>{flightNarrative[0].title}</strong>

@@ -115,7 +115,7 @@ export function ExperienceController({autoStart=false}:{autoStart?:boolean}){
     return;
    }
    if(event.key!=="Tab")return;
-   const focusable=Array.from(modal.querySelectorAll<HTMLElement>("button:not([disabled]),a[href],input:not([disabled]),select:not([disabled]),[tabindex='0']")).filter(el=>el.getClientRects().length>0&&getComputedStyle(el).visibility!=="hidden");
+   const focusable=Array.from(modal.querySelectorAll<HTMLElement>("button:not([disabled]),a[href],input:not([disabled]),select:not([disabled]),summary,[tabindex='0']")).filter(el=>el.getClientRects().length>0&&getComputedStyle(el).visibility!=="hidden");
    if(!focusable.length)return;
    const first=focusable[0],last=focusable[focusable.length-1],current=document.activeElement;
    if(event.shiftKey&&(current===first||!modal.contains(current))){event.preventDefault();last.focus();}
@@ -152,7 +152,14 @@ export function ExperienceController({autoStart=false}:{autoStart?:boolean}){
  },[request,append]);
  const close=()=>window.dispatchEvent(new CustomEvent("pg-experience-closed",{detail:{reason:budgetFallback??"skip"}}));
  const retry=()=>{archive(budgetFallback??"restart");if(request)begin(request);planned.current=undefined;setResult(null);automatic.current=false;setFirstVisit(false);setMountReady(true);setBudgetFallback(null);};
- if(request&&budgetFallback)return <div className="pg-reduced-summary" role="dialog" aria-modal="true" aria-labelledby="preview-budget-title" onKeyDown={event=>{if(event.key==="Escape")close();}}><div><p className="clean-label">LIGHTWEIGHT INTRODUCTION</p><h2 id="preview-budget-title">A journey through robotics</h2><p role="status">{budgetFallback==="slow-renderer"?"Rendering remained slow at the lowest adaptive quality.":"The automatic preview reached its time budget."} The simulation was interrupted, not completed.</p><ol>{flightNarrative.map(chapter=><li key={chapter.label}><span className="pg-transcript-label">{chapter.label}</span><strong>{chapter.title}</strong><p>{chapter.text}</p></li>)}</ol><button autoFocus type="button" data-preview-dismiss="true" onClick={close}>Continue to portfolio</button> <button type="button" onClick={retry}>Restart full simulation</button></div></div>;
+ if(request&&budgetFallback)return <div className="pg-reduced-summary pg-preview-interruption" role="dialog" aria-modal="true" aria-labelledby="preview-budget-title" aria-describedby="preview-budget-status" onKeyDown={event=>{if(event.key==="Escape")close();}}><div>
+  <p className="clean-label">INTERACTIVE ROBOTICS / PREVIEW INTERRUPTED</p>
+  <h2 id="preview-budget-title">A journey through robotics</h2>
+  <p id="preview-budget-status" role="status">{budgetFallback==="slow-renderer"?"Rendering remained slow at the lowest adaptive quality.":"The automatic preview reached its time budget."} The simulation was interrupted, not completed.</p>
+  <p className="pg-interruption-context">Explore my portfolio now, or restart the full simulation when you are ready.</p>
+  <div className="pg-interruption-actions"><button autoFocus type="button" className="pg-interruption-primary" data-preview-dismiss="true" onClick={close}>Continue to portfolio</button><button type="button" onClick={retry}>Restart full simulation</button></div>
+  <details className="pg-interruption-transcript"><summary>Read the flight narrative</summary><ol>{flightNarrative.map(chapter=><li key={chapter.label}><span className="pg-transcript-label">{chapter.label}</span><strong>{chapter.title}</strong><p>{chapter.text}</p></li>)}</ol></details>
+ </div></div>;
  const loading=<ExperienceLoading onCancel={close}/>;
  if(request&&!mountReady)return loading;
  return request?<SimulationBoundary fallback={<ExperienceLoading failed onCancel={close}/>}><Suspense fallback={loading}><RobotIntro initialMode={request} firstVisit={firstVisit}/></Suspense></SimulationBoundary>:result?<Suspense fallback={null}><ResearchAssistant result={result} journals={journals} onDismiss={()=>{setResult(null);setJournals([]);}}/></Suspense>:<MissionJournalPanel journals={journals} onDismiss={()=>setJournals([])}/>;
