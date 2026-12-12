@@ -1,3 +1,9 @@
+# Owner-directed removal of the introductory splash — 2026-12-12
+
+Owner explicitly rejected the full-screen forest-green conceptual mission diagram and introductory story card. PR #221 was merged externally at 18:41:21 UTC (merge 0bf0413c37749ed77fab9cd111818971398ca68b); the last exact-head full audit was still running when inspected. This follow-up removes both full-screen loading screens and the conceptual SVG, keeping the real personal portfolio, portrait, name and links visible during loading. Only a compact dismissible status remains until the actual live simulation opens; focus trapping and inert underlay apply to actual dialogs, not the loading status. Automatic and explicit experiences, cancellation grace, time budgets, all scientific gates, and all production requirements remain unchanged. The earlier visual assertion requiring the explicitly rejected card is superseded by a direct-opening interaction assertion; no science/performance gate removed. Updated real capture must verify the absence of the splash and the accessible portfolio during loading. New review branch from current main; no direct production update or deployment.
+
+---
+
 # Current engineering evidence — 2026-12-12
 
 Owner's cumulative robotics-system redesign directive requires physically credible motion, observation-derived cooperation and whole-product identity. Keep existing acceptance limits and authoritative matrix below.

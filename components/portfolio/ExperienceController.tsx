@@ -1,7 +1,7 @@
 "use client";
 import {lazy,Suspense,useCallback,useEffect,useRef,useState} from "react";
 import {SimulationBoundary} from "./SimulationBoundary";
-import {MissionOpeningCover} from "./MissionOpeningCover";
+import {ExperienceLoading} from "./ExperienceLoading";
 import {flightNarrative} from "@/data/flightNarrative";
 import {createJournal,recordStage,closeJournal,MISSION_STAGE_EVENT,type MissionJournal,type StageEvidence} from "@/lib/missionJournal";
 import {MissionJournalPanel} from "./MissionJournalPanel";
@@ -82,7 +82,7 @@ export function ExperienceController({autoStart=false}:{autoStart?:boolean}){
    delete document.documentElement.dataset.cinematicAutoStarted;
   };
  },[autoStart,append,archive,begin]);
- // Paint the accessible opening cover and provide a short cancellation window
+ // Leave the actual portfolio visible and provide a short cancellation window
  // before requesting the heavy simulation chunk on an automatic first visit.
  // Explicit mode launches bypass this gate. A skipped intro cancels all work.
  useEffect(()=>{
@@ -92,19 +92,36 @@ export function ExperienceController({autoStart=false}:{autoStart?:boolean}){
  useEffect(()=>{
   if(!request)return;
   const underlay=Array.from(document.querySelectorAll<HTMLElement>(".folio > .folio-nav-wrap,.folio > #main-content,.folio > .folio-footer,.pg-skip-link"));
-  const previous=underlay.map(el=>el.inert);underlay.forEach(el=>{el.inert=true;});
-  const previousOverflow=document.body.style.overflow;document.body.style.overflow="hidden";
+  const previous=underlay.map(el=>el.inert);
+  const previousOverflow=document.body.style.overflow;
+  const selector=".pg-reduced-summary,.pg-intro-overlay,.pg-campus-flight";
+  const activeModal=()=>Array.from(document.querySelectorAll<HTMLElement>(selector)).find(el=>el.getClientRects().length>0&&getComputedStyle(el).visibility!=="hidden");
+  let locked=false;
+  const syncModal=()=>{
+   const next=!!activeModal();if(next===locked)return;locked=next;
+   underlay.forEach((el,i)=>{el.inert=next||previous[i];});
+   document.body.style.overflow=next?"hidden":previousOverflow;
+  };
+  // React inserts the actual dialogs as direct children of the portfolio.
+  // Observe only child-list changes at that root, not per-frame telemetry.
+  const root=document.querySelector(".folio");
+  const observer=new MutationObserver(syncModal);if(root)observer.observe(root,{childList:true});
+  syncModal();
   const trap=(event:KeyboardEvent)=>{
-   if(event.key!=="Tab"||document.querySelector("dialog[open]"))return;
-   const modal=Array.from(document.querySelectorAll<HTMLElement>(".pg-reduced-summary,.pg-intro-overlay,.pg-campus-flight,.pg-opening-cover")).find(el=>el.getClientRects().length>0&&getComputedStyle(el).visibility!=="hidden");
-   if(!modal)return;
+   if(document.querySelector("dialog[open]"))return;
+   const modal=activeModal();
+   if(!modal){
+    if(event.key==="Escape"){const cancel=document.querySelector<HTMLButtonElement>(".pg-experience-loading .pg-loading-skip");if(cancel){event.preventDefault();cancel.click();}}
+    return;
+   }
+   if(event.key!=="Tab")return;
    const focusable=Array.from(modal.querySelectorAll<HTMLElement>("button:not([disabled]),a[href],input:not([disabled]),select:not([disabled]),[tabindex='0']")).filter(el=>el.getClientRects().length>0&&getComputedStyle(el).visibility!=="hidden");
    if(!focusable.length)return;
    const first=focusable[0],last=focusable[focusable.length-1],current=document.activeElement;
    if(event.shiftKey&&(current===first||!modal.contains(current))){event.preventDefault();last.focus();}
    else if(!event.shiftKey&&(current===last||!modal.contains(current))){event.preventDefault();first.focus();}
   };
-  document.addEventListener("keydown",trap);return()=>{document.removeEventListener("keydown",trap);underlay.forEach((el,i)=>{el.inert=previous[i];});document.body.style.overflow=previousOverflow;};
+  document.addEventListener("keydown",trap);return()=>{observer.disconnect();document.removeEventListener("keydown",trap);underlay.forEach((el,i)=>{el.inert=previous[i];});document.body.style.overflow=previousOverflow;};
  },[request]);
  useEffect(()=>{
   if(!request||!automatic.current)return;
@@ -136,7 +153,7 @@ export function ExperienceController({autoStart=false}:{autoStart?:boolean}){
  const close=()=>window.dispatchEvent(new CustomEvent("pg-experience-closed",{detail:{reason:budgetFallback??"skip"}}));
  const retry=()=>{archive(budgetFallback??"restart");if(request)begin(request);planned.current=undefined;setResult(null);automatic.current=false;setFirstVisit(false);setMountReady(true);setBudgetFallback(null);};
  if(request&&budgetFallback)return <div className="pg-reduced-summary" role="dialog" aria-modal="true" aria-labelledby="preview-budget-title" onKeyDown={event=>{if(event.key==="Escape")close();}}><div><p className="clean-label">LIGHTWEIGHT INTRODUCTION</p><h2 id="preview-budget-title">A journey through robotics</h2><p role="status">{budgetFallback==="slow-renderer"?"Rendering remained slow at the lowest adaptive quality.":"The automatic preview reached its time budget."} The simulation was interrupted, not completed.</p><ol>{flightNarrative.map(chapter=><li key={chapter.label}><span className="pg-transcript-label">{chapter.label}</span><strong>{chapter.title}</strong><p>{chapter.text}</p></li>)}</ol><button autoFocus type="button" data-preview-dismiss="true" onClick={close}>Continue to portfolio</button> <button type="button" onClick={retry}>Restart full simulation</button></div></div>;
- const loadingCover=<MissionOpeningCover onSkip={close}/>;
- if(request&&!mountReady)return loadingCover;
- return request?<SimulationBoundary fallback={<div className="pg-opening-cover" role="dialog" aria-modal="true" aria-label="Simulation unavailable"><div className="pg-campus-caption"><strong>The simulation could not load.</strong><p>The professional portfolio remains available.</p></div><button type="button" className="pg-loading-skip" onClick={close}>Return to portfolio</button></div>}><Suspense fallback={loadingCover}><RobotIntro initialMode={request} firstVisit={firstVisit}/></Suspense></SimulationBoundary>:result?<Suspense fallback={null}><ResearchAssistant result={result} journals={journals} onDismiss={()=>{setResult(null);setJournals([]);}}/></Suspense>:<MissionJournalPanel journals={journals} onDismiss={()=>setJournals([])}/>;
+ const loading=<ExperienceLoading onCancel={close}/>;
+ if(request&&!mountReady)return loading;
+ return request?<SimulationBoundary fallback={<ExperienceLoading failed onCancel={close}/>}><Suspense fallback={loading}><RobotIntro initialMode={request} firstVisit={firstVisit}/></Suspense></SimulationBoundary>:result?<Suspense fallback={null}><ResearchAssistant result={result} journals={journals} onDismiss={()=>{setResult(null);setJournals([]);}}/></Suspense>:<MissionJournalPanel journals={journals} onDismiss={()=>setJournals([])}/>;
 }

@@ -1,3 +1,9 @@
+# Current owner-directed correction
+
+Main 0bf0413c37749ed77fab9cd111818971398ca68b (PR #221 merged externally). Owner rejected the opening conceptual diagram card. This correction removes the component and the second full-screen loading layer; retains direct personal homepage and small loading/cancellation status, real simulation, and mandatory acceptance. New exact SHA is git log -1 -- docs/EXECUTION_CHECKPOINT.md. Run quality, visual and full browser evidence without changing scientific gates; previous run 49010734504 is independent and still running as of inspection. No production authorization inferred.
+
+---
+
 # Current robotics continuation — PR #221
 
 Parent 5a6ad218b4a2b7cba572be9a214cad856c43f2d7 actual full CI 49005318853 failed only Lighthouse in release audit and cooperative stale-observation hold in complete browser. Artifact 16631168107. No peak contact measurement, no handoff. Current revision (git log -1 -- docs/EXECUTION_CHECKPOINT.md) implements actual adaptive footprint scanning, per-cell freshness and first-hold diagnostics, shared humanoid link/sole geometry and new sampled sole alignment gate, revalidates initial corridor, and ties personal home narrative to engineering purpose. Numerical fan study 90/90 continuously accepted in isolated flat geometry, existing body-rate integrator retained after comparison; full browser and actual rig tests pending. Read current Completion Ledger. Require latest exact-head full audit, check per-cell freshness then landing physics, map handoff, reached ground frontier/return, pedestrian policy, humanoid execution, repeated Lighthouse all 100; no weakened thresholds or timeouts. External patch unavailable; prior ground retreat not enabled. No local clone, no Codex agent launched, no merge/deploy.

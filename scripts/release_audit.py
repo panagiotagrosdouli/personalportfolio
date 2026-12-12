@@ -97,7 +97,7 @@ def main() -> int:
                             page.locator("h1").first.wait_for(state="visible")
                             if route == "/":
                                 page.wait_for_function("() => document.documentElement.dataset.cinematicIntroReady==='true'", timeout=15000)
-                                if page.locator(".pg-opening-cover,.pg-campus-render,.pg-intro-overlay,.pg-reduced-summary,.pg-robot-canvas canvas").count():
+                                if page.locator(".pg-experience-loading,.pg-campus-render,.pg-intro-overlay,.pg-reduced-summary,.pg-robot-canvas canvas").count():
                                     failures.append(f"{engine} {width}: unsolicited simulation")
                                 actions=page.locator(".pg-professional-actions")
                                 for label in ("Download CV (PDF)", "View CV", "Diploma thesis"):
