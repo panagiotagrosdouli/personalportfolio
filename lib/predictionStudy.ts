@@ -1,4 +1,4 @@
-import {solveLinear} from "./slamRegistration";
+import {factorLinear} from "./slamRegistration";
 import type {Point} from "./trajectoryDemo";
 export const STUDY_SCENARIOS=["straight","turn","brake","accelerate","occlusion","crossing","multiple","noisy"] as const;
 export type StudyScenario=typeof STUDY_SCENARIOS[number];
@@ -44,12 +44,13 @@ export function forecastObserved(history:readonly Observation[],times:readonly n
  const basis=(t:number)=>Array.from({length:n},(_,i)=>t**i);
  const h=Array.from({length:n},()=>new Array<number>(n).fill(0)),bx=new Array<number>(n).fill(0),by=new Array<number>(n).fill(0);
  for(const p of history){const b=basis(p.t);for(let i=0;i<n;i++){bx[i]+=b[i]*p.x;by[i]+=b[i]*p.y;for(let j=0;j<n;j++)h[i][j]+=b[i]*b[j];}}
- const cx=solveLinear(h,bx),cy=solveLinear(h,by);if(!cx||!cy)return;
+ const solve=factorLinear(h);if(!solve)return;
+ const cx=solve(bx),cy=solve(by);if(!cx||!cy)return;
  const dot=(a:number[],b:number[])=>a.reduce((s,v,i)=>s+v*b[i],0);
  const points=times.map(t=>{const b=basis(t);return {x:dot(b,cx),y:dot(b,cy)};});
  const radii=times.map(t=>{
   if(policy!=="uncertainty-cv")return 0;
-  const b=basis(t),v=solveLinear(h,b);if(!v)return Infinity;
+  const b=basis(t),v=solve(b);if(!v)return Infinity;
   // 2-D Gaussian radial 95% factor for the assumed isotropic model; an
   // additional acceleration-model error floor is a prior, not calibration.
   return Math.sqrt(5.991)*Math.hypot(sigma*Math.sqrt(Math.max(0,dot(b,v))),.5*.35*(t-history[history.length-1].t)**2);
