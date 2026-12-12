@@ -1,3 +1,27 @@
+# Ground route search and homepage interaction hierarchy
+
+Parent 5168a3244d8dedcea020a650b384dd45f9f484e1. Stable binary heap replaces linear open-set selection for A* while retaining original insertion-order tie breaks, inflation and known-free occupancy requirements. Direct isolated old/new function comparison on 32 seeded synthetic occupancy maps: identical full paths, 29 reachable and 3 unreachable. Baseline hash regression added. No end-to-end speed or mission claim. Primary cinematic launch uses existing contrast tokens and explicit keyboard focus styling; all four modes and disclosure preserved. Actual browser screenshots and full exact-head CI pending. No thresholds, mission authorization, main merge or deployment changed.
+
+---
+
+# Cinematic resource lifetime and RGB-D numerical integrity
+
+Parent 1e5c7be0aca641f280c0db7b717558d3c4458908. Prior 6d88023 quality, production security and three fusion jobs passed; full browser still running. Current exact revision retains already allocated optional SSAO targets during transient mapping overlay frames, while mapping still renders directly; releases them on reduced quality, disabled motion, narrow viewport, mode exit or failure. No additional renderer or change to sensor rendering, camera collision constraints, raster resolution or geometry. Add pure policy regression tests. Reject overflowed RGB-D translation, consensus tolerances and predicted shifts before publication. No new Lighthouse score, visual review or full mission success claimed. Existing strict release gates unchanged.
+
+---
+
+# Computer vision performance continuation
+
+On parent 6d880231ddac82bfa741d5213cbd8e4ca021c3cb, replace per-candidate patch match objects with a reusable 19 x 19 Float64 cost window. Preserve row-major tie ordering, full precision, second-best exclusion radius, backward verification and subpixel refinement. Isolated direct comparison of exact function bodies (TypeScript annotations removed only), 12 seeded 128 x 96 textures, 4 translations, with and without cycle check and per-feature prior: 192 cases, 6948 tracks, identical complete outputs. Add deterministic regression fixture. No browser timing measurement, real-image accuracy claim or full mission result. No geometry, sensor cadence, scientific thresholds or release gates changed. CI and screenshots pending. No main merge or deployment.
+
+---
+
+# Follow-up after merged PR #223
+
+Base 087fc9a21056d7265b346451545d8fcb3e9d3c47. CI 49013013107 quality (389 tests), production security, three fusion jobs and independent visual 49013013110 passed; production audit step failed, browser still running at inspection. Candidate keeps fixed nine-ray landing fan and permits at most two bounded residual-based retries after a miss, with raw reconstructed returns and unchanged freshness, height, uncertainty and contact gates. Adds correction-attempt telemetry and targeted regressions. Replaces temporary two-point slices in pedestrian and prediction margin loops with exact segment clearance; nonfinite candidate margins cannot authorize movement. No measured whole-product performance benefit or full cooperative success claimed. Existing Lighthouse and release criteria remain unchanged. Exact-head tests and actual browser artifacts required. Local clone unavailable (DNS); no merge or deployment authorized.
+
+---
+
 # Current flagship continuation
 
 Parent main c7d1fb1c4966681f1b2e4f541da7eff259e179c9 (PR #222 externally merged, prior 334819f visually verified direct entry, no rejected splash, 55 records, artifact 16632941169, actual sensor-excerpt). Current revision implements owner's conceptual identity, lower text density, optional research depth, and indexed rigid-geometry batching with new real capture/test checks. Exact SHA is git log -1 -- docs/EXECUTION_CHECKPOINT.md. Review Completion Ledger. Full audits 49011853264 and 49010734504 were running at inspection; inspect first actual cooperative failure or success rather than assume the adaptive footprint fixed it. Mandatory repeated Lighthouse 100, actual verified mission, release and final approval still outstanding. No direct production update.

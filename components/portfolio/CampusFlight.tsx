@@ -66,6 +66,7 @@ import { createRangeNoise, campusWind, AERIAL_SENSOR_RANGE, createRotorMotorStat
 import {visibleFlightElapsed,landingHoldElapsed,landingHandoffReady} from "@/lib/experienceTiming";
 import {FixedSurveyClock,SURVEY_CONTROL_STEP,SurveyPacing} from "@/lib/fixedSurveyClock";
 import {boundFlightCamera,FLIGHT_CAMERA_LINEAR_SPEED,FLIGHT_CAMERA_ANGULAR_SPEED} from "@/lib/flightCameraMotion";
+import {cinematicEffectsPolicy} from "@/lib/cinematicEffectsPolicy";
 import { SLAM_BEAM_COUNT, walls, lawns, mapToScene, sceneToMap, routeIntersectsFootprint, accumulateRegisteredGroundReturn, NX, NY, createCampusEvidence, recordCampusReturn, type CampusEvidence, type Beam, type Pose } from "@/lib/portfolioSlam";
 
 type RotorPart={node:THREE.Object3D;axis:"y"|"z";direction:number;motor:ReturnType<typeof createRotorMotorState>;blur:THREE.Mesh; blades:THREE.Mesh[]; bladeMaterials:THREE.Material[]};
@@ -2764,7 +2765,7 @@ export function CampusFlight({
         });
         landingSurvey.observeRangeFrame(scan.returns,lastLandingRange);
         element.dataset.landingRangeReturns=String(scan.returns.length);
-        element.dataset.landingFootprintScan=JSON.stringify({attempts:scan.attempts,requestedCenters:scan.requestedCenters,coveredCenters:scan.coveredCenters,...landingSurvey.footprintFreshness(selectedLanding,uncertainty,lastLandingRange),estimatedOrigin:{x:landingRayEstimate.x,y:landingRayEstimate.y,z:landingRayEstimate.z},scanTime:lastLandingRange});
+        element.dataset.landingFootprintScan=JSON.stringify({attempts:scan.attempts,correctionAttempts:scan.correctionAttempts,requestedCenters:scan.requestedCenters,coveredCenters:scan.coveredCenters,...landingSurvey.footprintFreshness(selectedLanding,uncertainty,lastLandingRange),estimatedOrigin:{x:landingRayEstimate.x,y:landingRayEstimate.y,z:landingRayEstimate.z},scanTime:lastLandingRange});
         element.dataset.landingTarget=JSON.stringify(selectedLanding);
         element.dataset.landingUncertaintyM=String(uncertainty);
         element.dataset.landingClearance=campusEvidence.landing?.status??"unknown";
@@ -3159,7 +3160,8 @@ export function CampusFlight({
       // Keep direct rendering for depth-sensitive mapping overlays and sensor frames.
       const mainRenderStart=performance.now();
       const mappingOverlay=pointCloud.visible||surfaceMesh.visible||beams.visible||slamRays.visible;
-      const effectsAllowed=!acceleratedPreview&&cinematicRef.current&&motionAllowed&&!reducedResolution&&element.clientWidth>=700&&!cinematicFailed&&!mappingOverlay;
+      const effects=cinematicEffectsPolicy({accelerated:acceleratedPreview,cinematic:cinematicRef.current,motion:motionAllowed,reduced:reducedResolution,width:element.clientWidth,failed:cinematicFailed,mapping:mappingOverlay});
+      const effectsAllowed=effects.render;
       if(effectsAllowed&&!effectsModule&&!effectsLoading){
         effectsLoading=true;
         void import("@/lib/cinematicRender").then(module=>{
@@ -3170,10 +3172,10 @@ export function CampusFlight({
         try{cinematicRenderer=effectsModule.createCinematicRenderer(renderer,scene,camera,element.clientWidth,element.clientHeight);}
         catch{cinematicFailed=true;}
       }
-      if(cinematicRenderer&&(!effectsAllowed||cinematicFailed)){cinematicRenderer.dispose();cinematicRenderer=undefined;}
-      if(cinematicRenderer){
+      if(cinematicRenderer&&(!effects.retain||cinematicFailed)){cinematicRenderer.dispose();cinematicRenderer=undefined;}
+      if(cinematicRenderer&&effectsAllowed){
         try{
-          cinematicRenderer.render(dt,mappingOverlay);
+          cinematicRenderer.render(dt);
           element.dataset.cinematicEffects=mappingOverlay?"mapping-safe":"ssao";
         }catch{
           cinematicFailed=true;cinematicRenderer.dispose();cinematicRenderer=undefined;

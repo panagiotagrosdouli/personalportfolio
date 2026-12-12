@@ -16,7 +16,7 @@ it("reacquires actual cells despite near-ground projection error, without renewi
     const r=range+noise();if(r<.12||r>8)return;
     return {x:ex+dx*r/len,y:estimatedY-estimatedY*r/len,z:ez+dz*r/len};
    });
-   expect(frame.attempts).toBeLessThanOrEqual(9*centers.length);
+   expect(frame.attempts).toBeLessThanOrEqual(11*centers.length);
    survey.observeRangeFrame(frame.returns,now);
    expect(survey.assess(.2,{now,maxAge:4},target).status,JSON.stringify({height,bias,seed,f})).toBe("candidate");
   }
@@ -32,4 +32,22 @@ it("records misses and obstacle returns without pretending that the footprint wa
  expect(s.assess(.2,{now:6,maxAge:4},target).status).toBe("hold");
  const empty=scanLandingFootprint(centers,()=>undefined);
  expect(empty.returns).toHaveLength(0);expect(empty.coveredCenters).toBe(0);
+});
+
+it("reacquires actual returns beyond the fixed fan within a bounded correction",()=>{
+ const target={x:2,z:0},aims:{x:number;z:number}[]=[];
+ const scan=scanLandingFootprint([target],aim=>{aims.push(aim);return {x:.7*aim.x,y:0,z:.7*aim.z};});
+ expect(scan.coveredCenters).toBe(1);
+ expect(scan.correctionAttempts).toBeGreaterThan(0);
+ expect(scan.attempts).toBeLessThanOrEqual(11);
+ expect(aims.every(a=>Math.hypot(a.x-target.x,a.z-target.z)<=.850000001)).toBe(true);
+ expect(scan.returns).toEqual(aims.map(a=>({x:.7*a.x,y:0,z:.7*a.z})));
+});
+it("never renews a missing return or manufactures coverage after correction",()=>{
+ const target={x:2,z:0};
+ expect(scanLandingFootprint([target],()=>undefined)).toMatchObject({coveredCenters:0,correctionAttempts:0,attempts:9,returns:[]});
+ const blocked=scanLandingFootprint([target],()=>({x:0,y:.8,z:0}));
+ expect(blocked.coveredCenters).toBe(0);
+ expect(blocked.returns.every(p=>p.x===0&&p.y===.8&&p.z===0)).toBe(true);
+ expect(blocked.attempts).toBeLessThanOrEqual(11);
 });

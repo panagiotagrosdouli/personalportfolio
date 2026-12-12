@@ -57,6 +57,12 @@ export function forecastObserved(history:readonly Observation[],times:readonly n
  return {points,radii};
 }
 /** Minimum separation of piecewise-linear relative motion, including t=0. */
+/** Same continuous minimum as the original two-point path calculation. */
+export function segmentClearance(a0:Point,a1:Point,b0:Point,b1:Point){
+ const x=a0.x-b0.x,y=a0.y-b0.y,dx=a1.x-b1.x-x,dy=a1.y-b1.y-y;
+ const den=dx*dx+dy*dy,u=den?Math.max(0,Math.min(1,-(x*dx+y*dy)/den)):0;
+ return Math.min(Math.hypot(x,y),Math.hypot(x+u*dx,y+u*dy));
+}
 export function interpolatedClearance(a:readonly Point[],b:readonly Point[]){
  if(a.length!==b.length||!a.length)throw Error("Equal non-empty paths required");
  let min=distance(a[0],b[0]);for(let i=1;i<a.length;i++){
@@ -67,7 +73,7 @@ export function interpolatedClearance(a:readonly Point[],b:readonly Point[]){
 }
 function conservativeMargin(a:readonly Point[],b:readonly Point[],radii:readonly number[]){
  let margin=distance(a[0],b[0])-RADIUS-radii[0];
- for(let i=1;i<a.length;i++)margin=Math.min(margin,interpolatedClearance(a.slice(i-1,i+1),b.slice(i-1,i+1))-RADIUS-Math.max(radii[i-1],radii[i]));
+ for(let i=1;i<a.length;i++)margin=Math.min(margin,segmentClearance(a[i-1],a[i],b[i-1],b[i])-RADIUS-Math.max(radii[i-1],radii[i]));
  return margin;
 }
 export function decideFromHistory(history:readonly (readonly Observation[])[],times:readonly number[],policy:StudyPolicy,sigma:number){

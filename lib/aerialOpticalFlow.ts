@@ -30,21 +30,27 @@ export function matchImageFeatureCandidates(previous:GrayFrame,current:GrayFrame
  const features:typeof candidates=[];
  for(const c of candidates){if(features.every(f=>Math.hypot(f.x-c.x,f.y-c.y)>=9))features.push(c);if(features.length>=(predict?48:28))break;}
  const offsets:{x:number;y:number;originX:number;originY:number}[]=[];
+ const radius=9,side=2*radius+1,costs=new Float64Array(side*side);
  for(const f of features){
-  const px=Math.round(f.px),py=Math.round(f.py),radius=9;
+  const px=Math.round(f.px),py=Math.round(f.py);
   const cost=(dx:number,dy:number)=>{
    const x=f.x+dx,y=f.y+dy;if(x<3||x>=w-3||y<3||y>=h-3)return Infinity;
    let sum=0,mean=0;
    for(let j=-2;j<=2;j++)for(let i=-2;i<=2;i++){const d=p[(f.y+j)*w+f.x+i]-q[(y+j)*w+x+i];sum+=d*d;mean+=d;}
    return Math.max(0,sum/25-(mean/25)**2);
   };
-  let best=Infinity,bx=0,by=0;const matches:{x:number;y:number;c:number}[]=[];
+  let best=Infinity,bx=0,by=0,k=0;
+  // Reuse a dense Float64 scratch window; preserve row-major tie order,
+  // full precision and the identical second-best exclusion radius.
   for(let dy=py-radius;dy<=py+radius;dy++)for(let dx=px-radius;dx<=px+radius;dx++){
-   const c=cost(dx,dy);if(!Number.isFinite(c))continue;
-   matches.push({x:dx,y:dy,c});if(c<best){best=c;bx=dx;by=dy;}
+   const c=cost(dx,dy);costs[k++]=c;
+   if(Number.isFinite(c)&&c<best){best=c;bx=dx;by=dy;}
   }
-  let second=Infinity;
-  for(const m of matches)if(Math.hypot(m.x-bx,m.y-by)>2)second=Math.min(second,m.c);
+  let second=Infinity;k=0;
+  for(let dy=py-radius;dy<=py+radius;dy++)for(let dx=px-radius;dx<=px+radius;dx++){
+   const c=costs[k++],x=dx-bx,y=dy-by;
+   if(Number.isFinite(c)&&x*x+y*y>4)second=Math.min(second,c);
+  }
   if(best>380||!Number.isFinite(second)||best>=.72*second||Math.abs(bx-px)>=radius||Math.abs(by-py)>=radius)continue;
   const sub=(l:number,r:number)=>{const d=l+r-2*best;return Number.isFinite(d)&&d>1e-6?Math.max(-.5,Math.min(.5,.5*(l-r)/d)):0;};
   if(verifyBackward){

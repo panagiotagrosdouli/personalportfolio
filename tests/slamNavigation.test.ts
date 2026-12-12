@@ -35,3 +35,19 @@ it("uses the same closed circular footprint near internal and boundary obstacles
  expect(planKnownPath(map,{x:Wminus(),y:247.5},{x:Wminus(),y:222.5}).length).toBeGreaterThan(0);
  function Wminus(){return (NX-8+.5)*CELL;}
 });
+
+it("preserves exact baseline path ordering on seeded maps including unreachable goals",()=>{
+ let seed=2026,reached=0,hash=2166136261;
+ for(let i=0;i<32;i++){
+  const map=new Float32Array(NX*NY).fill(-1);
+  for(let b=0;b<12;b++){
+   seed=(Math.imul(seed,1664525)+1013904223)>>>0;const x=20+seed%140;
+   seed=(Math.imul(seed,1664525)+1013904223)>>>0;const y=15+seed%70;
+   for(let j=0;j<8;j++)map[(y+j)*NX+x]=b%3===0?0:1;
+  }
+  const path=planKnownPath(map,{x:102.5,y:102.5},{x:702.5,y:352.5});
+  reached+=Number(path.length>0);
+  const sig=JSON.stringify(path);for(let j=0;j<sig.length;j++)hash=Math.imul(hash^sig.charCodeAt(j),16777619)>>>0;
+ }
+ expect(reached).toBe(29);expect(hash).toBe(3986748458);
+},30000);

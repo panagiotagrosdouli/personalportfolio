@@ -9,6 +9,33 @@ for(let dy=-inflationRadius;dy<=inflationRadius;dy++)for(let dx=-inflationRadius
  if(Math.hypot(dx,dy)*CELL<=30){inflationOffsets.push(dy*NX+dx);inflationX.push(dx);inflationY.push(dy);}
 }
 const offsets=Int32Array.from(inflationOffsets),offsetX=Int32Array.from(inflationX),offsetY=Int32Array.from(inflationY);
+type OpenEntry={cell:number;cost:number;order:number;distance:number};
+/** Stable priority queue: same equal-f ordering as the original insertion-
+ * ordered Set, including a lower cost discovered while a cell remains open. */
+class OpenCells{
+ private heap:OpenEntry[]=[];
+ private orders=new Map<number,number>();
+ private sequence=0;
+ private before(a:OpenEntry,b:OpenEntry){return a.cost<b.cost||a.cost===b.cost&&a.order<b.order;}
+ push(cell:number,cost:number,distance:number){
+  let order=this.orders.get(cell);
+  if(order===undefined){order=this.sequence++;this.orders.set(cell,order);}
+  const entry={cell,cost,order,distance},heap=this.heap;
+  let i=heap.length;heap.push(entry);
+  while(i>0){const parent=(i-1)>>1;if(!this.before(entry,heap[parent]))break;heap[i]=heap[parent];i=parent;}
+  heap[i]=entry;
+ }
+ pop(g:Float64Array){
+  const heap=this.heap;
+  while(heap.length){
+   const first=heap[0],last=heap.pop()!;
+   if(heap.length){let i=0;while(i*2+1<heap.length){let child=i*2+1;if(child+1<heap.length&&this.before(heap[child+1],heap[child]))child++;if(!this.before(heap[child],last))break;heap[i]=heap[child];i=child;}heap[i]=last;}
+   if(this.orders.get(first.cell)!==first.order||g[first.cell]!==first.distance)continue;
+   this.orders.delete(first.cell);return first.cell;
+  }
+  return -1;
+ }
+}
 // Four-connected A* on observed free cells. Unknown cells are not traversable.
 // Inflate occupied cells by the illustrative robot radius plus grid margin.
 export function planKnownPath(map:Float32Array,start:Goal,goal:Goal):Goal[]{
@@ -28,18 +55,16 @@ export function planKnownPath(map:Float32Array,start:Goal,goal:Goal):Goal[]{
  };
  const free=(k:number)=>{if(cache[k]<0)cache[k]=computeFree(k)?1:0;return cache[k]===1;};
  if(!free(from)||!free(to))return [];
- const g=new Float64Array(NX*NY).fill(Infinity),parent=new Int32Array(NX*NY).fill(-1),open=new Set<number>([from]);
+ const g=new Float64Array(NX*NY).fill(Infinity),parent=new Int32Array(NX*NY).fill(-1),open=new OpenCells();
  const h=(k:number)=>Math.abs(k%NX-to%NX)+Math.abs(Math.floor(k/NX)-Math.floor(to/NX));
- g[from]=0;
- while(open.size){
-  let k=-1,best=Infinity;for(const n of open){const f=g[n]+h(n);if(f<best){best=f;k=n;}}
+ g[from]=0;open.push(from,h(from),0);
+ for(let k=open.pop(g);k>=0;k=open.pop(g)){
   if(k===to){const path:Goal[]=[];for(let n=to;n!==from;n=parent[n])path.push({x:(n%NX+.5)*CELL,y:(Math.floor(n/NX)+.5)*CELL});return path.reverse().concat([{x:goal.x,y:goal.y}]);}
-  open.delete(k);
   const x=k%NX,y=Math.floor(k/NX);
   for(const [dx,dy] of [[1,0],[-1,0],[0,1],[0,-1]]){
    const X=x+dx,Y=y+dy;if(X<0||X>=NX||Y<0||Y>=NY)continue;
    const n=Y*NX+X;if(!free(n)||g[k]+1>=g[n])continue;
-   g[n]=g[k]+1;parent[n]=k;open.add(n);
+   g[n]=g[k]+1;parent[n]=k;open.push(n,g[n]+h(n),g[n]);
   }
  }
  return [];
