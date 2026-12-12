@@ -1,10 +1,10 @@
 import {forecastObserved,type Observation} from "./predictionStudy";
-import {predictGroundPedestrian,type PedestrianState} from "./groundPedestrian";
+import {predictGroundPedestrian,predictExperimentalRecentCv,type PedestrianState} from "./groundPedestrian";
 import type {Point} from "./trajectoryDemo";
 
 const TIMES=Array.from({length:9},(_,i)=>i*.25);
 const HORIZONS=[.25,.5,1,1.5,2] as const;
-const MODELS=["uncertainty-cv","acceleration","recent-cv"] as const;
+const MODELS=["uncertainty-cv","acceleration","recent-cv","recent-guarded"] as const;
 type Model=typeof MODELS[number];
 type Row={horizonSeconds:number;samples:number;sumErrorM:number;sumRadiusM:number;covered:number;radiusSamples:number};
 function row(horizonSeconds:number):Row{return {horizonSeconds,samples:0,sumErrorM:0,sumRadiusM:0,covered:0,radiusSamples:0};}
@@ -27,10 +27,11 @@ export class GroundForecastAudit {
   const recent=history.filter(p=>p.t>=last.t-.75-1e-8);
   if(recent.length<3)return;
   const cv=predictGroundPedestrian(state,time),acc=forecastObserved(history,TIMES,"acceleration",.12),short=forecastObserved(recent,TIMES,"velocity",.12);
-  if(!cv||!acc||!short)return;
-  const predictions=[cv,acc,short];
+  const guarded=predictExperimentalRecentCv(state,time);
+  if(!cv||!acc||!short||!guarded)return;
+  const predictions=[cv,acc,short,guarded];
   if(predictions.some(f=>f.points.length!==TIMES.length||f.points.some(p=>!Number.isFinite(p.x)||!Number.isFinite(p.y))))return;
-  if(cv.radii.length!==TIMES.length||cv.radii.some(r=>!Number.isFinite(r)||r<0))return;
+  if([cv,guarded].some(f=>f.radii.length!==TIMES.length||f.radii.some(r=>!Number.isFinite(r)||r<0)))return;
   const truth=HORIZONS.map(h=>evaluationTruth(time+h));
   if(truth.some(p=>!Number.isFinite(p.x)||!Number.isFinite(p.y)))return;
   this.compared++;
@@ -39,7 +40,7 @@ export class GroundForecastAudit {
    HORIZONS.forEach((h,j)=>{
     const i=Math.round(h/.25),p=predictions[k].points[i],q=truth[j],r=rows[j],e=Math.hypot(p.x-q.x,p.y-q.y);
     r.samples++;r.sumErrorM+=e;
-    if(model==="uncertainty-cv"){r.radiusSamples++;r.sumRadiusM+=cv.radii[i];r.covered+=Number(e<=cv.radii[i]);}
+    if(model==="uncertainty-cv"||model==="recent-guarded"){const radius=predictions[k].radii[i];r.radiusSamples++;r.sumRadiusM+=radius;r.covered+=Number(e<=radius);}
    });
   });
  }

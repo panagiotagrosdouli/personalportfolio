@@ -1,6 +1,6 @@
 import {describe,it,expect} from "vitest";
 import {interpolatedClearance,segmentClearance} from "../lib/predictionStudy";
-import {createGroundPedestrian,observeGroundPedestrian,limitForPedestrian,predictGroundPedestrian,pedestrianClearance,pedestrianAt,pedestrianContact,recordPedestrianContact,summarizeGroundPedestrian} from "../lib/groundPedestrian";
+import {createGroundPedestrian,observeGroundPedestrian,limitForPedestrian,predictGroundPedestrian,predictExperimentalRecentCv,pedestrianClearance,pedestrianAt,pedestrianContact,recordPedestrianContact,summarizeGroundPedestrian} from "../lib/groundPedestrian";
 import {createCourtyardSimulation,advanceCourtyardSimulation,SCENE_SCALE} from "../lib/portfolioSlam";
 import {snapshotSimulation} from "../lib/slamWorkerProtocol";
 const pose={x:100,y:300,a:0};
@@ -64,4 +64,15 @@ it("never asks for experimental escape when baseline accepts or observations are
  s.history=[{t:0,x:x+.35,y}];
  expect(limitForPedestrian(s,2,p,0,cmd,.05,SCENE_SCALE,"uncertainty-cv",guard,"arc")).toEqual({speed:0,turn:0});
  expect(calls).toBe(0);
+});
+
+it("keeps the existing radius floor and stale-observation fallback in the offline short-window forecast",()=>{
+ const s=createGroundPedestrian(10);
+ s.history=Array.from({length:9},(_,i)=>({t:i*.25,x:1+.15*(i*.25)**2,y:2}));
+ const before=JSON.stringify(s),base=predictGroundPedestrian(s,2)!,next=predictExperimentalRecentCv(s,2)!;
+ expect(next.points).not.toEqual(base.points);
+ expect(next.radii.every((r,i)=>r>=base.radii[i])).toBe(true);
+ expect(JSON.stringify(s)).toBe(before);
+ expect(predictExperimentalRecentCv(s,2.75)).toEqual(predictGroundPedestrian(s,2.75));
+ expect(predictExperimentalRecentCv(s,4)).toBeUndefined();
 });

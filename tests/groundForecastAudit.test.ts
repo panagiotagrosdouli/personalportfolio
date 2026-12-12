@@ -12,7 +12,8 @@ describe("paired ground forecast evaluation",()=>{
   expect(r.compared).toBe(1);expect(r.eligible).toBe(1);
   expect(r.models.every(m=>m.horizons.every(h=>h.samples===1&&h.meanErrorM!<1e-8))).toBe(true);
   expect(r.models[0].horizons.every(h=>h.empiricalCoverage===1&&h.meanRadiusM!>0)).toBe(true);
-  expect(r.models.slice(1).every(m=>m.horizons.every(h=>h.empiricalCoverage===null&&h.meanRadiusM===null))).toBe(true);
+  expect(r.models.filter(m=>m.model==='acceleration'||m.model==='recent-cv').every(m=>m.horizons.every(h=>h.empiricalCoverage===null&&h.meanRadiusM===null))).toBe(true);
+  expect(r.models.find(m=>m.model==='recent-guarded')?.horizons.every(h=>h.empiricalCoverage===1&&h.meanRadiusM!>0)).toBe(true);
   expect(JSON.stringify(s)).toBe(before);
  });
  it("excludes stale or insufficient observations and never fabricates coverage",()=>{

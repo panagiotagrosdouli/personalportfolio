@@ -7,7 +7,7 @@ import {pedestrianAt} from "./groundPedestrian";
 
 export const GROUND_MISSION_BATCHES=[2,15] as const;
 export type GroundMissionBatch=typeof GROUND_MISSION_BATCHES[number];
-export type GroundMissionStudyPolicy="uncertainty-cv"|"unprotected"|"experimental-reverse"|"experimental-arc";
+export type GroundMissionStudyPolicy="uncertainty-cv"|"unprotected"|"experimental-reverse"|"experimental-arc"|"experimental-recent-arc";
 
 /** Diagnostic only: same estimator, controller, plant and range gates as the
  * browser mission. Unprotected is an offline comparator, never a live setting.
@@ -16,7 +16,7 @@ export function runGroundMissionTrial(scenarioId:GroundScenarioId,batch:GroundMi
  if(!GROUND_MISSION_BATCHES.includes(batch))throw Error("Unsupported batch");
  if(prior&&(prior.length!==NX*NY||!prior.every(v=>Number.isFinite(v)&&v>=-.180001&&v<=0)))throw Error("Invalid weak prior");
  const scenario=GROUND_SCENARIOS[scenarioId];
- const sim=createCourtyardSimulation(scenario.seed,scenario.rangeSigmaUnits,true,prior,scenario.friction,{robust:true,pedestrianPolicy:policy==="unprotected"?"unprotected":"uncertainty-cv",experimentalPedestrianRecovery:policy==="experimental-arc"?"arc":policy==="experimental-reverse"?"reverse":undefined});
+ const sim=createCourtyardSimulation(scenario.seed,scenario.rangeSigmaUnits,true,prior,scenario.friction,{robust:true,pedestrianPolicy:policy==="unprotected"?"unprotected":"uncertainty-cv",experimentalRecentCv:policy==="experimental-recent-arc",experimentalPedestrianRecovery:policy==="experimental-arc"||policy==="experimental-recent-arc"?"arc":policy==="experimental-reverse"?"reverse":undefined});
  const mission=new AutonomousGroundMission(sim.time,sim.odometry,sim.blockedSteps);
  const forecastAudit=new GroundForecastAudit();
  const maxSteps=Math.ceil((EXPLORATION_SECONDS+RETURN_SECONDS+5)/SLAM_DT);

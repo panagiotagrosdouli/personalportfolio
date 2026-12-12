@@ -41,6 +41,21 @@ export function predictGroundPedestrian(s:PedestrianState,time:number,policy:Stu
  // bounded-motion envelope instead of inventing a speed estimate.
  return {points:times.map(()=>({x:last.x,y:last.y})),radii:times.map(t=>.24+1.2*(age+t))};
 }
+/** Offline candidate: a shorter observation window changes the centre
+ * prediction but must not reduce the original uncertainty radius. This is
+ * an empirical comparator, not a calibrated envelope or safety guarantee. */
+export function predictExperimentalRecentCv(s:PedestrianState,time:number):PedestrianForecast|undefined{
+ const baseline=predictGroundPedestrian(s,time);
+ if(!baseline)return;
+ const last=s.history.at(-1)!;
+ if(time-last.t>.5||s.history.length<4||last.t-s.history[0].t<.75)return baseline;
+ const history=s.history.filter(p=>p.t>=last.t-.75-1e-8).map(p=>({...p,t:p.t-time}));
+ if(history.length<3)return baseline;
+ const times=Array.from({length:Math.round(HORIZON/SAMPLE)+1},(_,i)=>i*SAMPLE);
+ const recent=forecastObserved(history,times,"uncertainty-cv",MEASUREMENT_SIGMA);
+ if(!recent||recent.points.length!==baseline.points.length||recent.radii.length!==baseline.radii.length||recent.points.some(p=>!Number.isFinite(p.x)||!Number.isFinite(p.y))||recent.radii.some(r=>!Number.isFinite(r)||r<0))return baseline;
+ return {points:recent.points,radii:recent.radii.map((r,i)=>Math.max(r,baseline.radii[i]))};
+}
 /** Acceleration-limited candidate including a complete modeled braking tail.
  * This is a conservative planar approximation, not a physical guarantee. */
 function candidatePath(pose:Pose,currentSpeed:number,targetSpeed:number,turn:number,scale:number,activeSteps=1,steerThroughPulse=false){
@@ -58,11 +73,11 @@ function forecastMargin(points:readonly Point[],forecast:PedestrianForecast,pose
  for(let i=1;i<points.length;i++)margin=Math.min(margin,segmentClearance(points[i-1],points[i],forecast.points[i-1],forecast.points[i])-ROBOT_RADIUS-PERSON_RADIUS-pose2SigmaM-.06-Math.max(forecast.radii[i-1],forecast.radii[i]));
  return margin;
 }
-export function limitForPedestrian(s:PedestrianState,time:number,pose:Pose,currentSpeed:number,command:DriveCommand,pose2SigmaM:number,scale:number,policy:StudyPolicy="uncertainty-cv",experimentalRecovery?:RecoveryCheck,recoveryMode:ExperimentalRecoveryMode="reverse"):DriveCommand{
+export function limitForPedestrian(s:PedestrianState,time:number,pose:Pose,currentSpeed:number,command:DriveCommand,pose2SigmaM:number,scale:number,policy:StudyPolicy="uncertainty-cv",experimentalRecovery?:RecoveryCheck,recoveryMode:ExperimentalRecoveryMode="reverse",experimentalRecentCv=false):DriveCommand{
  const stop=()=>({speed:0,turn:0}),last=s.history.at(-1);
  s.forecast=undefined;s.lastMarginM=null;s.bestCandidateMarginM=null;s.limitReason=null;
  if(![time,pose.x,pose.y,pose.a,currentSpeed,command.speed,command.turn,pose2SigmaM,scale].every(Number.isFinite)||scale<=0||pose2SigmaM<0){s.action="infeasible";s.limitReason="invalid-input";s.infeasibleTicks++;return stop();}
- const forecast=predictGroundPedestrian(s,time,policy);s.forecast=forecast;
+ const forecast=experimentalRecentCv&&policy==="uncertainty-cv"?predictExperimentalRecentCv(s,time):predictGroundPedestrian(s,time,policy);s.forecast=forecast;
  if(!forecast){
   if(last&&norm({x:pose.x*scale,y:pose.y*scale},last)<3.2){s.action="hold";s.limitReason="stale-nearby";s.staleHoldTicks++;s.limitedTicks+=Number(Math.abs(command.speed)>1);return stop();}
   s.action="unobserved";return command;
