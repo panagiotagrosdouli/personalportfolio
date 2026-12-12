@@ -1,6 +1,6 @@
 import {describe,it,expect} from "vitest";
 import {interpolatedClearance,segmentClearance} from "../lib/predictionStudy";
-import {createGroundPedestrian,observeGroundPedestrian,limitForPedestrian,predictGroundPedestrian,predictExperimentalRecentCv,pedestrianClearance,pedestrianAt,pedestrianContact,recordPedestrianContact,summarizeGroundPedestrian} from "../lib/groundPedestrian";
+import {createGroundPedestrian,observeGroundPedestrian,limitForPedestrian,predictGroundPedestrian,predictExperimentalRecentCv,improvesBrakingMargin,pedestrianClearance,pedestrianAt,pedestrianContact,recordPedestrianContact,summarizeGroundPedestrian} from "../lib/groundPedestrian";
 import {createCourtyardSimulation,advanceCourtyardSimulation,SCENE_SCALE} from "../lib/portfolioSlam";
 import {snapshotSimulation} from "../lib/slamWorkerProtocol";
 const pose={x:100,y:300,a:0};
@@ -91,4 +91,14 @@ it("tests the complete modeled stop plus refresh only in the explicit offline wi
  expect(limitForPedestrian(s,2.5,p,0,cmd,.05,SCENE_SCALE,"uncertainty-cv",guard,"stopping-window")).toEqual({speed:0,turn:0});
  expect(checks).toBe(0);
  expect(limitForPedestrian(s,2,p,0,cmd,.05,SCENE_SCALE,"uncertainty-cv",()=>false,"stopping-window")).toEqual({speed:0,turn:0});
+});
+
+it("allows only finite pointwise improvement over braking in the offline relative-risk criterion",()=>{
+ expect(improvesBrakingMargin([.2,-.1,-.4],[.2,-.2,-.5])).toBe(true);
+ expect(improvesBrakingMargin([.2,-.21,-.4],[.2,-.2,-.5])).toBe(false);
+ expect(improvesBrakingMargin([-.01,-.1,-.4],[-.02,-.2,-.5])).toBe(false);
+ expect(improvesBrakingMargin([.2,-.1,-.495],[.2,-.2,-.5])).toBe(false);
+ expect(improvesBrakingMargin([.2,NaN],[.2,-.5])).toBe(false);
+ expect(improvesBrakingMargin([.2],[.2,-.5])).toBe(false);
+ expect(improvesBrakingMargin([],[])).toBe(false);
 });
