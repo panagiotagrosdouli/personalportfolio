@@ -1,3 +1,22 @@
+# Phase V continuation — CI evidence, 2026-12-12
+
+Source: [CI run 48948804872](https://github.com/panagiotagrosdouli/personalportfolio/actions/runs/48948804872), head `6814163c7f167319a3a2799222789e7bf9d26990`. Quality, production dependency audit and all three research fusion benchmarks passed. Browser audit failed; deployment skipped.
+
+| Surface | Lighthouse performance repeat 1 / 2 |
+|---|---:|
+| Entry mobile | 37 / 37 |
+| Entry desktop | 58 / 59 |
+| Professional mobile | 79 / 79 |
+| Professional desktop | 98 / 98 |
+
+Accessibility, best practices and SEO were 100 on all eight runs. Mandatory performance gate remains FAIL. Mobile entry long tasks reached 856 ms; profiling attribution is not proof of GPU execution time.
+
+Browser audit also reported 47 occluded UGV observations out of 241, transferred prior count 1761 differing from the raw retained count, and cooperative mission timeout after 600000 ms. Cooperative terminal evidence had two inspection goals, 406 observed columns, state land, pose 5.00,0.18,72.69 and progress 0.999; no accepted stage, result or humanoid execution. Do not equate return/landing selection with verified touchdown.
+
+Commit `82066ec3820a7d17fdb77e986fe1db2e3f47f468` publishes retained raw prior count when RGB-D acquisition adds cells, rather than only when LiDAR scans publish. This fixes a stale telemetry path by source inspection; the new revision's runtime validation is pending. The audit also compares raw retained cells against the filtered transfer; investigate this distinction independently, with explicit conservation of accepted plus excluded counts and an independent count of actual transferred values. Do not weaken the acceptance checks or alter filtering to make them pass.
+
+No fresh local build or browser run was possible in the continuation session (repository clone failed DNS; no Codex Cloud task execution interface). Existing CI evidence is from the prior revision. No merge or deployment performed.
+
 # Product acceptance ledger · Phase V
 
 Draft [PR 220](https://github.com/panagiotagrosdouli/personalportfolio/pull/220) from 41baa96. [Recovery checkpoint](EXECUTION_CHECKPOINT.md). All open Phase IV and earlier gates below are retained.
