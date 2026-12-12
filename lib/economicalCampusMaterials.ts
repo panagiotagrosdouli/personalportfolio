@@ -21,6 +21,7 @@ export class EconomicalCampusMaterials {
    m.name=source.name+" · adaptive diffuse";
    this.cache.set(source,m);
   }
+  if(m.map!==source.map){const shaderChanged=Boolean(m.map)!==Boolean(source.map);m.map=source.map;if(shaderChanged)m.needsUpdate=true;}
   m.color.copy(source.color);m.emissive.copy(source.emissive);
   m.emissiveIntensity=source.emissiveIntensity;m.opacity=source.opacity;m.visible=source.visible;
   return m;

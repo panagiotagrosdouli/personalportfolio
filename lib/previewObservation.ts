@@ -1,4 +1,4 @@
-/** A short flight excerpt may end at an observed sensor milestone.
+/** Non-blocking sensor milestone during the continuing automatic flight.
  * This is never a landing, localization or mission acceptance signal. */
 export function previewObservation(d:Record<string,string|undefined>){
  const seconds=Number(d.flightPhysicsSeconds),rgb=Number(d.downwardRgbSeconds);

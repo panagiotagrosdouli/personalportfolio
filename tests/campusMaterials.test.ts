@@ -28,8 +28,8 @@ describe("procedural PBR roughness",()=>{
  });
 });
 
-import {createCampusSurfaceData} from "../lib/campusSurfaceData";
-import {surfaceTextures} from "../lib/campusMaterials";
+import {createCampusSurfaceData,createDisplayGrass,DISPLAY_GRASS_SIZE} from "../lib/campusSurfaceData";
+import {surfaceTextures,createDisplayGrassTexture} from "../lib/campusMaterials";
 import {loadCampusSurfaceData} from "../lib/campusSurfaceLoader";
 it("preserves the complete worker payload and the synchronous fallback",async()=>{
  const direct=createCampusSurfaceData();
@@ -53,9 +53,26 @@ it("terminates pending preparation without generating fallback maps after cancel
 });
 
 it("accepts a complete worker response and terminates the worker after publication",async()=>{
- const data=createCampusSurfaceData();
+ const data=createCampusSurfaceData(),displayGrass=createDisplayGrass(data[2].color);
  let terminated=0;
- const worker={onmessage:null as ((event:MessageEvent)=>void)|null,postMessage(){this.onmessage?.({data:{data,computeMs:12}} as MessageEvent);},terminate(){terminated++;}};
+ const worker={onmessage:null as ((event:MessageEvent)=>void)|null,postMessage(){this.onmessage?.({data:{data,displayGrass,computeMs:12}} as MessageEvent);},terminate(){terminated++;}};
  const result=await loadCampusSurfaceData(new AbortController().signal,()=>worker as unknown as Worker);
  expect(result.backend).toBe("worker");expect(result.data).toBe(data);expect(terminated).toBe(1);
+});
+
+it("keeps the original sensor texture source separate from the larger display tile",()=>{
+ const grass=createCampusSurfaceData()[2],before=grass.color.slice(),display=createDisplayGrass(grass.color),again=createDisplayGrass(grass.color);
+ expect(display.length).toBe(DISPLAY_GRASS_SIZE**2*4);
+ expect(Buffer.compare(Buffer.from(display),Buffer.from(again))).toBe(0);
+ expect(Buffer.compare(Buffer.from(grass.color),Buffer.from(before))).toBe(0);
+ const sensor=surfaceTextures(grass,4),tile=createDisplayGrassTexture(display,4);
+ expect(tile.source).not.toBe(sensor.color.source);
+ expect(tile.repeat.toArray()).toEqual([2.5,2.5]);
+ expect(sensor.color.image.data).toBe(grass.color);
+ expect(tile.image.data).toBe(display);
+ expect(tile.colorSpace).toBe(sensor.color.colorSpace);
+ const row=DISPLAY_GRASS_SIZE*4;
+ expect(Buffer.compare(Buffer.from(display.subarray(0,1024)),Buffer.from(display.subarray(1024,2048)))).not.toBe(0);
+ expect(row).toBe(2048);
+ tile.dispose();Object.values(sensor).forEach(t=>t.dispose());
 });

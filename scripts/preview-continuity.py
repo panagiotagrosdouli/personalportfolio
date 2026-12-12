@@ -1,4 +1,4 @@
-"""Verify automatic excerpt, pause, same-session resume and safe exit."""
+"""Verify automatic flight continues past the real sensor milestone without a modal."""
 import json
 import os
 import sys
@@ -13,33 +13,35 @@ with sync_playwright() as pw:
     page.add_init_script("""window.samples = [];
         document.addEventListener('pg-rendered-frame', ({target})=>{
           const d=target.dataset;
-          samples.push({wall:performance.now(),time:+d.flightPhysicsSeconds,
+          const sample={wall:performance.now(),time:+d.flightPhysicsSeconds,
             position:d.dronePosition,rgb:+d.downwardRgbSeconds,range:+d.lastRangeReturnSeconds,
-            voxels:+d.pointCloudSamples,scans:+d.lidarScanCount,visualUpdates:+d.visualUpdates});
+            voxels:+d.pointCloudSamples,scans:+d.lidarScanCount,visualUpdates:+d.visualUpdates,
+            paused:!!document.querySelector('.pg-flight-pause[open]') || d.flightPaused==='true'};
+          samples.push(sample);
+          queueMicrotask(()=>{
+            sample.paused=sample.paused||!!document.querySelector('.pg-flight-pause[open]')||d.flightPaused==='true';
+            if(document.documentElement.dataset.previewBudgetOutcome==='sensor-observed'&&!window.milestone){
+              window.milestone=sample;window.originalView=target.querySelector('canvas');
+            }
+          });
         });""")
     page.goto(sys.argv[1])
-    modal = page.locator(".pg-flight-pause[open]")
     page.wait_for_function("document.documentElement.dataset.previewBudgetOutcome", timeout=65000)
-    assert page.evaluate("document.documentElement.dataset.previewBudgetOutcome") == "sensor-excerpt", page.evaluate("[document.documentElement.dataset.previewBudgetOutcome,samples.at(-1)]")
-    modal.wait_for(timeout=3000)
-    assert page.evaluate("document.activeElement.closest('dialog')?.open")
-    before = page.evaluate("samples.at(-1)")
+    assert page.evaluate("document.documentElement.dataset.previewBudgetOutcome") == "sensor-observed", page.evaluate("[document.documentElement.dataset.previewBudgetOutcome,samples.at(-1)]")
+    page.wait_for_function("!!window.milestone")
+    before = page.evaluate("window.milestone")
     assert before['time'] >= 10 and before['voxels'] > 0 and before['scans'] >= 2
     assert 0 <= before['time'] - before['rgb'] <= 1.35
     assert 0 <= before['time'] - before['range'] <= .24
+    page.wait_for_function("samples.at(-1).time > window.milestone.time+0.5 && samples.at(-1).position !== window.milestone.position", timeout=20000)
+    after = page.evaluate("samples.at(-1)")
+    assert page.evaluate("originalView && originalView===document.querySelector('.pg-campus-render canvas')")
+    assert page.evaluate("!samples.some(s=>s.paused) && !document.querySelector('.pg-flight-pause[open]')")
     if len(sys.argv) > 2:
         page.screenshot(path=sys.argv[2])
-    page.evaluate("window.originalView=document.querySelector('.pg-campus-render canvas')")
-    page.wait_for_timeout(1500)
-    assert page.evaluate("samples.at(-1)") == before
-    modal.get_by_role("button", name="Resume flight").click()
-    page.wait_for_function("samples.at(-1).time > " + str(before["time"]) + "+0.5")
-    assert page.evaluate("originalView && originalView===document.querySelector('.pg-campus-render canvas')")
-    after = page.evaluate("samples.find(s=>s.wall>" + str(before['wall']) + ")")
-    assert after["time"] == before["time"] and after["position"] == before["position"]
-    page.keyboard.press("Escape")
+    page.locator(".pg-campus-flight .pg-flight-skip").click()
     page.wait_for_function("!document.querySelector('.pg-campus-flight') && !document.querySelector('#main-content').inert")
     assert not errors, errors
-    print(json.dumps(dict(browser=browser.version, paused=before, resumed=after,
+    print(json.dumps(dict(browser=browser.version, milestone=before, continued=after,
                           exit=True, errors=errors)))
     browser.close()

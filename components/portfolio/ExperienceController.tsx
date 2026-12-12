@@ -134,15 +134,14 @@ export function ExperienceController({autoStart=false}:{autoStart?:boolean}){
    const d=event.target.dataset,ms=Number(d.frameMs);
    const sample=previewObservation(d);
    if(sample&&!document.querySelector("dialog[open]")){
-    const summary="The short preview ends here. The camera captured the ground at "+sample.rgb.toFixed(2)+" s and LiDAR recorded a return at "+sample.range.toFixed(2)+" s of simulated flight. The map contains "+sample.voxels.toLocaleString("en-US")+" occupied voxels. Landing and ground navigation are still ahead.";
-    event.target.dispatchEvent(new CustomEvent("pg-pause-flight",{detail:summary}));
-    if(d.flightPaused==="true"){
-     automatic.current=false;
-     window.clearTimeout(timer);
-     document.documentElement.dataset.previewBudgetOutcome="sensor-excerpt";
-     append({robot:"uav",transition:"sensor-excerpt",simulationSeconds:sample.seconds,outcome:"observed",evidence:sample});
-     return;
-    }
+    // The first valid observation is a milestone, not the end of the flight.
+    // Leave the same simulation mounted and running; only disarm the
+    // initial-preview watchdogs. Manual pause/Skip remain available.
+    automatic.current=false;
+    window.clearTimeout(timer);
+    document.documentElement.dataset.previewBudgetOutcome="sensor-observed";
+    append({robot:"uav",transition:"sensor-observed",simulationSeconds:sample.seconds,outcome:"observed",evidence:sample});
+    return;
    }
    if(loadGuard.observe(performance.now(),ms,d.renderQuality,document.visibilityState==="visible"))interrupt("slow-renderer");
   };

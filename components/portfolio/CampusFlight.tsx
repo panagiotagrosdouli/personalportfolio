@@ -22,7 +22,7 @@ import * as THREE from "three";
 import {campusProgramQueue} from "@/lib/campusProgramQueue";
 import {sharpCampusPixelRatio,previewDisplayRatio,nextDisplayTier} from "@/lib/renderBudget";
 import { ECE_ELEVATION, facadeOutwardNormal, matchConnectorAnchors } from "@/lib/campusArchitecture";
-import { surfaceTextures, applySurfaceMaps } from "@/lib/campusMaterials";
+import { surfaceTextures, applySurfaceMaps, createDisplayGrassTexture } from "@/lib/campusMaterials";
 import {loadCampusSurfaceData} from "@/lib/campusSurfaceLoader";
 import { EconomicalCampusMaterials } from "@/lib/economicalCampusMaterials";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
@@ -284,11 +284,14 @@ export function CampusFlight({
     const road = material(0x646461, 0, 0.96);
     const grass = material(0x737c48, 0, 0.98);
     let surfaceReady=false,surfaceFailed=false;
+    let displayGrassTexture:THREE.DataTexture|undefined;
+    const displayGrassMaterials=new Set<THREE.MeshStandardMaterial>([grass]);
     const surfacePreparation=surfaceData.then(result=>{
       if(footprintAbort.signal.aborted)return;
       const [concreteMaps,asphaltMaps,grassMaps]=result.data.map(data=>surfaceTextures(data,renderer.capabilities.getMaxAnisotropy()));
       applySurfaceMaps(road,asphaltMaps,3,.012);
       applySurfaceMaps(grass,grassMaps,5,.002);
+      displayGrassTexture=createDisplayGrassTexture(result.displayGrass,renderer.capabilities.getMaxAnisotropy());
       applySurfaceMaps(roof,concreteMaps,5,.018);
       applySurfaceMaps(concrete,concreteMaps,6,.012);
       for(const maps of [concreteMaps,asphaltMaps,grassMaps]){maps.color.dispose();maps.height.dispose();maps.roughness.dispose();}
@@ -676,7 +679,9 @@ export function CampusFlight({
         geometry.setAttribute("color",new THREE.Float32BufferAttribute(colors,3));
         geometry.setAttribute("uv",new THREE.Float32BufferAttribute(uvs,2));
         geometry.setIndex(indices);geometry.computeVertexNormals();
-        const terrain=new THREE.Mesh(geometry,new THREE.MeshStandardMaterial({vertexColors:true,roughness:1,map:grass.map}));
+        const terrainMaterial=new THREE.MeshStandardMaterial({vertexColors:true,roughness:1,map:grass.map});
+        displayGrassMaterials.add(terrainMaterial);
+        const terrain=new THREE.Mesh(geometry,terrainMaterial);
         terrain.name="EU-DEM regional surface (local operational area flattened)";
         terrain.receiveShadow=true;
         scene.add(terrain);freezeStaticCampusTransforms(terrain);
@@ -3190,7 +3195,9 @@ export function CampusFlight({
       aerialContact.visible=groundCue.opacity>0;
       // All sensor submissions are complete before this display-only cue is
       // made visible; restore even when display rendering throws.
+      const originalGroundMaps:[THREE.MeshStandardMaterial,THREE.Texture|null][]=[];
       try{
+      if(displayGrassTexture){for(const m of displayGrassMaterials){originalGroundMaps.push([m,m.map]);m.map=displayGrassTexture;}}
       if(cinematicRenderer&&effectsAllowed){
         try{
           cinematicRenderer.render(dt);
@@ -3207,7 +3214,8 @@ export function CampusFlight({
         element.dataset.displayLighting=essentialResolution?"diffuse-adaptive":"original-pbr";
         element.dataset.cinematicEffects=cinematicRef.current?(cinematicFailed?"fallback":mappingOverlay?"mapping-safe":"adaptive-disabled"):"balanced";
       }
-      }finally{aerialContact.visible=false;}
+      }finally{for(const [m,map] of originalGroundMaps)m.map=map;aerialContact.visible=false;}
+      element.dataset.displayGrassTile=displayGrassTexture?"8m-authored-display-only":"original";
       element.dataset.aerialGroundCue=groundCue.opacity>0?"display-only":"disabled";
       element.dataset.cameraPosition=camera.position.toArray().map(v=>v.toFixed(4)).join(",");
       element.dataset.cameraQuaternion=camera.quaternion.toArray().map(v=>v.toFixed(6)).join(",");
@@ -3317,6 +3325,7 @@ export function CampusFlight({
         mat.dispose();
       });
       economicalMaterials.dispose();
+      displayGrassTexture?.dispose();
       environmentTexture?.dispose();
       flowTarget.dispose();flowDepthTarget.dispose();forwardReadTarget.dispose();depthMaterial.dispose();
       cinematicRenderer?.dispose();

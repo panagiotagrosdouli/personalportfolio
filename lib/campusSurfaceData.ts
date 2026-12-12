@@ -42,3 +42,25 @@ export function createSurfaceData(kind:Surface,seed:number){
 export type SurfaceData=ReturnType<typeof createSurfaceData>;
 export const campusSurfaceSpecs=[["concrete",5],["asphalt",11],["grass",13]] as const;
 export function createCampusSurfaceData(){return campusSurfaceSpecs.map(([kind,seed])=>createSurfaceData(kind,seed));}
+
+/** Display-only 8 m colour tile from the unchanged 4 m source. Smooth periodic
+ * weights mix four translated/rotated views at the same texel density.
+ * The original sensor colour, height and roughness arrays are not modified. */
+export const DISPLAY_GRASS_SIZE=512;
+export function createDisplayGrass(source:Uint8Array){
+ if(source.length!==256*256*4)throw Error("Expected 256px RGBA grass");
+ const size=DISPLAY_GRASS_SIZE,out=new Uint8Array(size*size*4);
+ const weights=Float64Array.from({length:size},(_,i)=>(1-Math.cos(2*Math.PI*i/size))/2);
+ for(let y=0;y<size;y++)for(let x=0;x<size;x++){
+  const u=x&255,v=y&255,wx=weights[x],wy=weights[y];
+  const a=(v*256+u)*4,b=(((u+73)&255)*256+((255-v+119)&255))*4;
+  const c=(((255-v+41)&255)*256+((255-u+157)&255))*4,d=(((255-u+193)&255)*256+((v+29)&255))*4;
+  const i=(y*size+x)*4;
+  for(let k=0;k<3;k++){
+   const top=(1-wx)*source[a+k]+wx*source[b+k],bottom=(1-wx)*source[c+k]+wx*source[d+k];
+   out[i+k]=Math.round((1-wy)*top+wy*bottom);
+  }
+  out[i+3]=255;
+ }
+ return out;
+}
