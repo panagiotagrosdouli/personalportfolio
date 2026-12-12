@@ -1,3 +1,9 @@
+# Current continuation — PR #221
+
+Latest code predecessor b689699a28bb7c9ccb529173d30a586d5ae119db. This checkpoint also records the ground frontier authorization correction and its tests; exact revision is git log -1 -- docs/EXECUTION_CHECKPOINT.md. Review Completion Ledger for current evidence and authoritative matrix. Actual browser artifacts 16626534803 (b8e0ce3) and 16627567026 (885ac91) passed narrower 49-record visual capture; actual reviewed opening identifies the owner. Latest thesis/creative/personal narrative and off-thread deterministic texture preparation need exact-head browser verification. Preserve all texture fingerprints, cancellation and fallback semantics. Require the complete cooperative browser mission, including measured accepted landing, conserved transfer, reached UGV frontier, settled estimated return, valid humanoid route and sampled execution; existing Lighthouse and release criteria unchanged. Older full audit 48996505679 still running at last check; do not cancel it or repeatedly restart CI. No local full build due DNS; no merge or deployment. No independently executing Codex Cloud agent.
+
+---
+
 # Current exact continuation — PR #221
 
 Branch engineering/handoff-conservation. Latest physics code b8e0ce35a10b5f9c23750999994bb1ec29937ee5. Resolve latest checkpoint commit with git log -1 -- docs/EXECUTION_CHECKPOINT.md. Current ledger commit also adds opening identity and seed 984117 regression. Single authoritative completion matrix is at the top of COMPLETION_LEDGER.md.

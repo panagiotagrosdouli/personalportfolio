@@ -44,6 +44,7 @@ export function cooperativeAerialAccepted(aerial:CampusEvidence|undefined,priorC
 export function cooperativeAuthorization(aerial:CampusEvidence|undefined,priorCells:number,ground:GroundMissionEvidence|undefined,scans:number,uncertaintyM=Infinity){
  if(!cooperativeAerialAccepted(aerial,priorCells))return {allowed:false,reason:"No completed observed inspection, selected landing and matching registered aerial prior"};
  if(ground?.returnOutcome!=="returned")return {allowed:false,reason:"Ground return not confirmed by the estimator"};
+ if(!Number.isSafeInteger(ground.frontiersReached)||ground.frontiersReached<=0)return {allowed:false,reason:"No observed exploration frontier reached by the ground robot"};
  if(!Number.isFinite(ground.homeErrorUnits)||ground.homeErrorUnits<0||ground.homeErrorUnits>=3)return {allowed:false,reason:"Settled estimated home error exceeds tolerance"};
  if(!Number.isFinite(uncertaintyM)||uncertaintyM<0||uncertaintyM>.25)return {allowed:false,reason:"Ground pose uncertainty exceeds handoff limit"};
  if(!Number.isSafeInteger(scans)||scans<12)return {allowed:false,reason:"Insufficient ground scan history"};

@@ -53,7 +53,9 @@ export class AutonomousGroundMission {
         const reached=!!this.frontier&&distance(pose,this.frontier.goal)<8;
         if(this.frontier&&(reached||contact||stalled)){
           this.excluded.push(this.frontier.goal);this.frontier=undefined;
-          if(reached)this.reached++;else this.rejected++;
+          // A bumper/contact event is a rejected approach, even if the
+          // estimated pose simultaneously enters the goal tolerance.
+          if(reached&&!contact)this.reached++;else this.rejected++;
           this.lastPlan=-Infinity;this.progressTime=time;this.progressPose={...pose};
         }
         if(time-this.lastPlan>=1){

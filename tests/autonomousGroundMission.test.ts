@@ -30,3 +30,15 @@ describe("independent ground mission",()=>{
   expect(mission.update(EXPLORATION_SECONDS+RETURN_SECONDS,map,home,0)).toEqual({speed:0,turn:0});
  });
 });
+
+it("does not count a contact at a frontier as an observed exploration success",()=>{
+ const map=known(),mission=new AutonomousGroundMission(0,home,0);
+ mission.update(0,map,home,0);
+ const target=mission.frontier?.goal;
+ expect(target).toBeDefined();
+ if(!target)throw Error("Expected an eligible frontier");
+ const pose={...target,a:0};
+ mission.update(1,map,pose,1);
+ expect(mission.evidence(1,pose).frontiersReached).toBe(0);
+ expect(mission.evidence(1,pose).frontiersRejected).toBeGreaterThan(0);
+});

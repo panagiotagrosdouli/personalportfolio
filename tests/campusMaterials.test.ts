@@ -45,3 +45,11 @@ it("terminates pending preparation without generating fallback maps after cancel
  await expect(result).rejects.toMatchObject({name:"AbortError"});
  expect(terminated).toBe(1);
 });
+
+it("accepts a complete worker response and terminates the worker after publication",async()=>{
+ const data=createCampusSurfaceData();
+ let terminated=0;
+ const worker={onmessage:null as ((event:MessageEvent)=>void)|null,postMessage(){this.onmessage?.({data:{data,computeMs:12}} as MessageEvent);},terminate(){terminated++;}};
+ const result=await loadCampusSurfaceData(new AbortController().signal,()=>worker as unknown as Worker);
+ expect(result.backend).toBe("worker");expect(result.data).toBe(data);expect(terminated).toBe(1);
+});

@@ -38,6 +38,7 @@ describe("guarded cooperative handoff",()=>{
   aerial.flight=summarizeFlight(createFlightDiagnostics(),0,true);
   aerial.landingEndpointErrorM=.05;
   expect(cooperativeAuthorization(aerial,2,ground,50,.1).allowed).toBe(true);
+  for(const frontiersReached of [0,-1,.5,NaN,Infinity])expect(cooperativeAuthorization(aerial,2,{...ground,frontiersReached},50,.1).allowed).toBe(false);
   expect(verifiedAerialHandoff(aerial,2)).toBe(true);
   const report=aerial.aerialTransfer;
   const accounting=report.accounting!;

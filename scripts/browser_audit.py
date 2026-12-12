@@ -1182,7 +1182,8 @@ def main() -> int:
                 result=terminal.get("result") or {}
                 plan=result.get("cooperative") or {}
                 aerial=next((e for e in reversed(terminal["stages"]) if e.get("robot")=="uav" and e.get("transition")=="aerial-handoff"),{})
-                if aerial.get("outcome")!="accepted" or not result.get("contactVerified") or not result.get("landingExecuted") or plan.get("aerial")!="accepted" or not result.get("priorCells") or plan.get("ground")!="returned" or plan.get("humanoid")!="planned":
+                reached=(result.get("independent") or {}).get("frontiersReached",0)
+                if aerial.get("outcome")!="accepted" or not result.get("contactVerified") or not result.get("landingExecuted") or plan.get("aerial")!="accepted" or not result.get("priorCells") or plan.get("ground")!="returned" or not isinstance(reached,int) or isinstance(reached,bool) or reached<=0 or plan.get("humanoid")!="planned":
                     failures.append(f"cooperative full mission: nominal handoff or plan unverified {terminal}")
                 else:
                     cooperative_page.wait_for_function("() => window.__cooperativeExplorationAudit.execution !== null || window.__cooperativeExplorationAudit.exit !== null",timeout=120000)
