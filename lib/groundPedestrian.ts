@@ -1,4 +1,4 @@
-import {forecastObserved,interpolatedClearance,type Observation,type StudyPolicy} from "./predictionStudy";
+import {forecastObserved,interpolatedClearance,segmentClearance,type Observation,type StudyPolicy} from "./predictionStudy";
 import type {Pose,DriveCommand} from "./portfolioSlam";
 import type {Point} from "./trajectoryDemo";
 const SAMPLE=.25,HORIZON=2,MAX_AGE=1.25,MEASUREMENT_SIGMA=.12,ROBOT_RADIUS=.228,PERSON_RADIUS=.25,MAX_BRAKE=.96;
@@ -67,9 +67,9 @@ export function limitForPedestrian(s:PedestrianState,time:number,pose:Pose,curre
   const candidate={speed:command.speed*fraction,turn:fraction===0?0:command.turn},path=candidatePath(pose,currentSpeed,candidate.speed,candidate.turn,scale);
   if(!path.stopped)continue;
   let margin=Infinity;
-  for(let i=1;i<path.points.length;i++)margin=Math.min(margin,interpolatedClearance(path.points.slice(i-1,i+1),forecast.points.slice(i-1,i+1))-ROBOT_RADIUS-PERSON_RADIUS-pose2SigmaM-.06-Math.max(forecast.radii[i-1],forecast.radii[i]));
+  for(let i=1;i<path.points.length;i++)margin=Math.min(margin,segmentClearance(path.points[i-1],path.points[i],forecast.points[i-1],forecast.points[i])-ROBOT_RADIUS-PERSON_RADIUS-pose2SigmaM-.06-Math.max(forecast.radii[i-1],forecast.radii[i]));
   if(Number.isFinite(margin))s.bestCandidateMarginM=Math.max(s.bestCandidateMarginM??-Infinity,margin);
-  if(margin<0)continue;
+  if(!Number.isFinite(margin)||margin<0)continue;
   s.lastMarginM=margin;s.action=fraction===1?"proceed":fraction===0?"hold":"slow";s.limitedTicks+=Number(fraction<1&&Math.abs(command.speed)>1);return candidate;
  }
  s.action="infeasible";s.infeasibleTicks++;s.limitReason=s.bestCandidateMarginM===null?"no-stoppable-candidate":"insufficient-clearance";

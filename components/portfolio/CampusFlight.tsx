@@ -2764,7 +2764,7 @@ export function CampusFlight({
         });
         landingSurvey.observeRangeFrame(scan.returns,lastLandingRange);
         element.dataset.landingRangeReturns=String(scan.returns.length);
-        element.dataset.landingFootprintScan=JSON.stringify({attempts:scan.attempts,requestedCenters:scan.requestedCenters,coveredCenters:scan.coveredCenters,...landingSurvey.footprintFreshness(selectedLanding,uncertainty,lastLandingRange),estimatedOrigin:{x:landingRayEstimate.x,y:landingRayEstimate.y,z:landingRayEstimate.z},scanTime:lastLandingRange});
+        element.dataset.landingFootprintScan=JSON.stringify({attempts:scan.attempts,correctionAttempts:scan.correctionAttempts,requestedCenters:scan.requestedCenters,coveredCenters:scan.coveredCenters,...landingSurvey.footprintFreshness(selectedLanding,uncertainty,lastLandingRange),estimatedOrigin:{x:landingRayEstimate.x,y:landingRayEstimate.y,z:landingRayEstimate.z},scanTime:lastLandingRange});
         element.dataset.landingTarget=JSON.stringify(selectedLanding);
         element.dataset.landingUncertaintyM=String(uncertainty);
         element.dataset.landingClearance=campusEvidence.landing?.status??"unknown";

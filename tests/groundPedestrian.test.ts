@@ -1,4 +1,5 @@
 import {describe,it,expect} from "vitest";
+import {interpolatedClearance,segmentClearance} from "../lib/predictionStudy";
 import {createGroundPedestrian,observeGroundPedestrian,limitForPedestrian,predictGroundPedestrian,pedestrianClearance,pedestrianAt,pedestrianContact,recordPedestrianContact,summarizeGroundPedestrian} from "../lib/groundPedestrian";
 import {createCourtyardSimulation,advanceCourtyardSimulation,SCENE_SCALE} from "../lib/portfolioSlam";
 import {snapshotSimulation} from "../lib/slamWorkerProtocol";
@@ -40,4 +41,15 @@ describe("observation-driven ground pedestrian policy",()=>{
   const snapshot=snapshotSimulation(sim,true);expect(snapshot.pedestrian!.observations).toBe(sim.pedestrian!.observations);
   expect(snapshot.pedestrian!.history).toHaveLength(sim.pedestrian!.history.length);
  });
+});
+
+it("matches the original two-point clearance exactly across deterministic segments",()=>{
+ let seed=20261212;
+ const coordinate=()=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296-.5)*20;
+ const point=()=>({x:coordinate(),y:coordinate()});
+ for(let i=0;i<2048;i++){
+  const a0=point(),a1=i%5===0?a0:point(),b0=point(),b1=i%7===0?b0:point();
+  expect(segmentClearance(a0,a1,b0,b1)).toBe(interpolatedClearance([a0,a1],[b0,b1]));
+ }
+ expect(segmentClearance({x:-1,y:0},{x:1,y:0},{x:0,y:-1},{x:0,y:1})).toBe(0);
 });

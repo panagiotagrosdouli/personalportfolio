@@ -1,3 +1,9 @@
+# Follow-up after merged PR #223
+
+Base 087fc9a21056d7265b346451545d8fcb3e9d3c47. CI 49013013107 quality (389 tests), production security, three fusion jobs and independent visual 49013013110 passed; production audit step failed, browser still running at inspection. Candidate keeps fixed nine-ray landing fan and permits at most two bounded residual-based retries after a miss, with raw reconstructed returns and unchanged freshness, height, uncertainty and contact gates. Adds correction-attempt telemetry and targeted regressions. Replaces temporary two-point slices in pedestrian and prediction margin loops with exact segment clearance; nonfinite candidate margins cannot authorize movement. No measured whole-product performance benefit or full cooperative success claimed. Existing Lighthouse and release criteria remain unchanged. Exact-head tests and actual browser artifacts required. Local clone unavailable (DNS); no merge or deployment authorized.
+
+---
+
 # Current flagship continuation
 
 Parent main c7d1fb1c4966681f1b2e4f541da7eff259e179c9 (PR #222 externally merged, prior 334819f visually verified direct entry, no rejected splash, 55 records, artifact 16632941169, actual sensor-excerpt). Current revision implements owner's conceptual identity, lower text density, optional research depth, and indexed rigid-geometry batching with new real capture/test checks. Exact SHA is git log -1 -- docs/EXECUTION_CHECKPOINT.md. Review Completion Ledger. Full audits 49011853264 and 49010734504 were running at inspection; inspect first actual cooperative failure or success rather than assume the adaptive footprint fixed it. Mandatory repeated Lighthouse 100, actual verified mission, release and final approval still outstanding. No direct production update.
