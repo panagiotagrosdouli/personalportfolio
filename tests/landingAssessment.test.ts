@@ -157,3 +157,26 @@ it("settles disturbed terminal descents without loosening the impact envelope",(
   expect(body.contactTelemetry.peakImpactSpeedMps).toBeLessThanOrEqual(.25);
  }
 },30000);
+
+it("transfers load safely across seeded residual-velocity and attitude disturbances",()=>{
+ let seed=20261212;
+ const random=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296),signed=(x:number)=>(2*random()-1)*x;
+ for(let i=0;i<64;i++){
+  const c={dx:signed(1.4),dz:signed(.4),height:4+2.5*random(),vx:signed(.6),vy:signed(.2),vz:signed(.6),yaw:signed(Math.PI),roll:signed(.04),pitch:signed(.04),iy:signed(1),time:random()*120};
+  const site={x:4.5,y:.18,z:72.45},hover={...site,y:c.height},route=[hover,site];
+  const body=createQuadrotorDynamicsState({x:hover.x+c.dx,y:hover.y,z:hover.z+c.dz},c.yaw);
+  body.motor.angularVelocity=ROTOR_MAX_ANGULAR_SPEED/Math.sqrt(2.15);
+  body.contactTelemetry.clearedGround=true;body.velocity={x:c.vx,y:c.vy,z:c.vz};body.roll=c.roll;body.pitch=c.pitch;body.velocityIntegral.y=c.iy;body.simulationTime=c.time;
+  const g=createSurveyGuidance();
+  for(let tick=0;tick<60*35&&g.index<route.length;tick++){
+   const phase=landingPhase(body,site);if(phase==="rejected")break;
+   const control=surveyGuidance(g,route,body.position,body.velocity,body.yaw,2,1/60,false,phase==="settled");
+   if(g.index===route.length)break;
+   stepQuadrotorDynamics(body,{forward:0,right:0,climb:0,yaw:0,...control,unloadGear:phase==="unloading"||phase==="settled",environment:{groundHeight:.18,distributedGear:true,wind:campusWind(body.position,body.simulationTime)}},1/60);
+  }
+  expect(g.index,JSON.stringify(c)).toBe(route.length);
+  expect(landingPhase(body,site)).toBe("settled");
+  expect(body.contactTelemetry.supportFeet).toBe(4);
+  expect(body.contactTelemetry.peakImpactSpeedMps).toBeLessThanOrEqual(.25);
+ }
+},30000);

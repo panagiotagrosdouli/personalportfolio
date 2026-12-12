@@ -507,7 +507,7 @@ def main() -> int:
                 const host = document.querySelector('.pg-campus-render');
                 if (!host) return;
                 const d = host.dataset;
-                if(event?.type==='pg-rendered-frame'&&Number.isFinite(Number(d.frameCpuMs))){const p=evidence.cpuProfile??={frames:0,frameMs:0,aerialSensorMs:0,headSensorMs:0,mainRenderMs:0};p.frames++;p.frameMs+=Number(d.frameCpuMs);p.aerialSensorMs+=Number(d.aerialSensorCpuMs);p.headSensorMs+=Number(d.headSensorCpuMs);p.mainRenderMs+=Number(d.mainRenderCpuMs);p.lidarMs=(p.lidarMs??0)+Number(d.lidarCpuMs??0);p.lidarCandidates=(p.lidarCandidates??0)+Number(d.frameLidarCandidates??0);p.lidarPotential=(p.lidarPotential??0)+Number(d.frameLidarPotential??0);p.aerialRenderCalls=(p.aerialRenderCalls??0)+Number(d.aerialRenderCalls??0);p.aerialRenderTriangles=(p.aerialRenderTriangles??0)+Number(d.aerialRenderTriangles??0);p.displayRenderCalls=(p.displayRenderCalls??0)+Number(d.finalRenderCalls??0);p.displayRenderTriangles=(p.displayRenderTriangles??0)+Number(d.finalRenderTriangles??0);p.facadeSpatialBatches=Number(d.facadeSpatialBatches??0);p.facadeInstances=Number(d.facadeInstances??0);p.retiredFallbackRoots=Number(d.retiredFallbackRoots??0);p.frozenCampusTransforms=Number(d.frozenCampusTransforms??0);p.rasterResizes=Number(d.rasterResizes??0);p.startupWaitFrames=Number(d.startupWaitFrames??0);p.startupAssetReadyMs=Number(d.startupAssetReadyMs??0);p.airframeMeshesBefore=Number(d.airframeMeshesBefore??0);p.airframeMeshesAfter=Number(d.airframeMeshesAfter??0);p.asyncBatchesSubmitted=Math.max(p.asyncBatchesSubmitted??0,Number(d.asyncBatchesSubmitted??0));p.asyncBatchesPublished=Math.max(p.asyncBatchesPublished??0,Number(d.asyncBatchesPublished??0));p.asyncBatchesDiscarded=Math.max(p.asyncBatchesDiscarded??0,Number(d.asyncBatchesDiscarded??0));}
+                if(event?.type==='pg-rendered-frame'&&Number.isFinite(Number(d.frameCpuMs))){const p=evidence.cpuProfile??={frames:0,frameMs:0,aerialSensorMs:0,headSensorMs:0,mainRenderMs:0};p.frames++;p.frameMs+=Number(d.frameCpuMs);p.aerialSensorMs+=Number(d.aerialSensorCpuMs);p.headSensorMs+=Number(d.headSensorCpuMs);p.mainRenderMs+=Number(d.mainRenderCpuMs);p.lidarMs=(p.lidarMs??0)+Number(d.lidarCpuMs??0);p.lidarCandidates=(p.lidarCandidates??0)+Number(d.frameLidarCandidates??0);p.lidarPotential=(p.lidarPotential??0)+Number(d.frameLidarPotential??0);p.lidarBoundsTests=(p.lidarBoundsTests??0)+Number(d.frameLidarBoundsTests??0);p.aerialRenderCalls=(p.aerialRenderCalls??0)+Number(d.aerialRenderCalls??0);p.aerialRenderTriangles=(p.aerialRenderTriangles??0)+Number(d.aerialRenderTriangles??0);p.displayRenderCalls=(p.displayRenderCalls??0)+Number(d.finalRenderCalls??0);p.displayRenderTriangles=(p.displayRenderTriangles??0)+Number(d.finalRenderTriangles??0);p.facadeSpatialBatches=Number(d.facadeSpatialBatches??0);p.facadeInstances=Number(d.facadeInstances??0);p.retiredFallbackRoots=Number(d.retiredFallbackRoots??0);p.frozenCampusTransforms=Number(d.frozenCampusTransforms??0);p.rasterResizes=Number(d.rasterResizes??0);p.startupWaitFrames=Number(d.startupWaitFrames??0);p.startupAssetReadyMs=Number(d.startupAssetReadyMs??0);p.airframeMeshesBefore=Number(d.airframeMeshesBefore??0);p.airframeMeshesAfter=Number(d.airframeMeshesAfter??0);p.asyncBatchesSubmitted=Math.max(p.asyncBatchesSubmitted??0,Number(d.asyncBatchesSubmitted??0));p.asyncBatchesPublished=Math.max(p.asyncBatchesPublished??0,Number(d.asyncBatchesPublished??0));p.asyncBatchesDiscarded=Math.max(p.asyncBatchesDiscarded??0,Number(d.asyncBatchesDiscarded??0));}
                 if (Number(d.rotorCount) === 4 && Number.isFinite(Number(d.rotorAngle)) && Number.isFinite(Number(d.rotorAngularVelocity))) {
                   const phase = Number(d.rotorAngle);
                   if (previousRotorPhase === null || Math.abs(phase - previousRotorPhase) > 0.02) {
@@ -1164,7 +1164,7 @@ def main() -> int:
                 evidence.observedColumns=Math.max(evidence.observedColumns,Number(d.aerialExplorationObservedColumns??0));
                 evidence.depthReturns=Math.max(evidence.depthReturns,Number(d.depthReconstructionReturns??0));
                 evidence.rangeScans=Math.max(evidence.rangeScans,Number(d.lidarScanCount??0));
-                evidence.last={state,reason:d.aerialExplorationReason,pose:d.dronePosition,simulationScale:d.simulationTimeScale,flightProgress:d.flightProgress,landing:JSON.parse(d.landingDiagnostics||'null'),pilotActive:d.pilotActive,landingHoldReason:d.landingHoldReason};
+                evidence.last={state,reason:d.aerialExplorationReason,pose:d.dronePosition,simulationScale:d.simulationTimeScale,flightProgress:d.flightProgress,landing:JSON.parse(d.landingDiagnostics||'null'),pilotActive:d.pilotActive,landingHoldReason:d.landingHoldReason};if(d.landingRejection&&!evidence.rejection)evidence.rejection=JSON.parse(d.landingRejection);
               });
             })();""")
             try:
@@ -1177,7 +1177,7 @@ def main() -> int:
                     failures.append(f"cooperative exploration: missing actual observations or inspection evidence {evidence}")
                 # Do not stop at the first inspected goal. A nominal end-to-end
                 # mission must authorize the actual prior, return and execute.
-                cooperative_page.wait_for_function("() => window.__cooperativeExplorationAudit.result !== null || window.__cooperativeExplorationAudit.exit !== null",timeout=600000)
+                cooperative_page.wait_for_function("() => window.__cooperativeExplorationAudit.result !== null || window.__cooperativeExplorationAudit.exit !== null || !!window.__cooperativeExplorationAudit.rejection",timeout=600000)
                 terminal=cooperative_page.evaluate("window.__cooperativeExplorationAudit")
                 result=terminal.get("result") or {}
                 plan=result.get("cooperative") or {}
@@ -1199,7 +1199,7 @@ def main() -> int:
                 (TARGET / "cooperative-exploration-checkpoints.json").write_text(json.dumps(evidence,indent=2))
                 performance["cooperative_inspection_goals_reached"]=evidence.get("completed",0)
                 performance["cooperative_observed_columns"]=evidence.get("observedColumns",0)
-                performance["cooperative_terminal_evidence"]={k:evidence.get(k) for k in ("stages","result","execution","exit","last")}
+                performance["cooperative_terminal_evidence"]={k:evidence.get(k) for k in ("stages","result","execution","exit","last","rejection")}
                 try:
                     cooperative_page.screenshot(path=str(TARGET / "cooperative-exploration.png"),full_page=False,timeout=15000)
                 except Exception as exc:

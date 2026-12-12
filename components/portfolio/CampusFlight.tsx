@@ -2097,6 +2097,7 @@ export function CampusFlight({
               const gearPhase=mappedReady&&guidance.index===surveyRoute.length-1&&!holdControl?
                 landingPhase(flightBody,surveyRoute[surveyRoute.length-1]):"approach";
               if(gearPhase==="rejected"){
+                element.dataset.landingRejection=JSON.stringify({position:{...flightBody.position},velocity:{...flightBody.velocity},target:{...surveyRoute[surveyRoute.length-1]},peakImpactSpeedMps:flightBody.contactTelemetry.peakImpactSpeedMps,supportFeet:flightBody.contactTelemetry.supportFeet??0,simulationSeconds:flightBody.simulationTime});
                 pilotRef.current=true;setPilot(true);
                 setRecoveryNotice("Touchdown exceeded the speed limit. Mission unverified. Exit and restart the survey.");
                 break;
@@ -2209,7 +2210,7 @@ export function CampusFlight({
         if(cooperativeRef.current&&landingCommitted&&surveyRoute.length>0){
           const target=surveyRoute[surveyRoute.length-1],t=flightBody.contactTelemetry;
           element.dataset.landingDiagnostics=JSON.stringify({
-            phase:landingPhase(flightBody,target),position:{...flightBody.position},velocity:{...flightBody.velocity},
+            phase:landingPhase(flightBody,target),target:{x:target.x,y:target.y,z:target.z},position:{...flightBody.position},velocity:{...flightBody.velocity},
             horizontalErrorM:Math.hypot(flightBody.position.x-target.x,flightBody.position.z-target.z),
             verticalErrorM:flightBody.position.y-target.y,
             tiltRad:totalTilt(flightBody.roll,flightBody.pitch),normalForceN:flightBody.groundNormalForce,
