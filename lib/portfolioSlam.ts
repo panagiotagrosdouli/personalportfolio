@@ -69,13 +69,29 @@ export function match(map:Float32Array,odom:Pose,beams:Beam[],reference?:Keyfram
   // Use a bounded angular sample in the expensive registration search.
   const hits=allHits.filter((_,i)=>i%Math.max(1,Math.ceil(allHits.length/90))===0);
   if(hits.length<6)return {...odom};
+  // Each orientation is scored at nine translations. Retain the same
+  // world-frame projection arithmetic and accumulation order, but compute
+  // the eight offsets once for that orientation and this immutable scan.
+  const projected=new Map<number,Float64Array>();
+  const offsets=(heading:number)=>{
+    const cached=projected.get(heading);if(cached)return cached;
+    const values=new Float64Array(hits.length*8);
+    for(let i=0;i<hits.length;i++){
+      const b=hits[i],dx=Math.cos(heading+b.a),dy=Math.sin(heading+b.a),k=i*8;
+      values[k]=b.r*dx;values[k+1]=b.r*dy;
+      values[k+2]=b.r*.35*dx;values[k+3]=b.r*.35*dy;
+      values[k+4]=b.r*.65*dx;values[k+5]=b.r*.65*dy;
+      values[k+6]=b.r*.85*dx;values[k+7]=b.r*.85*dy;
+    }
+    projected.set(heading,values);return values;
+  };
   const score=(p:Pose)=>{
     let evidence=0;
-    for(const b of hits){
-      const dx=Math.cos(p.a+b.a),dy=Math.sin(p.a+b.a);
-      evidence+=occupiedEvidence(map,p.x+b.r*dx,p.y+b.r*dy);
-      // A predicted free ray must not pass through previously occupied cells.
-      for(const f of [.35,.65,.85])evidence-=.18*occupiedEvidence(map,p.x+b.r*f*dx,p.y+b.r*f*dy);
+    const values=offsets(p.a);
+    for(let k=0;k<values.length;k+=8){
+      evidence+=occupiedEvidence(map,p.x+values[k],p.y+values[k+1]);
+      // Preserve endpoint/free-space weights and floating-point order.
+      for(let j=2;j<8;j+=2)evidence-=.18*occupiedEvidence(map,p.x+values[k+j],p.y+values[k+j+1]);
     }
     const dx=p.x-odom.x,dy=p.y-odom.y,da=angleResidual(p.a,odom.a);
     return evidence/hits.length-.018*(dx*dx+dy*dy)-120*da*da;
