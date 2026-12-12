@@ -42,7 +42,7 @@ import type {CinematicRenderer} from "@/lib/cinematicRender";
 import {MissionControl} from "./MissionControl";
 import {MissionActRail} from "./MissionActRail";
 import {clearView,findSlamEye} from "@/lib/slamCamera";
-import {sphereIntersectsWall,type VerticalWall} from "@/lib/courtyardWallGeometry";
+import {sphereIntersectsWall,wallQuadKey,type VerticalWall} from "@/lib/courtyardWallGeometry";
 import {rotorExposure} from "@/lib/rotorExposure";
 import {SURVEY_TARGET_SECONDS,surveyLapLength,timedSurveyCruise} from "@/lib/timedSurvey";
 import {createSurveyGuidance,resetSurveyLeg,surveyGuidance,selectedLandingWaypoints} from "@/lib/flightTrajectory";
@@ -776,13 +776,10 @@ export function CampusFlight({
               // ExtrudeGeometry emits each wall quad as six vertices. Match
               // whole quads instead of triangles (diagonal choices can differ).
               for(let i=0;i<positions.count;i+=6){
-                const keys=new Set<string>();
-                for(let j=i;j<Math.min(i+6,positions.count);j++)
-                  keys.add([positions.getX(j),positions.getY(j),positions.getZ(j)].map(v=>Math.round(v*10000)).join(","));
-                const key=[...keys].sort().join(";");
+                const key=wallQuadKey(positions.array,normals.array,i);
                 const normal=new THREE.Vector3(normals.getX(i),normals.getY(i),normals.getZ(i));
-                const prior=wallFaces.get(key);
-                if(prior&&prior.normal.dot(normal)<-.999){prior.geometry.dispose();wallFaces.delete(key);culledWallQuads+=2;continue;}
+                const prior=key===undefined?undefined:wallFaces.get(key);
+                if(key!==undefined&&prior&&prior.normal.dot(normal)<-.999){prior.geometry.dispose();wallFaces.delete(key);culledWallQuads+=2;continue;}
                 const quad=new THREE.BufferGeometry();
                 for(const attr of ["position","normal","uv"]){
                   const source=face.getAttribute(attr);
@@ -790,8 +787,8 @@ export function CampusFlight({
                   for(let j=0;j<values.length;j++)values[j]=source.array[i*source.itemSize+j];
                   quad.setAttribute(attr,new THREE.BufferAttribute(values,source.itemSize));
                 }
-                if(prior){
-                  // Preserve unexpected coincident same-facing geometry.
+                if(key===undefined||prior){
+                  // Preserve invalid quads and unexpected coincident same-facing geometry.
                   const batch=shellBatches.get(mat)??[];
                   batch.push(quad);shellBatches.set(mat,batch);
                 }else wallFaces.set(key,{geometry:quad,normal,mat});
