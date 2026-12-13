@@ -1,3 +1,4 @@
+import {adaptiveScanPhase} from "./adaptiveScanPhase";
 import {relocalize,type ReferenceGrid} from "./relocalization";
 import {createMotionMonitor,simulateGroundSpeed,observeGroundMotion,boundedGroundCommand,SAFE_BRAKING_UNITS} from "./groundRobustness";
 import type {LandingAssessment} from "./landingAssessment";
@@ -27,7 +28,7 @@ export const walls:Segment[]=[[40,40,860,40],[860,40,860,460],[860,460,40,460],[
 
 const cross=(ax:number,ay:number,bx:number,by:number)=>ax*by-ay*bx;
 export function ray(p:Pose,a:number,segments:readonly Segment[]=walls):Beam{const dx=Math.cos(p.a+a),dy=Math.sin(p.a+a);let r=RANGE;for(const [x,y,X,Y] of segments){const sx=X-x,sy=Y-y,d=cross(dx,dy,sx,sy);if(Math.abs(d)<1e-8)continue;const t=cross(x-p.x,y-p.y,sx,sy)/d,u=cross(x-p.x,y-p.y,dx,dy)/d;if(t>=0&&u>=0&&u<=1&&t<r)r=t;}return {a,r,hit:r<RANGE};}
-export function scan(p:Pose,segments:readonly Segment[]=walls){return Array.from({length:SLAM_BEAM_COUNT},(_,i)=>ray(p,i*Math.PI*2/SLAM_BEAM_COUNT,segments));}
+export function scan(p:Pose,segments:readonly Segment[]=walls,phase=0){return Array.from({length:SLAM_BEAM_COUNT},(_,i)=>ray(p,i*Math.PI*2/SLAM_BEAM_COUNT+phase,segments));}
 export function index(x:number,y:number){const i=Math.floor(x/CELL),j=Math.floor(y/CELL);return i>=0&&i<NX&&j>=0&&j<NY?j*NX+i:-1;}
 // One inverse-sensor update per cell per scan: correlated beams must not
 // saturate confidence or erase a return from another beam in the same scan.
@@ -173,9 +174,9 @@ export function noisyScan(p: Pose, random: () => number, sigma = 1.2): Beam[] {
 
 /** Dropped samples are absent, never interpreted as free rays. The
  * range-dependent variance and quantization are illustrative. */
-export function acquireLidar(p:Pose,random:()=>number,sigma=1.2,dropout=.012,segments:readonly Segment[]=walls):Beam[]{
+export function acquireLidar(p:Pose,random:()=>number,sigma=1.2,dropout=.012,segments:readonly Segment[]=walls,phase=0):Beam[]{
  const beams:Beam[]=[];
- for(const b of scan(p,segments)){
+ for(const b of scan(p,segments,phase)){
   if(random()<dropout)continue;
   if(!b.hit){beams.push(b);continue;}
   const z=Math.sqrt(-2*Math.log(Math.max(1e-12,random())))*Math.cos(2*Math.PI*random());
@@ -357,7 +358,7 @@ export function stepGroundDrive(drive:ReturnType<typeof createGroundDrive>,speed
  return {linear:(drive.contactLeft+drive.contactRight)/2,angular:(drive.contactLeft-drive.contactRight)/(2*halfTrack),encoderDistance:(drive.left+drive.right)*dt/2,encoderTurn:(drive.left-drive.right)*dt/(2*halfTrack)};
 }
 
-export type GroundExperimentOptions={experimentalStaticClearance?:boolean;experimentalExtendedPedestrianRange?:boolean;experimentalRecentCv?:boolean;experimentalPedestrianRecovery?:import("./groundPedestrian").ExperimentalRecoveryMode;robust?:boolean;pedestrianPolicy?:GroundPedestrianPolicy;world?:GroundWorld;dropout?:number;initialOffset?:Pose;speedDropout?:number;initialReference?:ReferenceGrid;mappedProcessNoise?:boolean;correlationAware?:boolean};
+export type GroundExperimentOptions={experimentalAdaptiveScanPhase?:boolean;experimentalStaticClearance?:boolean;experimentalExtendedPedestrianRange?:boolean;experimentalRecentCv?:boolean;experimentalPedestrianRecovery?:import("./groundPedestrian").ExperimentalRecoveryMode;robust?:boolean;pedestrianPolicy?:GroundPedestrianPolicy;world?:GroundWorld;dropout?:number;initialOffset?:Pose;speedDropout?:number;initialReference?:ReferenceGrid;mappedProcessNoise?:boolean;correlationAware?:boolean};
 export function createCourtyardSimulation(seed=2026,rangeSigma=1.2,enableLoopClosure=true,aerialPrior?:Float32Array,friction=DEFAULT_FRICTION,options:GroundExperimentOptions={}) {
   const truth:Pose={...route[0],a:-1.2};
   const pedestrian=options.pedestrianPolicy?createGroundPedestrian(seed):undefined;
@@ -373,7 +374,7 @@ export function createCourtyardSimulation(seed=2026,rangeSigma=1.2,enableLoopClo
   if(initialization?.status!=="hold")integrate(map,initial,beams); // do not contaminate map after rejected localization
   return {truth,options,monitor,initialization,pedestrian,estimate:{...initial},odometry:{...initial},biasedOdometry:{...initial},rawOdometry:{...initial},truthTrail:[{...truth}] as Pose[],rawTrail:[{...initial}] as Pose[],rawSquaredError:0,
     scanPose:{...truth},map,beams,random,rangeSigma,enableLoopClosure,prefixMap,filter,encoder,drive,graphConstraints:[] as ScanGraphConstraint[],scanHistory:[{pose:{...initial},beams,scan:0}] as Keyframe[],keyframes:[{pose:{...initial},beams,scan:0}] as Keyframe[],loopClosures:0,lastLoopScan:-60,rpeSquared:0,rpeAngleSquared:0,rpeSamples:0,trail:[{...initial}] as Pose[],
-    waypoint:1,scans:0,steps:0,time:0,truthTravelMeters:0,onlineEstimateTravelMeters:0,squaredError:0,baselineSquaredError:0,headingSquaredError:0,nisSum:0,nisSamples:0,neesSum:0,neesSamples:0,linearVelocity:0,
+    waypoint:1,scans:0,adaptivePhaseScans:0,adaptivePhaseVetoCursor:0,steps:0,time:0,truthTravelMeters:0,onlineEstimateTravelMeters:0,squaredError:0,baselineSquaredError:0,headingSquaredError:0,nisSum:0,nisSamples:0,neesSum:0,neesSamples:0,linearVelocity:0,
     angularVelocity:0,leftWheel:0,rightWheel:0,blockedSteps:0,limited:false,
     scanSupport:0,scanHits:0,observability:0,stalledTicks:0,recoveryTicks:0,recoveryAttempts:0,recoveryTurn:1};
 }
@@ -452,8 +453,18 @@ export function advanceCourtyardSimulation(sim:CourtyardSimulation,command?:Driv
   sim.leftWheel+=wheels.left;sim.rightWheel+=wheels.right;
   sim.steps++;sim.time=sim.steps*dt;
   if(sim.steps%SLAM_SCAN_TICKS!==0)return false;
+  // Offline only: respond to measured low motion and a recent static veto.
+  // Change sampling angles at the sensor boundary, not the physical pose.
+  // Fixed scan rate, beam count, dropout/noise model and all motion gates.
+  let phase=0;
+  if(sim.options.experimentalAdaptiveScanPhase&&sim.monitor){
+    const vetoes=sim.pedestrian?.experimentalStaticVetoes??0;
+    phase=adaptiveScanPhase(vetoes>sim.adaptivePhaseVetoCursor,sim.monitor.speed,sim.monitor.yawRate,sim.monitor.missing,sim.adaptivePhaseScans,SLAM_BEAM_COUNT);
+    sim.adaptivePhaseVetoCursor=vetoes;
+    if(phase!==0)sim.adaptivePhaseScans++;
+  }
   sim.scanPose={...sim.truth};
-  sim.beams=acquireLidar(sim.scanPose,sim.random,sim.rangeSigma,sim.options.dropout,sim.options.world?.segments);
+  sim.beams=acquireLidar(sim.scanPose,sim.random,sim.rangeSigma,sim.options.dropout,sim.options.world?.segments,phase);
   const matched=match(sim.map,sim.odometry,sim.beams,sim.scanHistory.at(-1));
   const measured=scanSupport(sim.map,matched,sim.beams);
   sim.estimate=updatePose(sim.filter,sim.odometry,matched,measured.support,scanObservability(sim.map,matched,sim.beams),!!sim.monitor,sim.options.correlationAware);

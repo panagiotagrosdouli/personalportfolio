@@ -10,7 +10,7 @@ import {uncertaintyEllipse} from "./slamFusion";
 
 export const GROUND_MISSION_BATCHES=[2,15] as const;
 export type GroundMissionBatch=typeof GROUND_MISSION_BATCHES[number];
-export type GroundMissionStudyPolicy="uncertainty-cv"|"unprotected"|"experimental-reverse"|"experimental-arc"|"experimental-recent-arc"|"experimental-stopping-window"|"experimental-braking-relative"|"experimental-goal-relative"|"experimental-goal-relative-turn"|"experimental-first-return"|"experimental-first-return-turn"|"experimental-first-return-turn-range"|"experimental-first-return-turn-range-long"|"experimental-first-return-turn-range-reobserve"|"experimental-first-return-turn-range-route"|"experimental-first-return-turn-range-static";
+export type GroundMissionStudyPolicy="uncertainty-cv"|"unprotected"|"experimental-reverse"|"experimental-arc"|"experimental-recent-arc"|"experimental-stopping-window"|"experimental-braking-relative"|"experimental-goal-relative"|"experimental-goal-relative-turn"|"experimental-first-return"|"experimental-first-return-turn"|"experimental-first-return-turn-range"|"experimental-first-return-turn-range-long"|"experimental-first-return-turn-range-reobserve"|"experimental-first-return-turn-range-route"|"experimental-first-return-turn-range-static"|"experimental-first-return-turn-range-active-scan";
 
 /** Per-physics-tick diagnostic, not a control input. Requested motion and
  * realized plant velocity are counted separately for each mission phase. */
@@ -40,12 +40,13 @@ export function runGroundMissionTrial(scenarioId:GroundScenarioId,batch:GroundMi
  const scenario=GROUND_SCENARIOS[scenarioId];
  const reobserve=policy==="experimental-first-return-turn-range-reobserve";
  const routeRelative=policy==="experimental-first-return-turn-range-route";
- const staticClearance=policy==="experimental-first-return-turn-range-static";
+ const adaptiveScan=policy==="experimental-first-return-turn-range-active-scan";
+ const staticClearance=policy==="experimental-first-return-turn-range-static"||adaptiveScan;
  const extendedBudget=policy==="experimental-first-return-turn-range-long"||reobserve||routeRelative||staticClearance;
  const extendedRange=policy==="experimental-first-return-turn-range"||extendedBudget;
  const firstReturn=policy==="experimental-first-return"||policy==="experimental-first-return-turn"||extendedRange;
  const turnOnlyOnReturn=policy==="experimental-first-return-turn"||extendedRange;
- const sim=createCourtyardSimulation(scenario.seed,scenario.rangeSigmaUnits,true,prior,scenario.friction,{robust:true,experimentalStaticClearance:staticClearance,experimentalExtendedPedestrianRange:extendedRange,pedestrianPolicy:policy==="unprotected"?"unprotected":"uncertainty-cv",experimentalRecentCv:policy==="experimental-recent-arc",experimentalPedestrianRecovery:policy==="experimental-goal-relative-turn"||turnOnlyOnReturn?"goal-relative-turn":policy==="experimental-goal-relative"||firstReturn?"goal-relative":policy==="experimental-braking-relative"?"braking-relative":policy==="experimental-stopping-window"?"stopping-window":policy==="experimental-arc"||policy==="experimental-recent-arc"?"arc":policy==="experimental-reverse"?"reverse":undefined});
+ const sim=createCourtyardSimulation(scenario.seed,scenario.rangeSigmaUnits,true,prior,scenario.friction,{robust:true,experimentalAdaptiveScanPhase:adaptiveScan,experimentalStaticClearance:staticClearance,experimentalExtendedPedestrianRange:extendedRange,pedestrianPolicy:policy==="unprotected"?"unprotected":"uncertainty-cv",experimentalRecentCv:policy==="experimental-recent-arc",experimentalPedestrianRecovery:policy==="experimental-goal-relative-turn"||turnOnlyOnReturn?"goal-relative-turn":policy==="experimental-goal-relative"||firstReturn?"goal-relative":policy==="experimental-braking-relative"?"braking-relative":policy==="experimental-stopping-window"?"stopping-window":policy==="experimental-arc"||policy==="experimental-recent-arc"?"arc":policy==="experimental-reverse"?"reverse":undefined});
  const mission=new AutonomousGroundMission(sim.time,sim.odometry,sim.blockedSteps,firstReturn,extendedBudget,reobserve);
  const truthHome={x:sim.truth.x,y:sim.truth.y};
  let firstFrontierTime:number|null=null,returnStartTime:number|null=null;
@@ -86,5 +87,5 @@ export function runGroundMissionTrial(scenarioId:GroundScenarioId,batch:GroundMi
  // Evaluation only: actual plant endpoint is never supplied to the controller.
  const truthHomeErrorM=Math.hypot(sim.truth.x-truthHome.x,sim.truth.y-truthHome.y)*SCENE_SCALE;
  const truthReturnVerified=evidence.frontiersReached>0&&evidence.returnOutcome==="returned"&&settled()&&truthHomeErrorM<3*SCENE_SCALE;
- return {scenario:scenarioId,seed:scenario.seed,batch,policy,firstFrontierTime,returnStartTime,truthHomeErrorM,truthReturnVerified,phaseDiagnostics,returnPlanning:mission.returnPlanningDiagnostic(),clearanceFailures,staticClearanceVetoes:sim.pedestrian?.experimentalStaticVetoes??0,returnBudgetSeconds:mission.returnBudgetSeconds,pedestrianSensorRangeM:extendedRange?4.5:2.7,priorCells:prior?.reduce((n,v)=>n+Number(v<0),0)??0,settled:settled(),steps:sim.steps,scans:sim.scans,homeErrorM:evidence.homeErrorUnits*SCENE_SCALE,evidence,metrics,forecastAudit:forecastAudit.result(),trace};
+ return {scenario:scenarioId,seed:scenario.seed,batch,policy,firstFrontierTime,returnStartTime,truthHomeErrorM,truthReturnVerified,phaseDiagnostics,returnPlanning:mission.returnPlanningDiagnostic(),clearanceFailures,staticClearanceVetoes:sim.pedestrian?.experimentalStaticVetoes??0,adaptivePhaseScans:sim.adaptivePhaseScans,returnBudgetSeconds:mission.returnBudgetSeconds,pedestrianSensorRangeM:extendedRange?4.5:2.7,priorCells:prior?.reduce((n,v)=>n+Number(v<0),0)??0,settled:settled(),steps:sim.steps,scans:sim.scans,homeErrorM:evidence.homeErrorUnits*SCENE_SCALE,evidence,metrics,forecastAudit:forecastAudit.result(),trace};
 }
