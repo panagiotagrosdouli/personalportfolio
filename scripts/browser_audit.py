@@ -1100,6 +1100,7 @@ def main() -> int:
                 }
                 if(d.landingHandoffReady==='true'&&d.missionPhase==='landed'&&!evidence.settled)evidence.settled=now;
                 const overlay=document.querySelector('.pg-intro-overlay');
+                if(overlay?.querySelector('.pg-scientific-bridge')?.dataset.cooperative==='true')evidence.cooperativePreview=true;
                 if(d.storyScene==='slam'&&overlay&&!evidence.mapping)evidence.mapping=now;
                 if(d.storyScene==='slam'&&overlay?.dataset.mapCompleted==='true'&&d.slamRayCount==='0'&&!evidence.mapComplete)evidence.mapComplete=now;
                 if(d.storyScene==='humanoid'&&!evidence.humanoid)evidence.humanoid=now;
@@ -1120,6 +1121,8 @@ def main() -> int:
                 preview_page.wait_for_function("() => document.documentElement.dataset.welcomeHandoff === 'greeting-complete'", timeout=600000)
                 preview_page.wait_for_function("() => !document.querySelector('.pg-campus-render,.pg-intro-overlay')", timeout=30000)
                 preview_evidence = preview_page.evaluate("window.__previewAudit")
+                if preview_evidence.get("cooperativePreview"):
+                    failures.append("accelerated preview: experimental cooperative exploration must not replace the ordinary cinematic SLAM route")
                 if preview_evidence.get("scale") != "3" or preview_evidence.get("order") != ["1","2","3","4","5"]:
                     failures.append(f"accelerated preview: missing scale or ordered narrative {preview_evidence}")
                 if [preview_evidence["chapters"].get(str(i)) for i in range(1,6)] != EXPECTED_FLIGHT_NARRATIVE:
