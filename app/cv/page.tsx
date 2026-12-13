@@ -43,11 +43,13 @@ export default function CVPage() {
               <p className="mt-2 text-sm text-[var(--muted)]">Robotics · Machine learning · Computer vision</p>
               <p className="mt-3 text-sm"><a className={link} href={emailHref}>{publicProfile.contact.email}</a> · <a className={link} href={publicProfile.contact.github}>github.com/panagiotagrosdouli</a> · <a className={link} href={publicProfile.contact.linkedin}>LinkedIn</a></p>
             </div>
+            <div className="pg-cv-actions print-hide">
             <a href={publicProfile.contact.linkedin} target="_blank" rel="noopener noreferrer" className="print-hide focus-ring mt-2 inline-flex items-center rounded-full border border-[var(--accent)] px-5 py-3 text-xs font-semibold uppercase tracking-[0.16em] text-[var(--accent)] transition hover:bg-[var(--accent)] hover:text-[var(--background)]">
               LinkedIn profile
             </a>
             {base&&<a className="print-hide clean-primary" href={base+pdfPath} download>Download CV (PDF) ↗</a>}
             <PrintCvButton />
+            </div>
           </div>
 
           <Section label="Profile">
@@ -106,7 +108,7 @@ export default function CVPage() {
           </Section>
         </div>
       </div>
-      <Footer />
+      <Footer journey="cv" />
     </main>
   );
 }

@@ -19,7 +19,7 @@ export default function ProjectsPage() {
         <header className="clean-projects-head">
           
           <p className="clean-label pg-edition">SELECTED WORK</p><h1 className="clean-page-title">Projects</h1>
-          <p className="pg-reading-copy">My completed academic research: anticipating human motion. The interactive campus mission is a separate educational simulation.</p>
+          <p className="pg-reading-copy">From understanding human motion to exploring intelligent action. My completed academic research and the educational simulation are distinct kinds of work connected by that question.</p>
           
         </header>
         <section className="clean-section" aria-label="Diploma thesis">
@@ -35,10 +35,9 @@ export default function ProjectsPage() {
             </div>
           </Link>
         </section>
-        
-        
+        <section className="clean-section pg-project-simulation" aria-labelledby="simulation-project-title"><p className="clean-label">INTERACTIVE / EDUCATIONAL SIMULATION</p><h2 id="simulation-project-title">Perception into action</h2><p className="pg-reading-copy">Explore a simulated campus mission linking aerial observations, local ground mapping and a humanoid motion decision. This is separate from completed thesis research and industry work.</p><Link prefetch={false} href="/?view=portfolio#mission-feature-title" className="clean-primary">Enter the robotics world ↗</Link></section>
       </div>
-      <Footer />
+      <Footer journey="projects" />
     </main>
   );
 }

@@ -189,3 +189,40 @@
  .pg-mission-acts li{font-size:12px}
 }
 }
+
+/* A connected editorial sequence, not a second application shell. */
+@media screen {
+.pg-journey-heading{max-width:65ch;margin-bottom:clamp(24px,4vw,48px)}
+.pg-journey-heading h2{font:400 clamp(30px,4.6vw,54px)/1.08 Georgia,serif;letter-spacing:-.045em;margin:12px 0;color:var(--pg-editorial-ink);scroll-margin-top:100px}
+.pg-journey-heading>p:last-child,.pg-journey-continuation p:not(.clean-label){color:var(--pg-editorial-muted);line-height:1.7;max-width:58ch}
+.pg-journey-track{list-style:none;padding:0;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:0;border-top:1px solid var(--pg-editorial-line)}
+.pg-journey-track li{min-width:0;position:relative;padding:0 clamp(12px,2vw,25px);border-right:1px solid var(--pg-editorial-line)}
+.pg-journey-track li:first-child{padding-left:0}.pg-journey-track li:last-child{padding-right:0;border-right:0}
+.pg-journey-step{display:flex;flex-direction:column;align-items:flex-start;height:100%;min-width:0;padding:24px 0 12px;color:var(--pg-editorial-ink);text-decoration:none}
+.pg-journey-number{position:absolute;top:-10px;background:var(--pg-editorial-surface);padding:0 6px 0 0;color:var(--pg-editorial-accent);font:600 12px/20px monospace}
+.pg-journey-kind{font-size:10px;font-weight:650;letter-spacing:.07em;text-transform:uppercase;color:var(--pg-editorial-accent)}
+.pg-journey-step h3{font:400 clamp(28px,3vw,40px)/1.12 Georgia,serif;letter-spacing:-.04em;margin:14px 0}
+.pg-journey-step h3 span{display:block;font:600 13px/1.5 system-ui,sans-serif;letter-spacing:0;margin-top:8px}
+.pg-journey-step p{font-size:14px;line-height:1.7;color:var(--pg-editorial-muted);margin-bottom:20px}
+.pg-journey-action{display:flex;gap:8px;align-items:center;margin-top:auto;min-height:44px;color:var(--pg-editorial-accent);font-size:13px;font-weight:650}
+.pg-journey-step:hover .pg-journey-action{text-decoration:underline;text-underline-offset:3px}
+.pg-journey-step:focus-visible{outline:2px solid var(--pg-editorial-accent);outline-offset:5px}
+.pg-journey-continuation{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);align-items:center;gap:24px;padding:clamp(24px,4vw,48px) 0;border-top:1px solid var(--pg-editorial-line);border-bottom:1px solid var(--pg-editorial-line)}
+.pg-journey-continuation h2{font:400 clamp(24px,3.2vw,39px)/1.15 Georgia,serif;letter-spacing:-.035em;color:var(--pg-editorial-ink);margin:10px 0}
+.pg-journey-next{display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:flex-end;min-width:0}
+.pg-journey-next a{max-width:100%;white-space:normal;overflow-wrap:anywhere}
+.pg-project-simulation h2{font:400 clamp(28px,3.8vw,46px)/1.15 Georgia,serif;letter-spacing:-.04em;margin-top:12px}.pg-project-simulation .clean-primary{margin-top:20px}
+@media(max-width:850px){.pg-journey-track{grid-template-columns:repeat(2,minmax(0,1fr));row-gap:22px;border-top:0}.pg-journey-track li{border-top:1px solid var(--pg-editorial-line)}.pg-journey-track li:nth-child(odd){padding-left:0}.pg-journey-track li:nth-child(even){padding-right:0;border-right:0}}
+@media(max-width:540px){.pg-journey-track{grid-template-columns:1fr;gap:0;border-left:1px solid var(--pg-editorial-line);margin-left:7px}.pg-journey-track li,.pg-journey-track li:first-child,.pg-journey-track li:last-child,.pg-journey-track li:nth-child(odd),.pg-journey-track li:nth-child(even){padding:0 0 0 22px;border:0}.pg-journey-number{top:26px;left:-8px;padding:0 2px}.pg-journey-step{padding:24px 0;border-bottom:1px solid var(--pg-editorial-line)}.pg-journey-track li:last-child .pg-journey-step{border-bottom:0}.pg-journey-continuation{grid-template-columns:1fr}.pg-journey-next{justify-content:flex-start}}
+}
+@media print{.pg-journey-continuation{display:none!important}}
+
+@media screen{.pg-mission-story-link{display:inline-flex;align-items:center;gap:8px;min-height:44px;color:#d6e8d8;font-size:13px;font-weight:650;text-decoration:underline;text-underline-offset:4px}.pg-mission-story-link:focus-visible{outline:2px solid #f5dfaa;outline-offset:3px}}
+
+/* Layout corrections supplied by Claude, integrated with the journey design. */
+@media screen{
+.clean-portfolio .pg-research-study{padding-left:0;border-left:0}
+.clean-portfolio .pg-research-context .pg-research-figure img{width:100%;max-width:480px;height:auto;aspect-ratio:320/314;max-height:none;margin-inline:auto;display:block}
+.pg-cv-actions{display:flex;flex-wrap:wrap;gap:12px;align-items:center;min-width:0}
+.clean-portfolio .pg-thesis-lead-grid .pg-thesis-feature-image img{width:min(100%,428px);height:auto;aspect-ratio:320/314;max-height:none;margin-inline:auto}
+}
