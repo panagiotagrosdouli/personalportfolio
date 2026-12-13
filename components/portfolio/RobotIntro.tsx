@@ -617,7 +617,7 @@ export function RobotIntro({initialMode="flight",firstVisit=false}:{firstVisit?:
       firstVisit={firstVisit}
       enabled={flight || active}
       intro={flight}
-      timeScale={cinematicFlightScale(automatic,firstVisit)}
+      timeScale={cinematicFlightScale(automatic)}
       finaleDecision={stage===3?finaleEvidence?.decision:undefined}
       visitorOffset={visitorOffset}
       cooperative={cooperative}
