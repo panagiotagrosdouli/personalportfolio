@@ -4,10 +4,13 @@ import {GROUND_SCENARIOS,type GroundScenarioId} from "./groundScenario";
 import {groundMetrics} from "./missionResult";
 import {GroundForecastAudit} from "./groundForecastAudit";
 import {pedestrianAt} from "./groundPedestrian";
+import {knownPathLookahead} from "./slamNavigation";
+import {auditGroundClearance,type GroundClearanceAudit} from "./groundClearanceAudit";
+import {uncertaintyEllipse} from "./slamFusion";
 
 export const GROUND_MISSION_BATCHES=[2,15] as const;
 export type GroundMissionBatch=typeof GROUND_MISSION_BATCHES[number];
-export type GroundMissionStudyPolicy="uncertainty-cv"|"unprotected"|"experimental-reverse"|"experimental-arc"|"experimental-recent-arc"|"experimental-stopping-window"|"experimental-braking-relative"|"experimental-goal-relative"|"experimental-goal-relative-turn"|"experimental-first-return"|"experimental-first-return-turn"|"experimental-first-return-turn-range"|"experimental-first-return-turn-range-long"|"experimental-first-return-turn-range-reobserve";
+export type GroundMissionStudyPolicy="uncertainty-cv"|"unprotected"|"experimental-reverse"|"experimental-arc"|"experimental-recent-arc"|"experimental-stopping-window"|"experimental-braking-relative"|"experimental-goal-relative"|"experimental-goal-relative-turn"|"experimental-first-return"|"experimental-first-return-turn"|"experimental-first-return-turn-range"|"experimental-first-return-turn-range-long"|"experimental-first-return-turn-range-reobserve"|"experimental-first-return-turn-range-route";
 
 /** Per-physics-tick diagnostic, not a control input. Requested motion and
  * realized plant velocity are counted separately for each mission phase. */
@@ -36,7 +39,8 @@ export function runGroundMissionTrial(scenarioId:GroundScenarioId,batch:GroundMi
  if(prior&&(prior.length!==NX*NY||!prior.every(v=>Number.isFinite(v)&&v>=-.180001&&v<=0)))throw Error("Invalid weak prior");
  const scenario=GROUND_SCENARIOS[scenarioId];
  const reobserve=policy==="experimental-first-return-turn-range-reobserve";
- const extendedBudget=policy==="experimental-first-return-turn-range-long"||reobserve;
+ const routeRelative=policy==="experimental-first-return-turn-range-route";
+ const extendedBudget=policy==="experimental-first-return-turn-range-long"||reobserve||routeRelative;
  const extendedRange=policy==="experimental-first-return-turn-range"||extendedBudget;
  const firstReturn=policy==="experimental-first-return"||policy==="experimental-first-return-turn"||extendedRange;
  const turnOnlyOnReturn=policy==="experimental-first-return-turn"||extendedRange;
@@ -46,6 +50,8 @@ export function runGroundMissionTrial(scenarioId:GroundScenarioId,batch:GroundMi
  let firstFrontierTime:number|null=null,returnStartTime:number|null=null;
  const phaseDiagnostics={explore:createGroundPhaseDiagnostic(),return:createGroundPhaseDiagnostic(),hold:createGroundPhaseDiagnostic()};
  const forecastAudit=new GroundForecastAudit();
+ const clearanceFailures:({time:number;reason:string;clearance:GroundClearanceAudit|null})[]=[];
+ let lastFailureCount=0;
  const maxSteps=Math.ceil((EXPLORATION_SECONDS+mission.returnBudgetSeconds+5)/SLAM_DT);
  const trace:{time:number;phase:string;pose:{x:number;y:number;a:number};goal:{x:number;y:number}|null;pathPoints:number;requested:DriveCommand;realizedSpeed:number;realizedTurn:number;blocked:number;pedestrianAction:string|null;limitReason:string|null;bestCandidateMarginM:number|null;frontiersReached:number;frontiersRejected:number}[]=[];
  let lastTrace=-Infinity,lastPhase="",lastRejected=-1,lastReached=-1;
@@ -53,6 +59,15 @@ export function runGroundMissionTrial(scenarioId:GroundScenarioId,batch:GroundMi
  while(sim.steps<maxSteps&&!settled()){
   const command=mission.update(sim.time,sim.map,sim.odometry,sim.blockedSteps);
   const evidence=mission.evidence(sim.time,sim.odometry);
+  const planning=mission.returnPlanningDiagnostic();
+  const failures=Object.values(planning.failures).reduce((n,v)=>n+v,0);
+  if(failures>lastFailureCount&&planning.lastFailure&&clearanceFailures.length<32){
+   clearanceFailures.push({time:sim.time,reason:planning.lastFailure,clearance:auditGroundClearance(sim.map,sim.odometry,uncertaintyEllipse(sim.filter).major*SCENE_SCALE)});
+  }
+  lastFailureCount=failures;
+  // Only the explicit offline arm changes ranking in return. Preserve the
+  // same pursuit command, candidate set and independent safety filters.
+  const recoveryGoal=routeRelative&&evidence.phase==="return"?knownPathLookahead(sim.odometry,mission.activePath):firstReturn||policy==="experimental-goal-relative"||policy==="experimental-goal-relative-turn"?mission.activeGoal:undefined;
   if(firstFrontierTime===null&&evidence.frontiersReached>0)firstFrontierTime=sim.time;
   if(returnStartTime===null&&evidence.phase!=="explore")returnStartTime=sim.time;
   if(sim.time-lastTrace>=.25-1e-8||evidence.phase!==lastPhase||evidence.frontiersRejected!==lastRejected||evidence.frontiersReached!==lastReached){
@@ -61,7 +76,7 @@ export function runGroundMissionTrial(scenarioId:GroundScenarioId,batch:GroundMi
   }
   for(let i=0;i<batch&&sim.steps<maxSteps&&!settled();i++){
    const infeasibleBefore=sim.pedestrian?.infeasibleTicks??0,staleBefore=sim.pedestrian?.staleHoldTicks??0,blockedBefore=sim.blockedSteps;
-   advanceCourtyardSimulation(sim,command,firstReturn||policy==="experimental-goal-relative"||policy==="experimental-goal-relative-turn"?mission.activeGoal:undefined,!turnOnlyOnReturn||mission.phase==="return");
+   advanceCourtyardSimulation(sim,command,recoveryGoal,!turnOnlyOnReturn||mission.phase==="return");
    recordGroundPhaseTick(phaseDiagnostics[evidence.phase],command,sim.angularVelocity,(sim.pedestrian?.infeasibleTicks??0)-infeasibleBefore,(sim.pedestrian?.staleHoldTicks??0)-staleBefore,sim.blockedSteps-blockedBefore);
    forecastAudit.observe(sim.pedestrian,sim.time,t=>pedestrianAt(t,SCENE_SCALE));
   }
@@ -70,5 +85,5 @@ export function runGroundMissionTrial(scenarioId:GroundScenarioId,batch:GroundMi
  // Evaluation only: actual plant endpoint is never supplied to the controller.
  const truthHomeErrorM=Math.hypot(sim.truth.x-truthHome.x,sim.truth.y-truthHome.y)*SCENE_SCALE;
  const truthReturnVerified=evidence.frontiersReached>0&&evidence.returnOutcome==="returned"&&settled()&&truthHomeErrorM<3*SCENE_SCALE;
- return {scenario:scenarioId,seed:scenario.seed,batch,policy,firstFrontierTime,returnStartTime,truthHomeErrorM,truthReturnVerified,phaseDiagnostics,returnPlanning:mission.returnPlanningDiagnostic(),returnBudgetSeconds:mission.returnBudgetSeconds,pedestrianSensorRangeM:extendedRange?4.5:2.7,priorCells:prior?.reduce((n,v)=>n+Number(v<0),0)??0,settled:settled(),steps:sim.steps,scans:sim.scans,homeErrorM:evidence.homeErrorUnits*SCENE_SCALE,evidence,metrics,forecastAudit:forecastAudit.result(),trace};
+ return {scenario:scenarioId,seed:scenario.seed,batch,policy,firstFrontierTime,returnStartTime,truthHomeErrorM,truthReturnVerified,phaseDiagnostics,returnPlanning:mission.returnPlanningDiagnostic(),clearanceFailures,returnBudgetSeconds:mission.returnBudgetSeconds,pedestrianSensorRangeM:extendedRange?4.5:2.7,priorCells:prior?.reduce((n,v)=>n+Number(v<0),0)??0,settled:settled(),steps:sim.steps,scans:sim.scans,homeErrorM:evidence.homeErrorUnits*SCENE_SCALE,evidence,metrics,forecastAudit:forecastAudit.result(),trace};
 }

@@ -83,16 +83,23 @@ export function planKnownPathDetailed(map:Float32Array,start:Goal,goal:Goal):Kno
  }
  return fail("disconnected");
 }
+/** Identical pursuit target selection, exposed for an offline comparison.
+ * Returns a point on the observed planned route, not a straight-line home goal. */
+export function knownPathLookahead(pose:Goal,path:readonly Goal[]):Goal|undefined{
+ if(!path.length)return;
+ let closest=0,best=Infinity;
+ for(let i=0;i<path.length;i++){const d=Math.hypot(path[i].x-pose.x,path[i].y-pose.y);if(d<best){best=d;closest=i;}}
+ let target=path[closest],travel=best;
+ for(let i=closest+1;i<path.length&&travel<13;i++){travel+=Math.hypot(path[i].x-target.x,path[i].y-target.y);target=path[i];}
+ return target;
+}
 /** Pure pursuit with a footprint-aware short look-ahead. For a large
  * heading error rotate in place before following the path. */
 export function followKnownPath(pose:Pose,path:Goal[]):DriveCommand{
  if(!path.length)return {speed:0,turn:0};
  const final=path[path.length-1],remaining=Math.hypot(final.x-pose.x,final.y-pose.y);
  if(remaining<3)return {speed:0,turn:0};
- let closest=0,best=Infinity;
- for(let i=0;i<path.length;i++){const d=Math.hypot(path[i].x-pose.x,path[i].y-pose.y);if(d<best){best=d;closest=i;}}
- let target=path[closest],travel=best;
- for(let i=closest+1;i<path.length&&travel<13;i++){travel+=Math.hypot(path[i].x-target.x,path[i].y-target.y);target=path[i];}
+ const target=knownPathLookahead(pose,path)!;
  const distance=Math.max(1,Math.hypot(target.x-pose.x,target.y-pose.y));
  const error=angleResidual(Math.atan2(target.y-pose.y,target.x-pose.x),pose.a);
  if(Math.abs(error)>.65)return {speed:0,turn:Math.max(-2.5,Math.min(2.5,error*4))};

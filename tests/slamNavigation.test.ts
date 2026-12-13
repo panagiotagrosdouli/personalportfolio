@@ -1,5 +1,5 @@
 import {describe,it,expect} from "vitest";
-import {planKnownPath,planKnownPathDetailed,followKnownPath,planFrontier} from "../lib/slamNavigation";
+import {planKnownPath,planKnownPathDetailed,followKnownPath,planFrontier,knownPathLookahead} from "../lib/slamNavigation";
 import {NX,NY,CELL,index} from "../lib/portfolioSlam";
 describe("observed occupancy navigation",()=>{
  it("finds a route around inflated occupied cells",()=>{
@@ -87,4 +87,12 @@ it("distinguishes the actual A* rejection gates without relaxing traversability"
  expect(planKnownPathDetailed(map,{x:2.5,y:102.5},goal).failure).toBe("start-boundary");
  map[0]=NaN;
  expect(planKnownPathDetailed(map,start,goal).failure).toBe("invalid-map");
+});
+
+it("shares the pursuit target with the route-relative recovery comparator",()=>{
+ const pose={x:100,y:100,a:0},path=[{x:105,y:100},{x:110,y:100},{x:115,y:100},{x:115,y:105},{x:100,y:150}];
+ expect(knownPathLookahead(pose,path)).toEqual(path[2]);
+ expect(knownPathLookahead(pose,[])).toBeUndefined();
+ expect(followKnownPath(pose,path).turn).toBe(0);
+ expect(followKnownPath(pose,path).speed).toBeGreaterThan(0);
 });
