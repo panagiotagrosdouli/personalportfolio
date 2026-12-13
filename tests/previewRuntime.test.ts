@@ -23,11 +23,11 @@ describe("presentation and sensor runtime separation",()=>{
   expect(pace.effectiveScale(ticks/60)).toBeCloseTo(ticks/60/pace.wallSeconds);
   expect(pace.effectiveScale(0)).toBe(0);
  });
- it("allocates fewer preview pixels only under measured pressure",()=>{
+ it("preserves the high-DPI clarity floor even under measured pressure",()=>{
   expect(previewDisplayRatio(390,844,3,"normal")).toBe(1.5);
-  expect(previewDisplayRatio(390,844,3,"low")).toBe(1);
-  expect(previewDisplayRatio(390,844,3,"essential")).toBeLessThan(.75);
-  expect(previewDisplayRatio(3840,2160,2,"essential")).toBe(.5);
+  expect(previewDisplayRatio(390,844,3,"low")).toBe(1.5);
+  expect(previewDisplayRatio(390,844,3,"essential")).toBe(1.5);
+  expect(previewDisplayRatio(3840,2160,2,"essential")).toBe(1.5);
  });
  it("defers first-use queries until link completion and never waits in a loop",()=>{
   const getUniforms=vi.fn(),stage=vi.fn(),getProgramParameter=vi.fn().mockReturnValueOnce(false).mockReturnValue(true);

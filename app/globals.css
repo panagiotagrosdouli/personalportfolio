@@ -1046,3 +1046,18 @@ body:has(.pg-intro-overlay) .pg-skip-link{visibility:hidden}
 .pg-interruption-transcript summary{cursor:pointer;min-height:44px;display:list-item;padding:12px 0;font-size:13px;font-weight:600;color:var(--mode-ink)}
 .pg-preview-interruption .pg-transcript-label{color:var(--mode-quiet)}
 @media(max-width:480px){.pg-interruption-actions{flex-direction:column}.pg-interruption-actions button{width:100%}}
+
+/* Keep the robot and observed occupancy in view during automatic playback.
+   Full camera and aerial panels remain mounted for the research view. */
+.clean-portfolio .pg-intro-overlay[data-presentation="preview"]:not([data-stage="3"]) .pg-mapping-stack {
+  grid-template-columns: minmax(0, 1fr);
+}
+.clean-portfolio .pg-intro-overlay[data-presentation="preview"] .pg-mapping-stack > figure,
+.clean-portfolio .pg-intro-overlay[data-presentation="preview"] .pg-scientific-bridge small {
+  display: none;
+}
+@media (max-width: 850px) {
+  .clean-portfolio .pg-intro-overlay[data-presentation="preview"]:not([data-stage="3"]) .pg-campus-mapping-scene {
+    grid-template-rows: clamp(200px, 42dvh, 480px) auto auto;
+  }
+}

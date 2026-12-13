@@ -28,7 +28,8 @@ export class AutonomousGroundMission {
   private returnOutcome:ReturnOutcome|null=null;
   private reached=0;
   private rejected=0;
-  constructor(readonly startTime:number,pose:Goal,contacts:number,private readonly experimentalReturnAfterFirstFrontier=false){
+  private firstActorPlan=false;
+  constructor(readonly startTime:number,pose:Goal,contacts:number,private readonly experimentalReturnAfterFirstFrontier=false,private readonly cooperativeRoundTrip=false){
     this.home={x:pose.x,y:pose.y};this.progressPose={...this.home};this.progressTime=startTime;this.lastContact=contacts;
   }
   get terminal(){return this.phase==="hold";}
@@ -43,8 +44,10 @@ export class AutonomousGroundMission {
   private hold(reason:ReturnOutcome):DriveCommand{
     this.phase="hold";this.returnOutcome=reason;this.returnPath=[];return stop;
   }
-  update(time:number,map:Float32Array,pose:Pose,contacts:number):DriveCommand{
+  update(time:number,map:Float32Array,pose:Pose,contacts:number,actor?:Goal):DriveCommand{
     if(this.terminal)return stop;
+    // Allow the first target sample to inform the departure before committing.
+    if(this.cooperativeRoundTrip&&!actor&&!this.frontier&&time-this.startTime<.5)return stop;
     const contact=contacts>this.lastContact;this.lastContact=contacts;
     if(distance(pose,this.progressPose)>=5){this.progressPose={...pose};this.progressTime=time;}
     const stalled=time-this.progressTime>=6;
@@ -67,33 +70,40 @@ export class AutonomousGroundMission {
           if(reached&&!contact)this.reached++;else this.rejected++;
           this.lastPlan=-Infinity;this.progressTime=time;this.progressPose={...pose};
         }
-        // Explicit offline ablation only; the normal mission still uses its
-        // original exploration budget. A rejected frontier never qualifies.
-        if(this.experimentalReturnAfterFirstFrontier&&this.reached>0)this.beginReturn(time,pose,"frontier-target");
+        // Reserve the return budget once a cooperative target is reached.
+        // A rejected frontier never qualifies.
+        if((this.experimentalReturnAfterFirstFrontier||this.cooperativeRoundTrip)&&this.reached>0)this.beginReturn(time,pose,"frontier-target");
         else if(time-this.lastPlan>=1){
           this.lastPlan=time;
+          // First fresh actor observation can change the selected departure,
+          // without counting the previous target as a failed frontier.
+          if(actor&&!this.firstActorPlan&&(!this.cooperativeRoundTrip||!this.frontier)){
+            this.firstActorPlan=true;
+            const alternative=planFrontier(map,pose,this.excluded,this.rejectedApproaches,actor,this.cooperativeRoundTrip);
+            if(alternative){this.frontier=alternative;this.progressTime=time;this.progressPose={...pose};}
+          }
           if(this.frontier){
-            const path=planKnownPath(map,pose,this.frontier.goal);
+            const path=planKnownPath(map,pose,this.frontier.goal,actor,this.cooperativeRoundTrip);
             if(path.length)this.frontier={...this.frontier,path};
             else{this.excluded.push(this.frontier.goal);this.frontier=undefined;this.rejected++;}
           }
-          this.frontier??=planFrontier(map,pose,this.excluded,this.rejectedApproaches);
+          this.frontier??=planFrontier(map,pose,this.excluded,this.rejectedApproaches,actor,this.cooperativeRoundTrip);
           if(!this.frontier)this.beginReturn(time,pose,"no-eligible-frontier");
         }
-        if(this.phase==="explore")return this.frontier?followKnownPath(pose,this.frontier.path):stop;
+        if(this.phase==="explore")return this.frontier?followKnownPath(pose,this.frontier.path,this.cooperativeRoundTrip):stop;
       }
     }
     // Return is independently bounded. No path means a visible hold, not a
     // blind drive towards the origin or a fabricated successful mission.
     // Arrival at home is not an explored-and-returned mission if no
     // measured frontier was reached, including a robot that never departed.
-    if(distance(pose,this.home)<3)return this.hold(this.reached>0?"returned":"home-unexplored");
+    if(distance(pose,this.home)<(this.cooperativeRoundTrip?1:3))return this.hold(this.reached>0?"returned":"home-unexplored");
     if(time-this.returnStart>=RETURN_SECONDS)return this.hold("return-timeout");
     if(time-this.progressTime>=6)return this.hold("return-stalled");
     if(time-this.lastPlan>=1||contact){
-      this.lastPlan=time;this.returnPath=planKnownPath(map,pose,this.home);
+      this.lastPlan=time;this.returnPath=planKnownPath(map,pose,this.home,actor,this.cooperativeRoundTrip);
       if(!this.returnPath.length)return this.hold("return-unreachable");
     }
-    return followKnownPath(pose,this.returnPath);
+    return followKnownPath(pose,this.returnPath,this.cooperativeRoundTrip);
   }
 }

@@ -75,3 +75,15 @@ it("does not trigger the experimental early return on a rejected or unreachable 
  expect(trial.evidence(10,target).frontiersReached).toBe(0);
  expect(trial.evidence(10,target).explorationEnd).not.toBe("frontier-target");
 });
+
+it("reconsiders the initial frontier using a fresh observation without inventing progress",()=>{
+ const map=known(),mission=new AutonomousGroundMission(0,home,0);
+ mission.update(0,map,home,0);
+ const old=mission.frontier;if(!old)throw Error("Expected frontier");
+ const aim=old.path[3],actor={x:home.x+3*(aim.x-home.x),y:home.y+3*(aim.y-home.y)};
+ mission.update(1,map,home,0,actor);
+ expect(mission.phase).toBe("explore");
+ expect(mission.evidence(1,home)).toMatchObject({frontiersReached:0,frontiersRejected:0});
+ expect(mission.activePath.length).toBeGreaterThan(0);
+ expect(mission.activePath.every(p=>map[Math.floor(p.y/CELL)*NX+Math.floor(p.x/CELL)]<=-.34)).toBe(true);
+});

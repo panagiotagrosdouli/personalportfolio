@@ -5,7 +5,7 @@ import {type GroundPedestrianPolicy,createGroundPedestrian,observeGroundPedestri
 import type {FlightEvidence} from "./flightDiagnostics";
 import type {RegisteredAerialMapReport} from "./registeredAerialMap";
 import {detectRevisit,relativeError,relativePose,optimizePoseGraph,applyGraphCorrection,type Keyframe,type ScanGraphConstraint} from "./slamGraph";
-import {refinePointToLine} from "./slamRegistration";
+import {smoothRegistrationScan,refinePointToLine} from "./slamRegistration";
 import {createPoseFilter,simulateGyro,predictPose,updatePose,uncertaintyEllipse,normalizedSquaredError} from "./slamFusion";
 import {resolveWheelContact,DEFAULT_FRICTION,GROUND_TRACK} from "./groundMechanics";
 import {observedGroundSweep} from "./observedGroundSweep";
@@ -357,7 +357,7 @@ export function stepGroundDrive(drive:ReturnType<typeof createGroundDrive>,speed
  return {linear:(drive.contactLeft+drive.contactRight)/2,angular:(drive.contactLeft-drive.contactRight)/(2*halfTrack),encoderDistance:(drive.left+drive.right)*dt/2,encoderTurn:(drive.left-drive.right)*dt/(2*halfTrack)};
 }
 
-export type GroundExperimentOptions={experimentalExtendedPedestrianRange?:boolean;experimentalRecentCv?:boolean;experimentalPedestrianRecovery?:import("./groundPedestrian").ExperimentalRecoveryMode;robust?:boolean;pedestrianPolicy?:GroundPedestrianPolicy;world?:GroundWorld;dropout?:number;initialOffset?:Pose;speedDropout?:number;initialReference?:ReferenceGrid;mappedProcessNoise?:boolean;correlationAware?:boolean};
+export type GroundExperimentOptions={recedingClearance?:boolean;experimentalExtendedPedestrianRange?:boolean;experimentalRecentCv?:boolean;experimentalPedestrianRecovery?:import("./groundPedestrian").ExperimentalRecoveryMode;robust?:boolean;pedestrianPolicy?:GroundPedestrianPolicy;world?:GroundWorld;dropout?:number;initialOffset?:Pose;speedDropout?:number;initialReference?:ReferenceGrid;mappedProcessNoise?:boolean;correlationAware?:boolean};
 export function createCourtyardSimulation(seed=2026,rangeSigma=1.2,enableLoopClosure=true,aerialPrior?:Float32Array,friction=DEFAULT_FRICTION,options:GroundExperimentOptions={}) {
   const truth:Pose={...route[0],a:-1.2};
   const pedestrian=options.pedestrianPolicy?createGroundPedestrian(seed):undefined;
@@ -371,7 +371,7 @@ export function createCourtyardSimulation(seed=2026,rangeSigma=1.2,enableLoopClo
   const initial=initialization?.status==="accepted"?initialization.pose:assumed;
   if(initialization?.status==="accepted")filter.covariance=[[25,0,0],[0,25,0],[0,0,.0025]]; // illustrative initialization uncertainty, not calibrated
   if(initialization?.status!=="hold")integrate(map,initial,beams); // do not contaminate map after rejected localization
-  return {truth,options,monitor,initialization,pedestrian,estimate:{...initial},odometry:{...initial},biasedOdometry:{...initial},rawOdometry:{...initial},truthTrail:[{...truth}] as Pose[],rawTrail:[{...initial}] as Pose[],rawSquaredError:0,
+  return {homeScan:{pose:{...initial},beams},truth,options,monitor,initialization,pedestrian,estimate:{...initial},odometry:{...initial},biasedOdometry:{...initial},rawOdometry:{...initial},truthTrail:[{...truth}] as Pose[],rawTrail:[{...initial}] as Pose[],rawSquaredError:0,
     scanPose:{...truth},map,beams,random,rangeSigma,enableLoopClosure,prefixMap,filter,encoder,drive,graphConstraints:[] as ScanGraphConstraint[],scanHistory:[{pose:{...initial},beams,scan:0}] as Keyframe[],keyframes:[{pose:{...initial},beams,scan:0}] as Keyframe[],loopClosures:0,lastLoopScan:-60,rpeSquared:0,rpeAngleSquared:0,rpeSamples:0,trail:[{...initial}] as Pose[],
     waypoint:1,scans:0,steps:0,time:0,truthTravelMeters:0,onlineEstimateTravelMeters:0,squaredError:0,baselineSquaredError:0,headingSquaredError:0,nisSum:0,nisSamples:0,neesSum:0,neesSamples:0,linearVelocity:0,
     angularVelocity:0,leftWheel:0,rightWheel:0,blockedSteps:0,limited:false,
@@ -407,11 +407,13 @@ export function advanceCourtyardSimulation(sim:CourtyardSimulation,command?:Driv
   if(sim.monitor){const limited=boundedGroundCommand(sim.monitor,speed,turn,dt);speed=limited.speed;turn=limited.turn;}
   speed=safeVelocity(sim.beams,speed,sim.monitor?SAFE_BRAKING_UNITS:440);
   if(sim.pedestrian&&sim.options.pedestrianPolicy){
-    observeGroundPedestrian(sim.pedestrian,sim.time,sim.truth,sim.odometry,SCENE_SCALE,(bearing,range)=>{const b=ray(sim.truth,bearing,sim.options.world?.segments);return !b.hit||b.r>=range;},sim.options.experimentalExtendedPedestrianRange);
+    observeGroundPedestrian(sim.pedestrian,sim.time,sim.truth,sim.odometry,SCENE_SCALE,(bearing,range)=>{const b=ray(sim.truth,bearing,sim.options.world?.segments);return !b.hit||b.r>=range;},sim.options.experimentalExtendedPedestrianRange,sim.options.recedingClearance);
     if(sim.options.pedestrianPolicy!=="unprotected"){
       const recovery=sim.options.experimentalPedestrianRecovery&&sim.monitor&&sim.monitor.missing<12&&command&&(Math.abs(command.speed)>1||Math.abs(command.turn)>.05)?
         (candidate:DriveCommand,points:readonly {x:number;y:number}[],radiusM:number)=>Math.abs(safeVelocity(sim.beams,candidate.speed,SAFE_BRAKING_UNITS)-candidate.speed)<1e-8&&observedGroundSweep(sim.map,NX,NY,CELL*SCENE_SCALE,points,radiusM):undefined;
-      const limited=limitForPedestrian(sim.pedestrian,sim.time,sim.odometry,sim.monitor?.speed??0,{speed,turn},uncertaintyEllipse(sim.filter).major*SCENE_SCALE,SCENE_SCALE,sim.options.pedestrianPolicy,recovery,sim.options.experimentalPedestrianRecovery,sim.options.experimentalRecentCv,(sim.options.experimentalPedestrianRecovery==="goal-relative"||sim.options.experimentalPedestrianRecovery==="goal-relative-turn")&&experimentalGoal?{x:experimentalGoal.x*SCENE_SCALE,y:experimentalGoal.y*SCENE_SCALE}:undefined,sim.options.experimentalPedestrianRecovery==="goal-relative-turn"&&experimentalRotationAllowed&&command?.speed===0&&Math.abs(command.turn)>.05);
+      const recedingCheck=sim.options.recedingClearance&&sim.monitor&&sim.monitor.missing===0&&command?
+        (candidate:DriveCommand,points:readonly {x:number;y:number}[],radiusM:number)=>Math.abs(safeVelocity(sim.beams,candidate.speed,SAFE_BRAKING_UNITS)-candidate.speed)<1e-8&&observedGroundSweep(sim.map,NX,NY,CELL*SCENE_SCALE,points,radiusM):undefined;
+      const limited=limitForPedestrian(sim.pedestrian,sim.time,sim.odometry,sim.monitor?.speed??0,{speed,turn},uncertaintyEllipse(sim.filter).major*SCENE_SCALE,SCENE_SCALE,sim.options.pedestrianPolicy,recovery,sim.options.experimentalPedestrianRecovery,sim.options.experimentalRecentCv,(sim.options.experimentalPedestrianRecovery==="goal-relative"||sim.options.experimentalPedestrianRecovery==="goal-relative-turn")&&experimentalGoal?{x:experimentalGoal.x*SCENE_SCALE,y:experimentalGoal.y*SCENE_SCALE}:undefined,sim.options.experimentalPedestrianRecovery==="goal-relative-turn"&&experimentalRotationAllowed&&command?.speed===0&&Math.abs(command.turn)>.05,recedingCheck);
       speed=limited.speed;turn=limited.turn;
     }
   }
@@ -452,7 +454,15 @@ export function advanceCourtyardSimulation(sim:CourtyardSimulation,command?:Driv
   if(sim.steps%SLAM_SCAN_TICKS!==0)return false;
   sim.scanPose={...sim.truth};
   sim.beams=acquireLidar(sim.scanPose,sim.random,sim.rangeSigma,sim.options.dropout,sim.options.world?.segments);
-  const matched=match(sim.map,sim.odometry,sim.beams,sim.scanHistory.at(-1));
+  let matched=match(sim.map,sim.odometry,sim.beams,sim.scanHistory.at(-1));
+  // Retain a fixed launch scan outside the rolling graph. Near home, register
+  // against the original sensor frame instead of reinforcing local map drift.
+  const anchor=sim.homeScan;
+  if(sim.options.recedingClearance&&sim.scans>=12&&Math.hypot(anchor.pose.x-sim.odometry.x,anchor.pose.y-sim.odometry.y)<40){
+    const clean=(scan:Beam[])=>sim.rangeSigma>CELL/2?smoothRegistrationScan(scan,sim.rangeSigma):scan;
+    const fix=refinePointToLine(sim.odometry,clean(sim.beams),anchor.pose,clean(anchor.beams));
+    if(fix&&fix.overlap>=.65&&fix.observability>=.08)matched=fix.pose;
+  }
   const measured=scanSupport(sim.map,matched,sim.beams);
   sim.estimate=updatePose(sim.filter,sim.odometry,matched,measured.support,scanObservability(sim.map,matched,sim.beams),!!sim.monitor,sim.options.correlationAware);
   // Consistency diagnostics before the retrospective graph correction; truth is evaluation-only.

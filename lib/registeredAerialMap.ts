@@ -6,6 +6,11 @@ export type RegisteredAerialMapReport={schema:"pg-aerial-map/1";registration:{ki
 // Align coarse columns to the exact fine UGV lattice (eight cells).
 const STRIDE=8,RES=STRIDE*CELL*SCENE_SCALE,COLS=Math.ceil(NX/STRIDE),ROWS=Math.ceil(NY/STRIDE),MARGIN=.3;
 const MAX_SIGMA=.65;
+/** Same sender/receiver exclusion geometry, in local metric coordinates. */
+function nearUnsafe(i:number,j:number,unsafe:readonly (readonly [number,CellEvidence])[]){
+ const u=(i+.5)*CELL*SCENE_SCALE,v=(j+.5)*CELL*SCENE_SCALE;
+ return unsafe.some(([id,ob])=>Math.hypot(Math.max(0,Math.abs((id%COLS+.5)*RES-u)-RES/2),Math.max(0,Math.abs((Math.floor(id/COLS)+.5)*RES-v)-RES/2))<=MARGIN+ob.maxPose2SigmaM);
+}
 const state=(c:CellEvidence):"ground-return"|"elevated-return"|"ambiguous"=>c.overhead>0||c.ground>0&&c.raised>0?"ambiguous":c.raised>0?"elevated-return":"ground-return";
 /** A sparse, versioned record of registered surface observations. The launch
  * translation is schematic. Neither a return on the ground nor an elevated
@@ -35,9 +40,9 @@ export class RegisteredAerialMap{
   const unsafe=[...this.cells.entries()].filter(([,e])=>state(e)!=="ground-return");
   if(inputShapeValid)for(let k=0;k<prior.length;k++){
    if(!Number.isFinite(prior[k])||prior[k]>=0)continue;
-   const i=k%NX,j=Math.floor(k/NX),u=(i+.5)*CELL*SCENE_SCALE,v=(j+.5)*CELL*SCENE_SCALE;
+   const i=k%NX,j=Math.floor(k/NX);
    const ci=Math.floor(i/STRIDE),cj=Math.floor(j/STRIDE),e=this.cells.get(cj*COLS+ci);
-   const nearby=unsafe.some(([id,ob])=>Math.hypot(Math.max(0,Math.abs((id%COLS+.5)*RES-u)-RES/2),Math.max(0,Math.abs((Math.floor(id/COLS)+.5)*RES-v)-RES/2))<=MARGIN+ob.maxPose2SigmaM);
+   const nearby=nearUnsafe(i,j,unsafe);
    if(!e){excludedPriorCells++;excludedUnknownCells++;continue;}
    const classification=state(e);
    if(classification==="ambiguous"){excludedPriorCells++;excludedAmbiguousCells++;continue;}
@@ -51,3 +56,30 @@ export class RegisteredAerialMap{
 }
 /** Helper for independent tests and audit references. */
 export function registeredPriorIndex(origin:{x:number;z:number},p:{x:number;z:number}){const q=sceneToMap(p.x-origin.x,p.z-origin.z);const stable=(v:number)=>{const boundary=Math.round(v/CELL)*CELL;return Math.abs(v-boundary)<=1e-9?boundary:v;};return index(stable(q.x),stable(q.y));}
+
+/** Receiver-side spatial validation of the transferred weak raster.
+ * Counts alone cannot distinguish an accepted payload from a same-count
+ * raster shifted into unknown/contradictory/clearance-excluded cells.
+ * Does not establish raw sender identity, calibrated registration or free volume. */
+export function verifiedRegisteredPriorPayload(prior:Float32Array|undefined,report:RegisteredAerialMapReport|undefined):boolean{
+ if(!prior||prior.length!==NX*NY||!report||report.schema!=="pg-aerial-map/1"||report.cols!==COLS||report.rows!==ROWS||report.cellSizeM!==RES||report.registration?.kind!=="launch-area-schematic"||report.registration.uncertaintyCalibrated!==false||report.registration.assumedMarginM!==MARGIN||![report.registration.x,report.registration.z].every(Number.isFinite)||!Array.isArray(report.cells)||report.cells.length>COLS*ROWS)return false;
+ const cells=new Map<number,CellEvidence>(),unsafe:[number,CellEvidence][]=[];
+ for(const cell of report.cells){
+  if(!cell||!Number.isSafeInteger(cell.index)||cell.index<0||cell.index>=COLS*ROWS||cells.has(cell.index))return false;
+  const e=cell.evidence;
+  if(!e||![e.ground,e.raised,e.overhead].every(n=>Number.isSafeInteger(n)&&n>=0)||!(e.ground>0||e.raised>0||e.overhead>0)||![1,2,3].includes(e.sourceMask)||![e.first,e.last,e.maxPose2SigmaM].every(Number.isFinite)||e.first<0||e.last<e.first||e.maxPose2SigmaM<0||e.maxPose2SigmaM>MAX_SIGMA||cell.state!==state(e))return false;
+  cells.set(cell.index,e);
+  if(cell.state!=="ground-return")unsafe.push([cell.index,e]);
+ }
+ if(report.unknownCells!==COLS*ROWS-cells.size)return false;
+ let count=0;
+ for(let k=0;k<prior.length;k++){
+  const value=prior[k];
+  if(!Number.isFinite(value)||value<-.180001||value>0)return false;
+  if(value===0)continue;
+  const i=k%NX,j=Math.floor(k/NX),e=cells.get(Math.floor(j/STRIDE)*COLS+Math.floor(i/STRIDE));
+  if(!e||state(e)!=="ground-return"||nearUnsafe(i,j,unsafe))return false;
+  count++;
+ }
+ return count>0&&count===report.weakPriorCells&&count===report.accounting?.transferredPriorCells;
+}

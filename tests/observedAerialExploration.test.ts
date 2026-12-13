@@ -36,3 +36,25 @@ describe("observed aerial exploration",()=>{
   expect(m.plan({pose:target,time:100,energyWh:13,uncertaintyM:.2})).toMatchObject({kind:"hold",reason:"no-observed-return-corridor"});
  });
 });
+
+it("requires tracking reserve in both directions and rejects negative padding",()=>{
+ const m=new ObservedAerialExploration(home);patch(m);
+ const edge={x:3.5,y:5.8,z:0};
+ expect(m.corridorSafe(home,edge,.2,2)).toBe(true);
+ expect(m.corridorSafe(home,edge,.2,2,.5)).toBe(false);
+ expect(m.corridorSafe(home,home,.2,2,-1)).toBe(false);
+ const decision=m.plan({pose:home,time:2,energyWh:0,uncertaintyM:.2});
+ if(decision.kind!=="inspect")throw Error("No robust viewpoint");
+ expect(m.corridorSafe(home,decision.target,.2,2,.5)).toBe(true);
+ expect(m.corridorSafe(decision.target,home,.2,2,.5)).toBe(true);
+});
+it("keeps the entire reserved footprint inside the local sortie boundary",()=>{
+ const m=new ObservedAerialExploration(home);
+ for(let i=-9;i<=9;i++)for(let j=-9;j<=9;j++){
+  const p={x:i*1.5,y:0,z:j*1.5};m.observe(p,1);m.observe(p,1.6);
+ }
+ const pose={...home,x:9};
+ const d=m.plan({pose,time:2,energyWh:0,uncertaintyM:.3});
+ // Within this patch only the outer fringe offers gain.
+ expect(d.kind).toBe("return");
+});

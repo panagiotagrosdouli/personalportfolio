@@ -2,6 +2,7 @@ import type {FlightVector} from "./dronePhysics";
 export type ExplorationInput={pose:FlightVector;uncertaintyM:number;time:number;energyWh:number};
 export type ExplorationDecision={kind:"inspect"|"return";target:FlightVector;gain:number;knownCells:number}|{kind:"land"|"hold";reason:string;knownCells:number};
 type Column={maxY:number;last:number;frames:number;lastFrame:number};
+const CLEARANCE_M=1.15,SORTIE_RADIUS_M=12;
 const CELL=1.5,BOUND=18,MAX_AGE=90,MAX_GOALS=5,MAX_TIME=80,MAX_ENERGY=12;
 const key=(i:number,j:number)=>i+","+j;
 const distance=(a:FlightVector,b:FlightVector)=>Math.hypot(a.x-b.x,a.z-b.z);
@@ -29,9 +30,9 @@ export class ObservedAerialExploration{
  /** Each cell intersecting the swept horizontal clearance disk must contain
   * recent surface observations and enough vertical clearance. Unknown is
   * never classified as free. Uncertainty inflates the horizontal footprint. */
- corridorSafe(a:FlightVector,b:FlightVector,uncertaintyM:number,time:number){
-  if(![a.x,a.y,a.z,b.x,b.y,b.z,uncertaintyM,time].every(Number.isFinite)||uncertaintyM<0||uncertaintyM>.65||distance(a,b)>2*BOUND*CELL)return false;
-  const radius=1.15+uncertaintyM,steps=Math.max(1,Math.ceil(distance(a,b)/.5)),reach=Math.ceil(radius/CELL)+1;
+ corridorSafe(a:FlightVector,b:FlightVector,uncertaintyM:number,time:number,reserveM=0){
+  if(reserveM<0||reserveM>1||![a.x,a.y,a.z,b.x,b.y,b.z,uncertaintyM,time,reserveM].every(Number.isFinite)||uncertaintyM<0||uncertaintyM>.65||distance(a,b)>2*BOUND*CELL)return false;
+  const radius=CLEARANCE_M+uncertaintyM+reserveM,steps=Math.max(1,Math.ceil(distance(a,b)/.5)),reach=Math.ceil(radius/CELL)+1;
   for(let n=0;n<=steps;n++){
    const t=n/steps,x=a.x+(b.x-a.x)*t,z=a.z+(b.z-a.z)*t,y=a.y+(b.y-a.y)*t,{i,j}=this.cell(x,z);
    for(let di=-reach;di<=reach;di++)for(let dj=-reach;dj<=reach;dj++){
@@ -62,10 +63,16 @@ export class ObservedAerialExploration{
   };
   if(this.returning)return goHome();
   let best:{target:FlightVector;gain:number;score:number}|undefined;
+  // Reserve one corridor sample spacing for lateral tracking error at
+  // selection time. In-flight checks retain the full original clearance.
+  const reserveM=.5;
+  // Keep the entire uncertain swept disk inside the local sortie radius.
+  // A centre at the boundary leaves no room for deviation or reobservation.
+  const maxCentreDistance=SORTIE_RADIUS_M-CLEARANCE_M-uncertaintyM-reserveM;
   const start=this.cell(pose.x,pose.z);
   for(let di=-4;di<=4;di++)for(let dj=-4;dj<=4;dj++){
    const target={x:this.home.x+(start.i+di)*CELL,y:this.home.y,z:this.home.z+(start.j+dj)*CELL},d=distance(pose,target);
-   if(d<2||d>6||distance(target,this.home)>12||this.visited.some(v=>distance(v,target)<2)||!this.corridorSafe(pose,target,uncertaintyM,time)||!this.corridorSafe(target,this.home,uncertaintyM,time))continue;
+   if(d<2||d>6||distance(target,this.home)>maxCentreDistance||this.visited.some(v=>distance(v,target)<2)||!this.corridorSafe(pose,target,uncertaintyM,time,reserveM)||!this.corridorSafe(target,this.home,uncertaintyM,time,reserveM))continue;
    const gain=this.gain(target,time),score=gain-1.1*d-.5*distance(target,this.home);
    if(gain>0&&(!best||score>best.score))best={target,gain,score};
   }

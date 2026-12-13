@@ -1,6 +1,6 @@
 import {describe,it,expect} from "vitest";
 import {NX,NY} from "../lib/portfolioSlam";
-import {RegisteredAerialMap,registeredPriorIndex} from "../lib/registeredAerialMap";
+import {RegisteredAerialMap,registeredPriorIndex,verifiedRegisteredPriorPayload} from "../lib/registeredAerialMap";
 const origin={x:10,z:-10};
 describe("registered aerial surface evidence",()=>{
  it("retains weak observed-ground priors with provenance and excludes elevated or unknown cells",()=>{
@@ -35,4 +35,31 @@ it("reports invalid prior dimensions without transferring any cell",()=>{
  const {filtered,report}=new RegisteredAerialMap(origin).finish(new Float32Array([-.18]));
  expect(filtered.some(value=>value!==0)).toBe(false);
  expect(report.accounting).toMatchObject({rawPriorCells:1,transferredPriorCells:0,inputShapeValid:false});
+});
+
+it("verifies the actual sender raster and rejects same-count substitution into unknown or elevated cells",()=>{
+ const sender=new RegisteredAerialMap(origin),raw=new Float32Array(NX*NY);
+ const good={x:10.12,y:0,z:-9.88},bad={x:12.12,y:1,z:-9.88},unknown={x:8.12,y:0,z:-9.88};
+ const k=registeredPriorIndex(origin,good);raw[k]=-.18;
+ sender.observe(good,1,.1,"rgbd");sender.observe(bad,2,.1,"range");
+ const {filtered,report}=sender.finish(raw);
+ expect(verifiedRegisteredPriorPayload(filtered,report)).toBe(true);
+ for(const p of [bad,unknown]){
+  const altered=filtered.slice();altered[k]=0;altered[registeredPriorIndex(origin,p)]=-.18;
+  expect(verifiedRegisteredPriorPayload(altered,report)).toBe(false);
+ }
+ expect(verifiedRegisteredPriorPayload(filtered,{...report,cells:[...report.cells,report.cells[0]]})).toBe(false);
+ expect(verifiedRegisteredPriorPayload(filtered,{...report,unknownCells:report.unknownCells+1})).toBe(false);
+ expect(verifiedRegisteredPriorPayload(filtered,{...report,cols:report.cols+1})).toBe(false);
+ expect(verifiedRegisteredPriorPayload(filtered,{...report,cells:report.cells.map(c=>({...c,evidence:{...c.evidence,sourceMask:0}}))})).toBe(false);
+});
+it("checks clearance exclusions even for a cell with ground returns",()=>{
+ const sender=new RegisteredAerialMap(origin),raw=new Float32Array(NX*NY);
+ const good={x:10.12,y:0,z:-9.88},near={x:11.22,y:0,z:-9.88},raised={x:11.46,y:1,z:-9.88};
+ raw[registeredPriorIndex(origin,good)]=-.18;
+ sender.observe(good,1,.1,"rgbd");sender.observe(near,1,.1,"rgbd");sender.observe(raised,2,.1,"range");
+ const {filtered,report}=sender.finish(raw);
+ expect(verifiedRegisteredPriorPayload(filtered,report)).toBe(true);
+ const shifted=filtered.slice();shifted[registeredPriorIndex(origin,good)]=0;shifted[registeredPriorIndex(origin,near)]=-.18;
+ expect(verifiedRegisteredPriorPayload(shifted,report)).toBe(false);
 });

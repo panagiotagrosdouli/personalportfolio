@@ -95,3 +95,23 @@ export function refinePointToLine(prior:Pose,beams:Beam[],reference:Pose,referen
  if(final.overlap<.5||final.obs<.035||final.rmse>initial.rmse-.01)return;
  return {pose,rmse:final.rmse,overlap:final.overlap,observability:final.obs};
 }
+
+/** Local polynomial fit to noisy ranges for registration only. Symmetric
+ * support avoids extrapolation at occlusions. Keep all raw rays for mapping,
+ * braking and visualization. Reject discontinuities and missing returns. */
+export function smoothRegistrationScan(beams:Beam[],sigma:number){
+ if(!Number.isFinite(sigma)||sigma<=0||beams.length<11)return beams;
+ return beams.map((b,i)=>{
+  if(!b.hit)return b;
+  let weighted=0;
+  // Quadratic Savitzky–Golay filter, 11 beams, unit DC gain.
+  const weights=[89,84,69,44,9,-36];
+  for(let j=-5;j<=5;j++){
+   const ray=beams[(i+j+beams.length)%beams.length];
+   if(!ray.hit||Math.abs(ray.r-b.r)>5*sigma)return b;
+   weighted+=weights[Math.abs(j)]*ray.r;
+  }
+  const r=weighted/429;
+  return r>0?{...b,r}:b;
+ });
+}
