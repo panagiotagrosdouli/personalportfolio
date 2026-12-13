@@ -1,6 +1,6 @@
 import {describe,expect,it} from "vitest";
 import {CINEMATIC_PREVIEW_TIME_SCALE,cinematicFlightScale,visibleFlightElapsed,flightTrackingElapsed} from "../lib/experienceTiming";
-import {previewFrameUnderPressure} from "../lib/renderBudget";
+import {previewFrameUnderPressure,fullCinematicDisplay,sharpCampusPixelRatio} from "../lib/renderBudget";
 
 describe("cinematic flight playback",()=>{
  it("keeps automatic flight at 3× and research at 1×",()=>{
@@ -21,4 +21,14 @@ describe("cinematic flight playback",()=>{
   expect(previewFrameUnderPressure(51,false)).toBe(true);
   expect(previewFrameUnderPressure(NaN,true)).toBe(false);
  });
+});
+
+it("starts accelerated and real-time flight with the same full cinematic display settings",()=>{
+ const settings=fullCinematicDisplay();
+ expect(settings).toEqual({antialias:true,powerPreference:"high-performance",rasterCeiling:2,rasterBudget:4000000,shadows:true,shadowIntervalMs:120});
+ for(const automatic of [true,false]){
+  const scale=cinematicFlightScale(automatic);
+  expect(visibleFlightElapsed(1/60,scale)).toBeCloseTo(scale/60,12);
+  expect(sharpCampusPixelRatio(390,844,3,settings.rasterCeiling,settings.rasterBudget)).toBe(2);
+ }
 });

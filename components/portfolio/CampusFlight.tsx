@@ -21,7 +21,7 @@ import MappedEceView from "./MappedEceView";
 import { campusFrameDistance, findClearCameraAltitude } from "@/lib/campusFraming";
 import * as THREE from "three";
 import {campusProgramQueue} from "@/lib/campusProgramQueue";
-import {sharpCampusPixelRatio,previewDisplayRatio,nextDisplayTier,previewFrameUnderPressure,previewContextAntialias} from "@/lib/renderBudget";
+import {sharpCampusPixelRatio,nextDisplayTier,previewFrameUnderPressure,fullCinematicDisplay} from "@/lib/renderBudget";
 import { ECE_ELEVATION, facadeOutwardNormal, matchConnectorAnchors } from "@/lib/campusArchitecture";
 import { surfaceTextures, applySurfaceMaps, createDisplayGrassTexture } from "@/lib/campusMaterials";
 import {loadCampusSurfaceData} from "@/lib/campusSurfaceLoader";
@@ -54,7 +54,7 @@ import {reconstructDownwardDepth} from "@/lib/depthReconstruction";
 import {ObservedAerialExploration,type ExplorationDecision} from "@/lib/observedAerialExploration";
 import {RegisteredAerialMap} from "@/lib/registeredAerialMap";
 import {createAerialVoxelMap,insertVoxelReturn,buildObservedSurface} from "@/lib/aerialVoxelMap";
-import {grayscaleRGBA,flowVelocity,previewCameraChannel,predictedImageShift,type GrayFrame,type FlowResult} from "@/lib/aerialOpticalFlow";
+import {grayscaleRGBA,flowVelocity,predictedImageShift,type GrayFrame,type FlowResult} from "@/lib/aerialOpticalFlow";
 import {DOWNWARD_SENSOR_VERTICAL_FOV_DEG,focalPixelsFromVerticalFov} from "@/lib/aerialCameraGeometry";
 import {isCurrentVisionReply,SensorCaptureGeneration} from "@/lib/visionReplyGate";
 import {createSensorRayQuery} from "@/lib/sensorRayQuery";
@@ -182,13 +182,12 @@ export function CampusFlight({
     element.dataset.photoGate="disabled";
     if(introMode.current){element.dataset.storyScene="takeoff";element.dataset.cameraSubject="drone";element.dataset.flightCamera="cinematic-follow";}
     const acceleratedPreview=timeScaleRef.current>1;
-    // Cooperative guidance always consumes full paired captures, including
-    // during accelerated presentation. Only display quality is adaptive.
-    const staggerOptics=acceleratedPreview&&!cooperativeRef.current;
-    const compactPreview=acceleratedPreview&&window.innerWidth<700;
+    // Playback speed does not select a lower-quality renderer or sensor stream.
+    // Both speeds use the same cinematic display and load-adaptation policy.
+    const display=fullCinematicDisplay();
     let renderer: THREE.WebGLRenderer;
     try {
-      renderer = new THREE.WebGLRenderer({ antialias: previewContextAntialias(acceleratedPreview), alpha: false, powerPreference: compactPreview?"low-power":"high-performance" });
+      renderer = new THREE.WebGLRenderer({ antialias: display.antialias, alpha: false, powerPreference: display.powerPreference });
     } catch {
       let frame=0;
       const tick=()=>{element.dataset.graphicsStatus="unavailable";unavailableCallback.current?.();if(introMode.current)finish.current();};
@@ -202,8 +201,8 @@ export function CampusFlight({
     element.dataset.aerialReadbackMode=asyncAerialReadback?
       (cooperativeRef.current?"cooperative-fenced":"bounded-async"):"synchronous";
     let displayTier:"normal"|"low"|"essential"="normal";
-    let rasterCeiling=acceleratedPreview?1.5:2;
-    const rasterBudget=acceleratedPreview?2_400_000:4_000_000;
+    let rasterCeiling=display.rasterCeiling;
+    const rasterBudget=display.rasterBudget;
     renderer.setPixelRatio(sharpCampusPixelRatio(element.clientWidth,element.clientHeight,window.devicePixelRatio,rasterCeiling,rasterBudget));
     element.dataset.rasterRatio=renderer.getPixelRatio().toFixed(3);
     element.dataset.campusClarity="sharp-no-fog-no-defocus";
@@ -211,12 +210,12 @@ export function CampusFlight({
     renderer.setClearColor(0xb9cbd4);
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
     renderer.toneMappingExposure = 1.02;
-    renderer.shadowMap.enabled = !compactPreview;
+    renderer.shadowMap.enabled = display.shadows;
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     renderer.shadowMap.autoUpdate = false;
     renderer.shadowMap.needsUpdate = true;
     element.appendChild(renderer.domElement);
-    element.dataset.graphicsStatus="available";element.dataset.presentationBudget=staggerOptics?"accelerated-raster-and-sensor-budget":acceleratedPreview?"accelerated-display":"full";
+    element.dataset.graphicsStatus="available";element.dataset.presentationBudget="full";
 
     const basePath = process.env.NEXT_PUBLIC_PORTFOLIO_BASE_PATH ?? "";
     // Start real data requests before synchronous scene/texture construction.
@@ -1527,9 +1526,8 @@ export function CampusFlight({
     const flowCamera=new THREE.PerspectiveCamera(DOWNWARD_SENSOR_VERTICAL_FOV_DEG,flowWidth/flowHeight,.12,80);
     const flowFocal=focalPixelsFromVerticalFov(flowHeight,flowCamera.fov);
     const forwardCamera=new THREE.PerspectiveCamera(68,flowWidth/flowHeight,.12,80),forwardOffset=new THREE.Vector3();
-    let lastForwardFrame=-Infinity,forwardFailed=false,lastSensorWall=-Infinity,previewReadPending=false;
+    let lastForwardFrame=-Infinity,forwardFailed=false,previewReadPending=false;
     const captureGeneration=new SensorCaptureGeneration();
-    let previewRgbSinceAux=0,lastPreviewAux:"depth"|"forward"="forward";
     flowCamera.up.set(0,0,-1);
     const flowTarget=new THREE.WebGLRenderTarget(flowWidth,flowHeight,{depthBuffer:true});
     const flowDepthTarget=new THREE.WebGLRenderTarget(flowWidth,flowHeight,{depthBuffer:true});
@@ -1636,9 +1634,7 @@ export function CampusFlight({
       const width = element.clientWidth;
       const height = element.clientHeight;
       if (!width || !height) return;
-      const ratio=acceleratedPreview&&!pilotRef.current?
-        previewDisplayRatio(width,height,window.devicePixelRatio,displayTier):
-        sharpCampusPixelRatio(width,height,window.devicePixelRatio,rasterCeiling,rasterBudget);
+      const ratio=sharpCampusPixelRatio(width,height,window.devicePixelRatio,rasterCeiling,rasterBudget);
       element.dataset.displaySampling=ratio<1?"adaptive-subnative":"native-or-higher";
       const sameSize=width===lastRasterWidth&&height===lastRasterHeight;
       if(sameSize&&Math.abs(lastRasterRatio-ratio)<=.001)return;
@@ -2016,9 +2012,9 @@ export function CampusFlight({
       // Keep manual physics and camera damping on their existing short timestep.
       let surveySteps=0;
       const cameraDt=Math.min(.20,frameMs/1000);
-      if (previewFrameUnderPressure(frameMs,acceleratedPreview&&!pilotRef.current)) slowFrames += 1; else slowFrames = Math.max(0, slowFrames - 1);
+      if (previewFrameUnderPressure(frameMs,false)) slowFrames += 1; else slowFrames = Math.max(0, slowFrames - 1);
       if(displayWasManual!==pilotRef.current){displayWasManual=pilotRef.current;resize();}
-      const nextTier=nextDisplayTier(displayTier,acceleratedPreview,slowFrames,frameMs);
+      const nextTier=nextDisplayTier(displayTier,false,slowFrames,frameMs);
       if(nextTier!==displayTier){
         displayTier=nextTier;
         reducedResolution=nextTier!=="normal";
@@ -2590,8 +2586,7 @@ export function CampusFlight({
       origin.set(0, 0.24, 0).applyQuaternion(drone.quaternion).add(drone.position);
       // Capture cadence follows mission mode, independently of display raster quality.
       // IMU/GNSS fusion stays active; the image worker processes bounded pairs when usable.
-      if(introMode.current&&modelReady&&aerialEstimate&&motionAllowed&&!landed&&!flowFailed&&!referenceDialog.current?.open&&aerialEstimate.position.y>.25&&flightBody.simulationTime-lastFlowTime>=(staggerOptics?.5:.25)&&(!asyncAerialReadback||!previewReadPending)&&(!staggerOptics||now-lastSensorWall>=250)){
-        lastSensorWall=now;
+      if(introMode.current&&modelReady&&aerialEstimate&&motionAllowed&&!landed&&!flowFailed&&!referenceDialog.current?.open&&aerialEstimate.position.y>.25&&flightBody.simulationTime-lastFlowTime>=.25&&(!asyncAerialReadback||!previewReadPending)){
         const sensorStart=performance.now();
          lastFlowTime=flightBody.simulationTime;
         const oldTarget=renderer.getRenderTarget(),oldShadow=renderer.shadowMap.needsUpdate,oldAutoClear=renderer.autoClear;
@@ -2615,58 +2610,6 @@ export function CampusFlight({
             }else{
               renderer.readRenderTargetPixels(flowTarget,0,0,flowWidth,flowHeight,flowPixels);
               publishDownwardRgb(flowPixels,capturedAt,false);
-            }
-          }else if(staggerOptics){
-            const {capturedAt,pose,velocity,evaluationTruth,pose2SigmaM}=captureOpticalState(aerialEstimate,flightBody.position,lastFlowTime);
-            const channel=previewCameraChannel(previewRgbSinceAux,capturedAt-lastDepthFrame,capturedAt-lastForwardFrame,false,!depthFailed,!forwardFailed,lastPreviewAux);
-            const depthDue=channel==="depth",forwardDue=channel==="forward";
-            if(channel==="rgb")previewRgbSinceAux=Math.min(2,previewRgbSinceAux+1);else{previewRgbSinceAux=0;lastPreviewAux=channel;}
-            // Capture one sensor per eligible preview frame. Preserve capture-time
-            // estimated pose, velocity and timestamps across asynchronous readback.
-            if(depthDue){
-              lastDepthFrame=capturedAt;
-              queuePreviewRead(submitSensorRead(()=>{const read=renderLinearDepthAsync(renderer,scene,flowCamera,flowTarget,depthMaterial,depthPacked,depthPixels,[sky]);countSensorDraw();return read;}),depth=>publishDownwardDepth(depth,pose,capturedAt,pose2SigmaM),()=>{depthFailed=true;});
-            }else{
-              if(forwardDue){
-                lastForwardFrame=capturedAt;
-                forwardOffset.set(0,.35,-.18).applyQuaternion(drone.quaternion);
-                forwardCamera.position.copy(drone.position).add(forwardOffset);
-                forwardCamera.quaternion.copy(drone.quaternion);forwardCamera.updateMatrixWorld(true);
-              }
-              const canvas=forwardDue?forwardSensor:sensorCamera,status=forwardDue?forwardState:sensorState;
-              renderer.render(scene,forwardDue?forwardCamera:flowCamera);countSensorDraw();
-              const rgbRead=submitSensorRead(()=>renderer.readRenderTargetPixelsAsync(flowTarget,0,0,flowWidth,flowHeight,flowPixels));
-              let paired:Float32Array|undefined,pairedFailed=false;
-              // Same simulation tick, independent targets, one bounded asynchronous batch.
-              // Depth read failure must not discard the RGB frame.
-              const pairRead=!forwardDue&&!depthFailed&&!!visionWorker?submitSensorRead(()=>{const read=renderLinearDepthAsync(renderer,scene,flowCamera,flowDepthTarget,depthMaterial,depthPacked,depthPixels,[sky]);countSensorDraw();return read;}).then(depth=>{paired=depth.slice();}).catch(()=>{pairedFailed=true;}):Promise.resolve();
-              queuePreviewRead(Promise.allSettled([rgbRead,pairRead]).then(([rgb])=>{if(rgb.status==="rejected")throw rgb.reason;}),()=>{
-                if(pairedFailed)depthFailed=true;
-                if(forwardDue){const ctx=canvas.current?.getContext("2d");if(ctx)copySensorImage(ctx,flowPixels,flowWidth,flowHeight);}else publishDownwardRgb(flowPixels,capturedAt,true);
-                if(forwardDue&&status.current)status.current.textContent=`Body-fixed RGB · t=${capturedAt.toFixed(1)} s`;
-                if(!forwardDue){
-                  const current:VisionFrame|undefined=visionWorker?{frame:grayscaleRGBA(flowPixels,flowWidth,flowHeight),time:capturedAt,height:pose.y,pose,evaluationTruth,depth:paired}:undefined;
-                  if(paired){
-                    lastDepthFrame=capturedAt;
-                    publishDownwardDepth(paired,pose,capturedAt,pose2SigmaM);
-                  }
-          if(previousFlow&&current&&visionWorker&&!visionBusy){
-            const elapsed=current.time-previousFlow.time,height=(current.height+previousFlow.height)/2;
-            if(elapsed>=.2&&elapsed<=(staggerOptics?1.35:.65)&&(!!current.depth&&!!previousFlow.depth||Math.abs(current.height-previousFlow.height)<.045*height&&Math.abs(velocity.y)<.45)){
-              const prediction=predictedImageShift(previousFlow.pose,current.pose,flowFocal);
-              const predictedX=prediction?.x??0,predictedY=prediction?.y??0,id=++visionSequence;
-              const priorDelta={x:current.pose.x-previousFlow.pose.x,y:current.pose.y-previousFlow.pose.y,z:current.pose.z-previousFlow.pose.z};
-              visionPending={id,frame:current.frame,rgb:flowPixels.slice(),time:current.time,height,elapsed,expected:{x:priorDelta.x/elapsed,z:priorDelta.z/elapsed},evaluationTruthVelocity:{x:(current.evaluationTruth.x-previousFlow.evaluationTruth.x)/elapsed,z:(current.evaluationTruth.z-previousFlow.evaluationTruth.z)/elapsed},pairedDepth:!!current.depth&&!!previousFlow.depth};visionBusy=true;
-              const request:AerialVisionRequest={id,previous:previousFlow.frame,current:current.frame,predictedX,predictedY,previousDepth:previousFlow.depth,currentDepth:current.depth,focalPixels:flowFocal,priorDelta};
-              visionWorker.postMessage(request);
-            }
-          }
-          previousFlow=current;
-                }
-              },()=>{
-                if(forwardDue)forwardFailed=true;else clearVision();
-                if(status.current)status.current.textContent="Camera readback unavailable";
-              });
             }
           }else if(asyncAerialReadback){
             // Distinct optical targets, captured at one simulation pose.
@@ -2731,7 +2674,7 @@ export function CampusFlight({
           }
           if(previousFlow&&current&&visionWorker&&!visionBusy){
             const elapsed=current.time-previousFlow.time,height=(current.height+previousFlow.height)/2;
-            if(elapsed>=.2&&elapsed<=(staggerOptics?1.35:.65)&&(!!current.depth&&!!previousFlow.depth||Math.abs(current.height-previousFlow.height)<.045*height&&Math.abs(aerialEstimate.velocity.y)<.45)){
+            if(elapsed>=.2&&elapsed<=.65&&(!!current.depth&&!!previousFlow.depth||Math.abs(current.height-previousFlow.height)<.045*height&&Math.abs(aerialEstimate.velocity.y)<.45)){
               const prediction=predictedImageShift(previousFlow.pose,current.pose,flowFocal);
               const predictedX=prediction?.x??0,predictedY=prediction?.y??0,id=++visionSequence;
               const priorDelta={x:current.pose.x-previousFlow.pose.x,y:current.pose.y-previousFlow.pose.y,z:current.pose.z-previousFlow.pose.z};
@@ -3172,7 +3115,7 @@ export function CampusFlight({
       element.dataset.droneCollision = droneCollision;
       element.dataset.cameraCollision = cameraCollision;
       element.dataset.collisionFrames = String(collisionFrames);
-      renderer.shadowMap.needsUpdate = renderer.shadowMap.enabled&&now-lastShadowUpdate>=(reducedResolution?4000:acceleratedPreview?1200:120);
+      renderer.shadowMap.needsUpdate = renderer.shadowMap.enabled&&now-lastShadowUpdate>=(reducedResolution?4000:display.shadowIntervalMs);
       if(renderer.shadowMap.needsUpdate)lastShadowUpdate=now;
       if(introMode.current&&mappedReady&&element.dataset.flightCamera==="campus-overview"){
         camera.updateMatrixWorld(true);
@@ -3239,7 +3182,7 @@ export function CampusFlight({
       // Keep direct rendering for depth-sensitive mapping overlays and sensor frames.
       const mainRenderStart=performance.now();
       const mappingOverlay=pointCloud.visible||surfaceMesh.visible||beams.visible||slamRays.visible;
-      const effects=cinematicEffectsPolicy({accelerated:acceleratedPreview,cinematic:cinematicRef.current,motion:motionAllowed,reduced:reducedResolution,width:element.clientWidth,failed:cinematicFailed,mapping:mappingOverlay});
+      const effects=cinematicEffectsPolicy({accelerated:false,cinematic:cinematicRef.current,motion:motionAllowed,reduced:reducedResolution,width:element.clientWidth,failed:cinematicFailed,mapping:mappingOverlay});
       const effectsAllowed=effects.render;
       if(effectsAllowed&&!effectsModule&&!effectsLoading){
         effectsLoading=true;
