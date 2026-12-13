@@ -99,6 +99,10 @@ def main() -> int:
                         page.screenshot(path=str(TARGET/f"methodology-{device}-{theme}.png"),animations="disabled")
                         method.locator("summary").click()
                         method.locator(".pg-metric-definitions").wait_for(state="hidden",timeout=5000)
+                        if page.get_by_role("button",name="Launch trajectory lab",exact=False).count():
+                            failures.append({"capture":key,"error":"Trajectory controls must not be embedded in the academic Research page"})
+                        page.get_by_role("link",name="Open the trajectory lab",exact=False).click(timeout=15000)
+                        page.wait_for_url("**/research/lab/",timeout=15000)
                         page.get_by_role("button",name="Launch trajectory lab",exact=False).click(timeout=15000)
                         plot = page.get_by_role("img",name="Observed trajectory, constant velocity forecast",exact=False)
                         plot.wait_for(state="visible",timeout=15000)
