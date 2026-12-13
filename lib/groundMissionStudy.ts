@@ -8,7 +8,7 @@ import {pedestrianAt} from "./groundPedestrian";
 
 export const GROUND_MISSION_BATCHES=[2,15] as const;
 export type GroundMissionBatch=typeof GROUND_MISSION_BATCHES[number];
-export type GroundMissionStudyPolicy="uncertainty-cv"|"unprotected"|"experimental-reverse"|"experimental-arc"|"experimental-recent-arc"|"experimental-stopping-window"|"experimental-braking-relative"|"experimental-goal-relative"|"experimental-goal-relative-turn"|"experimental-first-return"|"experimental-first-return-turn"|"experimental-first-return-turn-range"|"candidate-receding-clearance"|"candidate-observation-aware-route";
+export type GroundMissionStudyPolicy="uncertainty-cv"|"unprotected"|"experimental-reverse"|"experimental-arc"|"experimental-recent-arc"|"experimental-stopping-window"|"experimental-braking-relative"|"experimental-goal-relative"|"experimental-goal-relative-turn"|"experimental-first-return"|"experimental-first-return-turn"|"experimental-first-return-turn-range"|"candidate-receding-clearance"|"candidate-observation-aware-route"|"candidate-bidirectional-route";
 
 /** Per-physics-tick diagnostic, not a control input. Requested motion and
  * realized plant velocity are counted separately for each mission phase. */
@@ -36,11 +36,13 @@ export function runGroundMissionTrial(scenarioId:GroundScenarioId,batch:GroundMi
  if(!GROUND_MISSION_BATCHES.includes(batch))throw Error("Unsupported batch");
  if(prior&&(prior.length!==NX*NY||!prior.every(v=>Number.isFinite(v)&&v>=-.180001&&v<=0)))throw Error("Invalid weak prior");
  const scenario=GROUND_SCENARIOS[scenarioId];
+ const bidirectional=policy==="candidate-bidirectional-route";
+ const observationAware=policy==="candidate-observation-aware-route"||bidirectional;
  const extendedRange=policy==="experimental-first-return-turn-range";
  const firstReturn=policy==="experimental-first-return"||policy==="experimental-first-return-turn"||extendedRange;
  const turnOnlyOnReturn=policy==="experimental-first-return-turn"||extendedRange;
- const sim=createCourtyardSimulation(scenario.seed,scenario.rangeSigmaUnits,true,prior,scenario.friction,{robust:true,recedingClearance:policy==="candidate-receding-clearance"||policy==="candidate-observation-aware-route",experimentalExtendedPedestrianRange:extendedRange,pedestrianPolicy:policy==="unprotected"?"unprotected":"uncertainty-cv",experimentalRecentCv:policy==="experimental-recent-arc",experimentalPedestrianRecovery:policy==="experimental-goal-relative-turn"||turnOnlyOnReturn?"goal-relative-turn":policy==="experimental-goal-relative"||firstReturn?"goal-relative":policy==="experimental-braking-relative"?"braking-relative":policy==="experimental-stopping-window"?"stopping-window":policy==="experimental-arc"||policy==="experimental-recent-arc"?"arc":policy==="experimental-reverse"?"reverse":undefined});
- const mission=new AutonomousGroundMission(sim.time,sim.odometry,sim.blockedSteps,firstReturn);
+ const sim=createCourtyardSimulation(scenario.seed,scenario.rangeSigmaUnits,true,prior,scenario.friction,{robust:true,recedingClearance:policy==="candidate-receding-clearance"||observationAware,experimentalExtendedPedestrianRange:extendedRange,pedestrianPolicy:policy==="unprotected"?"unprotected":"uncertainty-cv",experimentalRecentCv:policy==="experimental-recent-arc",experimentalPedestrianRecovery:policy==="experimental-goal-relative-turn"||turnOnlyOnReturn?"goal-relative-turn":policy==="experimental-goal-relative"||firstReturn?"goal-relative":policy==="experimental-braking-relative"?"braking-relative":policy==="experimental-stopping-window"?"stopping-window":policy==="experimental-arc"||policy==="experimental-recent-arc"?"arc":policy==="experimental-reverse"?"reverse":undefined});
+ const mission=new AutonomousGroundMission(sim.time,sim.odometry,sim.blockedSteps,firstReturn,bidirectional);
  const truthHome={x:sim.truth.x,y:sim.truth.y};
  let firstFrontierTime:number|null=null,returnStartTime:number|null=null;
  const phaseDiagnostics={explore:createGroundPhaseDiagnostic(),return:createGroundPhaseDiagnostic(),hold:createGroundPhaseDiagnostic()};
@@ -50,7 +52,7 @@ export function runGroundMissionTrial(scenarioId:GroundScenarioId,batch:GroundMi
  let lastTrace=-Infinity,lastPhase="",lastRejected=-1,lastReached=-1;
  const settled=()=>mission.terminal&&Math.abs(sim.linearVelocity)<2&&Math.abs(sim.angularVelocity)<.05;
  while(sim.steps<maxSteps&&!settled()){
-  const actor=policy==="candidate-observation-aware-route"?observedActorGoal(sim.pedestrian?.history.at(-1),sim.time,SCENE_SCALE):undefined;
+  const actor=observationAware?observedActorGoal(sim.pedestrian?.history.at(-1),sim.time,SCENE_SCALE):undefined;
   const command=mission.update(sim.time,sim.map,sim.odometry,sim.blockedSteps,actor);
   const evidence=mission.evidence(sim.time,sim.odometry);
   if(firstFrontierTime===null&&evidence.frontiersReached>0)firstFrontierTime=sim.time;

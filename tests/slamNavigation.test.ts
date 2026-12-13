@@ -85,3 +85,16 @@ it("routes around a nearby measured actor without opening unknown or inflated ce
  map[index(goal.x,goal.y)]=0;
  expect(planKnownPath(map,start,goal,actor)).toEqual([]);
 });
+
+it("requests bounded reverse pursuit of a mapped target behind the body without changing the legacy follower",()=>{
+ const pose={x:200,y:200,a:0},path=[{x:195,y:200},{x:185,y:200},{x:175,y:200}];
+ expect(followKnownPath(pose,path).speed).toBe(0);
+ const reverse=followKnownPath(pose,path,true);
+ expect(reverse.speed).toBe(-24);
+ expect(reverse.turn).toBeCloseTo(0,10);
+ expect(followKnownPath(pose,[{x:185,y:203},{x:175,y:203}],true).turn).toBeLessThan(0);
+ expect(followKnownPath(pose,[{x:185,y:197},{x:175,y:197}],true).turn).toBeGreaterThan(0);
+ expect(followKnownPath(pose,[{x:200,y:220}],true).speed).toBe(0);
+ expect(followKnownPath(pose,[{x:220,y:200}],true)).toEqual(followKnownPath(pose,[{x:220,y:200}]));
+ expect(followKnownPath(pose,[],true)).toEqual({speed:0,turn:0});
+});

@@ -29,7 +29,7 @@ export class AutonomousGroundMission {
   private reached=0;
   private rejected=0;
   private firstActorPlan=false;
-  constructor(readonly startTime:number,pose:Goal,contacts:number,private readonly experimentalReturnAfterFirstFrontier=false){
+  constructor(readonly startTime:number,pose:Goal,contacts:number,private readonly experimentalReturnAfterFirstFrontier=false,private readonly bidirectionalPursuit=false){
     this.home={x:pose.x,y:pose.y};this.progressPose={...this.home};this.progressTime=startTime;this.lastContact=contacts;
   }
   get terminal(){return this.phase==="hold";}
@@ -88,7 +88,7 @@ export class AutonomousGroundMission {
           this.frontier??=planFrontier(map,pose,this.excluded,this.rejectedApproaches,actor);
           if(!this.frontier)this.beginReturn(time,pose,"no-eligible-frontier");
         }
-        if(this.phase==="explore")return this.frontier?followKnownPath(pose,this.frontier.path):stop;
+        if(this.phase==="explore")return this.frontier?followKnownPath(pose,this.frontier.path,this.bidirectionalPursuit):stop;
       }
     }
     // Return is independently bounded. No path means a visible hold, not a
@@ -102,6 +102,6 @@ export class AutonomousGroundMission {
       this.lastPlan=time;this.returnPath=planKnownPath(map,pose,this.home,actor);
       if(!this.returnPath.length)return this.hold("return-unreachable");
     }
-    return followKnownPath(pose,this.returnPath);
+    return followKnownPath(pose,this.returnPath,this.bidirectionalPursuit);
   }
 }

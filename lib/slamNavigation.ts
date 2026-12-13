@@ -88,7 +88,7 @@ export function planKnownPath(map:Float32Array,start:Goal,goal:Goal,actor?:Goal)
 }
 /** Pure pursuit with a footprint-aware short look-ahead. For a large
  * heading error rotate in place before following the path. */
-export function followKnownPath(pose:Pose,path:Goal[]):DriveCommand{
+export function followKnownPath(pose:Pose,path:Goal[],bidirectional=false):DriveCommand{
  if(!path.length)return {speed:0,turn:0};
  const final=path[path.length-1],remaining=Math.hypot(final.x-pose.x,final.y-pose.y);
  if(remaining<3)return {speed:0,turn:0};
@@ -97,10 +97,15 @@ export function followKnownPath(pose:Pose,path:Goal[]):DriveCommand{
  let target=path[closest],travel=best;
  for(let i=closest+1;i<path.length&&travel<13;i++){travel+=Math.hypot(path[i].x-target.x,path[i].y-target.y);target=path[i];}
  const distance=Math.max(1,Math.hypot(target.x-pose.x,target.y-pose.y));
- const error=angleResidual(Math.atan2(target.y-pose.y,target.x-pose.x),pose.a);
+ const forwardError=angleResidual(Math.atan2(target.y-pose.y,target.x-pose.x),pose.a);
+ // Reverse only for targets clearly behind the body. The differential-drive
+ // footprint is circular; the existing signed range and pedestrian gates
+ // still decide whether the requested translation may execute.
+ const reverse=bidirectional&&Math.abs(forwardError)>2*Math.PI/3;
+ const error=reverse?angleResidual(forwardError,Math.PI):forwardError;
  if(Math.abs(error)>.65)return {speed:0,turn:Math.max(-2.5,Math.min(2.5,error*4))};
- const speed=Math.min(48,remaining*2.5,45/(1+Math.abs(2*Math.sin(error)/distance)*35));
- return {speed,turn:Math.max(-2.5,Math.min(2.5,2*speed*Math.sin(error)/distance))};
+ const speed=Math.min(reverse?24:48,remaining*2.5,45/(1+Math.abs(2*Math.sin(error)/distance)*35));
+ return {speed:reverse?-speed:speed,turn:Math.max(-2.5,Math.min(2.5,2*speed*Math.sin(error)/distance))};
 }
 export type FrontierPlan={goal:Goal;path:Goal[];informationGain:number};
 export type RejectedApproach={origin:Goal;heading:number};

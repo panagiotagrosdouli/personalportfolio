@@ -356,7 +356,7 @@ export function RobotIntro({initialMode="flight",firstVisit=false}:{firstVisit?:
         planned=planKnownPath(map,sim.odometry,goal);
         setGoalStatus(Math.hypot(goal.x-sim.odometry.x,goal.y-sim.odometry.y)<12?"Goal reached (estimated pose)":planned.length?"Navigating observed free space":"No known safe path · choose a mapped free point");
       }
-      if(explorationRef.current)independent??=new AutonomousGroundMission(sim.time,sim.odometry,sim.blockedSteps);
+      if(explorationRef.current)independent??=new AutonomousGroundMission(sim.time,sim.odometry,sim.blockedSteps,false,recedingClearance);
       else {independent=undefined;independentRetained=false;}
       const actor=recedingClearance?observedActorGoal(sim.pedestrian?.history.at(-1),sim.time,SCENE_SCALE):undefined;
       const independentCommand=independent?.update(sim.time,map,sim.odometry,sim.blockedSteps,actor);
