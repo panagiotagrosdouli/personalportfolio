@@ -32,3 +32,8 @@ export function nextDisplayTier(current:DisplayTier,accelerated:boolean,slowFram
  if(current==="low"&&slowFrames>=6&&frameMs>180)return "essential";
  return current;
 }
+
+/** Default framebuffer multisampling is expensive on constrained/software
+ * renderers. Only the accelerated presentation opts out; full research
+ * retains hardware AA. Sensor render targets have independent sampling. */
+export function previewContextAntialias(accelerated:boolean){return !accelerated;}

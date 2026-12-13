@@ -8,6 +8,8 @@ from __future__ import annotations
 
 import json
 import os
+import subprocess
+import sys
 import threading
 from functools import partial
 from http.server import ThreadingHTTPServer
@@ -225,6 +227,22 @@ def main() -> int:
             finally:
                 context.close()
                 browser.close()
+        # Separate mobile flight recording from the desktop capture. Retain
+        # an incomplete run as evidence instead of presenting it as 3x success.
+        try:
+            run = subprocess.run([sys.executable, str(Path(__file__).with_name("preview-continuity.py")),
+                                  origin+"/", str(TARGET/"mobile-flight-continuity.png")],
+                                 capture_output=True, text=True, timeout=150)
+            if run.returncode == 0:
+                flight = json.loads(run.stdout.strip().splitlines()[-1])
+                report = {"testedCommit": tested, "status": "measured", **flight}
+            else:
+                report = {"testedCommit": tested, "status": "incomplete",
+                          "exitCode": run.returncode, "stderr": run.stderr[-12000:], "stdout": run.stdout[-12000:]}
+        except (subprocess.TimeoutExpired, ValueError, IndexError, OSError) as exc:
+            report = {"testedCommit": tested, "status": "incomplete", "error": str(exc)}
+        (TARGET/"mobile-flight-cadence.json").write_text(json.dumps(report,indent=2)+"\n")
+        records.append({"mobileFlightCadence":report.get("flightPresentation"),"status":report["status"]})
     finally:
         server.shutdown()
         (TARGET/"capture.json").write_text(json.dumps({"testedCommit":tested,"captures":records,"failures":failures},indent=2)+"\n")
