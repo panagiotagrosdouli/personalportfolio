@@ -7,7 +7,7 @@ const clamp=(x:number,l:number,h:number)=>Math.max(l,Math.min(h,x));
 export type GroundPedestrianPolicy=StudyPolicy|"unprotected";
 export type PedestrianForecast={points:Point[];radii:number[]};
 export type PedestrianLimitReason="invalid-input"|"stale-nearby"|"no-stoppable-candidate"|"insufficient-clearance"|null;
-export type PedestrianState={rng:number;history:Observation[];lastSample:number;observations:number;missed:number;limitedTicks:number;infeasibleTicks:number;blockedTicks:number;conflictTicks:number;minimumSeparationM:number|null;forecast?:PedestrianForecast;action:"unobserved"|"proceed"|"slow"|"hold"|"infeasible";lastMarginM:number|null;bestCandidateMarginM:number|null;limitReason:PedestrianLimitReason;forecastTicks:number;staleHoldTicks:number;clearanceRejectedTicks:number;unstoppableTicks:number;experimentalRecoveryTicks?:number};
+export type PedestrianState={rng:number;history:Observation[];lastSample:number;observations:number;missed:number;limitedTicks:number;infeasibleTicks:number;blockedTicks:number;conflictTicks:number;minimumSeparationM:number|null;forecast?:PedestrianForecast;action:"unobserved"|"proceed"|"slow"|"hold"|"infeasible";lastMarginM:number|null;bestCandidateMarginM:number|null;limitReason:PedestrianLimitReason;forecastTicks:number;staleHoldTicks:number;clearanceRejectedTicks:number;unstoppableTicks:number;experimentalRecoveryTicks?:number;experimentalStaticVetoes?:number};
 export function createGroundPedestrian(seed:number):PedestrianState{return {rng:(seed^0x59ad32e1)>>>0,history:[],lastSample:-Infinity,observations:0,missed:0,limitedTicks:0,infeasibleTicks:0,blockedTicks:0,conflictTicks:0,minimumSeparationM:null,action:"unobserved",lastMarginM:null,bestCandidateMarginM:null,limitReason:null,forecastTicks:0,staleHoldTicks:0,clearanceRejectedTicks:0,unstoppableTicks:0};}
 /** Simulator-only synthetic pedestrian follows a bounded lateral crossing in
  * the west walkway of the schematic courtyard. Metres in local map frame. */
@@ -94,10 +94,19 @@ export function recoveryGoalProgress(points:readonly Point[],goal:Point){
  const before=norm(points[0],goal);
  return .5*(before-norm(points[1],goal))+.5*(before-norm(points[points.length-1],goal));
 }
-export function limitForPedestrian(s:PedestrianState,time:number,pose:Pose,currentSpeed:number,command:DriveCommand,pose2SigmaM:number,scale:number,policy:StudyPolicy="uncertainty-cv",experimentalRecovery?:RecoveryCheck,recoveryMode:ExperimentalRecoveryMode="reverse",experimentalRecentCv=false,experimentalGoal?:Point,experimentalTurnRequested=false):DriveCommand{
+export function limitForPedestrian(s:PedestrianState,time:number,pose:Pose,currentSpeed:number,command:DriveCommand,pose2SigmaM:number,scale:number,policy:StudyPolicy="uncertainty-cv",experimentalRecovery?:RecoveryCheck,recoveryMode:ExperimentalRecoveryMode="reverse",experimentalRecentCv=false,experimentalGoal?:Point,experimentalTurnRequested=false,experimentalStaticCheck?:RecoveryCheck):DriveCommand{
  const stop=()=>({speed:0,turn:0}),last=s.history.at(-1);
  s.forecast=undefined;s.lastMarginM=null;s.bestCandidateMarginM=null;s.limitReason=null;
  if(![time,pose.x,pose.y,pose.a,currentSpeed,command.speed,command.turn,pose2SigmaM,scale].every(Number.isFinite)||scale<=0||pose2SigmaM<0){s.action="infeasible";s.limitReason="invalid-input";s.infeasibleTicks++;return stop();}
+ // Explicit offline veto: apply the same full modeled stop footprint to
+ // nominal, unobserved and escape motions, not merely recovery candidates.
+ // An emergency stop remains available even if its swept space is invalid.
+ // This is an estimated-map feasibility check, not a physical guarantee.
+ const passesStatic=(candidate:DriveCommand,path:ReturnType<typeof candidatePath>,radiusM:number)=>{
+  if(!experimentalStaticCheck||candidate.speed===0&&candidate.turn===0)return true;
+  if(path.stopped&&experimentalStaticCheck(candidate,path.points,Math.max(30*scale,radiusM)))return true;
+  s.experimentalStaticVetoes=(s.experimentalStaticVetoes??0)+1;return false;
+ };
  const forecast=experimentalRecentCv&&policy==="uncertainty-cv"?predictExperimentalRecentCv(s,time):predictGroundPedestrian(s,time,policy);s.forecast=forecast;
  // Offline-only rotation comparator. The circular planar model does not
  // increase its nominal radius when rotating, but wheel slip and stale
@@ -111,10 +120,14 @@ export function limitForPedestrian(s:PedestrianState,time:number,pose:Pose,curre
   // For a current forecast, do not introduce a negative immediate margin
   // even though the full stationary forecast may itself be infeasible.
   if(forecast&&!(forecastMargin(path.points,forecast,pose2SigmaM,1)-.04>=0))return;
+  if(!passesStatic(candidate,path,ROBOT_RADIUS+pose2SigmaM+.06+.04))return;
   s.experimentalRecoveryTicks=(s.experimentalRecoveryTicks??0)+1;s.action="slow";return candidate;
  };
  if(!forecast){
   if(last&&norm({x:pose.x*scale,y:pose.y*scale},last)<3.2){s.action="hold";s.limitReason="stale-nearby";s.staleHoldTicks++;s.limitedTicks+=Number(Math.abs(command.speed)>1);return rotation()??stop();}
+  if(experimentalStaticCheck&&!passesStatic(command,candidatePath(pose,currentSpeed,command.speed,command.turn,scale),ROBOT_RADIUS+pose2SigmaM+.06+(command.turn===0?0:.025))){
+   s.action="hold";s.limitedTicks+=Number(Math.abs(command.speed)>1);return stop();
+  }
   s.action="unobserved";return command;
  }
  s.forecastTicks++;
@@ -126,6 +139,7 @@ export function limitForPedestrian(s:PedestrianState,time:number,pose:Pose,curre
   const margin=forecastMargin(path.points,forecast,pose2SigmaM);
   if(Number.isFinite(margin))s.bestCandidateMarginM=Math.max(s.bestCandidateMarginM??-Infinity,margin);
   if(!Number.isFinite(margin)||margin<0)continue;
+  if(!passesStatic(candidate,path,ROBOT_RADIUS+pose2SigmaM+.06+(candidate.turn===0?0:.025)))continue;
   s.lastMarginM=margin;s.action=fraction===1?"proceed":fraction===0?"hold":"slow";s.limitedTicks+=Number(fraction<1&&Math.abs(command.speed)>1);return fraction===0?rotation()??candidate:candidate;
  }
  const rotate=rotation();if(rotate)return rotate;
@@ -170,6 +184,7 @@ export function limitForPedestrian(s:PedestrianState,time:number,pose:Pose,curre
     if(!Number.isFinite(margin)||margin<0)continue;
    }
    if(!experimentalRecovery(candidate,path.points,ROBOT_RADIUS+pose2SigmaM+.06+arcPad))continue;
+   if(!passesStatic(candidate,path,ROBOT_RADIUS+pose2SigmaM+.06+arcPad))continue;
    // Only the explicit goal-aware offline arm changes selection order.
    // Goal is from the planner's estimated path, not simulator truth.
    // Missing/invalid goals cannot authorize new recovery motion.

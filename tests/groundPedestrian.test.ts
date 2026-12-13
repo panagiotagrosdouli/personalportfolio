@@ -141,3 +141,32 @@ it("extends only the experimental sensor range, without bypassing occlusion",()=
  expect(occluded.observations).toBe(0);
  expect(extended.history.every(p=>Number.isFinite(p.x)&&Number.isFinite(p.y))).toBe(true);
 });
+
+it("applies the optional full-stop static guard even without a pedestrian forecast",()=>{
+ const s=createGroundPedestrian(5),p={x:100,y:100,a:0},cmd={speed:24,turn:0};
+ expect(limitForPedestrian(s,0,p,0,cmd,.02,SCENE_SCALE)).toEqual(cmd);
+ const seen:{points:number;radius:number;tail:number}[]=[];
+ const guard=(_candidate:{speed:number;turn:number},points:readonly {x:number;y:number}[],radius:number)=>{
+  seen.push({points:points.length,radius,tail:points.at(-1)!.x-points.at(-2)!.x});return false;
+ };
+ expect(limitForPedestrian(s,0,p,0,cmd,.02,SCENE_SCALE,"uncertainty-cv",undefined,"reverse",false,undefined,false,guard)).toEqual({speed:0,turn:0});
+ expect(seen).toHaveLength(1);
+ expect(seen[0].points).toBe(9);expect(seen[0].radius).toBeCloseTo(.36);expect(seen[0].tail).toBe(0);
+ expect(s.experimentalStaticVetoes).toBe(1);
+ expect(limitForPedestrian(s,0,p,0,{speed:0,turn:0},.02,SCENE_SCALE,"uncertainty-cv",undefined,"reverse",false,undefined,false,guard)).toEqual({speed:0,turn:0});
+ expect(seen).toHaveLength(1);
+});
+it("can retain a smaller dynamically admissible command when the full command fails static clearance",()=>{
+ const s=createGroundPedestrian(7),p={x:100,y:100,a:0},x=p.x*SCENE_SCALE,y=p.y*SCENE_SCALE;
+ s.history=[{t:0,x:x+3,y:y+2},{t:.25,x:x+3,y:y+2},{t:.5,x:x+3,y:y+2}];
+ const guard=(candidate:{speed:number;turn:number})=>candidate.speed<=18;
+ expect(limitForPedestrian(s,.5,p,0,{speed:24,turn:0},.05,SCENE_SCALE,"position",undefined,"reverse",false,undefined,false,guard)).toEqual({speed:18,turn:0});
+ expect(s.experimentalStaticVetoes).toBe(1);
+ expect(s.action).toBe("slow");
+});
+it("cannot bypass the additional static veto through experimental stale-hold rotation",()=>{
+ const s=createGroundPedestrian(10),p={x:100,y:100,a:0},x=p.x*SCENE_SCALE,y=p.y*SCENE_SCALE;
+ s.history=[{t:0,x:x+2,y}];
+ expect(limitForPedestrian(s,2,p,0,{speed:0,turn:1.6},.05,SCENE_SCALE,"uncertainty-cv",()=>true,"goal-relative-turn",false,undefined,true,()=>false)).toEqual({speed:0,turn:0});
+ expect(s.experimentalStaticVetoes).toBe(1);
+});
