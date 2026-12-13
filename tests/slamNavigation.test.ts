@@ -1,5 +1,5 @@
 import {describe,it,expect} from "vitest";
-import {planKnownPath,followKnownPath,planFrontier} from "../lib/slamNavigation";
+import {planKnownPath,followKnownPath,planFrontier,observedActorGoal,actorDeparturePreference} from "../lib/slamNavigation";
 import {NX,NY,CELL,index} from "../lib/portfolioSlam";
 describe("observed occupancy navigation",()=>{
  it("finds a route around inflated occupied cells",()=>{
@@ -65,4 +65,36 @@ it("prefers another observed departure after a nearby rejected approach",()=>{
  expect(next.path.every(p=>map[index(p.x,p.y)]<=-.34)).toBe(true);
  expect(planFrontier(map,home,[],[{origin:{x:home.x+16,y:home.y},heading}])).toEqual(first);
  expect(planFrontier(new Float32Array(NX*NY),home,[],[{origin:home,heading}])).toBeUndefined();
+});
+
+it("uses fresh measured positions only and favors a departure increasing separation",()=>{
+ const start={x:100,y:100},actor={x:100,y:30};
+ expect(observedActorGoal({x:1.2,y:.36,t:1},1.25,.012)).toEqual(actor);
+ expect(observedActorGoal({x:1.2,y:.36,t:1},1.51,.012)).toBeUndefined();
+ expect(observedActorGoal({x:NaN,y:.36,t:1},1.25,.012)).toBeUndefined();
+ expect(actorDeparturePreference(start,{x:100,y:120},actor)).toBeGreaterThan(actorDeparturePreference(start,{x:100,y:80},actor));
+ expect(actorDeparturePreference(start,{x:100,y:80},undefined)).toBe(1);
+});
+it("routes around a nearby measured actor without opening unknown or inflated cells",()=>{
+ const map=new Float32Array(NX*NY).fill(-1),start={x:102.5,y:202.5},goal={x:302.5,y:202.5},actor={x:202.5,y:202.5};
+ const base=planKnownPath(map,start,goal),detour=planKnownPath(map,start,goal,actor);
+ expect(detour.length).toBeGreaterThan(base.length);
+ const min=(path:{x:number;y:number}[])=>Math.min(...path.map(p=>Math.hypot(p.x-actor.x,p.y-actor.y)));
+ expect(min(detour)).toBeGreaterThan(min(base));
+ expect(detour.every(p=>map[index(p.x,p.y)]<=-.34)).toBe(true);
+ map[index(goal.x,goal.y)]=0;
+ expect(planKnownPath(map,start,goal,actor)).toEqual([]);
+});
+
+it("requests bounded reverse pursuit of a mapped target behind the body without changing the legacy follower",()=>{
+ const pose={x:200,y:200,a:0},path=[{x:195,y:200},{x:185,y:200},{x:175,y:200}];
+ expect(followKnownPath(pose,path).speed).toBe(0);
+ const reverse=followKnownPath(pose,path,true);
+ expect(reverse.speed).toBe(-24);
+ expect(reverse.turn).toBeCloseTo(0,10);
+ expect(followKnownPath(pose,[{x:185,y:203},{x:175,y:203}],true).turn).toBeLessThan(0);
+ expect(followKnownPath(pose,[{x:185,y:197},{x:175,y:197}],true).turn).toBeGreaterThan(0);
+ expect(followKnownPath(pose,[{x:200,y:220}],true).speed).toBe(0);
+ expect(followKnownPath(pose,[{x:220,y:200}],true)).toEqual(followKnownPath(pose,[{x:220,y:200}]));
+ expect(followKnownPath(pose,[],true)).toEqual({speed:0,turn:0});
 });

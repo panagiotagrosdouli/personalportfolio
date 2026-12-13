@@ -1,0 +1,509 @@
+{
+  "priorDigest": "c97fff88101f19ff2f652a40e7bf4818e4ba1c9b5a75f4023667d83eb0ca9dba",
+  "rows": [
+    {
+      "paired": {
+        "liveCV": {
+          "samples": 144,
+          "adeM": 0.3292299416091756,
+          "fdeM": 0.6871961106152338
+        },
+        "acceleration": {
+          "samples": 144,
+          "adeM": 0.38980479482013247,
+          "fdeM": 0.8862396301490362
+        },
+        "adaptiveCV": {
+          "samples": 144,
+          "adeM": 0.3193844001829264,
+          "fdeM": 0.6672139792004752
+        },
+        "kalman": {
+          "samples": 144,
+          "adeM": 0.33729967016502826,
+          "fdeM": 0.698618253644075
+        }
+      },
+      "scenario": "nominal",
+      "prior": false,
+      "batch": 2,
+      "steps": 2170,
+      "frontiers": 1,
+      "outcome": "returned",
+      "travelM": 4.067915643156431,
+      "errorM": 0.00802460193799796,
+      "verified": true,
+      "blocked": 0,
+      "conflicts": 0,
+      "minimumSeparationM": 0.9863810498842881,
+      "routeSteps": 12,
+      "eligible": 144,
+      "available": 144,
+      "adeM": 0.3292299416091756,
+      "fdeM": 0.6871961106152338,
+      "coverage": 1
+    },
+    {
+      "paired": {
+        "liveCV": {
+          "samples": 144,
+          "adeM": 0.3292299416091756,
+          "fdeM": 0.6871961106152338
+        },
+        "acceleration": {
+          "samples": 144,
+          "adeM": 0.38980479482013247,
+          "fdeM": 0.8862396301490362
+        },
+        "adaptiveCV": {
+          "samples": 144,
+          "adeM": 0.3193844001829264,
+          "fdeM": 0.6672139792004752
+        },
+        "kalman": {
+          "samples": 144,
+          "adeM": 0.33729967016502826,
+          "fdeM": 0.698618253644075
+        }
+      },
+      "scenario": "nominal",
+      "prior": false,
+      "batch": 15,
+      "steps": 2170,
+      "frontiers": 1,
+      "outcome": "returned",
+      "travelM": 4.067915643156431,
+      "errorM": 0.00802460193799796,
+      "verified": true,
+      "blocked": 0,
+      "conflicts": 0,
+      "minimumSeparationM": 0.9863810498842881,
+      "routeSteps": 12,
+      "eligible": 144,
+      "available": 144,
+      "adeM": 0.3292299416091756,
+      "fdeM": 0.6871961106152338,
+      "coverage": 1
+    },
+    {
+      "paired": {
+        "liveCV": {
+          "samples": 144,
+          "adeM": 0.3291307100383183,
+          "fdeM": 0.686758018304007
+        },
+        "acceleration": {
+          "samples": 144,
+          "adeM": 0.3897520762140228,
+          "fdeM": 0.8863200946217346
+        },
+        "adaptiveCV": {
+          "samples": 144,
+          "adeM": 0.3193923663657506,
+          "fdeM": 0.6670108099330518
+        },
+        "kalman": {
+          "samples": 144,
+          "adeM": 0.3374302291124669,
+          "fdeM": 0.6985736800526827
+        }
+      },
+      "scenario": "nominal",
+      "prior": true,
+      "batch": 2,
+      "steps": 2166,
+      "frontiers": 1,
+      "outcome": "returned",
+      "travelM": 4.059003681506416,
+      "errorM": 0.009931545105453082,
+      "verified": true,
+      "blocked": 0,
+      "conflicts": 0,
+      "minimumSeparationM": 0.9893748190259543,
+      "routeSteps": 12,
+      "eligible": 144,
+      "available": 144,
+      "adeM": 0.3291307100383183,
+      "fdeM": 0.686758018304007,
+      "coverage": 1
+    },
+    {
+      "paired": {
+        "liveCV": {
+          "samples": 144,
+          "adeM": 0.3291307100383183,
+          "fdeM": 0.686758018304007
+        },
+        "acceleration": {
+          "samples": 144,
+          "adeM": 0.3897520762140228,
+          "fdeM": 0.8863200946217346
+        },
+        "adaptiveCV": {
+          "samples": 144,
+          "adeM": 0.3193923663657506,
+          "fdeM": 0.6670108099330518
+        },
+        "kalman": {
+          "samples": 144,
+          "adeM": 0.3374302291124669,
+          "fdeM": 0.6985736800526827
+        }
+      },
+      "scenario": "nominal",
+      "prior": true,
+      "batch": 15,
+      "steps": 2166,
+      "frontiers": 1,
+      "outcome": "returned",
+      "travelM": 4.059003681506416,
+      "errorM": 0.009931545105453082,
+      "verified": true,
+      "blocked": 0,
+      "conflicts": 0,
+      "minimumSeparationM": 0.9893748190259543,
+      "routeSteps": 12,
+      "eligible": 144,
+      "available": 144,
+      "adeM": 0.3291307100383183,
+      "fdeM": 0.686758018304007,
+      "coverage": 1
+    },
+    {
+      "paired": {
+        "liveCV": {
+          "samples": 146,
+          "adeM": 0.3378355224220304,
+          "fdeM": 0.6877131302140865
+        },
+        "acceleration": {
+          "samples": 146,
+          "adeM": 0.3912803336675822,
+          "fdeM": 0.8661806539642115
+        },
+        "adaptiveCV": {
+          "samples": 146,
+          "adeM": 0.32831552735263597,
+          "fdeM": 0.6704329416217394
+        },
+        "kalman": {
+          "samples": 146,
+          "adeM": 0.3507949808647212,
+          "fdeM": 0.7071273835205538
+        }
+      },
+      "scenario": "noisy-lidar",
+      "prior": false,
+      "batch": 2,
+      "steps": 2194,
+      "frontiers": 1,
+      "outcome": "returned",
+      "travelM": 4.153867458089791,
+      "errorM": 0.029216600720156617,
+      "verified": true,
+      "blocked": 0,
+      "conflicts": 0,
+      "minimumSeparationM": 1.0216346669923317,
+      "routeSteps": 12,
+      "eligible": 146,
+      "available": 146,
+      "adeM": 0.3378355224220304,
+      "fdeM": 0.6877131302140865,
+      "coverage": 1
+    },
+    {
+      "paired": {
+        "liveCV": {
+          "samples": 146,
+          "adeM": 0.3378355224220304,
+          "fdeM": 0.6877131302140865
+        },
+        "acceleration": {
+          "samples": 146,
+          "adeM": 0.3912803336675822,
+          "fdeM": 0.8661806539642115
+        },
+        "adaptiveCV": {
+          "samples": 146,
+          "adeM": 0.32831552735263597,
+          "fdeM": 0.6704329416217394
+        },
+        "kalman": {
+          "samples": 146,
+          "adeM": 0.3507949808647212,
+          "fdeM": 0.7071273835205538
+        }
+      },
+      "scenario": "noisy-lidar",
+      "prior": false,
+      "batch": 15,
+      "steps": 2194,
+      "frontiers": 1,
+      "outcome": "returned",
+      "travelM": 4.153867458089791,
+      "errorM": 0.029216600720156617,
+      "verified": true,
+      "blocked": 0,
+      "conflicts": 0,
+      "minimumSeparationM": 1.0216346669923317,
+      "routeSteps": 12,
+      "eligible": 146,
+      "available": 146,
+      "adeM": 0.3378355224220304,
+      "fdeM": 0.6877131302140865,
+      "coverage": 1
+    },
+    {
+      "paired": {
+        "liveCV": {
+          "samples": 146,
+          "adeM": 0.33242768824720315,
+          "fdeM": 0.682558458415441
+        },
+        "acceleration": {
+          "samples": 146,
+          "adeM": 0.38214187129487304,
+          "fdeM": 0.857933600336907
+        },
+        "adaptiveCV": {
+          "samples": 146,
+          "adeM": 0.3237260569212064,
+          "fdeM": 0.6677054546168772
+        },
+        "kalman": {
+          "samples": 146,
+          "adeM": 0.34332452874522573,
+          "fdeM": 0.6985797132226348
+        }
+      },
+      "scenario": "noisy-lidar",
+      "prior": true,
+      "batch": 2,
+      "steps": 2193,
+      "frontiers": 1,
+      "outcome": "returned",
+      "travelM": 4.167772638958474,
+      "errorM": 0.03010499301005933,
+      "verified": true,
+      "blocked": 0,
+      "conflicts": 0,
+      "minimumSeparationM": 1.0000352173725244,
+      "routeSteps": 12,
+      "eligible": 146,
+      "available": 146,
+      "adeM": 0.33242768824720315,
+      "fdeM": 0.682558458415441,
+      "coverage": 1
+    },
+    {
+      "paired": {
+        "liveCV": {
+          "samples": 146,
+          "adeM": 0.33242768824720315,
+          "fdeM": 0.682558458415441
+        },
+        "acceleration": {
+          "samples": 146,
+          "adeM": 0.38214187129487304,
+          "fdeM": 0.857933600336907
+        },
+        "adaptiveCV": {
+          "samples": 146,
+          "adeM": 0.3237260569212064,
+          "fdeM": 0.6677054546168772
+        },
+        "kalman": {
+          "samples": 146,
+          "adeM": 0.34332452874522573,
+          "fdeM": 0.6985797132226348
+        }
+      },
+      "scenario": "noisy-lidar",
+      "prior": true,
+      "batch": 15,
+      "steps": 2193,
+      "frontiers": 1,
+      "outcome": "returned",
+      "travelM": 4.167772638958474,
+      "errorM": 0.03010499301005933,
+      "verified": true,
+      "blocked": 0,
+      "conflicts": 0,
+      "minimumSeparationM": 1.0000352173725244,
+      "routeSteps": 12,
+      "eligible": 146,
+      "available": 146,
+      "adeM": 0.33242768824720315,
+      "fdeM": 0.682558458415441,
+      "coverage": 1
+    },
+    {
+      "paired": {
+        "liveCV": {
+          "samples": 145,
+          "adeM": 0.3234103859844955,
+          "fdeM": 0.6782245789835512
+        },
+        "acceleration": {
+          "samples": 145,
+          "adeM": 0.34564910917231595,
+          "fdeM": 0.7829992738133148
+        },
+        "adaptiveCV": {
+          "samples": 145,
+          "adeM": 0.3256532287192569,
+          "fdeM": 0.678207030342774
+        },
+        "kalman": {
+          "samples": 145,
+          "adeM": 0.3388971781367718,
+          "fdeM": 0.7001336486709422
+        }
+      },
+      "scenario": "low-traction",
+      "prior": false,
+      "batch": 2,
+      "steps": 2185,
+      "frontiers": 1,
+      "outcome": "returned",
+      "travelM": 4.172448156658588,
+      "errorM": 0.010365980775212265,
+      "verified": true,
+      "blocked": 0,
+      "conflicts": 0,
+      "minimumSeparationM": 1.045142298954878,
+      "routeSteps": 12,
+      "eligible": 145,
+      "available": 145,
+      "adeM": 0.3234103859844955,
+      "fdeM": 0.6782245789835512,
+      "coverage": 1
+    },
+    {
+      "paired": {
+        "liveCV": {
+          "samples": 145,
+          "adeM": 0.3234103859844955,
+          "fdeM": 0.6782245789835512
+        },
+        "acceleration": {
+          "samples": 145,
+          "adeM": 0.34564910917231595,
+          "fdeM": 0.7829992738133148
+        },
+        "adaptiveCV": {
+          "samples": 145,
+          "adeM": 0.3256532287192569,
+          "fdeM": 0.678207030342774
+        },
+        "kalman": {
+          "samples": 145,
+          "adeM": 0.3388971781367718,
+          "fdeM": 0.7001336486709422
+        }
+      },
+      "scenario": "low-traction",
+      "prior": false,
+      "batch": 15,
+      "steps": 2185,
+      "frontiers": 1,
+      "outcome": "returned",
+      "travelM": 4.172448156658588,
+      "errorM": 0.010365980775212265,
+      "verified": true,
+      "blocked": 0,
+      "conflicts": 0,
+      "minimumSeparationM": 1.045142298954878,
+      "routeSteps": 12,
+      "eligible": 145,
+      "available": 145,
+      "adeM": 0.3234103859844955,
+      "fdeM": 0.6782245789835512,
+      "coverage": 1
+    },
+    {
+      "paired": {
+        "liveCV": {
+          "samples": 145,
+          "adeM": 0.3219076625348055,
+          "fdeM": 0.676810783610126
+        },
+        "acceleration": {
+          "samples": 145,
+          "adeM": 0.34427468646008524,
+          "fdeM": 0.781043030143439
+        },
+        "adaptiveCV": {
+          "samples": 145,
+          "adeM": 0.32328508269156986,
+          "fdeM": 0.6753264540745313
+        },
+        "kalman": {
+          "samples": 145,
+          "adeM": 0.33724176693572094,
+          "fdeM": 0.6984034534371978
+        }
+      },
+      "scenario": "low-traction",
+      "prior": true,
+      "batch": 2,
+      "steps": 2185,
+      "frontiers": 1,
+      "outcome": "returned",
+      "travelM": 4.202531942044736,
+      "errorM": 0.012748476565347697,
+      "verified": true,
+      "blocked": 0,
+      "conflicts": 0,
+      "minimumSeparationM": 1.049707458280587,
+      "routeSteps": 12,
+      "eligible": 145,
+      "available": 145,
+      "adeM": 0.3219076625348055,
+      "fdeM": 0.676810783610126,
+      "coverage": 1
+    },
+    {
+      "paired": {
+        "liveCV": {
+          "samples": 145,
+          "adeM": 0.3219076625348055,
+          "fdeM": 0.676810783610126
+        },
+        "acceleration": {
+          "samples": 145,
+          "adeM": 0.34427468646008524,
+          "fdeM": 0.781043030143439
+        },
+        "adaptiveCV": {
+          "samples": 145,
+          "adeM": 0.32328508269156986,
+          "fdeM": 0.6753264540745313
+        },
+        "kalman": {
+          "samples": 145,
+          "adeM": 0.33724176693572094,
+          "fdeM": 0.6984034534371978
+        }
+      },
+      "scenario": "low-traction",
+      "prior": true,
+      "batch": 15,
+      "steps": 2185,
+      "frontiers": 1,
+      "outcome": "returned",
+      "travelM": 4.202531942044736,
+      "errorM": 0.012748476565347697,
+      "verified": true,
+      "blocked": 0,
+      "conflicts": 0,
+      "minimumSeparationM": 1.049707458280587,
+      "routeSteps": 12,
+      "eligible": 145,
+      "available": 145,
+      "adeM": 0.3219076625348055,
+      "fdeM": 0.676810783610126,
+      "coverage": 1
+    }
+  ]
+}

@@ -17,19 +17,34 @@ with sync_playwright() as pw:
     if expected_aa not in (None, "true", "false"):
         raise ValueError("Invalid expected antialias state")
     force_aa = os.getenv("PG_PREVIEW_CONTROL_AA") == "1"
-    if force_aa:
-        page.add_init_script("""(() => {
-          const original = HTMLCanvasElement.prototype.getContext;
-          window.previewAAOverrides = 0;
-          HTMLCanvasElement.prototype.getContext = function(type, options, ...rest) {
-            if ((type === 'webgl2' || type === 'webgl') && options?.antialias === false &&
-                options.alpha === false && options.powerPreference === 'low-power') {
-              window.previewAAOverrides++;
-              return original.call(this, type, {...options, antialias:true}, ...rest);
-            }
-            return original.call(this, type, options, ...rest);
-          };
-        })();""")
+    # Three may normalize alpha before requesting the browser context.
+    # Match the compact renderer's AA and power request instead, then verify
+    # the overridden canvas is the actual flight canvas, not another renderer.
+    page.add_init_script("""(() => {
+      const original = HTMLCanvasElement.prototype.getContext;
+      const requests = [];
+      const overridden = new WeakSet();
+      window.previewAAOverrides = 0;
+      window.previewContextRequests = requests;
+      window.previewCanvasOverridden = canvas => !!canvas && overridden.has(canvas);
+      const force = FORCE_AA;
+      HTMLCanvasElement.prototype.getContext = function(type, options, ...rest) {
+        if (type !== 'webgl2' && type !== 'webgl' && type !== 'experimental-webgl')
+          return original.call(this, type, options, ...rest);
+        const change = force && options?.antialias === false && options?.powerPreference === 'low-power';
+        const ctx = original.call(this, type, change ? {...options, antialias:true} : options, ...rest);
+        if (change && ctx && !overridden.has(this)) {
+          overridden.add(this);
+          window.previewAAOverrides++;
+        }
+        if (requests.length < 20) requests.push({
+          type, requestedAA:options?.antialias??null, requestedAlpha:options?.alpha??null,
+          powerPreference:options?.powerPreference??null, changed:!!change,
+          actualAA:ctx?.getContextAttributes()?.antialias??null
+        });
+        return ctx;
+      };
+    })();""".replace("FORCE_AA", "true" if force_aa else "false"))
     errors = []
     page.on("pageerror", lambda exc: errors.append(str(exc)))
     page.add_init_script("""window.samples = [];
@@ -81,8 +96,12 @@ with sync_playwright() as pw:
         if expected_aa is not None:
             assert all(s.get("antialias") == expected_aa for s in frames), "Actual context AA does not match arm"
         overrides = page.evaluate("window.previewAAOverrides || 0")
+        context_requests = page.evaluate("window.previewContextRequests || []")
+        canvas_overridden = page.evaluate("window.previewCanvasOverridden(window.originalView)")
         if force_aa:
-            assert overrides == 1, f"Expected exactly one compact context override, got {overrides}"
+            assert overrides == 1 and canvas_overridden, f"Expected exactly one override on the flight canvas, got {overrides}, flight={canvas_overridden}"
+        else:
+            assert overrides == 0 and not canvas_overridden
         stage = "cadence-summary"
         intervals = [b["wall"]-a["wall"] for a,b in zip(frames,frames[1:]) if b["wall"]>a["wall"]]
         wall = (frames[-1]["wall"]-frames[0]["wall"])/1000
@@ -91,7 +110,7 @@ with sync_playwright() as pw:
             values = sorted(v for v in values if isinstance(v,(int,float)) and math.isfinite(v))
             return values[math.ceil(.95*len(values))-1] if values else None
         motion = [s for s in frames if s["cameraBounded"]]
-        evidence = dict(contextAntialias=frames[-1].get("antialias"),controlOverrides=overrides,renderedFrames=len(frames),wallSeconds=wall,simulatedSeconds=sim,
+        evidence = dict(contextAntialias=frames[-1].get("antialias"),controlOverrides=overrides,flightCanvasOverridden=canvas_overridden,contextRequests=context_requests,renderedFrames=len(frames),wallSeconds=wall,simulatedSeconds=sim,
                         achievedScale=sim/wall if wall>0 else None,
                         averageFps=len(intervals)/wall if wall>0 else None,
                         medianFrameMs=statistics.median(intervals) if intervals else None,
@@ -124,6 +143,8 @@ with sync_playwright() as pw:
             diagnostic.update(page.evaluate("""() => ({
               previewBudgetOutcome:document.documentElement.dataset.previewBudgetOutcome??null,
               overrides:window.previewAAOverrides??0,
+              contextRequests:window.previewContextRequests??[],
+              flightCanvasOverridden:window.previewCanvasOverridden?.(window.originalView)??false,
               sampleCount:window.samples?.length??0,
               milestone:window.milestone??null,
               lastFrame:window.samples?.at(-1)??null,

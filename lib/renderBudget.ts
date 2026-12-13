@@ -19,7 +19,9 @@ export function sharpCampusPixelRatio(width:number,height:number,deviceRatio:num
 export function previewDisplayRatio(width:number,height:number,dpr:number,tier:"normal"|"low"|"essential"){
  if(tier==="normal")return sharpCampusPixelRatio(width,height,dpr,1.5,2_400_000);
  const constrained=tier==="essential";
- return Math.max(.5,renderPixelRatio(width,height,dpr,constrained?.75:1,constrained?160_000:420_000));
+ // Under load reduce lighting/effects rather than undersample the canvas.
+ // Retain the same native/high-DPI clarity floor used in research mode.
+ return sharpCampusPixelRatio(width,height,dpr,1.5,constrained?160_000:420_000);
 }
 
 export type DisplayTier="normal"|"low"|"essential";
