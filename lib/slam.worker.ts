@@ -7,7 +7,7 @@ scope.onmessage=event=>{
  const message=event.data;
  if(message.type==="init"){
   const scenario=message.scenario??GROUND_SCENARIOS.nominal;
-  simulation=createCourtyardSimulation(scenario.seed,scenario.rangeSigmaUnits,true,message.prior,scenario.friction,{robust:message.robust,pedestrianPolicy:message.pedestrianPolicy});
+  simulation=createCourtyardSimulation(scenario.seed,scenario.rangeSigmaUnits,true,message.prior,scenario.friction,{robust:message.robust,pedestrianPolicy:message.pedestrianPolicy,recedingClearance:message.recedingClearance});
   scope.postMessage({type:"ready"});return;
  }
  if(!simulation)return;

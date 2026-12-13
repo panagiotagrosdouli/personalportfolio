@@ -6,7 +6,7 @@ import { createCourtyardSimulation, advanceCourtyardSimulation, courtyardRouteCo
 import dynamic from "next/dynamic";
 import {MissionActRail} from "./MissionActRail";
 import {ExperienceLoading} from "./ExperienceLoading";
-import {planKnownPath,followKnownPath,type Goal} from "@/lib/slamNavigation";
+import {planKnownPath,followKnownPath,observedActorGoal,type Goal} from "@/lib/slamNavigation";
 import {uncertaintyEllipse} from "@/lib/slamFusion";
 import type {SimulationBatch,SlamWorkerRequest,SlamWorkerResponse} from "@/lib/slamWorkerProtocol";
 import {CINEMATIC_PREVIEW_TIME_SCALE,cinematicFlightScale,simulationElapsed,acceptSimulationDemand,completedMapHoldElapsed,SLAM_COMPLETION_HOLD_SECONDS} from "@/lib/experienceTiming";
@@ -214,7 +214,10 @@ export function RobotIntro({initialMode="flight",firstVisit=false}:{firstVisit?:
     const scenario=scenarioRef.current;
     const robust=cooperativeRef.current||scenario.id==="low-traction";
     const pedestrianPolicy=cooperativeRef.current?"uncertainty-cv" as const:undefined;
-    let sim=createCourtyardSimulation(scenario.seed,scenario.rangeSigmaUnits,true,aerialPriorRef.current,scenario.friction,{robust,pedestrianPolicy});
+    // The candidate is exercised by the actual cooperative simulation,
+    // with identical configuration in worker, fallback and offline study.
+    const recedingClearance=cooperativeRef.current;
+    let sim=createCourtyardSimulation(scenario.seed,scenario.rangeSigmaUnits,true,aerialPriorRef.current,scenario.friction,{robust,pedestrianPolicy,recedingClearance});
     const map=sim.map;
     const pressed = keys.current;
     const cameraCanvas = document.createElement("canvas");
@@ -257,7 +260,7 @@ export function RobotIntro({initialMode="flight",firstVisit=false}:{firstVisit?:
       worker.terminate();worker=undefined;workerReady=false;
       if(pending){accumulator+=pending.steps*SLAM_DT;pending=undefined;}
       // Restore the exact deterministic state for short/normal sessions.
-      const restored=createCourtyardSimulation(scenario.seed,scenario.rangeSigmaUnits,true,aerialPriorRef.current,scenario.friction,{robust,pedestrianPolicy});
+      const restored=createCourtyardSimulation(scenario.seed,scenario.rangeSigmaUnits,true,aerialPriorRef.current,scenario.friction,{robust,pedestrianPolicy,recedingClearance});
       if(replayable)for(const batch of batches)for(let i=0;i<batch.steps;i++)advanceCourtyardSimulation(restored,batch.command);
       map.set(restored.map);restored.map=map;sim=restored;
       if(!replayable){setGoalStatus("Worker unavailable · mapping restarted on main thread");independent=undefined;autoExploration=undefined;autoMessage="";lastPlan=-Infinity;lastTelemetry=-1;}
@@ -281,7 +284,7 @@ export function RobotIntro({initialMode="flight",firstVisit=false}:{firstVisit?:
         };
         worker.onerror=event=>{event.preventDefault();if(worker===sessionWorker)fallbackWorker();};
         worker.onmessageerror=()=>{if(worker===sessionWorker)fallbackWorker();};
-        const request:SlamWorkerRequest={type:"init",prior:aerialPriorRef.current,scenario,robust,pedestrianPolicy};
+        const request:SlamWorkerRequest={type:"init",prior:aerialPriorRef.current,scenario,robust,pedestrianPolicy,recedingClearance};
         worker.postMessage(request);
       }catch{fallbackWorker();}
     }
@@ -353,9 +356,10 @@ export function RobotIntro({initialMode="flight",firstVisit=false}:{firstVisit?:
         planned=planKnownPath(map,sim.odometry,goal);
         setGoalStatus(Math.hypot(goal.x-sim.odometry.x,goal.y-sim.odometry.y)<12?"Goal reached (estimated pose)":planned.length?"Navigating observed free space":"No known safe path · choose a mapped free point");
       }
-      if(explorationRef.current)independent??=new AutonomousGroundMission(sim.time,sim.odometry,sim.blockedSteps);
+      if(explorationRef.current)independent??=new AutonomousGroundMission(sim.time,sim.odometry,sim.blockedSteps,false,recedingClearance);
       else {independent=undefined;independentRetained=false;}
-      const independentCommand=independent?.update(sim.time,map,sim.odometry,sim.blockedSteps);
+      const actor=recedingClearance?observedActorGoal(sim.pedestrian?.history.at(-1),sim.time,SCENE_SCALE):undefined;
+      const independentCommand=independent?.update(sim.time,map,sim.odometry,sim.blockedSteps,actor);
       if(independent){
         const e=independent.evidence(sim.time,sim.odometry);
         const message=e.phase==="explore"?`Independent exploration · ${independent.frontier?.informationGain??0} nearby unknown cells · ${e.frontiersReached} reached`:e.phase==="return"?"Returning to initial estimated pose through observed free space":`Holding · ${e.returnOutcome} · estimated home error ${(e.homeErrorUnits*SCENE_SCALE).toFixed(2)} m`;
