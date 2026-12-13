@@ -21,6 +21,7 @@ import {copySensorImage} from "@/lib/cooperativeMission";
 import {planHumanoidRoute,drawHumanoidRoute,type HumanoidRoutePlan} from "@/lib/humanoidRoute";
 import {MISSION_STAGE_EVENT,type StageEvidence} from "@/lib/missionJournal";
 import {cooperativeAerialAccepted,cooperativeAuthorization,cooperativeEvidence,verifiedAerialHandoff,validatedAerialPriorCount} from "@/lib/cooperativeSupervisor";
+import {verifiedRegisteredPriorPayload} from "@/lib/registeredAerialMap";
 import {AERIAL_PRIOR_EVIDENCE_EVENT,captureAerialPriorEvidence} from "@/lib/aerialPriorEvidence";
 import {drawDepthImage} from "@/lib/simulatedDepth";
 import {drawAerialRangeRaster} from "@/lib/aerialRangeDisplay";
@@ -622,15 +623,20 @@ export function RobotIntro({initialMode="flight",firstVisit=false}:{firstVisit?:
       visitorOffset={visitorOffset}
       cooperative={cooperative}
       humanoidRoute={stage===3?finaleEvidence?.route:undefined}
-      onComplete={(prior,evidence) => {
+      onComplete={(senderPrior,senderEvidence) => {
         if (!flightPending.current) return;
+        // Own the exact receiver snapshot before any synchronous event can
+        // expose the handoff. Never retain sender-owned mutable arrays.
+        const prior=senderPrior?.slice();
+        const evidence=senderEvidence?structuredClone(senderEvidence):undefined;
         // The cinematic route lands at the prescribed launch pad; the independent
         // cooperative experiment additionally requires an observed landing candidate.
         const registered=!!evidence?.localRegistration&&!!prior?.some(v=>v!==0);
         const landed=cooperative?!!evidence?.landingExecuted&&evidence.landing?.status==="candidate":evidence?.flight?.contactVerified===true;
         const priorCount=validatedAerialPriorCount(prior);
-        const accepted=cooperative?cooperativeAerialAccepted(evidence,priorCount):verifiedAerialHandoff(evidence,priorCount);
-        const stageEvidence:StageEvidence={robot:"uav",transition:"aerial-handoff",simulationSeconds:null,outcome:accepted?"accepted":"unverified",reason:accepted?undefined:cooperative?"No complete authorized aerial inspection and contact-verified registered handoff":"No contact-verified landing with a registered nonempty local prior",evidence:{scans:evidence?.scanCount??0,registered,landingExecuted:landed,landingEndpointErrorM:evidence?.landingEndpointErrorM??null,inspectionGoals:evidence?.exploration?.completedGoals??0,returned:evidence?.exploration?.returned??false,priorCells:priorCount,excludedPriorCells:evidence?.aerialTransfer?.excludedPriorCells??0}};
+        const spatiallyVerified=verifiedRegisteredPriorPayload(prior,evidence?.aerialTransfer);
+        const accepted=spatiallyVerified&&(cooperative?cooperativeAerialAccepted(evidence,priorCount):verifiedAerialHandoff(evidence,priorCount));
+        const stageEvidence:StageEvidence={robot:"uav",transition:"aerial-handoff",simulationSeconds:null,outcome:accepted?"accepted":"unverified",reason:accepted?undefined:!spatiallyVerified?"Registered weak-prior payload failed spatial verification":cooperative?"No complete authorized aerial inspection and contact-verified registered handoff":"No contact-verified landing with a registered nonempty local prior",evidence:{scans:evidence?.scanCount??0,registered,landingExecuted:landed,landingEndpointErrorM:evidence?.landingEndpointErrorM??null,inspectionGoals:evidence?.exploration?.completedGoals??0,returned:evidence?.exploration?.returned??false,priorCells:priorCount,spatiallyVerified,excludedPriorCells:evidence?.aerialTransfer?.excludedPriorCells??0}};
         window.dispatchEvent(new CustomEvent(MISSION_STAGE_EVENT,{detail:stageEvidence}));
         setCampusEvidence(evidence);aerialEvidenceRef.current=evidence;
         if(initialMode==="engineering"||cooperative){engineeringRef.current=true;setEngineering(true);}
