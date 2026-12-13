@@ -44,5 +44,5 @@ export default function AboutPage() {
         <Link prefetch={false} href="/cv" className="clean-link mt-5 inline-block">View curriculum vitae ↗</Link>
       </section>
 
-    </div><Footer /></main>;
+    </div><Footer journey="about" /></main>;
 }
