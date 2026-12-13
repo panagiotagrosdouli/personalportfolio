@@ -1,0 +1,7 @@
+# Receiver-side spatial aerial prior verification
+
+Based on main 98252d391fe0f1cc9c018dd9d872e92c813bec20. The existing receiver independently counts weak negative prior cells and reconciles sender accounting, landing and registration, but does not check each transferred cell against the sparse registered surface observations. A same-count substitution into unknown, ambiguous, elevated or clearance-excluded space could therefore pass the count gate.
+
+Share sender clearance geometry with receiver. Require exact lattice dimensions, cell size and schematic registration metadata; unique and consistent coarse cell observations, valid timestamps, source masks, bounded reported uncertainty and unknown-cell accounting. For every transferred fine cell check the same ground-return and neighboring elevated/ambiguous exclusion predicate; retain weak-value bounds and count reconciliation. The original contact/landing/exploration/count gates remain required. Snapshot sender evidence and raster before events or storage; an invalid handoff retains the independent ground-mapping fallback. Tests exercise actual sender output, same-count substitution, malformed report and clearance exclusion.
+
+This is spatial consistency, not cryptographic authentication, raw prior reconstruction, calibrated registration, observed free volume or a unified bidirectional world model. No fabricated free space, changed safety margin, motion policy or deployment. Full exact-head CI and actual browser handoff are necessary before merge.
