@@ -3,6 +3,7 @@ import type {DriveCommand,Pose} from "./portfolioSlam";
 
 export const EXPLORATION_SECONDS=36;
 export const RETURN_SECONDS=30;
+export const EXPERIMENTAL_RETURN_SECONDS=60;
 export type ReturnOutcome="returned"|"home-unexplored"|"return-unreachable"|"return-timeout"|"return-stalled";
 export type GroundMissionPhase="explore"|"return"|"hold";
 export type GroundMissionEvidence={phase:GroundMissionPhase;explorationEnd:"budget"|"no-eligible-frontier"|"frontier-target"|null;returnOutcome:ReturnOutcome|null;frontiersReached:number;frontiersRejected:number;home:Goal;homeErrorUnits:number;elapsedSeconds:number};
@@ -28,10 +29,12 @@ export class AutonomousGroundMission {
   private returnOutcome:ReturnOutcome|null=null;
   private reached=0;
   private rejected=0;
-  constructor(readonly startTime:number,pose:Goal,contacts:number,private readonly experimentalReturnAfterFirstFrontier=false){
+  constructor(readonly startTime:number,pose:Goal,contacts:number,private readonly experimentalReturnAfterFirstFrontier=false,private readonly experimentalExtendedReturnBudget=false){
     this.home={x:pose.x,y:pose.y};this.progressPose={...this.home};this.progressTime=startTime;this.lastContact=contacts;
   }
   get terminal(){return this.phase==="hold";}
+  // Offline duration ablation: the default and all no-progress/clearance gates remain unchanged.
+  get returnBudgetSeconds(){return this.experimentalExtendedReturnBudget?EXPERIMENTAL_RETURN_SECONDS:RETURN_SECONDS;}
   get activeGoal(){return this.phase==="return"?this.home:this.frontier?.goal;}
   get activePath(){return this.phase==="return"?this.returnPath:this.frontier?.path??[];}
   evidence(time:number,pose:Goal):GroundMissionEvidence{
@@ -88,7 +91,7 @@ export class AutonomousGroundMission {
     // Arrival at home is not an explored-and-returned mission if no
     // measured frontier was reached, including a robot that never departed.
     if(distance(pose,this.home)<3)return this.hold(this.reached>0?"returned":"home-unexplored");
-    if(time-this.returnStart>=RETURN_SECONDS)return this.hold("return-timeout");
+    if(time-this.returnStart>=this.returnBudgetSeconds)return this.hold("return-timeout");
     if(time-this.progressTime>=6)return this.hold("return-stalled");
     if(time-this.lastPlan>=1||contact){
       this.lastPlan=time;this.returnPath=planKnownPath(map,pose,this.home);
