@@ -58,6 +58,7 @@ CAPTURE = {
     "/": "home",
     "/projects/": "projects",
     "/research/": "research",
+    "/research/lab/": "trajectory-lab",
     "/about/": "about",
     "/cv/": "cv",
     "/contact/": "contact",
@@ -251,6 +252,10 @@ def main() -> int:
                             expected = ["Trajectory Prediction of Vulnerable Road Users at Smart Intersections for Road Safety and Autonomous Driving Applications", "Research interests"]
                             if headings != expected:
                                 failures.append(f"{route} [{width}] research sections differ from the approved research content after removal of Robotics Lab: {headings}")
+                            if page.get_by_role("button", name="Launch trajectory lab", exact=False).count():
+                                failures.append(f"{route} [{width}] trajectory lab controls embedded in academic research")
+                            if not page.get_by_role("link", name="Open the trajectory lab", exact=False).is_visible():
+                                failures.append(f"{route} [{width}] missing separate trajectory lab link")
                             projects = page.locator("section.pg-research-study h2").all_text_contents()
                             if projects != expected[:1]:
                                 failures.append(f"{route} [{width}] unexpected completed research case studies: {projects}")
