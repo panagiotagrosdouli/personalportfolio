@@ -91,6 +91,11 @@ def main() -> int:
                     key = f"trajectory-lab-{device}-{theme}"
                     try:
                         page.goto(origin+"/research/", wait_until="load", timeout=25000)
+                        thesis_image=page.get_by_role("img",name="Smart-intersection dataset sample used in the diploma thesis",exact=True)
+                        thesis_image.scroll_into_view_if_needed()
+                        page.wait_for_function("() => [...document.images].some(img => img.alt === 'Smart-intersection dataset sample used in the diploma thesis' && img.complete && img.naturalWidth > 0)")
+                        for title in ("Robotic perception", "Human-motion prediction", "Autonomous systems"):
+                            page.get_by_role("heading",name=title,exact=True).wait_for(state="visible",timeout=5000)
                         method=page.locator("#method-heading")
                         if method.get_attribute("open") is not None:
                             failures.append({"capture":key,"error":"Scientific depth must be optional by default"})

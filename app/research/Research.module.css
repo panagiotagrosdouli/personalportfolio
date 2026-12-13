@@ -1,0 +1,73 @@
+/* Research-only editorial layout. Shared portfolio and simulation styles are unchanged. */
+.page { color: var(--ink); }
+.hero {
+  display: grid;
+  grid-template-columns: minmax(0, 1.5fr) minmax(0, .7fr);
+  gap: clamp(24px, 5vw, 76px);
+  align-items: end;
+  padding: clamp(12px, 2vw, 30px) 0 clamp(36px, 6vw, 80px);
+}
+.headline {
+  font: 400 clamp(38px, 5.3vw, 72px)/1.07 Georgia, serif;
+  letter-spacing: -.05em;
+  margin: 14px 0 0;
+  text-wrap: balance;
+}
+.intro { font-size: clamp(15px, 1.45vw, 18px); line-height: 1.8; color: var(--clean-muted); max-width: 38ch; margin: 0 0 4px; }
+.thesis { border-top: 1px solid var(--world-border); }
+.thesisGrid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.35fr) minmax(0, .85fr);
+  align-items: center;
+  gap: clamp(24px, 6vw, 88px);
+  padding: clamp(18px, 3.2vw, 40px);
+  border: 1px solid var(--world-border);
+  border-radius: 6px;
+  background: var(--world-glass);
+}
+.thesisCopy h2:global(#thesis-project-title) {
+  font: 400 clamp(25px, 3.1vw, 43px)/1.15 Georgia, serif;
+  letter-spacing: -.035em;
+  max-width: 32ch;
+  margin: 14px 0 20px;
+}
+.description { font-size: 15px; line-height: 1.75; color: var(--clean-muted); margin: 0 0 10px; max-width: 64ch; }
+.tags { display: flex; flex-wrap: wrap; gap: 7px; list-style: none; padding: 0; margin: 20px 0 26px; }
+.tags li { border: 1px solid var(--world-border); border-radius: 3px; padding: 5px 9px; font-size: 11px; color: var(--teal); }
+.page .figure { margin: 0; min-width: 0; }
+.imageFrame { background: var(--paper); border: 1px solid var(--world-border); padding: clamp(10px, 2vw, 22px); display: grid; place-items: center; }
+.imageFrame img { display: block; width: min(100%, 320px); height: auto; }
+.page .figure figcaption { display: flex; flex-direction: column; gap: 3px; border: 0; padding: 10px 0 0; color: var(--clean-muted); font-size: 11px; }
+.figure figcaption span:first-child { font-weight: 650; color: var(--ink); font-size: 12px; }
+.details { margin-top: 22px; }
+.methodContent { max-width: 76ch; font-size: 14px; line-height: 1.7; }
+.methodGrid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px; margin-block: 20px; }
+.methodGrid h3 { font-weight: 650; margin-bottom: 6px; }
+.methodGrid ul { list-style: disc; padding-left: 18px; color: var(--clean-muted); }
+.note { font-size: 12px; color: var(--clean-muted); }
+.sectionHeader { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 12px 24px; margin-bottom: 28px; }
+.sectionHeader h2 { font: 400 clamp(28px, 3.2vw, 44px)/1.15 Georgia, serif; letter-spacing: -.035em; }
+.sectionHeader p { font-size: 14px; color: var(--clean-muted); }
+.interestGrid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); border-block: 1px solid var(--world-border); }
+.interest { min-width: 0; padding: 25px clamp(14px, 2.5vw, 30px) 30px; }
+.interest:first-child { padding-left: 0; }
+.interest + .interest { border-left: 1px solid var(--world-border); }
+.index { color: var(--teal); font-size: 12px; font-variant-numeric: tabular-nums; }
+.interest h3 { font: 400 clamp(21px, 2.2vw, 28px)/1.2 Georgia, serif; margin: 16px 0 10px; letter-spacing: -.02em; }
+.interest p { color: var(--clean-muted); font-size: 14px; line-height: 1.75; }
+.endLinks { display: flex; flex-wrap: wrap; align-items: center; gap: 14px 20px; margin-top: 28px; }
+.labLink { margin-inline-start: auto; color: var(--teal); text-decoration: underline; text-underline-offset: 4px; font-size: 12px; padding: 12px 0; min-height: 44px; }
+@media (max-width: 800px) {
+  .hero, .thesisGrid { grid-template-columns: minmax(0, 1fr); }
+  .intro { max-width: 62ch; }
+  .headline { font-size: clamp(35px, 7.3vw, 62px); }
+  .interestGrid { grid-template-columns: 1fr; }
+  .interest, .interest:first-child { padding: 20px 0; }
+  .interest + .interest { border-left: 0; border-top: 1px solid var(--world-border); }
+  .interest h3 { margin-top: 8px; }
+  .labLink { margin-inline-start: 0; }
+}
+@media (max-width: 520px) {
+  .methodGrid { grid-template-columns: 1fr; }
+  .thesisGrid { padding: 16px; }
+}
