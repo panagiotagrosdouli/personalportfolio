@@ -609,6 +609,10 @@ def main() -> int:
                     d.cameraSubject === 'turtlebot3' && ['0','1','2'].includes(d.storyStage) &&
                     d.slamPose && d.slamLineOfSight==='true' && d.slamRobotInFrame==='true' && d.slamViewport==='separate' && visible(document.querySelector('.pg-intro-overlay'))) save('slam');
                 const bridge=document.querySelector('.pg-scientific-bridge');
+                const owner=document.querySelector(".pg-flight-timescale .pg-mission-owner");
+                if(d.storyScene==="takeoff"&&visible(owner)&&owner.textContent.trim()==="Panagiota Grosdouli")evidence.flightIdentity=true;
+                if(d.storyScene==="slam"&&visible(bridge?.querySelector(".pg-mission-personal-note")))evidence.mappingIdentity=true;
+                if(d.storyScene==="humanoid"&&visible(document.querySelector(".pg-finale-caption .pg-finale-vision")))evidence.finaleIdentity=true;
                 if(d.storyScene==="slam"&&d.handoffShot==="air-to-ground"&&visible(bridge?.querySelector(".pg-handoff-line")))evidence.airGroundRelay=true;
                 if(d.storyScene==="humanoid"&&d.handoffShot==="map-to-motion"&&visible(document.querySelector(".pg-finale-caption .pg-handoff-line")))evidence.mapMotionRelay=true;
                 if (d.storyScene === 'slam' && visible(bridge) && bridge.dataset.missionExplanation !== 'complete' && !evidence.scientificHandoff) {
@@ -832,6 +836,8 @@ def main() -> int:
                     failures.append("cinematic [landing] missing settled aircraft and rotor rundown before SLAM")
                 if not evidence.get("airGroundRelay") or not evidence.get("mapMotionRelay"):
                     failures.append("cinematic handoff: missing rendered subject transition or visible evidence caption")
+                if not all(evidence.get(key) for key in ("flightIdentity","mappingIdentity","finaleIdentity")):
+                    failures.append("cinematic identity: author or personal story missing from one of the three acts")
                 handoff = evidence.get("scientificHandoff", {})
                 if not handoff or handoff.get("elapsed", -1) <= settled.get("elapsed", float("inf")):
                     failures.append("cinematic [handoff] visible scientific explanation did not follow settled landing")

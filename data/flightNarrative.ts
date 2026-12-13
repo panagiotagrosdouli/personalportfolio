@@ -49,3 +49,10 @@ export const missionExplanation = {
   direction: "I want to explore how perception and prediction can inform safer autonomous decisions.",
   scope: "Illustrative simulation: the local geometry and registration are schematic, not hardware-validated research or a survey-grade campus map."
 } as const;
+
+// Personal narrative for the two later acts. These are interests and a
+// completed academic topic, not claims that the demo reproduces thesis work.
+export const missionIdentity = {
+  mapping: "My interest in robotics starts with a question: how can a machine make sense of the world through its sensors?",
+  motion: "My diploma thesis explored human-motion prediction. I want to connect perception and prediction with autonomous decisions.",
+} as const;

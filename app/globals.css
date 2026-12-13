@@ -1083,3 +1083,8 @@ body:has(.pg-intro-overlay) .pg-skip-link{visibility:hidden}
  .pg-campus-render[data-handoff-shot="map-to-motion"]>canvas{animation:pg-map-motion-shot .48s ease-out both}
  .pg-handoff-line{animation:pg-handoff-caption .4s ease-out both}
 }
+
+/* Keep the author, not the instrumentation, at the center of the story. */
+.pg-mission-owner{font-size:clamp(11px,1.1vw,14px);font-weight:650;letter-spacing:.015em;text-transform:none;color:#f2eee3;overflow-wrap:anywhere}
+.pg-mission-personal-note{margin-top:5px;font:500 12px/1.45 var(--font-inter),Arial,sans-serif;color:#f2eee3;letter-spacing:0}
+@media(max-width:600px){.pg-mission-personal-note{font-size:11px}}
