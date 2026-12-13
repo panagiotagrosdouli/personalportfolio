@@ -1,6 +1,12 @@
 // Accelerated presentation only; 1× research mode retains the original clock.
 export const CINEMATIC_PREVIEW_TIME_SCALE=3;
 
+/** First-visit cinematic flight uses physical-time pacing. Only explicitly
+ * selected quick replays accelerate; slow renderers may still slow down. */
+export function cinematicFlightScale(automatic:boolean,firstVisit:boolean){
+ return automatic&&!firstVisit?CINEMATIC_PREVIEW_TIME_SCALE:1;
+}
+
 /** Scale simulated elapsed time while leaving each physics integrator's fixed step unchanged. */
 export function simulationElapsed(wallElapsedSeconds:number,timeScale:number){
  const elapsed=Number.isFinite(wallElapsedSeconds)?Math.max(0,wallElapsedSeconds):0;
