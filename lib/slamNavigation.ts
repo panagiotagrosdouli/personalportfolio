@@ -38,28 +38,42 @@ class OpenCells{
 }
 // Four-connected A* on observed free cells. Unknown cells are not traversable.
 // Inflate occupied cells by the illustrative robot radius plus grid margin.
+export type KnownPathFailure="invalid-map"|"invalid-endpoint"|"start-boundary"|"goal-boundary"|"start-not-observed-free"|"goal-not-observed-free"|"start-inflated-obstacle"|"goal-inflated-obstacle"|"disconnected";
+export type KnownPathResult={path:Goal[];failure:KnownPathFailure|null};
 export function planKnownPath(map:Float32Array,start:Goal,goal:Goal):Goal[]{
+ return planKnownPathDetailed(map,start,goal).path;
+}
+/** Same A* search and traversability predicate, with explicit failure provenance.
+ * This reports the first failing gate, not a physical cause inferred from truth. */
+export function planKnownPathDetailed(map:Float32Array,start:Goal,goal:Goal):KnownPathResult{
+ const fail=(failure:KnownPathFailure):KnownPathResult=>({path:[],failure});
  const from=index(start.x,start.y),to=index(goal.x,goal.y);
- if(map.length!==NX*NY||from<0||to<0)return [];
- for(const value of map)if(!Number.isFinite(value))return [];
+ if(map.length!==NX*NY)return fail("invalid-map");
+ if(from<0||to<0)return fail("invalid-endpoint");
+ for(const value of map)if(!Number.isFinite(value))return fail("invalid-map");
  const inflation=Math.ceil(30/CELL);
  const cache=new Int8Array(NX*NY).fill(-1);
- const computeFree=(k:number)=>{
-  if(!Number.isFinite(map[k])||map[k]>-.34)return false;
+ const cellFailure=(k:number):"not-observed-free"|"boundary"|"inflated-obstacle"|null=>{
+  if(!Number.isFinite(map[k])||map[k]>-.34)return "not-observed-free";
   const x=k%NX,y=Math.floor(k/NX);
-  if(x<inflation||y<inflation||x>=NX-inflation||y>=NY-inflation)return false;
+  if(x<inflation||y<inflation||x>=NX-inflation||y>=NY-inflation)return "boundary";
   for(let i=0;i<offsets.length;i++){
-   if(map[k+offsets[i]]>.2)return false;
+   if(map[k+offsets[i]]>.2)return "inflated-obstacle";
   }
-  return true;
+  return null;
  };
- const free=(k:number)=>{if(cache[k]<0)cache[k]=computeFree(k)?1:0;return cache[k]===1;};
- if(!free(from)||!free(to))return [];
+ const free=(k:number)=>{if(cache[k]<0)cache[k]=cellFailure(k)===null?1:0;return cache[k]===1;};
+ const startFailure=cellFailure(from);
+ if(startFailure)return fail(`start-${startFailure}`);
+ cache[from]=1;
+ const goalFailure=cellFailure(to);
+ if(goalFailure)return fail(`goal-${goalFailure}`);
+ cache[to]=1;
  const g=new Float64Array(NX*NY).fill(Infinity),parent=new Int32Array(NX*NY).fill(-1),open=new OpenCells();
  const h=(k:number)=>Math.abs(k%NX-to%NX)+Math.abs(Math.floor(k/NX)-Math.floor(to/NX));
  g[from]=0;open.push(from,h(from),0);
  for(let k=open.pop(g);k>=0;k=open.pop(g)){
-  if(k===to){const path:Goal[]=[];for(let n=to;n!==from;n=parent[n])path.push({x:(n%NX+.5)*CELL,y:(Math.floor(n/NX)+.5)*CELL});return path.reverse().concat([{x:goal.x,y:goal.y}]);}
+  if(k===to){const path:Goal[]=[];for(let n=to;n!==from;n=parent[n])path.push({x:(n%NX+.5)*CELL,y:(Math.floor(n/NX)+.5)*CELL});return {path:path.reverse().concat([{x:goal.x,y:goal.y}]),failure:null};}
   const x=k%NX,y=Math.floor(k/NX);
   for(const [dx,dy] of [[1,0],[-1,0],[0,1],[0,-1]]){
    const X=x+dx,Y=y+dy;if(X<0||X>=NX||Y<0||Y>=NY)continue;
@@ -67,7 +81,7 @@ export function planKnownPath(map:Float32Array,start:Goal,goal:Goal):Goal[]{
    g[n]=g[k]+1;parent[n]=k;open.push(n,g[n]+h(n),g[n]);
   }
  }
- return [];
+ return fail("disconnected");
 }
 /** Pure pursuit with a footprint-aware short look-ahead. For a large
  * heading error rotate in place before following the path. */
