@@ -1848,8 +1848,11 @@ export function CampusFlight({
       const generation=captureGeneration.capture();
       const active=()=>captureGeneration.isCurrent(generation)&&!disposed&&!graphicsLost&&!document.hidden&&!referenceDialog.current?.open&&motionAllowed&&introMode.current&&!landed&&Boolean(aerialEstimate&&aerialEstimate.position.y>minAltitude);
       const submittedAt=performance.now();asyncBatchesSubmitted++;element.dataset.asyncBatchesSubmitted=String(asyncBatchesSubmitted);
-      void read.then(result=>{if(active()){publish(result);asyncBatchesPublished++;}else asyncBatchesDiscarded++;}).catch(()=>{if(active())fail();else asyncBatchesDiscarded++;})
-        .finally(()=>{previewReadPending=false;if(!disposed){element.dataset.asyncBatchesPublished=String(asyncBatchesPublished);element.dataset.asyncBatchesDiscarded=String(asyncBatchesDiscarded);element.dataset.asyncBatchWallMs=(performance.now()-submittedAt).toFixed(2);
+       let readSettledAt=submittedAt;
+       // Measure the fence separately from CPU-side publication and reconstruction.
+       const measuredRead=read.then(result=>{readSettledAt=performance.now();return result;},error=>{readSettledAt=performance.now();throw error;});
+      void measuredRead.then(result=>{if(active()){publish(result);asyncBatchesPublished++;}else asyncBatchesDiscarded++;}).catch(()=>{if(active())fail();else asyncBatchesDiscarded++;})
+        .finally(()=>{previewReadPending=false;if(!disposed){element.dataset.asyncBatchesPublished=String(asyncBatchesPublished);element.dataset.asyncBatchesDiscarded=String(asyncBatchesDiscarded);const finishedAt=performance.now();element.dataset.asyncBatchWallMs=(finishedAt-submittedAt).toFixed(2);element.dataset.asyncReadWaitMs=(readSettledAt-submittedAt).toFixed(2);element.dataset.asyncPublishWallMs=(finishedAt-readSettledAt).toFixed(2);
           if(cooperativeRef.current&&!graphicsLost&&!document.hidden&&motionAllowed&&!pause?.open&&!frame){
             frame=requestAnimationFrame(draw);
           }
