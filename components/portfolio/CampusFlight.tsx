@@ -180,7 +180,8 @@ export function CampusFlight({
 
     element.dataset.photoGate="disabled";
     if(introMode.current){element.dataset.storyScene="takeoff";element.dataset.cameraSubject="drone";element.dataset.flightCamera="cinematic-follow";}
-    const acceleratedPreview=timeScaleRef.current>1&&!cooperativeRef.current;
+    // First-visit flight retains the economical GPU budget independently of pacing.
+    const acceleratedPreview=(firstVisit||timeScaleRef.current>1)&&!cooperativeRef.current;
     const compactPreview=acceleratedPreview&&window.innerWidth<700;
     let renderer: THREE.WebGLRenderer;
     try {
@@ -211,7 +212,7 @@ export function CampusFlight({
     renderer.shadowMap.autoUpdate = false;
     renderer.shadowMap.needsUpdate = true;
     element.appendChild(renderer.domElement);
-    element.dataset.graphicsStatus="available";element.dataset.presentationBudget=acceleratedPreview?"accelerated-raster-and-sensor-budget":"full";
+    element.dataset.graphicsStatus="available";element.dataset.presentationBudget=acceleratedPreview?"preview-raster-and-sensor-budget":"full";
 
     const basePath = process.env.NEXT_PUBLIC_PORTFOLIO_BASE_PATH ?? "";
     // Start real data requests before synchronous scene/texture construction.
