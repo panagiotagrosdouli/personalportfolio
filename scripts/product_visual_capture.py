@@ -181,7 +181,7 @@ def main() -> int:
                         const host=document.querySelector('.pg-campus-render');
                         window.__previewOriginalCanvas=host?.querySelector('canvas');
                         return {time:Number(host?.dataset.flightPhysicsSeconds),position:host?.dataset.dronePosition,
-                                paused:!!document.querySelector('.pg-flight-pause[open]')};
+                                paused:!!document.querySelector('.pg-flight-pause[open]'),scale:Number(host?.dataset.simulationTimeScale)};
                     }""")
                     page.wait_for_function("""before => {
                         const host=document.querySelector('.pg-campus-render');
@@ -191,10 +191,10 @@ def main() -> int:
                         const host=document.querySelector('.pg-campus-render');
                         return {time:Number(host?.dataset.flightPhysicsSeconds),position:host?.dataset.dronePosition,
                                 paused:!!document.querySelector('.pg-flight-pause[open]')||host?.dataset.flightPaused==='true',
-                                sameCanvas:window.__previewOriginalCanvas===host?.querySelector('canvas')};
+                                sameCanvas:window.__previewOriginalCanvas===host?.querySelector('canvas'),scale:Number(host?.dataset.simulationTimeScale)};
                     }""")
                     records.append({"automaticFlightContinuity":{"before":before,"after":after}})
-                    if before["paused"] or after["paused"] or not after["sameCanvas"]:
+                    if before["paused"] or after["paused"] or not after["sameCanvas"] or before["scale"] != 1 or after["scale"] != 1:
                         failures.append({"capture":"automatic-flight-continuity","before":before,"after":after})
                 page.screenshot(path=str(TARGET/"automatic-entry-outcome.png"),animations="disabled")
                 records.append({"automaticEntryOutcome":page.evaluate("""() => ({outcome:document.documentElement.dataset.previewBudgetOutcome,position:document.querySelector('.pg-campus-render')?.dataset.dronePosition || null,phase:document.querySelector('.pg-campus-render')?.dataset.missionPhase || null})""")})
