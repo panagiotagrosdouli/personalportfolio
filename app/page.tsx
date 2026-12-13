@@ -60,7 +60,7 @@ export default function Home() {
           
         </section>
         <section className="pg-mission-feature" aria-labelledby="mission-feature-title">
-          <div className="pg-mission-feature-story"><p className="pg-mission-eyebrow">01 / INTERACTIVE ROBOTICS</p><h2 id="mission-feature-title">A world to perceive.<br/>A path to decide.</h2><p>Three robots. One question: how can observations become intelligent action? Explore the science through a live simulation.</p><ol className="pg-mission-acts"><li><span>01</span> Perceive</li><li><span>02</span> Understand</li><li><span>03</span> Predict</li><li><span>04</span> Act</li></ol><p className="pg-mission-scope">AI-assisted educational simulation · separate from completed research and professional work.</p></div>
+          <div className="pg-mission-feature-story"><p className="pg-mission-eyebrow">01 / INTERACTIVE ROBOTICS</p><h2 id="mission-feature-title">A world to perceive.<br/>A path to decide.</h2><p>Three robots. One question: how can observations become intelligent action? Explore the science through a live simulation, then discover how these questions relate to my engineering journey.</p><ol className="pg-mission-acts"><li><span>01</span> Perceive</li><li><span>02</span> Understand</li><li><span>03</span> Predict</li><li><span>04</span> Act</li></ol><p className="pg-mission-scope">AI-assisted educational simulation · separate from completed research and professional work.</p><a className="pg-mission-story-link" href="#engineering-focus-heading">Discover the work behind the ideas <span aria-hidden="true">↓</span></a></div>
           <div className="pg-experience-choice"><WorldLaunch /></div>
         </section>
         <PortfolioJourney />
@@ -76,7 +76,7 @@ export default function Home() {
           </Link>
         </section>
 
-        <section className="clean-section clean-experience pg-experience-record"><div><h2 className="font-serif text-3xl font-semibold">Experience</h2></div><div><h3 className="text-base font-semibold">{publicProfile.internship.organization}</h3><p className="mt-1 text-sm text-[var(--clean-muted)]">{publicProfile.internship.role} · {publicProfile.internship.period}</p><p className="mt-3 text-sm leading-7 text-[var(--clean-muted)]">YOLO-based semantic segmentation for autonomous delivery robots.</p></div></section>
+        <section className="clean-section clean-experience pg-experience-record"><div><h2 className="font-serif text-3xl font-semibold">Experience</h2></div><div><h3 className="text-base font-semibold">{publicProfile.internship.organization}</h3><p className="mt-1 text-sm text-[var(--clean-muted)]">{publicProfile.internship.role} · {publicProfile.internship.period}</p><p className="mt-3 text-sm leading-7 text-[var(--clean-muted)]">YOLO-based semantic segmentation for autonomous delivery robots.</p><Link prefetch={false} href="/about#industry-heading" className="clean-link mt-4 inline-block">Explore my industry experience ↗</Link></div></section>
 
       </div>
       <Footer />
