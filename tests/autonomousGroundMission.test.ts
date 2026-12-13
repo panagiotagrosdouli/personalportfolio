@@ -125,8 +125,12 @@ it("bounds reobservation, rejects invalid maps and contacts, and never resets th
  const invalid=trial();invalid.update(EXPLORATION_SECONDS,new Float32Array(2),away,0);
  expect(invalid.evidence(EXPLORATION_SECONDS,away).returnOutcome).toBe("return-unreachable");
  const contact=trial();contact.update(EXPLORATION_SECONDS,missing,away,0);
- contact.update(EXPLORATION_SECONDS+.5,missing,away,1);
+ // Even a newly valid map must not override contact during the wait.
+ contact.update(EXPLORATION_SECONDS+.5,map,away,1);
  expect(contact.evidence(EXPLORATION_SECONDS+.5,away).returnOutcome).toBe("return-unreachable");
+ const late=trial();late.update(EXPLORATION_SECONDS,missing,away,0);
+ late.update(EXPLORATION_SECONDS+3.1,map,away,0);
+ expect(late.evidence(EXPLORATION_SECONDS+3.1,away).returnOutcome).toBe("return-unreachable");
  const stalled=trial();stalled.update(EXPLORATION_SECONDS,map,away,0);
  stalled.update(EXPLORATION_SECONDS+5,missing,away,0);
  expect(stalled.phase).toBe("return");

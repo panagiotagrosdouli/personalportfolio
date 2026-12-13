@@ -102,6 +102,8 @@ export class AutonomousGroundMission {
     if(distance(pose,this.home)<3)return this.hold(this.reached>0?"returned":"home-unexplored");
     if(time-this.returnStart>=this.returnBudgetSeconds)return this.hold("return-timeout");
     if(time-this.progressTime>=6)return this.hold("return-stalled");
+    // Contact or an expired wait cannot be overridden by a newly valid map.
+    if(this.reobservationStart!==null&&(contact||time-this.reobservationStart>EXPERIMENTAL_REOBSERVATION_SECONDS))return this.hold("return-unreachable");
     if(time-this.lastPlan>=1||contact){
       this.lastPlan=time;
       const result=planKnownPathDetailed(map,pose,this.home);
