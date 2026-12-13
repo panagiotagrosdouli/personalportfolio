@@ -1594,6 +1594,9 @@ export function CampusFlight({
     const safeCameraEye=new THREE.Vector3();
     const slamViewEye=new THREE.Vector3(),slamViewTarget=new THREE.Vector3(),slamViewSample=new THREE.Vector3();
     let wasSlamView=false;
+    // Track committed subjects, not requested stages. A slow asset must not
+    // trigger the next shot before its actual first display frame.
+    let lastPresentedSubject="";
     const cameraRecoveryEye=new THREE.Vector3();
     const cameraClear = (point: THREE.Vector3) => { cameraProbe.center.copy(point); return !obstacles.some(obstacle => cameraIntersectsObstacle(cameraProbe,obstacle)); };
     const liftCameraUntilClear=(point:THREE.Vector3,roofMargin=3)=>{
@@ -3253,6 +3256,16 @@ export function CampusFlight({
       // Set only after the actual display render above has completed.
       // Shader preparation and asset waits must not reveal a blank overlay.
       if(element.dataset.firstFrameReady!=="true")element.dataset.firstFrameReady="true";
+      const subject=element.dataset.cameraSubject;
+      if(subject==="drone"&&drone.visible)lastPresentedSubject="drone";
+      if(subject==="turtlebot3"&&mobileRig&&robot.visible&&lastPresentedSubject!=="turtlebot3"){
+        if(lastPresentedSubject==="drone")element.dataset.handoffShot="air-to-ground";
+        lastPresentedSubject="turtlebot3";
+      }
+      if(subject==="humanoid"&&humanoid&&humanoid.root.visible&&lastPresentedSubject!=="humanoid"){
+        if(lastPresentedSubject==="turtlebot3")element.dataset.handoffShot="map-to-motion";
+        lastPresentedSubject="humanoid";
+      }
       element.dispatchEvent(new CustomEvent('pg-rendered-frame',{bubbles:true}));
       if(now-lastMetricsUpdate>=1000){
         lastMetricsUpdate=now;
