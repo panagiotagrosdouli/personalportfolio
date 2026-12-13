@@ -226,3 +226,14 @@
 .pg-cv-actions{display:flex;flex-wrap:wrap;gap:12px;align-items:center;min-width:0}
 .clean-portfolio .pg-thesis-lead-grid .pg-thesis-feature-image img{width:min(100%,428px);height:auto;aspect-ratio:320/314;max-height:none;margin-inline:auto}
 }
+
+@media screen{
+.pg-calibration-lab{padding:clamp(20px,4vw,48px);border:1px solid var(--pg-editorial-line);margin-block:24px;min-width:0}
+.pg-calibration-lab h2{font:400 clamp(28px,4vw,48px)/1.1 Georgia,serif;margin:12px 0 24px;letter-spacing:-.04em}
+.pg-calibration-controls{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px;margin-bottom:24px}
+.pg-calibration-controls label{display:grid;gap:8px;font-size:13px;font-weight:600;min-width:0}.pg-calibration-controls select{width:100%;min-height:44px;background:var(--pg-editorial-surface);color:var(--pg-editorial-ink);border:1px solid var(--pg-editorial-line);padding:8px;font:inherit;border-radius:3px}
+.pg-calibration-controls select:focus-visible,.pg-calibration-table:focus-visible{outline:2px solid var(--pg-editorial-accent);outline-offset:3px}
+.pg-calibration-bars{display:grid;gap:16px;margin-bottom:24px}.pg-calibration-bar-label{display:flex;justify-content:space-between;gap:8px;font-size:14px}.pg-calibration-bar{position:relative;background:var(--pg-editorial-line);height:12px;margin:6px 0}.pg-calibration-bar>span{display:block;background:var(--pg-editorial-accent);height:100%}.pg-calibration-bar>i{position:absolute;left:90%;top:-3px;bottom:-3px;border-left:2px dashed var(--pg-editorial-ink)}.pg-calibration-bars small{color:var(--pg-editorial-muted);font-size:12px}
+.pg-calibration-table{overflow-x:auto;max-width:100%;margin-bottom:20px}.pg-calibration-table table{width:100%;border-collapse:collapse;font-size:13px;min-width:320px}.pg-calibration-table th,.pg-calibration-table td{padding:12px 8px;border-bottom:1px solid var(--pg-editorial-line);text-align:left;vertical-align:top}.pg-calibration-table td{font-variant-numeric:tabular-nums}.pg-calibration-lab button{margin-top:20px;white-space:normal;text-align:left}
+@media(max-width:650px){.pg-calibration-controls{grid-template-columns:1fr}.pg-calibration-lab{padding:16px}}
+}
