@@ -21,13 +21,15 @@ export type MissionResult={
   loops:number;rmse:number;simTime:number;explorationEnd:ExplorationEnd|NonNullable<GroundMissionEvidence["explorationEnd"]>;independent?:GroundMissionEvidence;metrics?:GroundMetrics;scenario?:GroundScenario;cooperative?:CooperativeEvidence;
 };
 export const MISSION_RESULT_EVENT="pg-mission-result";
+/** Detach the complete plain-data evidence graph from live simulation state.
+ * Keep the same bounded trajectory and native typed-array representations.
+ * A shallow copy of aerialTransfer, flight telemetry or pedestrian metrics
+ * would allow later changes to rewrite the scientific record. The retained
+ * result is an independent snapshot, not an immutable object or safety gate. */
 export function retainMissionResult(result:MissionResult):MissionResult {
   const stride=Math.max(1,Math.ceil(result.trail.length/499));
-  const trail=result.trail.filter((_,i)=>i%stride===0||i===result.trail.length-1).map(p=>({...p}));
-  const aerial=result.aerial;
-  return {...result,cooperative:result.cooperative?{...result.cooperative,routePoints:result.cooperative.routePoints.map(p=>({...p})),execution:result.cooperative.execution?{...result.cooperative.execution}:undefined}:undefined,scenario:result.scenario?{...result.scenario}:undefined,metrics:result.metrics?{...result.metrics}:undefined,independent:result.independent?{...result.independent,home:{...result.independent.home}}:undefined,map:result.map.slice(),trail,groundPose:{...result.groundPose},
-    decision:result.decision.status==="candidate"?{...result.decision,start:{...result.decision.start},goal:{...result.decision.goal}}:{...result.decision},
-    aerial:aerial?{...aerial,landing:aerial.landing?.status==="candidate"?{...aerial.landing,candidate:{...aerial.landing.candidate}}:aerial.landing?{...aerial.landing}:undefined,ground:aerial.ground.slice(),elevated:aerial.elevated.slice(),firstGroundScan:aerial.firstGroundScan.slice(),firstElevatedScan:aerial.firstElevatedScan.slice()}:undefined};
+  const trail=result.trail.filter((_,i)=>i%stride===0||i===result.trail.length-1);
+  return structuredClone({...result,trail});
 }
 
 /** Portable, versioned output. Arrays are explicit, not JSON objects keyed by
