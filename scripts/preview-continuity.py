@@ -10,6 +10,26 @@ with sync_playwright() as pw:
     browser = pw.chromium.launch(executable_path=os.getenv("CHROME_PATH"),
                                  args=["--enable-unsafe-swiftshader", "--use-angle=swiftshader"])
     page = browser.new_page(viewport={"width": 390, "height": 844}, device_scale_factor=2)
+    # Paired benchmark only: the control uses the same built application,
+    # same viewport and renderer, changing just the compact WebGL context's
+    # antialias request before creation. No production query/override hook.
+    expected_aa = os.getenv("PG_PREVIEW_EXPECT_AA")
+    if expected_aa not in (None, "true", "false"):
+        raise ValueError("Invalid expected antialias state")
+    force_aa = os.getenv("PG_PREVIEW_CONTROL_AA") == "1"
+    if force_aa:
+        page.add_init_script("""(() => {
+          const original = HTMLCanvasElement.prototype.getContext;
+          window.previewAAOverrides = 0;
+          HTMLCanvasElement.prototype.getContext = function(type, options, ...rest) {
+            if ((type === 'webgl2' || type === 'webgl') && options?.antialias === false &&
+                options.alpha === false && options.powerPreference === 'low-power') {
+              window.previewAAOverrides++;
+              return original.call(this, type, {...options, antialias:true}, ...rest);
+            }
+            return original.call(this, type, options, ...rest);
+          };
+        })();""")
     errors = []
     page.on("pageerror", lambda exc: errors.append(str(exc)))
     page.add_init_script("""window.samples = [];
@@ -17,7 +37,7 @@ with sync_playwright() as pw:
           const d=target.dataset;
           const sample={wall:performance.now(),time:+d.flightPhysicsSeconds,
             position:d.dronePosition,scale:+d.simulationTimeScale,frameMs:+d.frameMs,
-            camera:d.cameraPosition,cameraStep:+d.cameraTranslationStepM,
+            antialias:d.displayContextAntialias,camera:d.cameraPosition,cameraStep:+d.cameraTranslationStepM,
             cameraRotation:+d.cameraRotationStepDeg,cameraBounded:d.cameraMotionBounded==='true',
             inFrame:d.droneInFrame==='true',lineOfSight:d.droneLineOfSight==='true',
             droneCollision:d.droneCollision,cameraCollision:d.cameraCollision,
@@ -51,6 +71,11 @@ with sync_playwright() as pw:
     frames = page.evaluate("samples.filter(s => s.wall >= window.milestone.wall && Number.isFinite(s.time) && Number.isFinite(s.frameMs))")
     assert len(frames) >= 2 and all(s["scale"] == 3 for s in frames), frames[-1]
     assert not any(s["paused"] for s in frames)
+    if expected_aa is not None:
+        assert all(s.get("antialias") == expected_aa for s in frames), "Actual context AA does not match arm"
+    overrides = page.evaluate("window.previewAAOverrides || 0")
+    if force_aa:
+        assert overrides == 1, f"Expected exactly one compact context override, got {overrides}"
     intervals = [b["wall"]-a["wall"] for a,b in zip(frames,frames[1:]) if b["wall"]>a["wall"]]
     wall = (frames[-1]["wall"]-frames[0]["wall"])/1000
     sim = frames[-1]["time"]-frames[0]["time"]
@@ -58,7 +83,7 @@ with sync_playwright() as pw:
         values = sorted(v for v in values if isinstance(v,(int,float)) and math.isfinite(v))
         return values[math.ceil(.95*len(values))-1] if values else None
     motion = [s for s in frames if s["cameraBounded"]]
-    evidence = dict(renderedFrames=len(frames),wallSeconds=wall,simulatedSeconds=sim,
+    evidence = dict(contextAntialias=frames[-1].get("antialias"),controlOverrides=overrides,renderedFrames=len(frames),wallSeconds=wall,simulatedSeconds=sim,
                     achievedScale=sim/wall if wall>0 else None,
                     averageFps=len(intervals)/wall if wall>0 else None,
                     medianFrameMs=statistics.median(intervals) if intervals else None,

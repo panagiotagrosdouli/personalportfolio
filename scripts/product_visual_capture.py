@@ -227,21 +227,37 @@ def main() -> int:
             finally:
                 context.close()
                 browser.close()
-        # Separate mobile flight recording from the desktop capture. Retain
-        # an incomplete run as evidence instead of presenting it as 3x success.
-        try:
-            run = subprocess.run([sys.executable, str(Path(__file__).with_name("preview-continuity.py")),
-                                  origin+"/", str(TARGET/"mobile-flight-continuity.png")],
-                                 capture_output=True, text=True, timeout=150)
-            if run.returncode == 0:
-                flight = json.loads(run.stdout.strip().splitlines()[-1])
-                report = {"testedCommit": tested, "status": "measured", **flight}
-            else:
-                report = {"testedCommit": tested, "status": "incomplete",
-                          "exitCode": run.returncode, "stderr": run.stderr[-12000:], "stdout": run.stdout[-12000:]}
-        except (subprocess.TimeoutExpired, ValueError, IndexError, OSError) as exc:
-            report = {"testedCommit": tested, "status": "incomplete", "error": str(exc)}
-        (TARGET/"mobile-flight-cadence.json").write_text(json.dumps(report,indent=2)+"\n")
+        # Same-build paired comparison, separate fresh Chromium processes.
+        # Fixed control-first order, not a randomized performance experiment.
+        # Both incomplete and slow arms remain visible; no release gate changes.
+        def mobile_flight(arm, filename, expected, force):
+            env = dict(os.environ, PG_PREVIEW_EXPECT_AA=expected, PG_PREVIEW_CONTROL_AA="1" if force else "0")
+            try:
+                run = subprocess.run([sys.executable, str(Path(__file__).with_name("preview-continuity.py")),
+                                      origin+"/", str(TARGET/(filename+".png"))],
+                                     capture_output=True, text=True, timeout=150, env=env)
+                if run.returncode == 0:
+                    flight = json.loads(run.stdout.strip().splitlines()[-1])
+                    report = {"testedCommit": tested, "arm": arm, "status": "measured", **flight}
+                else:
+                    report = {"testedCommit": tested, "arm": arm, "status": "incomplete",
+                              "exitCode": run.returncode, "stderr": run.stderr[-12000:], "stdout": run.stdout[-12000:]}
+            except (subprocess.TimeoutExpired, ValueError, IndexError, OSError) as exc:
+                report = {"testedCommit": tested, "arm": arm, "status": "incomplete", "error": str(exc)}
+            (TARGET/(filename+".json")).write_text(json.dumps(report,indent=2)+"\n")
+            return report
+        control = mobile_flight("aa-control", "mobile-flight-aa-control", "true", True)
+        report = mobile_flight("no-aa-candidate", "mobile-flight-cadence", "false", False)
+        paired = {"testedCommit":tested,"order":["aa-control","no-aa-candidate"],
+                  "scope":"single paired software-rendered Chromium comparison; not hardware FPS or release acceptance",
+                  "controlStatus":control["status"],"candidateStatus":report["status"]}
+        if control["status"] == report["status"] == "measured":
+            a, b = control["flightPresentation"], report["flightPresentation"]
+            paired["differencesCandidateMinusControl"] = {key:b[key]-a[key] for key in
+                ("averageFps","achievedScale","p95FrameMs","over40msFraction","inFrameFraction","lineOfSightFraction","collisionFrames")
+                if isinstance(a.get(key),(int,float)) and isinstance(b.get(key),(int,float))}
+        (TARGET/"mobile-flight-aa-comparison.json").write_text(json.dumps(paired,indent=2)+"\n")
+        print(json.dumps(paired))
         records.append({"mobileFlightCadence":report.get("flightPresentation"),"status":report["status"]})
     finally:
         server.shutdown()
