@@ -214,7 +214,10 @@ export function RobotIntro({initialMode="flight",firstVisit=false}:{firstVisit?:
     const scenario=scenarioRef.current;
     const robust=cooperativeRef.current||scenario.id==="low-traction";
     const pedestrianPolicy=cooperativeRef.current?"uncertainty-cv" as const:undefined;
-    let sim=createCourtyardSimulation(scenario.seed,scenario.rangeSigmaUnits,true,aerialPriorRef.current,scenario.friction,{robust,pedestrianPolicy});
+    // The candidate is exercised by the actual cooperative simulation,
+    // with identical configuration in worker, fallback and offline study.
+    const recedingClearance=cooperativeRef.current;
+    let sim=createCourtyardSimulation(scenario.seed,scenario.rangeSigmaUnits,true,aerialPriorRef.current,scenario.friction,{robust,pedestrianPolicy,recedingClearance});
     const map=sim.map;
     const pressed = keys.current;
     const cameraCanvas = document.createElement("canvas");
@@ -257,7 +260,7 @@ export function RobotIntro({initialMode="flight",firstVisit=false}:{firstVisit?:
       worker.terminate();worker=undefined;workerReady=false;
       if(pending){accumulator+=pending.steps*SLAM_DT;pending=undefined;}
       // Restore the exact deterministic state for short/normal sessions.
-      const restored=createCourtyardSimulation(scenario.seed,scenario.rangeSigmaUnits,true,aerialPriorRef.current,scenario.friction,{robust,pedestrianPolicy});
+      const restored=createCourtyardSimulation(scenario.seed,scenario.rangeSigmaUnits,true,aerialPriorRef.current,scenario.friction,{robust,pedestrianPolicy,recedingClearance});
       if(replayable)for(const batch of batches)for(let i=0;i<batch.steps;i++)advanceCourtyardSimulation(restored,batch.command);
       map.set(restored.map);restored.map=map;sim=restored;
       if(!replayable){setGoalStatus("Worker unavailable · mapping restarted on main thread");independent=undefined;autoExploration=undefined;autoMessage="";lastPlan=-Infinity;lastTelemetry=-1;}
@@ -281,7 +284,7 @@ export function RobotIntro({initialMode="flight",firstVisit=false}:{firstVisit?:
         };
         worker.onerror=event=>{event.preventDefault();if(worker===sessionWorker)fallbackWorker();};
         worker.onmessageerror=()=>{if(worker===sessionWorker)fallbackWorker();};
-        const request:SlamWorkerRequest={type:"init",prior:aerialPriorRef.current,scenario,robust,pedestrianPolicy};
+        const request:SlamWorkerRequest={type:"init",prior:aerialPriorRef.current,scenario,robust,pedestrianPolicy,recedingClearance};
         worker.postMessage(request);
       }catch{fallbackWorker();}
     }

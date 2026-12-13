@@ -141,3 +141,22 @@ it("extends only the experimental sensor range, without bypassing occlusion",()=
  expect(occluded.observations).toBe(0);
  expect(extended.history.every(p=>Number.isFinite(p.x)&&Number.isFinite(p.y))).toBe(true);
 });
+
+it("tests the planned command against a complete stopping tail and fresh reach envelope in the cooperative candidate",()=>{
+ const s=createGroundPedestrian(5),p={x:100,y:100,a:0},x=p.x*SCENE_SCALE,y=p.y*SCENE_SCALE;
+ s.history=Array.from({length:9},(_,i)=>({t:i*.25,x,y:y+1.9}));
+ const cmd={speed:24,turn:0};
+ expect(limitForPedestrian(s,2,p,0,cmd,.05,SCENE_SCALE)).toEqual({speed:0,turn:0});
+ let checks=0;
+ const guard=(candidate:{speed:number;turn:number},points:readonly {x:number;y:number}[],radius:number)=>{
+  checks++;expect(candidate.speed).toBeLessThanOrEqual(cmd.speed);expect(points).toHaveLength(9);
+  expect(points.at(-1)).toEqual(points.at(-2));expect(radius).toBeCloseTo(.338);
+  return true;
+ };
+ expect(limitForPedestrian(s,2,p,0,cmd,.05,SCENE_SCALE,"uncertainty-cv",undefined,"reverse",false,undefined,false,guard)).toEqual(cmd);
+ expect(checks).toBeGreaterThan(0);expect(s.recedingClearanceTicks).toBe(1);
+ expect(limitForPedestrian(s,2,p,0,cmd,.05,SCENE_SCALE,"uncertainty-cv",undefined,"reverse",false,undefined,false,()=>false)).toEqual({speed:0,turn:0});
+ checks=0;
+ expect(limitForPedestrian(s,2.5,p,0,cmd,.05,SCENE_SCALE,"uncertainty-cv",undefined,"reverse",false,undefined,false,guard)).toEqual({speed:0,turn:0});
+ expect(checks).toBe(0);
+});
