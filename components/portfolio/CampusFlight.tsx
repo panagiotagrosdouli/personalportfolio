@@ -20,7 +20,7 @@ import MappedEceView from "./MappedEceView";
 import { campusFrameDistance, findClearCameraAltitude } from "@/lib/campusFraming";
 import * as THREE from "three";
 import {campusProgramQueue} from "@/lib/campusProgramQueue";
-import {sharpCampusPixelRatio,previewDisplayRatio,nextDisplayTier} from "@/lib/renderBudget";
+import {sharpCampusPixelRatio,previewDisplayRatio,nextDisplayTier,previewContextAntialias} from "@/lib/renderBudget";
 import { ECE_ELEVATION, facadeOutwardNormal, matchConnectorAnchors } from "@/lib/campusArchitecture";
 import { surfaceTextures, applySurfaceMaps, createDisplayGrassTexture } from "@/lib/campusMaterials";
 import {loadCampusSurfaceData} from "@/lib/campusSurfaceLoader";
@@ -184,13 +184,14 @@ export function CampusFlight({
     const compactPreview=acceleratedPreview&&window.innerWidth<700;
     let renderer: THREE.WebGLRenderer;
     try {
-      renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false, powerPreference: compactPreview?"low-power":"high-performance" });
+      renderer = new THREE.WebGLRenderer({ antialias: previewContextAntialias(acceleratedPreview), alpha: false, powerPreference: compactPreview?"low-power":"high-performance" });
     } catch {
       let frame=0;
       const tick=()=>{element.dataset.graphicsStatus="unavailable";unavailableCallback.current?.();if(introMode.current)finish.current();};
       frame=requestAnimationFrame(tick);
       return ()=>cancelAnimationFrame(frame);
     }
+    element.dataset.displayContextAntialias=String(renderer.getContext().getContextAttributes()?.antialias??false);
     // Cooperative guidance must see the completed optical batch before the
     // next control step. Await GPU fences off the UI thread's call stack.
     const asyncAerialReadback=typeof renderer.readRenderTargetPixelsAsync==="function";
