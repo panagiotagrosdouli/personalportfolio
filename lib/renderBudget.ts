@@ -32,3 +32,9 @@ export function nextDisplayTier(current:DisplayTier,accelerated:boolean,slowFram
  if(current==="low"&&slowFrames>=6&&frameMs>180)return "essential";
  return current;
 }
+
+/** A 3× preview needs a frame below 40 ms to fit the 120 ms simulated
+ * frame cap. Detect sustained pressure before reaching that ceiling. */
+export function previewFrameUnderPressure(frameMs:number,accelerated:boolean){
+ return Number.isFinite(frameMs)&&frameMs>(accelerated?1000/30:50);
+}
