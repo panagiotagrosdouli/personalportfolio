@@ -1,5 +1,5 @@
 import {describe,it,expect} from "vitest";
-import {planKnownPath,followKnownPath,planFrontier} from "../lib/slamNavigation";
+import {planKnownPath,planKnownPathDetailed,followKnownPath,planFrontier,knownPathLookahead} from "../lib/slamNavigation";
 import {NX,NY,CELL,index} from "../lib/portfolioSlam";
 describe("observed occupancy navigation",()=>{
  it("finds a route around inflated occupied cells",()=>{
@@ -65,4 +65,34 @@ it("prefers another observed departure after a nearby rejected approach",()=>{
  expect(next.path.every(p=>map[index(p.x,p.y)]<=-.34)).toBe(true);
  expect(planFrontier(map,home,[],[{origin:{x:home.x+16,y:home.y},heading}])).toEqual(first);
  expect(planFrontier(new Float32Array(NX*NY),home,[],[{origin:home,heading}])).toBeUndefined();
+});
+
+it("distinguishes the actual A* rejection gates without relaxing traversability",()=>{
+ const start={x:102.5,y:102.5},goal={x:302.5,y:102.5};
+ const map=new Float32Array(NX*NY).fill(-1);
+ expect(planKnownPathDetailed(map,start,goal)).toEqual({path:planKnownPath(map,start,goal),failure:null});
+ const s=index(start.x,start.y),g=index(goal.x,goal.y);
+ map[s]=0;
+ expect(planKnownPathDetailed(map,start,goal).failure).toBe("start-not-observed-free");
+ map[s]=-1;map[g]=-.18;
+ expect(planKnownPathDetailed(map,start,goal).failure).toBe("goal-not-observed-free");
+ map[g]=-1;map[index(132.5,102.5)]=1;
+ expect(planKnownPathDetailed(map,start,goal).failure).toBe("start-inflated-obstacle");
+ map[index(132.5,102.5)]=-1;map[index(332.5,102.5)]=1;
+ expect(planKnownPathDetailed(map,start,goal).failure).toBe("goal-inflated-obstacle");
+ map[index(332.5,102.5)]=-1;
+ for(let y=0;y<NY;y++)map[y*NX+40]=0;
+ expect(planKnownPathDetailed(map,start,goal)).toEqual({path:[],failure:"disconnected"});
+ expect(planKnownPathDetailed(map,{x:-1,y:0},goal).failure).toBe("invalid-endpoint");
+ expect(planKnownPathDetailed(map,{x:2.5,y:102.5},goal).failure).toBe("start-boundary");
+ map[0]=NaN;
+ expect(planKnownPathDetailed(map,start,goal).failure).toBe("invalid-map");
+});
+
+it("shares the pursuit target with the route-relative recovery comparator",()=>{
+ const pose={x:100,y:100,a:0},path=[{x:105,y:100},{x:110,y:100},{x:115,y:100},{x:115,y:105},{x:100,y:150}];
+ expect(knownPathLookahead(pose,path)).toEqual(path[2]);
+ expect(knownPathLookahead(pose,[])).toBeUndefined();
+ expect(followKnownPath(pose,path).turn).toBe(0);
+ expect(followKnownPath(pose,path).speed).toBeGreaterThan(0);
 });
