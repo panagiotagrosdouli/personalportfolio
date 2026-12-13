@@ -43,6 +43,21 @@ export function trajectoryScore(trial:CalibrationTrial,model:CalibrationModel,ho
  }
  return score;
 }
+/** ADE/FDE over future samples only, excluding the observed t=0 position.
+ * No radius calibration can change the centre trajectory errors. */
+export function futureDisplacementErrors(trial:CalibrationTrial,model:CalibrationModel,horizon:number){
+ const f=trial.models[model],n=Math.round(horizon/DT);
+ if(!f||!CALIBRATION_HORIZONS.some(h=>h===horizon)||n<1||n>=TIMES.length)return null;
+ let sum=0,final=0;
+ for(let i=1;i<=n;i++){
+  const p=f.points[i],q=trial.truth[i];
+  if(!p||!q)return null;
+  final=Math.hypot(p.x-q.x,p.y-q.y);
+  if(!Number.isFinite(final))return null;
+  sum+=final;
+ }
+ return {adeM:sum/n,fdeM:final};
+}
 /** Split conformal finite-sample quantile, conservative floor at one. */
 export function conformalScale(scores:readonly number[],alpha=ALPHA){
  if(!scores.length||!scores.every(s=>Number.isFinite(s)&&s>=0)||!(alpha>0&&alpha<1))return null;
@@ -65,24 +80,34 @@ export function runCalibrationStudy(count=1000){
  if(!Number.isSafeInteger(count)||count<20||count>5000)throw Error("Invalid study size");
  const calibration=Array.from({length:count},(_,i)=>calibrationTrial(10001+i));
  const population=[1,1.3,1.6].map(speed=>({speed,trials:Array.from({length:count},(_,i)=>calibrationTrial(90001+i,speed))}));
+ // Match forecast availability across all models within each population.
+ // Evaluate centre errors independently of the fitted radius multiplier.
+ const common=population.flatMap(({speed,trials})=>CALIBRATION_HORIZONS.flatMap(horizon=>{
+  const matched=trials.filter(t=>CALIBRATION_MODELS.every(model=>trajectoryScore(t,model,horizon)!==null&&futureDisplacementErrors(t,model,horizon)!==null));
+  return CALIBRATION_MODELS.map(model=>{
+   const errors=matched.map(t=>futureDisplacementErrors(t,model,horizon)!);
+   return {model,horizon,speed,total:count,commonUsable:matched.length,meanAdeM:errors.length?errors.reduce((n,e)=>n+e.adeM,0)/errors.length:null,meanFdeM:errors.length?errors.reduce((n,e)=>n+e.fdeM,0)/errors.length:null};
+  });
+ }));
  const rows=CALIBRATION_MODELS.flatMap(model=>CALIBRATION_HORIZONS.flatMap(horizon=>{
   const scores=calibration.map(t=>trajectoryScore(t,model,horizon)).filter((v):v is number=>v!==null);
   const fitted=conformalScale(scores);
   return population.flatMap(({speed,trials})=>[false,true].map(calibrated=>{
    const multiplier=calibrated?fitted:1,n=Math.round(horizon/DT);
-   let usable=0,covered=0,certified=0,falseCertificate=0,truthClear=0,unnecessaryHold=0,sumRadius=0,sumError=0;
+   let usable=0,covered=0,certified=0,falseCertificate=0,truthClear=0,unnecessaryHold=0,sumRadius=0,sumError=0,sumAde=0;
    for(const t of trials){
     const score=trajectoryScore(t,model,horizon),f=t.models[model];
-    if(score===null||!f||multiplier===null)continue;
+    const errors=futureDisplacementErrors(t,model,horizon);
+    if(score===null||!f||!errors||multiplier===null)continue;
     usable++;covered+=Number(score<=multiplier);
     const clear=stationaryMargin(t,t.truth,TIMES.map(()=>0),n)>=0;
     const certificate=stationaryMargin(t,f.points,f.radii.map(r=>r*multiplier),n)>=0;
     truthClear+=Number(clear);certified+=Number(certificate);falseCertificate+=Number(certificate&&!clear);unnecessaryHold+=Number(!certificate&&clear);
-    sumRadius+=f.radii[n]*multiplier;sumError+=Math.hypot(f.points[n].x-t.truth[n].x,f.points[n].y-t.truth[n].y);
+    sumRadius+=f.radii[n]*multiplier;sumError+=errors.fdeM;sumAde+=errors.adeM;
    }
-   return {model,horizon,speed,calibrated,multiplier,calibrationUsable:scores.length,total:count,usable,covered,coverage:usable?covered/usable:null,coverage95: wilson(covered,usable),certified,falseCertificate,truthClear,unnecessaryHold,meanFinalRadiusM:usable?sumRadius/usable:null,meanFinalErrorM:usable?sumError/usable:null};
+   return {model,horizon,speed,calibrated,multiplier,calibrationUsable:scores.length,total:count,usable,covered,coverage:usable?covered/usable:null,availableAndCoveredFraction:covered/count,coverage95: wilson(covered,usable),certified,falseCertificate,truthClear,unnecessaryHold,meanFinalRadiusM:usable?sumRadius/usable:null,meanFinalErrorM:usable?sumError/usable:null,meanAdeM:usable?sumAde/usable:null};
   }));
  }));
- return {schema:"pg-forecast-calibration/1",scope:"Offline stationary clearance diagnostic, not mobility or safety validation. No thesis-trained models.",alpha:ALPHA,calibrationSeeds:[10001,10000+count],testSeeds:[90001,90000+count],count,rows};
+ return {schema:"pg-forecast-calibration/1",scope:"Offline stationary clearance diagnostic, not mobility or safety validation. No thesis-trained models.",alpha:ALPHA,calibrationSeeds:[10001,10000+count],testSeeds:[90001,90000+count],count,rows,commonForecastErrors:common};
 }
 export type CalibrationStudy=ReturnType<typeof runCalibrationStudy>;

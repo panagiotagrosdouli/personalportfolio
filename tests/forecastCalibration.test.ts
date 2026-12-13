@@ -1,5 +1,5 @@
 import {describe,it,expect} from "vitest";
-import {calibrationTrial,conformalScale,runCalibrationStudy,trajectoryScore,wilson} from "../lib/forecastCalibration";
+import {calibrationTrial,conformalScale,runCalibrationStudy,trajectoryScore,wilson,futureDisplacementErrors,type CalibrationTrial} from "../lib/forecastCalibration";
 
 describe("offline sampled-path calibration",()=>{
  it("uses the finite-sample quantile and never contracts baseline radii",()=>{
@@ -33,4 +33,29 @@ describe("offline sampled-path calibration",()=>{
   }
   expect(wilson(0,0)).toBeNull();
  });
+});
+
+it("calculates future-only ADE and FDE without including the observed origin error",()=>{
+ const trial:CalibrationTrial={seed:1,robot:{x:0,y:0},truth:[{x:0,y:0},{x:0,y:0},{x:0,y:0}],models:{"nominal-cv":{points:[{x:100,y:0},{x:3,y:4},{x:0,y:1}],radii:[1,1,1]}}};
+ expect(futureDisplacementErrors(trial,"nominal-cv",.5)).toEqual({adeM:3,fdeM:1});
+ expect(futureDisplacementErrors(trial,"acceleration",.5)).toBeNull();
+ expect(futureDisplacementErrors(trial,"nominal-cv",2)).toBeNull();
+ expect(futureDisplacementErrors(trial,"nominal-cv",.6)).toBeNull();
+});
+it("compares centre errors on identical available trials and exposes the unconditional availability-coverage fraction",()=>{
+ const s=runCalibrationStudy(50);
+ expect(s.commonForecastErrors).toHaveLength(45);
+ for(const r of s.commonForecastErrors){
+  const peers=s.commonForecastErrors.filter(p=>p.speed===r.speed&&p.horizon===r.horizon);
+  expect(peers.every(p=>p.commonUsable===r.commonUsable)).toBe(true);
+  expect(r.commonUsable).toBeLessThanOrEqual(s.rows.find(p=>p.model===r.model&&p.speed===r.speed&&p.horizon===r.horizon&&!p.calibrated)!.usable);
+ }
+ for(const r of s.rows){
+  expect(r.availableAndCoveredFraction).toBe(r.covered/r.total);
+  if(r.calibrated&&r.multiplier!==null){
+   const b=s.rows.find(p=>p.model===r.model&&p.speed===r.speed&&p.horizon===r.horizon&&!p.calibrated)!;
+   expect(r.meanAdeM).toBe(b.meanAdeM);
+   expect(r.meanFinalErrorM).toBe(b.meanFinalErrorM);
+  }
+ }
 });
