@@ -194,7 +194,7 @@ def main() -> int:
                                 sameCanvas:window.__previewOriginalCanvas===host?.querySelector('canvas'),scale:Number(host?.dataset.simulationTimeScale)};
                     }""")
                     records.append({"automaticFlightContinuity":{"before":before,"after":after}})
-                    if before["paused"] or after["paused"] or not after["sameCanvas"] or before["scale"] != 1 or after["scale"] != 1:
+                    if before["paused"] or after["paused"] or not after["sameCanvas"] or before["scale"] != 3 or after["scale"] != 3:
                         failures.append({"capture":"automatic-flight-continuity","before":before,"after":after})
                 page.screenshot(path=str(TARGET/"automatic-entry-outcome.png"),animations="disabled")
                 records.append({"automaticEntryOutcome":page.evaluate("""() => ({outcome:document.documentElement.dataset.previewBudgetOutcome,position:document.querySelector('.pg-campus-render')?.dataset.dronePosition || null,phase:document.querySelector('.pg-campus-render')?.dataset.missionPhase || null})""")})
