@@ -6,6 +6,7 @@ import { SiteNav } from "@/components/portfolio/SiteNav";
 import { Footer } from "@/components/portfolio/Footer";
 import { ExperienceController } from "@/components/portfolio/ExperienceController";
 import { canonical } from "@/lib/siteMetadata";
+import { PortfolioJourney } from "@/components/portfolio/PortfolioJourney";
 import { WorldLaunch } from "@/components/portfolio/WorldLaunch";
 import { publicThesisSummary } from "@/data/publicThesisSummary";
 
@@ -62,30 +63,7 @@ export default function Home() {
           <div className="pg-mission-feature-story"><p className="pg-mission-eyebrow">01 / INTERACTIVE ROBOTICS</p><h2 id="mission-feature-title">A world to perceive.<br/>A path to decide.</h2><p>Three robots. One question: how can observations become intelligent action? Explore the science through a live simulation.</p><ol className="pg-mission-acts"><li><span>01</span> Perceive</li><li><span>02</span> Understand</li><li><span>03</span> Predict</li><li><span>04</span> Act</li></ol><p className="pg-mission-scope">AI-assisted educational simulation · separate from completed research and professional work.</p></div>
           <div className="pg-experience-choice"><WorldLaunch /></div>
         </section>
-        <section className="clean-section pg-focus-section" aria-labelledby="engineering-focus-heading">
-          <div className="clean-section-title"><div><p className="clean-label">02 / ENGINEERING PRACTICE</p><h2 id="engineering-focus-heading">The questions behind the work</h2></div></div>
-          <div className="pg-focus-grid">
-            <article className="min-w-0 rounded-lg border border-[var(--world-border)] p-5">
-              <p className="clean-label">ACADEMIC RESEARCH</p>
-              <h3 className="mt-2 font-serif text-xl font-semibold">Human-motion forecasting</h3>
-              <p className="mt-3 text-sm leading-7 text-[var(--clean-muted)]">Forecasting vulnerable road-user trajectories under uncertainty.</p>
-              <Link prefetch={false} href="/projects/diploma-thesis" className="clean-link mt-4 inline-block">Thesis methodology ↗</Link>
-            </article>
-            <article className="min-w-0 rounded-lg border border-[var(--world-border)] p-5">
-              <p className="clean-label">INDUSTRY EXPERIENCE</p>
-              <h3 className="mt-2 font-serif text-xl font-semibold">Robotic scene understanding</h3>
-              <p className="mt-3 text-sm leading-7 text-[var(--clean-muted)]">YOLO-based semantic segmentation for autonomous delivery robots at OZZIE Robotics.</p>
-              <Link prefetch={false} href="/about#industry-heading" className="clean-link mt-4 inline-block">Internship experience ↗</Link>
-            </article>
-            <article className="min-w-0 rounded-lg border border-[var(--world-border)] p-5">
-              <p className="clean-label">FUTURE RESEARCH</p>
-              <h3 className="mt-2 font-serif text-xl font-semibold">Uncertainty-aware autonomy</h3>
-              <p className="mt-3 text-sm leading-7 text-[var(--clean-muted)]">Perception, estimation and safe decisions in human-shared environments.</p>
-              <Link prefetch={false} href="/research#directions-heading" className="clean-link mt-4 inline-block">Research directions ↗</Link>
-            </article>
-          </div>
-
-        </section>
+        <PortfolioJourney />
         <section className="clean-section" aria-labelledby="thesis-heading">
           <div className="clean-section-title"><div><p className="clean-label">03 / COMPLETED RESEARCH</p><h2 id="thesis-heading">Diploma thesis</h2></div></div>
           <Link prefetch={false} className="clean-thesis" href="/projects/diploma-thesis">
