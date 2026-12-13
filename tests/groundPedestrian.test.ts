@@ -126,3 +126,18 @@ it("permits only explicit near-rest rotation in the offline stale-hold comparato
  expect(limitForPedestrian(s,2,p,0,cmd,.05,SCENE_SCALE,"uncertainty-cv",guard,"goal-relative-turn",false,undefined,false)).toEqual({speed:0,turn:0});
  expect(limitForPedestrian(s,2,p,0,{speed:24,turn:1.6},.05,SCENE_SCALE,"uncertainty-cv",guard,"goal-relative-turn",false,undefined,true)).toEqual({speed:0,turn:0});
 });
+
+it("extends only the experimental sensor range, without bypassing occlusion",()=>{
+ const base=createGroundPedestrian(5),extended=createGroundPedestrian(5),occluded=createGroundPedestrian(5);
+ const far={x:430,y:302,a:0};
+ for(let i=0;i<4;i++){
+  const t=i*.25;
+  observeGroundPedestrian(base,t,far,far,SCENE_SCALE,()=>true);
+  observeGroundPedestrian(extended,t,far,far,SCENE_SCALE,()=>true,true);
+  observeGroundPedestrian(occluded,t,far,far,SCENE_SCALE,()=>false,true);
+ }
+ expect(base.observations).toBe(0);
+ expect(extended.observations).toBeGreaterThan(0);
+ expect(occluded.observations).toBe(0);
+ expect(extended.history.every(p=>Number.isFinite(p.x)&&Number.isFinite(p.y))).toBe(true);
+});
