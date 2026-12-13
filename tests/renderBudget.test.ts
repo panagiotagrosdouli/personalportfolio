@@ -1,5 +1,5 @@
 import {describe,it,expect} from "vitest";
-import {renderPixelRatio,sharpCampusPixelRatio} from "../lib/renderBudget";
+import {renderPixelRatio,sharpCampusPixelRatio,previewContextAntialias} from "../lib/renderBudget";
 describe("raster budget",()=>{
  it("bounds pixel work on high-DPI screens without increasing native resolution",()=>{
   for(const [w,h,dpr,cap,budget] of [[1440,900,2,1.35,1050000],[390,844,3,1,380000],[3840,2160,2,1.35,2400000]]){
@@ -22,4 +22,9 @@ describe("sharp campus raster",()=>{
   expect(sharpCampusPixelRatio(390,844,3,2,4000000)).toBe(2);
   expect(sharpCampusPixelRatio(1440,900,1,2,4000000)).toBe(1);
  });
+});
+
+it("opts out of default-framebuffer multisampling only for accelerated presentation",()=>{
+ expect(previewContextAntialias(true)).toBe(false);
+ expect(previewContextAntialias(false)).toBe(true);
 });
