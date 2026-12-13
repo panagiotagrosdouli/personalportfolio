@@ -38,3 +38,8 @@ export function nextDisplayTier(current:DisplayTier,accelerated:boolean,slowFram
 export function previewFrameUnderPressure(frameMs:number,accelerated:boolean){
  return Number.isFinite(frameMs)&&frameMs>(accelerated?1000/30:50);
 }
+
+/** Candidate from #246: opt out of default-framebuffer multisampling only
+ * in accelerated presentation. Research contexts retain their original
+ * AA request. Optical render-target dimensions and simulation are separate. */
+export function previewContextAntialias(accelerated:boolean){return !accelerated;}
