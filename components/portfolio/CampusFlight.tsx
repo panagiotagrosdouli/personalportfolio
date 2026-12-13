@@ -42,6 +42,7 @@ import {DYNAMIC_APPROACH_DURATION,portraitClockStep} from "@/lib/humanoidBalance
 import type {CinematicRenderer} from "@/lib/cinematicRender";
 import {MissionControl} from "./MissionControl";
 import {MissionActRail} from "./MissionActRail";
+import {publicProfile} from "@/data/publicProfile";
 import {clearView,findSlamEye} from "@/lib/slamCamera";
 import {sphereIntersectsWall,wallQuadKey,type VerticalWall} from "@/lib/courtyardWallGeometry";
 import {rotorExposure} from "@/lib/rotorExposure";
@@ -3423,7 +3424,7 @@ export function CampusFlight({
       </aside>}
       {intro && (
         <div className="pg-flight-timescale" aria-label={pilot?"Manual flight at real-time simulation speed":"Autonomous flight simulation speed"}>
-          <span className="pg-chapter-kicker">01 / 03 · AERIAL PERCEPTION</span><MissionActRail act={0}/><span ref={livePace}>{pilot?"Manual flight · 1× simulation":timeScale>1?`Cinematic preview · up to ${timeScale}×`:"Research simulation · 1× simulation"}</span>
+          <span className="pg-chapter-kicker pg-mission-owner" aria-label="Portfolio owner">{publicProfile.name}</span><MissionActRail act={0}/><span ref={livePace}>{pilot?"Manual flight · 1× simulation":timeScale>1?`Cinematic preview · up to ${timeScale}×`:"Research simulation · 1× simulation"}</span>
         </div>
       )}
       {intro && (
