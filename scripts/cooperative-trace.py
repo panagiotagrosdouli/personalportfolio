@@ -27,7 +27,7 @@ document.addEventListener('pg-rendered-frame',e=>{
  for(const key of ['missionPhase','flightPhysicsSeconds','flightProgress','pilotActive','dronePosition',
  'aerialExplorationState','aerialExplorationReason','aerialExplorationCompletedGoals','aerialExplorationObservedColumns',
  'depthReconstructionReturns','lidarScanCount','aerialReadbackMode','asyncBatchesSubmitted','asyncBatchesPublished',
- 'asyncBatchesDiscarded','asyncBatchWallMs','visualUpdates','visualPairsProcessed','rgbdVelocityUpdates',
+ 'asyncBatchesDiscarded','asyncBatchWallMs','asyncReadWaitMs','asyncPublishWallMs','lidarCpuMs','mainRenderCpuMs','visualUpdates','visualPairsProcessed','rgbdVelocityUpdates',
  'landingTarget','landingUncertaintyM','landingClearance','landingHoldReason','landingRangeReturns','landingGear','supportFeet','supportSeconds','rotorSpeeds','landingHandoffReady',
  'humanoidExecutionVerified','humanoidPersonalSpace','humanoidRouteSteps','peakContactSpeed','frameMs','frameCpuMs','aerialSensorCpuMs','renderQuality','rasterRatio']){
   frame[key]=d[key];
