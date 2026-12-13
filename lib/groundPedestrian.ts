@@ -20,11 +20,12 @@ function noise(s:PedestrianState){return Math.sqrt(-2*Math.log(random(s)))*Math.
  * Truth stays at the sensor boundary; reconstruct noisy local observations
  * using the robot's estimated pose. Static-map occlusion is checked only by
  * the sensor simulator. The dynamic actor is not inserted into static SLAM. */
-export function observeGroundPedestrian(s:PedestrianState,time:number,truth:Pose,estimate:Pose,scale:number,visible:(bearing:number,rangeUnits:number)=>boolean){
+export function observeGroundPedestrian(s:PedestrianState,time:number,truth:Pose,estimate:Pose,scale:number,visible:(bearing:number,rangeUnits:number)=>boolean,experimentalExtendedRange=false){
  if(time-s.lastSample<SAMPLE-1e-8)return;
  s.lastSample=time;
  const p=pedestrianAt(time,scale),dx=p.x-truth.x*scale,dy=p.y-truth.y*scale,range=Math.hypot(dx,dy),bearing=Math.atan2(dy,dx)-truth.a;
- if(range>.12&&range<=2.7&&visible(bearing,range/scale)&&random(s)>.08){
+ // Offline sensor-range ablation only; noise, occlusion and dropout stay unchanged.
+ if(range>.12&&range<=(experimentalExtendedRange?4.5:2.7)&&visible(bearing,range/scale)&&random(s)>.08){
   const r=Math.max(.05,range+.035*noise(s)),a=estimate.a+bearing+.014*noise(s);
   s.history.push({t:time,x:estimate.x*scale+r*Math.cos(a),y:estimate.y*scale+r*Math.sin(a)});s.observations++;
  }else s.missed++;
