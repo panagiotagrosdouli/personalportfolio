@@ -3,13 +3,16 @@ import assert from "node:assert/strict";
 const path=process.argv[2]??"docs/evidence/ground/ablation-a5f81eb-summary.json";
 const d=JSON.parse(readFileSync(path,"utf8"));
 assert.equal(d.schema,"pg-ground-ablation-summary/1");
+assert.equal(d.testedCommit,"a5f81eb96d82f50842042abe47f92d3352327e4c");
+assert.equal(d.sourceRun,49097125321);
 assert.equal(d.rows.length,204);
 const key=r=>[r.scenario,r.batch,r.priorCells].join("|");
 const groups=new Map();
 for(const r of d.rows){
  for(const k of ["truthTravelM","truthHomeErrorM","estimatedHomeErrorM","frontiersReached","conflictTicks","blockedTicks","staticVetoes","adaptiveScans"])assert(Number.isFinite(r[k])&&r[k]>=0,k);
  assert(typeof r.truthReturnVerified==="boolean");
- assert([2,15].includes(r.batch)&&[0,1423].includes(r.priorCells));
+ assert(["nominal","noisy-lidar","low-traction"].includes(r.scenario)&&[2,15].includes(r.batch)&&[0,1423].includes(r.priorCells));
+ if(r.truthReturnVerified)assert(r.returnOutcome==="returned"&&r.frontiersReached>0&&r.settled===true&&r.truthHomeErrorM<.036,"Inconsistent verified return");
  if(!groups.has(r.policy))groups.set(r.policy,new Map());
  assert(!groups.get(r.policy).has(key(r)),"Duplicate matched condition");
  groups.get(r.policy).set(key(r),r);
