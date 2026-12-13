@@ -52,7 +52,7 @@ export default function ResearchPage() {
         </section>
         <section className="clean-section" aria-labelledby="directions-heading"><p className="clean-label">PROPOSED DIRECTIONS</p><h2 id="directions-heading" className="font-serif text-3xl font-semibold">Research interests</h2><p className="mt-4 max-w-3xl text-sm leading-7 text-[var(--clean-muted)]">Questions I want to investigate next, not claims of completed work.</p><div className="mt-6 pg-research-directions">{researchDirections.map((direction,i)=><article key={direction.id}><p className="clean-label">PROPOSED STUDY / 0{i+1}</p><h3 className="mt-2 font-serif text-2xl font-semibold">{direction.title}</h3><p className="mt-2 text-sm leading-7">{direction.question}</p><details className="pg-science-details pg-study-details"><summary>Proposed experiment &amp; evaluation</summary><dl className="mt-4 grid gap-4 sm:grid-cols-3">{[["Working hypothesis",direction.hypothesis],["Proposed comparison",direction.experiment],["Evaluation criteria",direction.evaluation]].map(([label,description])=><div key={label}><dt className="text-xs font-semibold">{label}</dt><dd className="mt-2 text-sm leading-6 text-[var(--clean-muted)]">{description}</dd></div>)}</dl></details></article>)}</div><p className="pg-engineering-scope">Prospective experimental designs: hypotheses require matched baselines, repeated trials and explicit failure analysis. No performance gain is claimed.</p><div className="clean-actions mt-5"><Link prefetch={false} href="/cv" className="clean-link">Curriculum vitae ↗</Link><Link prefetch={false} href="/contact" className="clean-primary">Discuss research ↗</Link></div></section>
       </article>
-      <Footer />
+      <Footer journey="research" />
     </main>
   );
 }
