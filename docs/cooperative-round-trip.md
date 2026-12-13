@@ -43,3 +43,22 @@ Serve out under /personalportfolio and set BASE_URL to that origin and prefix. S
 | Low traction | 0.0104 | 0.0127 |
 
 Forecasts were scored every 0.25 s at eight horizons through 2 s. Mean ADE/FDE in metres across six configurations were 0.329/0.683 for live CV, 0.374/0.843 for acceleration, 0.323/0.671 for adaptive-window CV and 0.341/0.700 for a CV Kalman filter. All 870 evaluation origins had forecasts. All sampled errors fell inside the live envelope. These observations overlap in time. Coverage is descriptive and may indicate conservatism. No calibration set was fit and no split-conformal claim is made. The small offline adaptive improvement has no matched closed-loop safety evidence, so it does not replace the live model.
+
+## Browser checkpoint at 84eb136
+
+[Terminal events and measured flight windows](evidence/ground/cooperative-browser.json) are from the built export. The two Chromium 158 SwiftShader sessions ran concurrently with development checks. They used the explicit quick replay entry, DPR 1 and actual aerial sensing. Both recorded spatial acceptance, an explored frontier, return, a 1.62 m route, all 12 steps, verified sampled execution and automatic portfolio reveal with the overlay removed. No JavaScript errors, blocked plant ticks or pedestrian conflicts were recorded. Both first reported plant positions matched the initial (100, 380) units. Final plant displacement was measured from that first motion event. The visitor-clearance gate withheld the optional wave. A verified stance can end the presentation without authorizing the gesture. Execution checks assess the articulated reference and geometry, not contact forces.
+
+| CSS viewport | Inspection goals | Landing error | Transferred cells | Ground travel | Return error | Route samples | Flight FPS | Achieved scale |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 390 × 844 | 1 | 1.43 cm | 1752 | 4.063 m | 1.14 cm | 462 | 5.55 | 0.405× |
+| 1280 × 800 | 2 | 2.33 cm | 2018 | 4.062 m | 0.82 cm | 467 | 3.96 | 0.285× |
+
+FPS and scale use differences in rendered-frame counts and integrated physics time between the first and last positive-time flight samples before landing completion. The windows are not representative device tests. An earlier mobile run held after the third inspection when the corridor became invalid. A half-metre tracking reserve alone still allowed this failure on desktop. Final selection also keeps the full inflated footprint within the existing 12 m operating radius. These two completions do not establish reliability across renderer schedules.
+
+## Release blockers
+
+The production build, type check, lint and all 460 tests passed locally. The production-only audit reported four low findings and none moderate or higher. The full dependency audit reported 17 findings including four high and one critical. The release audit recorded 48 cross-browser checks. Lighthouse accessibility scored 100 across eight reports, performance ranged from 18 to 99, and the perfect-score gate failed. The export was rebuilt during the audit, so those reports are diagnostic and cannot certify a single revision. Rerun against an immutable export before release.
+
+Keep the branch undeployed. Profile sensor fence wait and display GPU queue depth separately on hardware. Cooperative optical readback currently blocks the next guidance frame. Preserve measurement ordering, fixed physics and the clarity floor when testing a bounded queue. Verify the default entry watchdog separately from explicit replay. Audit the inherited flight controller's use of plant state during takeoff and final approach before claiming estimator-only autonomy. More sensor seeds, traction levels and independent prediction calibration are still required.
+
+The separate automatic-entry test failed with partial-slow-renderer at 2.033 simulated seconds on 390 × 844 DPR 2 software Chromium. The last reported interval was 483.2 ms with six scans and zero visual updates. The existing protective interruption and benchmark assertions remain enabled. Reproduce with `PG_PREVIEW_EXPECT_AA=false python scripts/preview-continuity.py "$BASE_URL/"`. The two explicit replays bypass this first-visit load guard by design.

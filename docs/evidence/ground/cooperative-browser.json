@@ -1,0 +1,397 @@
+{
+  "revision": "84eb13637f55fdae0d6325d746c529bff674358b",
+  "renderer": "Chromium 158 headless SwiftShader. Concurrent local software runs under test load. CSS viewports, DPR 1.",
+  "instrument": "scripts/cooperative-trace.py --replay",
+  "rows": [
+    {
+      "width": 390,
+      "height": 844,
+      "flightWindow": {
+        "first": 3671.5,
+        "last": 68150.20000000019,
+        "frames": 358,
+        "wallSeconds": 64.47870000000019,
+        "fps": 5.55222112108338,
+        "scale": 0.40478483592254555
+      },
+      "terminal": {
+        "stages": [
+          {
+            "robot": "uav",
+            "transition": "aerial-handoff",
+            "simulationSeconds": null,
+            "outcome": "accepted",
+            "reason": null,
+            "evidence": {
+              "scans": 153,
+              "registered": true,
+              "landingExecuted": true,
+              "landingEndpointErrorM": 0.014325157608083753,
+              "inspectionGoals": 1,
+              "returned": true,
+              "priorCells": 1752,
+              "spatiallyVerified": true,
+              "excludedPriorCells": 4083
+            }
+          }
+        ],
+        "result": {
+          "priorCells": 1752,
+          "independent": {
+            "phase": "hold",
+            "explorationEnd": "frontier-target",
+            "returnOutcome": "returned",
+            "frontiersReached": 1,
+            "frontiersRejected": 0,
+            "home": {
+              "x": 100,
+              "y": 380
+            },
+            "homeErrorUnits": 0.91677990513112,
+            "elapsedSeconds": 36.083333333333336
+          },
+          "cooperative": {
+            "version": 1,
+            "aerial": "accepted",
+            "priorCells": 1752,
+            "ground": "returned",
+            "groundScans": 270,
+            "groundTime": 36.083333333333336,
+            "groundUncertaintyM": 0.021228176438291554,
+            "humanoid": "planned",
+            "reason": "Swept observed-free route and joint limits checked",
+            "routePoints": [
+              {
+                "x": 97.5,
+                "y": 382.5
+              },
+              {
+                "x": 142.5,
+                "y": 382.5
+              },
+              {
+                "x": 187.5,
+                "y": 382.5
+              },
+              {
+                "x": 232.5,
+                "y": 382.5
+              }
+            ],
+            "steps": 12,
+            "plannedDistanceM": 1.62,
+            "plannedDuration": 13.8
+          },
+          "decision": {
+            "status": "candidate",
+            "start": {
+              "x": 97.5,
+              "y": 382.5
+            },
+            "goal": {
+              "x": 142.5,
+              "y": 382.5
+            },
+            "distanceM": 0.54,
+            "clearanceM": 0.44122817643829154,
+            "knownCells": 350
+          }
+        },
+        "execution": {
+          "elapsed": 13.816499999999975,
+          "endpointErrorM": 0,
+          "steps": 12,
+          "samples": 462,
+          "maxAnkleErrorM": 3.552713678800501e-15,
+          "maxStanceErrorM": 3.552713678800501e-15,
+          "maxSoleErrorM": 3.552713678800501e-15,
+          "observedStepIndices": 13
+        },
+        "exit": {
+          "reason": "route-complete"
+        },
+        "frames": 1195,
+        "last": {
+          "at": 135976,
+          "missionPhase": "humanoid",
+          "flightPhysicsSeconds": "27.433333333332417",
+          "flightProgress": "1.000",
+          "pilotActive": "false",
+          "dronePosition": "3.12,0.18,71.96",
+          "aerialExplorationState": "land",
+          "aerialExplorationReason": "returned-to-launch-hover",
+          "aerialExplorationCompletedGoals": "1",
+          "aerialExplorationObservedColumns": "336",
+          "depthReconstructionReturns": "5376",
+          "lidarScanCount": "153",
+          "aerialReadbackMode": "cooperative-fenced",
+          "asyncBatchesSubmitted": "90",
+          "asyncBatchesPublished": "90",
+          "asyncBatchesDiscarded": "0",
+          "asyncBatchWallMs": "445.00",
+          "visualUpdates": "52",
+          "visualPairsProcessed": "52",
+          "rgbdVelocityUpdates": "14",
+          "landingTarget": "{\"x\":3.1364624053239822,\"z\":71.95363229513168}",
+          "landingUncertaintyM": "0.18993383623943022",
+          "landingClearance": "candidate",
+          "landingHoldReason": null,
+          "landingRangeReturns": "51",
+          "landingGear": "settled",
+          "supportFeet": "4",
+          "supportSeconds": "0.8369791666666662",
+          "rotorSpeeds": "0,0,0,0",
+          "landingHandoffReady": "true",
+          "humanoidExecutionVerified": "true",
+          "humanoidPersonalSpace": "not-authorized",
+          "humanoidRouteSteps": "12",
+          "peakContactSpeed": "0.15852799787260508",
+          "frameMs": "16.7",
+          "frameCpuMs": "1.20",
+          "aerialSensorCpuMs": "0.00",
+          "renderQuality": "adaptive-essential",
+          "rasterRatio": "1.000"
+        },
+        "firstMotion": {
+          "x": 100,
+          "y": 380
+        },
+        "fromFirstMotionM": 0.011354325231824652,
+        "metrics": {
+          "scanSamples": 270,
+          "truthTravelMeters": 4.063184447832128,
+          "onlineEstimateTravelMeters": 4.088446178197492,
+          "rpeMeters": 0.0013365340459325593,
+          "rpeDegrees": 0.06036605198830397,
+          "headingRmseDeg": 0.1449222475733308,
+          "uncertaintyMajorMeters": 0.021228176438291554,
+          "blockedTicks": 0,
+          "recoveryAttempts": 0,
+          "motionPolicy": "slip-aware",
+          "groundSpeedObservations": 2129,
+          "pedestrian": {
+            "experimentalRecoveryTicks": 0,
+            "recedingClearanceTicks": 1276,
+            "observations": 650,
+            "missed": 72,
+            "limitedTicks": 1500,
+            "infeasibleTicks": 803,
+            "blockedTicks": 0,
+            "conflictTicks": 0,
+            "minimumSeparationM": 0.9880827093173079,
+            "action": "slow",
+            "bestCandidateMarginM": -0.6224456731728567,
+            "limitReason": null,
+            "forecastTicks": 2165,
+            "staleHoldTicks": 0,
+            "clearanceRejectedTicks": 803,
+            "unstoppableTicks": 0
+          },
+          "meanNis": 0.12733536120201724,
+          "meanNees": 8.942561213877587
+        },
+        "errors": []
+      },
+      "portfolio": {
+        "portfolio": true,
+        "overlay": 0,
+        "handoff": "route-complete"
+      }
+    },
+    {
+      "width": 1280,
+      "height": 800,
+      "flightWindow": {
+        "first": 6232.700000000186,
+        "last": 127477.5,
+        "frames": 480,
+        "wallSeconds": 121.24479999999981,
+        "fps": 3.9589326717517017,
+        "scale": 0.2853730634220906
+      },
+      "terminal": {
+        "stages": [
+          {
+            "robot": "uav",
+            "transition": "aerial-handoff",
+            "simulationSeconds": null,
+            "outcome": "accepted",
+            "reason": null,
+            "evidence": {
+              "scans": 199,
+              "registered": true,
+              "landingExecuted": true,
+              "landingEndpointErrorM": 0.023291521345374575,
+              "inspectionGoals": 2,
+              "returned": true,
+              "priorCells": 2018,
+              "spatiallyVerified": true,
+              "excludedPriorCells": 4180
+            }
+          }
+        ],
+        "result": {
+          "priorCells": 2018,
+          "independent": {
+            "phase": "hold",
+            "explorationEnd": "frontier-target",
+            "returnOutcome": "returned",
+            "frontiersReached": 1,
+            "frontiersRejected": 0,
+            "home": {
+              "x": 100,
+              "y": 380
+            },
+            "homeErrorUnits": 1.0306645133088415,
+            "elapsedSeconds": 36.166666666666664
+          },
+          "cooperative": {
+            "version": 1,
+            "aerial": "accepted",
+            "priorCells": 2018,
+            "ground": "returned",
+            "groundScans": 271,
+            "groundTime": 36.166666666666664,
+            "groundUncertaintyM": 0.020325104389933308,
+            "humanoid": "planned",
+            "reason": "Swept observed-free route and joint limits checked",
+            "routePoints": [
+              {
+                "x": 97.5,
+                "y": 382.5
+              },
+              {
+                "x": 142.5,
+                "y": 382.5
+              },
+              {
+                "x": 187.5,
+                "y": 382.5
+              },
+              {
+                "x": 232.5,
+                "y": 382.5
+              }
+            ],
+            "steps": 12,
+            "plannedDistanceM": 1.62,
+            "plannedDuration": 13.8
+          },
+          "decision": {
+            "status": "candidate",
+            "start": {
+              "x": 97.5,
+              "y": 382.5
+            },
+            "goal": {
+              "x": 142.5,
+              "y": 382.5
+            },
+            "distanceM": 0.54,
+            "clearanceM": 0.4403251043899333,
+            "knownCells": 350
+          }
+        },
+        "execution": {
+          "elapsed": 13.882999999999845,
+          "endpointErrorM": 0,
+          "steps": 12,
+          "samples": 467,
+          "maxAnkleErrorM": 3.552713678800501e-15,
+          "maxStanceErrorM": 3.552713678800501e-15,
+          "maxSoleErrorM": 3.552713678800501e-15,
+          "observedStepIndices": 13
+        },
+        "exit": {
+          "reason": "route-complete"
+        },
+        "frames": 1372,
+        "last": {
+          "at": 203723.5,
+          "missionPhase": "humanoid",
+          "flightPhysicsSeconds": "35.59999999999862",
+          "flightProgress": "1.000",
+          "pilotActive": "false",
+          "dronePosition": "3.16,0.18,71.95",
+          "aerialExplorationState": "land",
+          "aerialExplorationReason": "returned-to-launch-hover",
+          "aerialExplorationCompletedGoals": "2",
+          "aerialExplorationObservedColumns": "391",
+          "depthReconstructionReturns": "7680",
+          "lidarScanCount": "199",
+          "aerialReadbackMode": "cooperative-fenced",
+          "asyncBatchesSubmitted": "119",
+          "asyncBatchesPublished": "119",
+          "asyncBatchesDiscarded": "0",
+          "asyncBatchWallMs": "5361.30",
+          "visualUpdates": "82",
+          "visualPairsProcessed": "82",
+          "rgbdVelocityUpdates": "20",
+          "landingTarget": "{\"x\":3.1364624053239822,\"z\":71.95363229513168}",
+          "landingUncertaintyM": "0.20245019333359504",
+          "landingClearance": "candidate",
+          "landingHoldReason": null,
+          "landingRangeReturns": "61",
+          "landingGear": "settled",
+          "supportFeet": "4",
+          "supportSeconds": "0.8432291666666661",
+          "rotorSpeeds": "0,0,0,0",
+          "landingHandoffReady": "true",
+          "humanoidExecutionVerified": "true",
+          "humanoidPersonalSpace": "not-authorized",
+          "humanoidRouteSteps": "12",
+          "peakContactSpeed": "0.15403921057264164",
+          "frameMs": "16.7",
+          "frameCpuMs": "1.10",
+          "aerialSensorCpuMs": "0.00",
+          "renderQuality": "adaptive-essential",
+          "rasterRatio": "1.000"
+        },
+        "firstMotion": {
+          "x": 100,
+          "y": 380
+        },
+        "fromFirstMotionM": 0.008189840402583784,
+        "metrics": {
+          "scanSamples": 271,
+          "truthTravelMeters": 4.062052541465041,
+          "onlineEstimateTravelMeters": 4.0764767892765805,
+          "rpeMeters": 0.001285143864276318,
+          "rpeDegrees": 0.06012695415336292,
+          "headingRmseDeg": 0.15045230967608755,
+          "uncertaintyMajorMeters": 0.020325104389933308,
+          "blockedTicks": 0,
+          "recoveryAttempts": 0,
+          "motionPolicy": "slip-aware",
+          "groundSpeedObservations": 2134,
+          "pedestrian": {
+            "experimentalRecoveryTicks": 0,
+            "recedingClearanceTicks": 1280,
+            "observations": 652,
+            "missed": 72,
+            "limitedTicks": 1506,
+            "infeasibleTicks": 804,
+            "blockedTicks": 0,
+            "conflictTicks": 0,
+            "minimumSeparationM": 0.9875496538609486,
+            "action": "slow",
+            "bestCandidateMarginM": -0.561705008728596,
+            "limitReason": null,
+            "forecastTicks": 2170,
+            "staleHoldTicks": 0,
+            "clearanceRejectedTicks": 804,
+            "unstoppableTicks": 0
+          },
+          "meanNis": 0.1210420988013196,
+          "meanNees": 8.997066377532382
+        },
+        "errors": []
+      },
+      "portfolio": {
+        "portfolio": true,
+        "overlay": 0,
+        "handoff": "route-complete"
+      }
+    }
+  ]
+}
