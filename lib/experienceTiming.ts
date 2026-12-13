@@ -1,6 +1,19 @@
 // Accelerated presentation only; 1× research mode retains the original clock.
 export const CINEMATIC_PREVIEW_TIME_SCALE=3;
 
+/** Automatic cinematic flight and quick replay share the 3× target. Research and manual modes use physical time. */
+export function cinematicFlightScale(automatic:boolean){
+ return automatic?CINEMATIC_PREVIEW_TIME_SCALE:1;
+}
+
+/** Relative camera tracking follows integrated motion, not requested time.
+ * Keep the final camera speed/rotation governor on wall time. */
+export function flightTrackingElapsed(wallSeconds:number,integratedSeconds:number){
+ const wall=Number.isFinite(wallSeconds)?Math.max(0,wallSeconds):0;
+ const integrated=Number.isFinite(integratedSeconds)?Math.max(0,integratedSeconds):0;
+ return Math.min(.2,Math.max(wall,integrated));
+}
+
 /** Scale simulated elapsed time while leaving each physics integrator's fixed step unchanged. */
 export function simulationElapsed(wallElapsedSeconds:number,timeScale:number){
  const elapsed=Number.isFinite(wallElapsedSeconds)?Math.max(0,wallElapsedSeconds):0;

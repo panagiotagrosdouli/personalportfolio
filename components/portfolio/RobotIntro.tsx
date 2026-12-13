@@ -9,7 +9,7 @@ import {ExperienceLoading} from "./ExperienceLoading";
 import {planKnownPath,followKnownPath,type Goal} from "@/lib/slamNavigation";
 import {uncertaintyEllipse} from "@/lib/slamFusion";
 import type {SimulationBatch,SlamWorkerRequest,SlamWorkerResponse} from "@/lib/slamWorkerProtocol";
-import {CINEMATIC_PREVIEW_TIME_SCALE,simulationElapsed,acceptSimulationDemand,completedMapHoldElapsed,SLAM_COMPLETION_HOLD_SECONDS} from "@/lib/experienceTiming";
+import {CINEMATIC_PREVIEW_TIME_SCALE,cinematicFlightScale,simulationElapsed,acceptSimulationDemand,completedMapHoldElapsed,SLAM_COMPLETION_HOLD_SECONDS} from "@/lib/experienceTiming";
 import {drawCampusSurvey,surveyReplayScan} from "@/lib/campusSurvey";
 import {selectHumanoidCorridor,drawHumanoidHandoff,type HumanoidHandoff} from "@/lib/humanoidHandoff";
 import {GROUND_SCENARIOS,type GroundScenarioId} from "@/lib/groundScenario";
@@ -617,7 +617,7 @@ export function RobotIntro({initialMode="flight",firstVisit=false}:{firstVisit?:
       firstVisit={firstVisit}
       enabled={flight || active}
       intro={flight}
-      timeScale={automatic?CINEMATIC_PREVIEW_TIME_SCALE:1}
+      timeScale={cinematicFlightScale(automatic)}
       finaleDecision={stage===3?finaleEvidence?.decision:undefined}
       visitorOffset={visitorOffset}
       cooperative={cooperative}
