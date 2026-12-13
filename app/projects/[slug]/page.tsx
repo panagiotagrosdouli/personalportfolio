@@ -37,5 +37,5 @@ export default async function ProjectDetailPage({params}:{params:Promise<{slug:s
           <div><p className="clean-label">RESEARCH QUESTION</p><p className="pg-reading-copy">{publicThesisSummary.scientificQuestion}</p></div>
           <div><p className="clean-label">METHODOLOGY</p><p className="pg-reading-copy">{publicThesisSummary.technicalContribution} Evaluation included ADE, FDE and NLL, according to model output. Detailed experimental results are not publicly displayed.</p><Link prefetch={false} href="/research#method-heading" className="clean-link">Explore the full methodology ↗</Link></div>
         </div>
-      </article><Footer /></main>;
+      </article><Footer journey="thesis" /></main>;
 }
