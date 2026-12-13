@@ -235,14 +235,16 @@ export function CampusFlight({
     const economicalMaterials=new EconomicalCampusMaterials();
     // Atmospheric daylight backdrop; decorative, not a reconstruction of Xanthi terrain.
     const sky = new THREE.Mesh(new THREE.SphereGeometry(1,32,16),new THREE.ShaderMaterial({
-      side:THREE.BackSide,depthWrite:false,depthTest:false,
+      side:THREE.BackSide,depthWrite:false,depthTest:true,depthFunc:THREE.LessEqualDepth,
       uniforms:{horizon:{value:new THREE.Color(0xd5dfe2)},zenith:{value:new THREE.Color(0x7199c1)}},
-      vertexShader:`varying vec3 direction; void main(){direction=position; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
+      vertexShader:`varying vec3 direction; void main(){direction=position; vec4 clip=projectionMatrix*modelViewMatrix*vec4(position,1.); gl_Position=clip.xyww;}`,
       fragmentShader:`varying vec3 direction; uniform vec3 horizon; uniform vec3 zenith; void main(){float h=max(0.,normalize(direction).y);gl_FragColor=vec4(mix(horizon,zenith,pow(h,.55)),1.); #include <tonemapping_fragment>
       #include <colorspace_fragment>
       }`.replace("; #include",";\n#include")
     }));
-    sky.scale.setScalar(100);sky.frustumCulled=false;sky.renderOrder=-100;scene.add(sky);
+    // Draw the sky at far depth after opaque geometry. Early depth rejection
+    // skips gradient shading behind the campus, before transparent overlays.
+    sky.scale.setScalar(100);sky.frustumCulled=false;sky.renderOrder=100;scene.add(sky);
     // Procedural outdoor radiance map: the previous indoor workshop HDR
     // introduced artificial ceiling reflections on exterior windows.
     // Generate a small linear HDR sky once, then let Three prefilter it.
@@ -2073,8 +2075,15 @@ export function CampusFlight({
           pilotRef.current=true;setPilot(true);setRecoveryNotice("The automatic survey has stopped making progress. Resume it, fly manually, or continue to local mapping.");
           lastProgressAt=flightElapsed;
         }
-        if(progress>.12)requestMobile();
-        if(progress>.35)requestHumanoid();
+        // The cooperative route grows as new goals are observed. Its early
+        // progress fraction is not a reliable signal to decode ground assets.
+        if(cooperativeRef.current){
+          if(explorationDecision?.kind==="return"||landingCommitted)requestMobile();
+          if(landingCommitted)requestHumanoid();
+        }else{
+          if(progress>.12)requestMobile();
+          if(progress>.35)requestHumanoid();
+        }
         element.dataset.flightProgress = progress.toFixed(3);
         element.dataset.storyScene = progress < 0.48 ? "takeoff" : "perception";
         element.dataset.cameraSubject = "drone";
@@ -2490,8 +2499,9 @@ export function CampusFlight({
           const markerGreetingAllowed=visitorTracker.greetingAllowed(elapsed,humanoid.root.position);
           const greetingAuthorized=!cooperativeRef.current||routeExecutionVerified&&markerGreetingAllowed;
           element.dataset.humanoidPersonalSpace=markerGreetingAllowed?"observed-clearance":"not-authorized";
-          element.dataset.greetingActive=String(greeting&&greetingPhase&&!routeWalking&&greetingAuthorized);
-          const greetingComplete=animateAndroid(humanoid,elapsed,attention.horizontal,greeting&&greetingPhase&&!routeWalking&&greetingAuthorized,false,approachAuthorized&&!routePlan,undefined,attention.vertical);
+          const greetingActive=greeting&&greetingPhase&&!routeWalking&&greetingAuthorized;
+          element.dataset.greetingActive=String(greetingActive);
+          const greetingComplete=animateAndroid(humanoid,elapsed,attention.horizontal,greetingActive,false,approachAuthorized&&!routePlan,undefined,attention.vertical);
           if(routePlan&&routeActive){
             const sample=applyHumanoidRoute(humanoid,routePlan,elapsed);
             if(!routeReportSent){humanoid.root.updateMatrixWorld(true);routeSamples++;sampledSteps.add(sample.step);
