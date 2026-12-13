@@ -15,6 +15,6 @@ describe("connected portfolio narrative",()=>{
    expect(publicRoutes).toContain(url.pathname==="/"?"":url.pathname);
    if(url.pathname==="/")expect(url.searchParams.get("view")).toBe("portfolio");
   }
-  expect(Object.keys(journeyContinuation).sort()).toEqual(["about","contact","creative","cv","projects","research","thesis"]);
+  expect(Object.keys(journeyContinuation).sort()).toEqual(["about","contact","creative","cv","projects","thesis"]);
  });
 });

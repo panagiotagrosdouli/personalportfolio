@@ -1,8 +1,6 @@
 type Destination = {label:string;href:string;keywords:string;primary?:boolean};
 export const publicNavigation: readonly Destination[] = [
   {label:"Home",href:"/",keywords:"home panagiota grosdouli overview αρχική παναγιώτα"},
-  {label:"Research",href:"/research",primary:true,keywords:"research robotics perception prediction methodology uncertainty έρευνα μεθοδολογία ρομποτική"},
-  {label:"Trajectory lab",href:"/research/lab",keywords:"synthetic motion forecasting interactive demonstration trajectory lab προσομοίωση"},
   {label:"Projects",href:"/projects",primary:true,keywords:"projects thesis selected research έργα"},
   {label:"About",href:"/about",primary:true,keywords:"about biography background education duth university internship ozzie σπουδές πανεπιστήμιο πρακτική"},
   {label:"CV",href:"/cv",primary:true,keywords:"curriculum vitae resume pdf skills education degree experience βιογραφικό δεξιότητες"},

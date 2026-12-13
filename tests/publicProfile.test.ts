@@ -24,6 +24,7 @@ describe("public portfolio source integrity",()=>{
  it("exposes exactly the approved routes through the public navigation index",()=>{
   const links=publicNavigation.map(item=>item.href);
   expect(new Set(links).size).toBe(links.length);
+  expect(links.some(path=>path.startsWith("/research"))).toBe(false);
   expect([...links].sort()).toEqual(publicRoutes.map(path=>path||"/").sort());
  });
  it("ranks relevant pages, recognizes Greek queries and excludes unselected projects",()=>{

@@ -57,8 +57,6 @@ EXPECTED_FLIGHT_NARRATIVE = [
 CAPTURE = {
     "/": "home",
     "/projects/": "projects",
-    "/research/": "research",
-    "/research/lab/": "trajectory-lab",
     "/about/": "about",
     "/cv/": "cv",
     "/contact/": "contact",
@@ -247,18 +245,9 @@ def main() -> int:
                             failures.append(f"{route} [{width}] retired branding remains in page text or metadata")
                         if "rosie 600" in page.locator("body").inner_text().lower():
                             failures.append(f"{route} [{width}] removed Rosie 600 visualization remains in rendered content")
-                        if route == "/research/":
-                            headings = page.locator("section.clean-section h2").all_text_contents()
-                            expected = ["Trajectory Prediction of Vulnerable Road Users at Smart Intersections for Road Safety and Autonomous Driving Applications", "Research interests"]
-                            if headings != expected:
-                                failures.append(f"{route} [{width}] research sections differ from the approved research content after removal of Robotics Lab: {headings}")
-                            if page.get_by_role("button", name="Launch trajectory lab", exact=False).count():
-                                failures.append(f"{route} [{width}] trajectory lab controls embedded in academic research")
-                            if not page.get_by_role("link", name="Open the trajectory lab", exact=False).is_visible():
-                                failures.append(f"{route} [{width}] missing separate trajectory lab link")
-                            projects = page.locator("section.pg-research-study h2").all_text_contents()
-                            if projects != expected[:1]:
-                                failures.append(f"{route} [{width}] unexpected completed research case studies: {projects}")
+                        removed_research = page.locator('a[href*="/research/"], a[href$="/research"], a[href*="/research#"]').count()
+                        if removed_research:
+                            failures.append(f"{route} [{width}] links to removed Research routes")
                         if route == "/projects/" and page.locator("#vision-title").count():
                             failures.append(f"{route} [{width}] removed Computer Vision Playground is still rendered")
                         scroll_width = page.evaluate("document.documentElement.scrollWidth")
@@ -1020,7 +1009,7 @@ def main() -> int:
                 assistant.wait_for(state="visible",timeout=10000)
                 assistant.get_by_role("button",name="Research assistant · Inspect results").click()
                 assistant.get_by_label("Frozen SLAM occupancy and estimated trajectory").wait_for(state="visible")
-                for label in ("Explore my diploma thesis", "Explore my research interests", "View my CV", "Explore robotics projects"):
+                for label in ("Explore my diploma thesis", "Discuss research", "View my CV", "Explore robotics projects"):
                     link=assistant.get_by_role("link",name=label,exact=False)
                     if not link.is_visible() or not link.get_attribute("href"):
                         failures.append(f"cinematic [assistant] missing navigation action: {label}")

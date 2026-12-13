@@ -3,7 +3,7 @@ from html.parser import HTMLParser
 from struct import unpack
 from xml.etree import ElementTree
 
-ROUTES = ("/", "/about/", "/research/", "/research/lab/", "/projects/", "/projects/diploma-thesis/",
+ROUTES = ("/", "/about/", "/projects/", "/projects/diploma-thesis/",
           "/creative/", "/cv/", "/contact/")
 SOCIAL_PATH = "/media/portfolio-social.png"
 PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"

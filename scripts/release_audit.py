@@ -56,6 +56,8 @@ def main() -> int:
         # A removed case study must not exist in the actual static export.
         if set(r for r in routes if r.startswith("/projects/") and r != "/projects/") != {"/projects/diploma-thesis/"}:
             failures.append("Public sitemap does not contain only the approved thesis case study")
+        if (OUT / "research").exists():
+            failures.append("Removed Research and trajectory lab routes still exported")
         for slug in EXCLUDED:
             if (OUT / "projects" / slug).exists():
                 failures.append(f"Excluded project still exported: {slug}")
@@ -134,13 +136,8 @@ def main() -> int:
                                     failures.append(f"{engine} {width}: standalone SLAM entry still visible")
                                 if page.locator(".pg-campus-render,.pg-robot-canvas canvas").count():
                                     failures.append(f"{engine} {width}: unsolicited WebGL after repeated reduced-motion launches")
-                            if route == "/research/":
-                                if page.locator(".pg-campus-render,.pg-intro-overlay,.pg-reduced-summary").count():
-                                    failures.append(f"{engine} {width}: unsolicited research simulation")
-                                if page.locator("#robotics-lab,.pg-lab-grid").count():
-                                    failures.append(f"{engine} {width}: removed Robotics Lab is still visible")
-                                if page.locator("#experiment-heading,.pg-experiment-table").count():
-                                    failures.append(f"{engine} {width}: standalone SLAM dashboard still visible")
+                            if page.locator('a[href*="/research/"], a[href$="/research"], a[href*="/research#"]').count():
+                                failures.append(f"{engine} {width}: link to removed Research route")
                             body = page.locator("body").inner_text().lower()
                             if route in ("/projects/diploma-thesis/", "/projects/safecrossai/"):
                                 removed = ("what the experiments found", "probabilistic model loss", "matched pedestrian analysis", "context ablation · historical protocol audit", "limitations and future work", "next research directions")
