@@ -1081,6 +1081,11 @@ def main() -> int:
             preview_page.on("pageerror", lambda exc: preview_errors.append(str(exc)))
             preview_page.add_init_script("""(() => {
               const evidence=window.__previewAudit={chapters:{},order:[],started:0,settled:0,mapping:0,mapComplete:0,humanoid:0,greeting:0,scale:null,visualPairsProcessed:0,visualMatchedPairs:0,visualUpdates:0,depthReconstructionReturns:0,visualLate:0,visualInnovationRejected:0,visualInvalid:0,rgbdTranslationPairs:0,rgbdVelocityUpdates:0};
+              evidence.stages=[];evidence.result=null;evidence.execution=null;evidence.exit=null;
+              window.addEventListener('pg-mission-stage-evidence',event=>evidence.stages.push(event.detail));
+              window.addEventListener('pg-mission-result',event=>{const r=event.detail;evidence.result={cooperative:r.cooperative??null,independent:r.independent??null,priorCells:r.priorCells,contactVerified:r.aerial?.flight?.contactVerified??false,landingExecuted:r.aerial?.landingExecuted??false,groundMetrics:r.metrics??null};});
+              window.addEventListener('pg-humanoid-route-result',event=>{evidence.execution=event.detail;});
+              window.addEventListener('pg-experience-closed',event=>{evidence.exit=event.detail?.reason??'unknown';});
               document.addEventListener('pg-rendered-frame',event=>{
                 const host=event.target;
                 if(!host?.classList?.contains('pg-campus-render'))return;
@@ -1111,7 +1116,7 @@ def main() -> int:
                 preview_page.wait_for_function("() => document.documentElement.dataset.cinematicIntroReady === 'true'", timeout=15000)
                 # Full numerical mission remains a mandatory independent test without the first-visit time budget.
                 preview_page.locator("#world-replay").click(timeout=20000)
-                sensor_panel = preview_page.get_by_role("complementary", name="Live simulated aerial sensors")
+                sensor_panel = preview_page.locator(".pg-campus-flight").get_by_role("complementary", name="Live simulated aerial sensors", exact=True)
                 sensor_panel.wait_for(state="visible", timeout=25000)
                 sensor_bottom = sensor_panel.evaluate("el => el.getBoundingClientRect().bottom")
                 caption_top = preview_page.locator(".pg-campus-flight .pg-campus-caption > span").evaluate("el => el.getBoundingClientRect().top")
@@ -1126,6 +1131,16 @@ def main() -> int:
                     failures.append("accelerated preview: historical narrative differs")
                 if not 0 < preview_evidence["started"] < preview_evidence["settled"] < preview_evidence["mapping"] < preview_evidence["mapComplete"] < preview_evidence["humanoid"] < preview_evidence["greeting"]:
                     failures.append(f"accelerated preview: incomplete or unordered mission {preview_evidence}")
+                result=preview_evidence.get("result") or {}
+                plan=result.get("cooperative") or {}
+                execution=preview_evidence.get("execution") or {}
+                reached=(result.get("independent") or {}).get("frontiersReached",0)
+                aerial=next((e for e in reversed(preview_evidence["stages"]) if e.get("robot")=="uav" and e.get("transition")=="aerial-handoff"),{})
+                if aerial.get("outcome")!="accepted" or not result.get("contactVerified") or not result.get("landingExecuted") or plan.get("aerial")!="accepted" or not result.get("priorCells") or plan.get("ground")!="returned" or not isinstance(reached,int) or isinstance(reached,bool) or reached<=0 or plan.get("humanoid")!="planned":
+                    failures.append(f"accelerated preview: unverified cooperative mission handoff {result}")
+                if not (execution.get("steps")==plan.get("steps") and isinstance(execution.get("endpointErrorM"),(int,float)) and 0<=execution["endpointErrorM"]<=.025 and isinstance(execution.get("maxAnkleErrorM"),(int,float)) and 0<=execution["maxAnkleErrorM"]<=.01 and isinstance(execution.get("maxStanceErrorM"),(int,float)) and 0<=execution["maxStanceErrorM"]<=.01 and isinstance(execution.get("maxSoleErrorM"),(int,float)) and 0<=execution["maxSoleErrorM"]<=.01 and execution.get("elapsed",0)>=plan.get("plannedDuration",math.inf) and execution.get("observedStepIndices")==plan.get("steps",0)+1 and execution.get("samples",0)>plan.get("steps",0)):
+                    failures.append(f"accelerated preview: execution missing or outside cooperative acceptance limits {execution}")
+                performance["accelerated_preview_terminal_evidence"]={k:preview_evidence.get(k) for k in ("stages","result","execution","exit")}
                 performance["accelerated_preview_wall_seconds"] = (preview_evidence["greeting"] - preview_evidence["started"])/1000
                 performance["accelerated_preview_visual_pairs"] = preview_evidence["visualPairsProcessed"]
                 performance["accelerated_preview_matched_pairs"] = preview_evidence["visualMatchedPairs"]
