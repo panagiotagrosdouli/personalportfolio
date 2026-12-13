@@ -39,6 +39,8 @@ jobs:
         run: npm run typecheck
       - name: Test
         run: npm test
+      - name: Verify retained ground ablation evidence
+        run: node scripts/analyze-ground-ablation.mjs > /tmp/ground-ablation-summary.json
       - name: Test launch metadata verification
         run: python3 -m unittest discover -s scripts -p 'test_verify_launch_metadata.py'
       - name: Test perfect Lighthouse release gate
