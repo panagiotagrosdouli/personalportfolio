@@ -11,7 +11,7 @@ export function WorldLaunch(){
  },[]);
  const modes=[
   {id:"world-research",event:"pg-research-simulation",title:"Cinematic experience",detail:"Flight, mapping and robot interaction",speed:1},
-  {id:"world-replay",event:"pg-replay-intro",title:"Quick preview",detail:"A shorter live introduction",speed:CINEMATIC_PREVIEW_TIME_SCALE},
+  {id:"world-replay",event:"pg-replay-intro",title:"Quick preview",detail:"The same flight, SLAM and humanoid sequence",speed:CINEMATIC_PREVIEW_TIME_SCALE},
   {id:"world-engineering",event:"pg-engineering-lab",title:"Engineering mode",detail:"Sensor streams and algorithm evidence",speed:1},
   {id:"world-cooperative",event:"pg-cooperative-mission",title:"Cooperative mission",detail:"Experimental UAV → UGV → humanoid",speed:1},
  ];
