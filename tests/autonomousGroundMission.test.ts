@@ -98,3 +98,38 @@ it("isolates the extended return budget while retaining the no-progress stop",()
  expect(stalled.update(EXPLORATION_SECONDS+6,map,away,0)).toEqual({speed:0,turn:0});
  expect(stalled.evidence(EXPLORATION_SECONDS+6,away).returnOutcome).toBe("return-stalled");
 });
+
+it("records the same return gate and retries only in the explicit offline arm",()=>{
+ const map=known(),control=new AutonomousGroundMission(0,home,0),trial=new AutonomousGroundMission(0,home,0,false,true,true);
+ const away={x:300,y:250,a:Math.PI};
+ control.update(0,map,home,0);trial.update(0,map,home,0);
+ const missing=map.slice();missing[Math.floor(home.y/CELL)*NX+Math.floor(home.x/CELL)]=0;
+ expect(control.update(EXPLORATION_SECONDS,missing,away,0)).toEqual({speed:0,turn:0});
+ expect(control.evidence(EXPLORATION_SECONDS,away).returnOutcome).toBe("return-unreachable");
+ expect(control.returnPlanningDiagnostic().lastFailure).toBe("goal-not-observed-free");
+ expect(trial.update(EXPLORATION_SECONDS,missing,away,0)).toEqual({speed:0,turn:0});
+ expect(trial.activePath).toEqual([]);
+ expect(trial.phase).toBe("return");
+ expect(trial.update(EXPLORATION_SECONDS+.5,map,away,0)).toEqual({speed:0,turn:0});
+ const command=trial.update(EXPLORATION_SECONDS+1,map,away,0);
+ expect(command.speed).toBeGreaterThan(0);
+ expect(trial.returnPlanningDiagnostic()).toMatchObject({failures:{"goal-not-observed-free":1},reobservationEpisodes:1,recoveredRoutes:1});
+});
+it("bounds reobservation, rejects invalid maps and contacts, and never resets the no-progress deadline",()=>{
+ const map=known(),away={x:300,y:250,a:Math.PI},missing=map.slice();
+ missing[Math.floor(home.y/CELL)*NX+Math.floor(home.x/CELL)]=0;
+ const trial=()=>{const m=new AutonomousGroundMission(0,home,0,false,true,true);m.update(0,map,home,0);return m;};
+ const bounded=trial();
+ for(let t=0;t<=3;t++)expect(bounded.update(EXPLORATION_SECONDS+t,missing,away,0)).toEqual({speed:0,turn:0});
+ expect(bounded.evidence(EXPLORATION_SECONDS+3,away).returnOutcome).toBe("return-unreachable");
+ const invalid=trial();invalid.update(EXPLORATION_SECONDS,new Float32Array(2),away,0);
+ expect(invalid.evidence(EXPLORATION_SECONDS,away).returnOutcome).toBe("return-unreachable");
+ const contact=trial();contact.update(EXPLORATION_SECONDS,missing,away,0);
+ contact.update(EXPLORATION_SECONDS+.5,missing,away,1);
+ expect(contact.evidence(EXPLORATION_SECONDS+.5,away).returnOutcome).toBe("return-unreachable");
+ const stalled=trial();stalled.update(EXPLORATION_SECONDS,map,away,0);
+ stalled.update(EXPLORATION_SECONDS+5,missing,away,0);
+ expect(stalled.phase).toBe("return");
+ stalled.update(EXPLORATION_SECONDS+6,map,away,0);
+ expect(stalled.evidence(EXPLORATION_SECONDS+6,away).returnOutcome).toBe("return-stalled");
+});

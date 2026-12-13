@@ -7,7 +7,7 @@ import {pedestrianAt} from "./groundPedestrian";
 
 export const GROUND_MISSION_BATCHES=[2,15] as const;
 export type GroundMissionBatch=typeof GROUND_MISSION_BATCHES[number];
-export type GroundMissionStudyPolicy="uncertainty-cv"|"unprotected"|"experimental-reverse"|"experimental-arc"|"experimental-recent-arc"|"experimental-stopping-window"|"experimental-braking-relative"|"experimental-goal-relative"|"experimental-goal-relative-turn"|"experimental-first-return"|"experimental-first-return-turn"|"experimental-first-return-turn-range"|"experimental-first-return-turn-range-long";
+export type GroundMissionStudyPolicy="uncertainty-cv"|"unprotected"|"experimental-reverse"|"experimental-arc"|"experimental-recent-arc"|"experimental-stopping-window"|"experimental-braking-relative"|"experimental-goal-relative"|"experimental-goal-relative-turn"|"experimental-first-return"|"experimental-first-return-turn"|"experimental-first-return-turn-range"|"experimental-first-return-turn-range-long"|"experimental-first-return-turn-range-reobserve";
 
 /** Per-physics-tick diagnostic, not a control input. Requested motion and
  * realized plant velocity are counted separately for each mission phase. */
@@ -35,12 +35,13 @@ export function runGroundMissionTrial(scenarioId:GroundScenarioId,batch:GroundMi
  if(!GROUND_MISSION_BATCHES.includes(batch))throw Error("Unsupported batch");
  if(prior&&(prior.length!==NX*NY||!prior.every(v=>Number.isFinite(v)&&v>=-.180001&&v<=0)))throw Error("Invalid weak prior");
  const scenario=GROUND_SCENARIOS[scenarioId];
- const extendedBudget=policy==="experimental-first-return-turn-range-long";
+ const reobserve=policy==="experimental-first-return-turn-range-reobserve";
+ const extendedBudget=policy==="experimental-first-return-turn-range-long"||reobserve;
  const extendedRange=policy==="experimental-first-return-turn-range"||extendedBudget;
  const firstReturn=policy==="experimental-first-return"||policy==="experimental-first-return-turn"||extendedRange;
  const turnOnlyOnReturn=policy==="experimental-first-return-turn"||extendedRange;
  const sim=createCourtyardSimulation(scenario.seed,scenario.rangeSigmaUnits,true,prior,scenario.friction,{robust:true,experimentalExtendedPedestrianRange:extendedRange,pedestrianPolicy:policy==="unprotected"?"unprotected":"uncertainty-cv",experimentalRecentCv:policy==="experimental-recent-arc",experimentalPedestrianRecovery:policy==="experimental-goal-relative-turn"||turnOnlyOnReturn?"goal-relative-turn":policy==="experimental-goal-relative"||firstReturn?"goal-relative":policy==="experimental-braking-relative"?"braking-relative":policy==="experimental-stopping-window"?"stopping-window":policy==="experimental-arc"||policy==="experimental-recent-arc"?"arc":policy==="experimental-reverse"?"reverse":undefined});
- const mission=new AutonomousGroundMission(sim.time,sim.odometry,sim.blockedSteps,firstReturn,extendedBudget);
+ const mission=new AutonomousGroundMission(sim.time,sim.odometry,sim.blockedSteps,firstReturn,extendedBudget,reobserve);
  const truthHome={x:sim.truth.x,y:sim.truth.y};
  let firstFrontierTime:number|null=null,returnStartTime:number|null=null;
  const phaseDiagnostics={explore:createGroundPhaseDiagnostic(),return:createGroundPhaseDiagnostic(),hold:createGroundPhaseDiagnostic()};
@@ -69,5 +70,5 @@ export function runGroundMissionTrial(scenarioId:GroundScenarioId,batch:GroundMi
  // Evaluation only: actual plant endpoint is never supplied to the controller.
  const truthHomeErrorM=Math.hypot(sim.truth.x-truthHome.x,sim.truth.y-truthHome.y)*SCENE_SCALE;
  const truthReturnVerified=evidence.frontiersReached>0&&evidence.returnOutcome==="returned"&&settled()&&truthHomeErrorM<3*SCENE_SCALE;
- return {scenario:scenarioId,seed:scenario.seed,batch,policy,firstFrontierTime,returnStartTime,truthHomeErrorM,truthReturnVerified,phaseDiagnostics,returnBudgetSeconds:mission.returnBudgetSeconds,pedestrianSensorRangeM:extendedRange?4.5:2.7,priorCells:prior?.reduce((n,v)=>n+Number(v<0),0)??0,settled:settled(),steps:sim.steps,scans:sim.scans,homeErrorM:evidence.homeErrorUnits*SCENE_SCALE,evidence,metrics,forecastAudit:forecastAudit.result(),trace};
+ return {scenario:scenarioId,seed:scenario.seed,batch,policy,firstFrontierTime,returnStartTime,truthHomeErrorM,truthReturnVerified,phaseDiagnostics,returnPlanning:mission.returnPlanningDiagnostic(),returnBudgetSeconds:mission.returnBudgetSeconds,pedestrianSensorRangeM:extendedRange?4.5:2.7,priorCells:prior?.reduce((n,v)=>n+Number(v<0),0)??0,settled:settled(),steps:sim.steps,scans:sim.scans,homeErrorM:evidence.homeErrorUnits*SCENE_SCALE,evidence,metrics,forecastAudit:forecastAudit.result(),trace};
 }

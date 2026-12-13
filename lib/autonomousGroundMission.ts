@@ -1,9 +1,10 @@
-import {followKnownPath,planFrontier,planKnownPath,type FrontierPlan,type Goal,type RejectedApproach} from "./slamNavigation";
+import {followKnownPath,planFrontier,planKnownPath,planKnownPathDetailed,type KnownPathFailure,type FrontierPlan,type Goal,type RejectedApproach} from "./slamNavigation";
 import type {DriveCommand,Pose} from "./portfolioSlam";
 
 export const EXPLORATION_SECONDS=36;
 export const RETURN_SECONDS=30;
 export const EXPERIMENTAL_RETURN_SECONDS=60;
+export const EXPERIMENTAL_REOBSERVATION_SECONDS=3;
 export type ReturnOutcome="returned"|"home-unexplored"|"return-unreachable"|"return-timeout"|"return-stalled";
 export type GroundMissionPhase="explore"|"return"|"hold";
 export type GroundMissionEvidence={phase:GroundMissionPhase;explorationEnd:"budget"|"no-eligible-frontier"|"frontier-target"|null;returnOutcome:ReturnOutcome|null;frontiersReached:number;frontiersRejected:number;home:Goal;homeErrorUnits:number;elapsedSeconds:number};
@@ -29,12 +30,20 @@ export class AutonomousGroundMission {
   private returnOutcome:ReturnOutcome|null=null;
   private reached=0;
   private rejected=0;
-  constructor(readonly startTime:number,pose:Goal,contacts:number,private readonly experimentalReturnAfterFirstFrontier=false,private readonly experimentalExtendedReturnBudget=false){
+  private returnFailures:Partial<Record<KnownPathFailure,number>>={};
+  private lastReturnFailure:KnownPathFailure|null=null;
+  private reobservationStart:number|null=null;
+  private reobservationEpisodes=0;
+  private recoveredRoutes=0;
+  constructor(readonly startTime:number,pose:Goal,contacts:number,private readonly experimentalReturnAfterFirstFrontier=false,private readonly experimentalExtendedReturnBudget=false,private readonly experimentalReobservation=false){
     this.home={x:pose.x,y:pose.y};this.progressPose={...this.home};this.progressTime=startTime;this.lastContact=contacts;
   }
   get terminal(){return this.phase==="hold";}
   // Offline duration ablation: the default and all no-progress/clearance gates remain unchanged.
   get returnBudgetSeconds(){return this.experimentalExtendedReturnBudget?EXPERIMENTAL_RETURN_SECONDS:RETURN_SECONDS;}
+  returnPlanningDiagnostic(){
+    return {failures:{...this.returnFailures},lastFailure:this.lastReturnFailure,reobservationEpisodes:this.reobservationEpisodes,recoveredRoutes:this.recoveredRoutes};
+  }
   get activeGoal(){return this.phase==="return"?this.home:this.frontier?.goal;}
   get activePath(){return this.phase==="return"?this.returnPath:this.frontier?.path??[];}
   evidence(time:number,pose:Goal):GroundMissionEvidence{
@@ -94,8 +103,24 @@ export class AutonomousGroundMission {
     if(time-this.returnStart>=this.returnBudgetSeconds)return this.hold("return-timeout");
     if(time-this.progressTime>=6)return this.hold("return-stalled");
     if(time-this.lastPlan>=1||contact){
-      this.lastPlan=time;this.returnPath=planKnownPath(map,pose,this.home);
-      if(!this.returnPath.length)return this.hold("return-unreachable");
+      this.lastPlan=time;
+      const result=planKnownPathDetailed(map,pose,this.home);
+      this.returnPath=result.path;
+      if(result.failure){
+        this.lastReturnFailure=result.failure;
+        this.returnFailures[result.failure]=(this.returnFailures[result.failure]??0)+1;
+        // Offline only: wait for ordinary sensor/map updates. Never retain a
+        // rejected route, reset the no-progress deadline, or command motion.
+        const recoverable=result.failure==="disconnected"||result.failure.endsWith("not-observed-free")||result.failure.endsWith("inflated-obstacle");
+        if(!this.experimentalReobservation||contact||!recoverable)return this.hold("return-unreachable");
+        if(this.reobservationStart===null){this.reobservationStart=time;this.reobservationEpisodes++;}
+      }else if(this.reobservationStart!==null){
+        this.recoveredRoutes++;this.reobservationStart=null;
+      }
+    }
+    if(this.reobservationStart!==null){
+      if(contact||time-this.reobservationStart>=EXPERIMENTAL_REOBSERVATION_SECONDS)return this.hold("return-unreachable");
+      return stop;
     }
     return followKnownPath(pose,this.returnPath);
   }
