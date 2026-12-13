@@ -2,7 +2,7 @@
 
 **Electrical & Computer Engineer · Integrated MEng · Democritus University of Thrace, 2026**
 
-[Live portfolio](https://panagiotagrosdouli.github.io/personalportfolio/) · [Research](https://panagiotagrosdouli.github.io/personalportfolio/research/) · [CV](https://panagiotagrosdouli.github.io/personalportfolio/cv/)
+[Live portfolio](https://panagiotagrosdouli.github.io/personalportfolio/) · [Diploma thesis](https://panagiotagrosdouli.github.io/personalportfolio/projects/diploma-thesis/) · [CV](https://panagiotagrosdouli.github.io/personalportfolio/cv/)
 
 ## Research and engineering
 
@@ -16,7 +16,7 @@ The optional campus experience connects synthetic aerial range observations, loc
 
 | Location | Responsibility |
 |---|---|
-| `app/` | Nine public portfolio pages, metadata, accessible profile and printable CV |
+| `app/` | Seven public portfolio pages, metadata, accessible profile and printable CV |
 | `data/publicProfile.ts`, `data/publicThesisSummary.ts` | Public identity and thesis facts |
 | `data/publicRoutes.ts`, `data/publicNavigation.ts` | Approved routes and local navigation/search |
 | `data/flightNarrative.ts` | Canonical personal narrative and mission explanations |
@@ -55,7 +55,7 @@ Historical designs and experimental modules remain in the repository; they are n
 
 ## Interactive research example
 
-The optional standalone trajectory laboratory at `/research/lab/` computes a constant-velocity baseline and ADE/FDE against generated reference motion. It is not trained thesis inference. See [review checklist](docs/research-experience-upgrade.md).
+The retained, non-public trajectory laboratory source computes a constant-velocity baseline and ADE/FDE against generated reference motion. It is not trained thesis inference. See [review checklist](docs/research-experience-upgrade.md).
 
 ## Cooperative mission review
 

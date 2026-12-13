@@ -79,65 +79,9 @@ def main() -> int:
                             failures.append({"capture":key,"error":str(exc)})
                         finally:
                             page.close()
-            # Inspect the existing interactive research experiment at its largest
-            # uncertainty and horizon, rather than only the static page.
-            for device in ("mobile", "desktop"):
-                width, height = VIEWPORTS[device]
-                for theme in ("light", "dark"):
-                    page = browser.new_page(viewport={"width": width, "height": height},
-                                            color_scheme=theme, reduced_motion="reduce")
-                    errors = []
-                    page.on("pageerror", lambda exc: errors.append(str(exc)))
-                    key = f"trajectory-lab-{device}-{theme}"
-                    try:
-                        page.goto(origin+"/research/", wait_until="load", timeout=25000)
-                        method=page.locator("#method-heading")
-                        if method.get_attribute("open") is not None:
-                            failures.append({"capture":key,"error":"Scientific depth must be optional by default"})
-                        method.locator("summary").click()
-                        method.locator(".pg-metric-definitions").wait_for(state="visible",timeout=5000)
-                        page.screenshot(path=str(TARGET/f"methodology-{device}-{theme}.png"),animations="disabled")
-                        method.locator("summary").click()
-                        method.locator(".pg-metric-definitions").wait_for(state="hidden",timeout=5000)
-                        if page.get_by_role("button",name="Launch trajectory lab",exact=False).count():
-                            failures.append({"capture":key,"error":"Trajectory controls must not be embedded in the academic Research page"})
-                        page.get_by_role("link",name="Open the trajectory lab",exact=False).click(timeout=15000)
-                        page.wait_for_url("**/research/lab/",timeout=15000)
-                        page.get_by_role("button",name="Launch trajectory lab",exact=False).click(timeout=15000)
-                        plot = page.get_by_role("img",name="Observed trajectory, constant velocity forecast",exact=False)
-                        plot.wait_for(state="visible",timeout=15000)
-                        page.get_by_label("Motion scenario").select_option("turn")
-                        page.get_by_label("Forecast horizon:",exact=False).press("End")
-                        page.get_by_label("Assumed velocity uncertainty:",exact=False).press("End")
-                        page.wait_for_function("""() => [...document.querySelectorAll('#trajectory-lab input[type=range]')].map(e=>Number(e.value)).join(',')==='4,0.6'""")
-                        plot.screenshot(path=str(TARGET/f"{key}.png"),animations="disabled")
-                        data=plot.evaluate("""svg => ({
-                          circles:[...svg.querySelectorAll('circle')].map(e=>Number(e.getAttribute('r'))),
-                          equalAxes:svg.textContent.includes('Equal metric axes'),
-                          overflow:document.documentElement.scrollWidth>innerWidth+1,
-                          background:getComputedStyle(svg.querySelector('rect')).fill,
-                          forecast:getComputedStyle(svg.querySelector('polyline[stroke-dasharray="7 5"]')).stroke,
-                          label:getComputedStyle(svg.querySelector('text')).fill
-                        })""")
-                        # Essential scientific paths and axis labels must remain visible.
-                        def luminance(rgb):
-                            import re
-                            values = [int(x)/255 for x in re.findall(r"\d+",rgb)[:3]]
-                            if len(values) != 3:
-                                return None
-                            return sum(w*(v/12.92 if v<=.04045 else ((v+.055)/1.055)**2.4) for w,v in zip((.2126,.7152,.0722),values))
-                        def contrast(a,b):
-                            x,y=luminance(a),luminance(b)
-                            return (max(x,y)+.05)/(min(x,y)+.05) if x is not None and y is not None else 0
-                        data["forecastContrast"]=contrast(data["background"],data["forecast"])
-                        data["labelContrast"]=contrast(data["background"],data["label"])
-                        records.append({"interactive":key,**data,"pageErrors":errors})
-                        if not data["equalAxes"] or data["overflow"] or errors or max(data["circles"],default=0)<=5 or data["forecastContrast"]<3 or data["labelContrast"]<4.5:
-                            failures.append({"capture":key,"data":data,"pageErrors":errors})
-                    except Exception as exc:
-                        failures.append({"capture":key,"error":str(exc)})
-                    finally:
-                        page.close()
+            # The owner removed the public Research page and trajectory lab.
+            if (OUT / "research").exists():
+                failures.append({"capture":"removed-research","error":"Research route still exported"})
             # Record actual resource selection on a high-density mobile device.
             page=browser.new_page(viewport={"width":390,"height":844},device_scale_factor=3,
                                   reduced_motion="reduce")

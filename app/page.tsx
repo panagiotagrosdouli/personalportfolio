@@ -41,7 +41,6 @@ export default function Home() {
               {base?<a className="clean-primary print-hide" href={base+pdfPath} download>Download CV (PDF) ↗</a>:<Link prefetch={false} className="clean-primary" href="/cv">View CV ↗</Link>}
               {base&&<Link prefetch={false} className="clean-link" href="/cv">View CV ↗</Link>}
               <Link prefetch={false} className="clean-link" href="/projects/diploma-thesis">Diploma thesis ↗</Link>
-              <Link prefetch={false} className="clean-link" href="/research">Research ↗</Link>
             </div>
             <p className="pg-identity-summary">My work connects robotic vision with human-motion forecasting. My next questions concern intelligent systems that act under uncertainty. <Link prefetch={false} href="/about" className="pg-inline-link">My journey ↗</Link></p><a className="pg-mission-anchor" href="#mission-feature-title">Enter my interactive world <span aria-hidden="true">↓</span></a>
             <div className="pg-hero-social" aria-label="Professional contact">

@@ -35,7 +35,7 @@ export default async function ProjectDetailPage({params}:{params:Promise<{slug:s
         <figure className="pg-thesis-feature-image"><Image src={(process.env.GITHUB_ACTIONS==="true"?"/personalportfolio":"")+"/datasets/imptc/sample_01_overview.jpg"} alt="Smart-intersection dataset sample used in the diploma thesis" width={320} height={314} sizes="(max-width:760px) 90vw, 428px"/><figcaption>IMPTC dataset sample — research context, not a model prediction.</figcaption></figure></div></header>
         <div className="pg-thesis-summary-strip" aria-label="Thesis research overview">
           <div><p className="clean-label">RESEARCH QUESTION</p><p className="pg-reading-copy">{publicThesisSummary.scientificQuestion}</p></div>
-          <div><p className="clean-label">METHODOLOGY</p><p className="pg-reading-copy">{publicThesisSummary.technicalContribution} Evaluation included ADE, FDE and NLL, according to model output. Detailed experimental results are not publicly displayed.</p><Link prefetch={false} href="/research#method-heading" className="clean-link">Explore the full methodology ↗</Link></div>
+          <div><p className="clean-label">METHODOLOGY</p><p className="pg-reading-copy">{publicThesisSummary.technicalContribution} Evaluation included ADE, FDE and NLL, according to model output. Detailed experimental results are not publicly displayed.</p></div>
         </div>
       </article><Footer journey="thesis" /></main>;
 }
