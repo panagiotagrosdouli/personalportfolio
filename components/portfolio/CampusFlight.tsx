@@ -20,7 +20,7 @@ import MappedEceView from "./MappedEceView";
 import { campusFrameDistance, findClearCameraAltitude } from "@/lib/campusFraming";
 import * as THREE from "three";
 import {campusProgramQueue} from "@/lib/campusProgramQueue";
-import {sharpCampusPixelRatio,previewDisplayRatio,nextDisplayTier} from "@/lib/renderBudget";
+import {sharpCampusPixelRatio,previewDisplayRatio,nextDisplayTier,previewFrameUnderPressure} from "@/lib/renderBudget";
 import { ECE_ELEVATION, facadeOutwardNormal, matchConnectorAnchors } from "@/lib/campusArchitecture";
 import { surfaceTextures, applySurfaceMaps, createDisplayGrassTexture } from "@/lib/campusMaterials";
 import {loadCampusSurfaceData} from "@/lib/campusSurfaceLoader";
@@ -66,7 +66,7 @@ import {createRotorAudio,type RotorAudio} from "@/lib/rotorAudio";
 import {createAerialSensors,createAerialEstimator,sampleAerialSensors,advanceAerialLagHistory,createAerialLagHistory,fuseAerialIntervalVelocity,estimatedReturn,advanceAerialEstimator,createAerialEvaluation,recordAerialEvaluation,summarizeAerialEvaluation,type AerialSensors,type AerialEstimator,type AerialLagHistory} from "@/lib/aerialLocalization";
 
 import { createRangeNoise, campusWind, AERIAL_SENSOR_RANGE, createRotorMotorState, stepRotorMotor, createQuadrotorDynamicsState, stepQuadrotorDynamics, SURVEY_GENTLE_CRUISE, totalTilt, MODEL_BATTERY_WH } from "@/lib/dronePhysics";
-import {visibleFlightElapsed,landingHoldElapsed,landingHandoffReady} from "@/lib/experienceTiming";
+import {visibleFlightElapsed,landingHoldElapsed,landingHandoffReady,flightTrackingElapsed} from "@/lib/experienceTiming";
 import {FixedSurveyClock,SURVEY_CONTROL_STEP,SurveyPacing} from "@/lib/fixedSurveyClock";
 import {boundFlightCamera,FLIGHT_CAMERA_LINEAR_SPEED,FLIGHT_CAMERA_ANGULAR_SPEED} from "@/lib/flightCameraMotion";
 import {cinematicEffectsPolicy} from "@/lib/cinematicEffectsPolicy";
@@ -180,8 +180,7 @@ export function CampusFlight({
 
     element.dataset.photoGate="disabled";
     if(introMode.current){element.dataset.storyScene="takeoff";element.dataset.cameraSubject="drone";element.dataset.flightCamera="cinematic-follow";}
-    // First-visit flight retains the economical GPU budget independently of pacing.
-    const acceleratedPreview=(firstVisit||timeScaleRef.current>1)&&!cooperativeRef.current;
+    const acceleratedPreview=timeScaleRef.current>1&&!cooperativeRef.current;
     const compactPreview=acceleratedPreview&&window.innerWidth<700;
     let renderer: THREE.WebGLRenderer;
     try {
@@ -1630,7 +1629,7 @@ export function CampusFlight({
       const width = element.clientWidth;
       const height = element.clientHeight;
       if (!width || !height) return;
-      const ratio=firstVisit&&acceleratedPreview&&!pilotRef.current?
+      const ratio=acceleratedPreview&&!pilotRef.current?
         previewDisplayRatio(width,height,window.devicePixelRatio,displayTier):
         sharpCampusPixelRatio(width,height,window.devicePixelRatio,rasterCeiling,rasterBudget);
       element.dataset.displaySampling=ratio<1?"adaptive-subnative":"native-or-higher";
@@ -2006,7 +2005,7 @@ export function CampusFlight({
       // Keep manual physics and camera damping on their existing short timestep.
       let surveySteps=0;
       const cameraDt=Math.min(.20,frameMs/1000);
-      if (frameMs > 50) slowFrames += 1; else slowFrames = Math.max(0, slowFrames - 1);
+      if (previewFrameUnderPressure(frameMs,acceleratedPreview&&!pilotRef.current)) slowFrames += 1; else slowFrames = Math.max(0, slowFrames - 1);
       if(displayWasManual!==pilotRef.current){displayWasManual=pilotRef.current;resize();}
       const nextTier=nextDisplayTier(displayTier,acceleratedPreview,slowFrames,frameMs);
       if(nextTier!==displayTier){
@@ -2882,6 +2881,7 @@ export function CampusFlight({
         element.dataset.flightControl="manual";
       } else if (introMode.current) {
         onboardActive=false;
+        const trackingDt=flightTrackingElapsed(cameraDt,surveySteps*SURVEY_CONTROL_STEP);
         // Follow takeoff, then track the nearest facade from outside the flight lap.
         // Never pull back to a high aerial overview in automatic mode.
         // Keep exterior tracking through descent, avoiding a camera swing at touchdown.
@@ -2897,7 +2897,7 @@ export function CampusFlight({
           const headingAngle=Math.atan2(cameraHeading.x,cameraHeading.z);
           const targetAngle=Math.atan2(nextDirection.x,nextDirection.z);
           const difference=Math.atan2(Math.sin(targetAngle-headingAngle),Math.cos(targetAngle-headingAngle));
-          const angle=headingAngle+difference*(1-Math.exp(-1.6*cameraDt));
+          const angle=headingAngle+difference*(1-Math.exp(-1.6*trackingDt));
           cameraHeading.set(Math.sin(angle),0,Math.cos(angle));
         }
         const aspectAllowance=THREE.MathUtils.clamp(1/Math.max(.5,camera.aspect),1,1.4);
@@ -2956,7 +2956,7 @@ export function CampusFlight({
           cameraCandidate.copy(camera.position).add(flightDelta);
           if(cameraClear(cameraCandidate))camera.position.copy(cameraCandidate);
         }
-        if(liftCameraUntilClear(cameraGoal,3))camera.position.lerp(cameraGoal,1-Math.exp(-2.8*cameraDt));
+        if(liftCameraUntilClear(cameraGoal,3))camera.position.lerp(cameraGoal,1-Math.exp(-2.8*trackingDt));
         cinematicTarget.copy(cinematicLook);
         camera.lookAt(cinematicTarget);
         element.dataset.flightCamera=blend>.98?"campus-low-lap":"cinematic-follow";
