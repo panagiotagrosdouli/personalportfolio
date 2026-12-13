@@ -1,5 +1,7 @@
 """Verify automatic flight continues past the real sensor milestone without a modal."""
 import json
+import math
+import statistics
 import os
 import sys
 from playwright.sync_api import sync_playwright
@@ -14,7 +16,13 @@ with sync_playwright() as pw:
         document.addEventListener('pg-rendered-frame', ({target})=>{
           const d=target.dataset;
           const sample={wall:performance.now(),time:+d.flightPhysicsSeconds,
-            position:d.dronePosition,rgb:+d.downwardRgbSeconds,range:+d.lastRangeReturnSeconds,
+            position:d.dronePosition,scale:+d.simulationTimeScale,frameMs:+d.frameMs,
+            antialias:d.displayContextAntialias,camera:d.cameraPosition,cameraStep:+d.cameraTranslationStepM,
+            cameraRotation:+d.cameraRotationStepDeg,cameraBounded:d.cameraMotionBounded==='true',
+            inFrame:d.droneInFrame==='true',lineOfSight:d.droneLineOfSight==='true',
+            droneCollision:d.droneCollision,cameraCollision:d.cameraCollision,
+            mainRenderCpuMs:+d.mainRenderCpuMs,lidarCpuMs:+d.lidarCpuMs,aerialSensorCpuMs:+d.aerialSensorCpuMs,
+            rgb:+d.downwardRgbSeconds,range:+d.lastRangeReturnSeconds,
             voxels:+d.pointCloudSamples,scans:+d.lidarScanCount,visualUpdates:+d.visualUpdates,
             paused:!!document.querySelector('.pg-flight-pause[open]') || d.flightPaused==='true'};
           samples.push(sample);
@@ -37,11 +45,39 @@ with sync_playwright() as pw:
     after = page.evaluate("samples.at(-1)")
     assert page.evaluate("originalView && originalView===document.querySelector('.pg-campus-render canvas')")
     assert page.evaluate("!samples.some(s=>s.paused) && !document.querySelector('.pg-flight-pause[open]')")
+    # Retain actual rendered-frame evidence, including slow software-rendered
+    # runs; the requested 3x scale is not proof of achieved playback speed.
+    page.wait_for_function("samples.at(-1).wall >= window.milestone.wall+5000 || samples.at(-1).time >= window.milestone.time+12", timeout=25000)
+    frames = page.evaluate("samples.filter(s => s.wall >= window.milestone.wall && Number.isFinite(s.time) && Number.isFinite(s.frameMs))")
+    assert len(frames) >= 2 and all(s["scale"] == 3 for s in frames), frames[-1]
+    assert not any(s["paused"] for s in frames)
+    intervals = [b["wall"]-a["wall"] for a,b in zip(frames,frames[1:]) if b["wall"]>a["wall"]]
+    wall = (frames[-1]["wall"]-frames[0]["wall"])/1000
+    sim = frames[-1]["time"]-frames[0]["time"]
+    def p95(values):
+        values = sorted(v for v in values if isinstance(v,(int,float)) and math.isfinite(v))
+        return values[math.ceil(.95*len(values))-1] if values else None
+    motion = [s for s in frames if s["cameraBounded"]]
+    evidence = dict(contextAntialias=frames[-1].get('antialias'),renderedFrames=len(frames),wallSeconds=wall,simulatedSeconds=sim,
+                    achievedScale=sim/wall if wall>0 else None,
+                    averageFps=len(intervals)/wall if wall>0 else None,
+                    medianFrameMs=statistics.median(intervals) if intervals else None,
+                    p95FrameMs=p95(intervals),
+                    over40msFraction=sum(v>40 for v in intervals)/len(intervals) if intervals else None,
+                    cameraBoundedFrames=len(motion),
+                    cameraTranslationStepP95M=p95([s["cameraStep"] for s in motion]),
+                    cameraRotationStepP95Deg=p95([s["cameraRotation"] for s in motion]),
+                    inFrameFraction=sum(s["inFrame"] for s in frames)/len(frames),
+                    lineOfSightFraction=sum(s["lineOfSight"] for s in frames)/len(frames),
+                    collisionFrames=sum(s["droneCollision"]!="none" or s["cameraCollision"]!="none" for s in frames),
+                    mainRenderCpuP95Ms=p95([s["mainRenderCpuMs"] for s in frames]),
+                    lidarCpuP95Ms=p95([s["lidarCpuMs"] for s in frames]),
+                    opticalCpuP95Ms=p95([s["aerialSensorCpuMs"] for s in frames]))
     if len(sys.argv) > 2:
         page.screenshot(path=sys.argv[2])
     page.locator(".pg-campus-flight .pg-flight-skip").click()
     page.wait_for_function("!document.querySelector('.pg-campus-flight') && !document.querySelector('#main-content').inert")
     assert not errors, errors
     print(json.dumps(dict(browser=browser.version, milestone=before, continued=after,
-                          exit=True, errors=errors)))
+                          exit=True, errors=errors, flightPresentation=evidence, frames=frames)))
     browser.close()
