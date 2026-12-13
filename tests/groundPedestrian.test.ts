@@ -1,3 +1,4 @@
+import {recedingStopEnvelope} from "../lib/groundPedestrian";
 import {describe,it,expect} from "vitest";
 import {interpolatedClearance,segmentClearance} from "../lib/predictionStudy";
 import {createGroundPedestrian,observeGroundPedestrian,limitForPedestrian,predictGroundPedestrian,predictExperimentalRecentCv,improvesBrakingMargin,recoveryGoalProgress,pedestrianClearance,pedestrianAt,pedestrianContact,recordPedestrianContact,summarizeGroundPedestrian} from "../lib/groundPedestrian";
@@ -149,8 +150,8 @@ it("tests the planned command against a complete stopping tail and fresh reach e
  expect(limitForPedestrian(s,2,p,0,cmd,.05,SCENE_SCALE)).toEqual({speed:0,turn:0});
  let checks=0;
  const guard=(candidate:{speed:number;turn:number},points:readonly {x:number;y:number}[],radius:number)=>{
-  checks++;expect(candidate.speed).toBeLessThanOrEqual(cmd.speed);expect(points).toHaveLength(9);
-  expect(points.at(-1)).toEqual(points.at(-2));expect(radius).toBeCloseTo(.338);
+  checks++;expect(candidate.speed).toBeLessThanOrEqual(cmd.speed);expect(points).toEqual([{x,y}]);
+  expect(radius).toBeCloseTo(.338+recedingStopEnvelope(0,candidate.speed,SCENE_SCALE)!.travelM);
   return true;
  };
  expect(limitForPedestrian(s,2,p,0,cmd,.05,SCENE_SCALE,"uncertainty-cv",undefined,"reverse",false,undefined,false,guard)).toEqual(cmd);
@@ -159,4 +160,16 @@ it("tests the planned command against a complete stopping tail and fresh reach e
  checks=0;
  expect(limitForPedestrian(s,2.5,p,0,cmd,.05,SCENE_SCALE,"uncertainty-cv",undefined,"reverse",false,undefined,false,guard)).toEqual({speed:0,turn:0});
  expect(checks).toBe(0);
+});
+
+it("bounds translation during latency and braking for either direction without shortening the assumed braking distance",()=>{
+ const stopped=recedingStopEnvelope(0,0,.012)!;
+ expect(stopped.speedMps).toBeCloseTo(.072);
+ const a=recedingStopEnvelope(0,24,.012)!;
+ expect(a.stopSeconds).toBeCloseTo(.125+1/60+.288/.96,10);
+ expect(a.travelM).toBeCloseTo(.288*(.125+1/60)+.288**2/(2*.96),10);
+ expect(recedingStopEnvelope(0,-24,.012)).toEqual(a);
+ expect(recedingStopEnvelope(48,0,.012)!.travelM).toBeGreaterThan(a.travelM);
+ expect(recedingStopEnvelope(NaN,0,.012)).toBeUndefined();
+ expect(recedingStopEnvelope(500,500,.012)).toBeUndefined();
 });

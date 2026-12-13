@@ -67,6 +67,33 @@ function candidatePath(pose:Pose,currentSpeed:number,targetSpeed:number,turn:num
  }
  return {points:result,stopped:Math.abs(v)<1e-6,lastMotionStep};
 }
+/** Local stopping envelope over an assumed command/braking latency.
+ * Use a disk instead of a nominal arc: every heading is covered by the
+ * total translation bound, including during braking. Speed uncertainty
+ * uses the illustrative two-sigma ground-speed sensor margin, not a hard
+ * physical bound. The existing 0.96 m/s² assumed braking is unchanged. */
+export function recedingStopEnvelope(currentSpeed:number,targetSpeed:number,scale:number){
+ if(![currentSpeed,targetSpeed,scale].every(Number.isFinite)||scale<=0)return;
+ const speed=Math.max(Math.abs(currentSpeed)+6,Math.abs(targetSpeed))*scale;
+ const latency=.125+1/60;
+ const stopSeconds=latency+speed/MAX_BRAKE;
+ const travelM=speed*latency+speed*speed/(2*MAX_BRAKE);
+ if(!Number.isFinite(stopSeconds)||!Number.isFinite(travelM)||stopSeconds>HORIZON)return;
+ return {speedMps:speed,stopSeconds,travelM};
+}
+/** Original sampled forecast evaluated over the actual local stop horizon.
+ * The maximum adjacent radius is retained, including in the clipped final
+ * interval. The whole robot translation disk is checked against every
+ * segment; no prediction radius is contracted. */
+function localForecastMargin(origin:Point,f:PedestrianForecast,horizon:number,bodyMargin:number){
+ let margin=Infinity;
+ for(let i=1;i<f.points.length&&(i-1)*SAMPLE<horizon;i++){
+  const a=f.points[i-1],b=f.points[i],u=Math.min(1,(horizon-(i-1)*SAMPLE)/SAMPLE);
+  const end={x:a.x+u*(b.x-a.x),y:a.y+u*(b.y-a.y)};
+  margin=Math.min(margin,segmentClearance(origin,origin,a,end)-bodyMargin-Math.max(f.radii[i-1],f.radii[i]));
+ }
+ return margin;
+}
 type RecoveryCheck=(command:DriveCommand,points:readonly Point[],radiusM:number)=>boolean;
 export type ExperimentalRecoveryMode="reverse"|"arc"|"stopping-window"|"braking-relative"|"goal-relative"|"goal-relative-turn";
 function forecastMargin(points:readonly Point[],forecast:PedestrianForecast,pose2SigmaM:number,through=points.length-1){
@@ -118,24 +145,24 @@ export function limitForPedestrian(s:PedestrianState,time:number,pose:Pose,curre
   s.action="unobserved";return command;
  }
  s.forecastTicks++;
- // Receding clearance: preserve the full-horizon baseline, but if the
- // requested move is rejected solely by longer-horizon uncertainty, test
- // its complete modeled braking path plus one sensor-refresh interval.
- // This is a different decision horizon, not a smaller uncertainty radius.
- // Use both original forecast and independent last-observation reach disc.
- // No motion from stale/invalid data, no invented escape or truth feedback.
+ // Retain full-horizon baseline first. For a rejected nominal command,
+ // verify a conservative translation disk over the modeled local stopping
+ // interval, including 125 ms latency and one physics tick. The motion
+ // filter is re-evaluated every tick, not once per forecast sample.
  const receding=():DriveCommand|undefined=>{
   if(!recedingCheck||policy!=="uncertainty-cv"||!last||s.history.length<3||time-last.t<0||time-last.t>SAMPLE+1e-8||Math.abs(command.speed)<=1&&Math.abs(command.turn)<=.05)return;
-  const age=time-last.t;
-  const reachable:PedestrianForecast={points:forecast.points.map(()=>({x:last.x,y:last.y})),radii:forecast.points.map((_,i)=>.24+1.2*(age+i*SAMPLE))};
+  const age=time-last.t,origin={x:pose.x*scale,y:pose.y*scale};
   for(const fraction of [1,.75,.5,.25]){
    const candidate={speed:command.speed*fraction,turn:clamp(command.turn,-1.2,1.2)};
    if(Math.abs(candidate.speed)<=1&&Math.abs(currentSpeed)>2)continue;
-   const path=candidatePath(pose,currentSpeed,candidate.speed,candidate.turn,scale,1,true),through=path.lastMotionStep+1;
-   if(!path.stopped||through>=path.points.length)continue;
+   const envelope=recedingStopEnvelope(currentSpeed,candidate.speed,scale);
+   if(!envelope)continue;
    const pad=candidate.turn===0?0:.025;
-   const margin=Math.min(forecastMargin(path.points,forecast,pose2SigmaM,through),forecastMargin(path.points,reachable,pose2SigmaM,through))-pad;
-   if(!Number.isFinite(margin)||margin<0||!recedingCheck(candidate,path.points,ROBOT_RADIUS+pose2SigmaM+.06+pad))continue;
+   const staticRadius=ROBOT_RADIUS+pose2SigmaM+.06+pad+envelope.travelM;
+   const bodyMargin=staticRadius+PERSON_RADIUS;
+   const reachMargin=norm(origin,last)-bodyMargin-.24-1.2*(age+envelope.stopSeconds);
+   const margin=Math.min(localForecastMargin(origin,forecast,envelope.stopSeconds,bodyMargin),reachMargin);
+   if(!Number.isFinite(margin)||margin<0||!recedingCheck(candidate,[origin],staticRadius))continue;
    s.recedingClearanceTicks=(s.recedingClearanceTicks??0)+1;s.lastMarginM=margin;s.action="slow";s.limitedTicks+=Number(Math.abs(command.speed)>1&&fraction<1);return candidate;
   }
  };
