@@ -1066,3 +1066,20 @@ body:has(.pg-intro-overlay) .pg-skip-link{visibility:hidden}
     grid-template-rows: clamp(200px, 42dvh, 480px) auto auto;
   }
 }
+
+/* A short, unobtrusive visual relay; no additional screen or simulated delay. */
+.pg-handoff-line{display:flex;align-items:center;flex-wrap:wrap;gap:4px 8px;min-width:0;margin:0 0 4px;color:#c5ded5;font:550 10px/1.35 var(--font-inter),Arial,sans-serif}
+.pg-handoff-line .pg-handoff-node{display:inline-flex;align-items:center;gap:5px;color:#ecf6f2}
+.pg-handoff-line .pg-handoff-node::before{content:"";width:6px;height:6px;border-radius:50%;background:#a6e2d9;flex:none}
+.pg-handoff-line .pg-handoff-arrow{width:24px;height:1px;background:#a6e2d9;position:relative;flex:none}
+.pg-handoff-arrow::after{content:"";position:absolute;right:0;top:-2px;width:5px;height:5px;border-top:1px solid #a6e2d9;border-right:1px solid #a6e2d9;transform:rotate(45deg)}
+.pg-handoff-line .pg-handoff-detail{color:#c5ded5;font-size:10px;letter-spacing:0;line-height:1.35}
+.pg-handoff-line[data-handoff-status="independent"] .pg-handoff-arrow,.pg-handoff-line[data-handoff-status="hold"] .pg-handoff-arrow{background:#a8b2b1}
+@media(prefers-reduced-motion:no-preference){
+ @keyframes pg-air-ground-shot{from{opacity:.68}to{opacity:1}}
+ @keyframes pg-map-motion-shot{from{opacity:.68}to{opacity:1}}
+ @keyframes pg-handoff-caption{from{opacity:.6;transform:translateY(3px)}to{opacity:1;transform:none}}
+ .pg-campus-render[data-handoff-shot="air-to-ground"]>canvas{animation:pg-air-ground-shot .38s ease-out both}
+ .pg-campus-render[data-handoff-shot="map-to-motion"]>canvas{animation:pg-map-motion-shot .48s ease-out both}
+ .pg-handoff-line{animation:pg-handoff-caption .4s ease-out both}
+}

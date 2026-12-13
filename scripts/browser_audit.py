@@ -609,6 +609,8 @@ def main() -> int:
                     d.cameraSubject === 'turtlebot3' && ['0','1','2'].includes(d.storyStage) &&
                     d.slamPose && d.slamLineOfSight==='true' && d.slamRobotInFrame==='true' && d.slamViewport==='separate' && visible(document.querySelector('.pg-intro-overlay'))) save('slam');
                 const bridge=document.querySelector('.pg-scientific-bridge');
+                if(d.storyScene==="slam"&&d.handoffShot==="air-to-ground"&&visible(bridge?.querySelector(".pg-handoff-line")))evidence.airGroundRelay=true;
+                if(d.storyScene==="humanoid"&&d.handoffShot==="map-to-motion"&&visible(document.querySelector(".pg-finale-caption .pg-handoff-line")))evidence.mapMotionRelay=true;
                 if (d.storyScene === 'slam' && visible(bridge) && bridge.dataset.missionExplanation !== 'complete' && !evidence.scientificHandoff) {
                   const overlay=bridge.closest('.pg-intro-overlay');
                   evidence.scientificHandoff={source:overlay.dataset.mappingSource,priorCells:Number(overlay.dataset.aerialPriorCells),accounting:JSON.parse(overlay.dataset.aerialTransferAccounting||'null'),registration:overlay.dataset.localRegistration,text:bridge.querySelector('p').textContent,scope:bridge.querySelector('small').textContent,elapsed:(performance.now()-startedAt)/1000};
@@ -828,6 +830,8 @@ def main() -> int:
                 settled = evidence.get("landing-settled", {})
                 if not settled or float(settled.get("touchdownHoldSeconds", "0")) < .85 or float(settled.get("rotorAngularVelocity", "inf")) > 5:
                     failures.append("cinematic [landing] missing settled aircraft and rotor rundown before SLAM")
+                if not evidence.get("airGroundRelay") or not evidence.get("mapMotionRelay"):
+                    failures.append("cinematic handoff: missing rendered subject transition or visible evidence caption")
                 handoff = evidence.get("scientificHandoff", {})
                 if not handoff or handoff.get("elapsed", -1) <= settled.get("elapsed", float("inf")):
                     failures.append("cinematic [handoff] visible scientific explanation did not follow settled landing")
