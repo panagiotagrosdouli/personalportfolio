@@ -1,5 +1,5 @@
 import {describe,it,expect} from "vitest";
-import {renderPixelRatio,sharpCampusPixelRatio,previewContextAntialias} from "../lib/renderBudget";
+import {renderPixelRatio,sharpCampusPixelRatio,previewDisplayRatio,previewContextAntialias} from "../lib/renderBudget";
 describe("raster budget",()=>{
  it("bounds pixel work on high-DPI screens without increasing native resolution",()=>{
   for(const [w,h,dpr,cap,budget] of [[1440,900,2,1.35,1050000],[390,844,3,1,380000],[3840,2160,2,1.35,2400000]]){
@@ -27,4 +27,15 @@ describe("sharp campus raster",()=>{
 it("preserves research AA while isolating the accelerated framebuffer candidate",()=>{
  expect(previewContextAntialias(true)).toBe(false);
  expect(previewContextAntialias(false)).toBe(true);
+});
+
+it("preserves the browser audit clarity floor at every accelerated display tier",()=>{
+ for(const tier of ["normal","low","essential"] as const){
+  for(const [w,h,dpr] of [[1440,860,1],[390,860,2],[320,640,3],[3840,2160,1],[768,1024,NaN]]){
+   const ratio=previewDisplayRatio(w,h,dpr,tier);
+   const floor=Math.min(1.5,Math.max(1,Number.isFinite(dpr)?dpr:1));
+   expect(ratio).toBeGreaterThanOrEqual(floor);
+   expect(ratio).toBeLessThanOrEqual(1.5);
+  }
+ }
 });
