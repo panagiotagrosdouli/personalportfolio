@@ -218,3 +218,11 @@
 @media print{.pg-journey-continuation{display:none!important}}
 
 @media screen{.pg-mission-story-link{display:inline-flex;align-items:center;gap:8px;min-height:44px;color:#d6e8d8;font-size:13px;font-weight:650;text-decoration:underline;text-underline-offset:4px}.pg-mission-story-link:focus-visible{outline:2px solid #f5dfaa;outline-offset:3px}}
+
+/* Layout corrections supplied by Claude, integrated with the journey design. */
+@media screen{
+.clean-portfolio .pg-research-study{padding-left:0;border-left:0}
+.clean-portfolio .pg-research-context .pg-research-figure img{width:100%;max-width:480px;height:auto;aspect-ratio:320/314;max-height:none;margin-inline:auto;display:block}
+.pg-cv-actions{display:flex;flex-wrap:wrap;gap:12px;align-items:center;min-width:0}
+.clean-portfolio .pg-thesis-lead-grid .pg-thesis-feature-image img{width:min(100%,428px);height:auto;aspect-ratio:320/314;max-height:none;margin-inline:auto}
+}
