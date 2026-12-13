@@ -45,3 +45,10 @@ export function previewFrameUnderPressure(frameMs:number,accelerated:boolean){
  * in accelerated presentation. Research contexts retain their original
  * AA request. Optical render-target dimensions and simulation are separate. */
 export function previewContextAntialias(accelerated:boolean){return !accelerated;}
+
+/** The live cinematic experience uses one visual baseline, independently of
+ * the simulation clock. Measured load may still activate the ordinary shared
+ * adaptive tiers; acceleration alone never selects a cheaper scene. */
+export function fullCinematicDisplay(){
+ return {antialias:true,powerPreference:"high-performance" as const,rasterCeiling:2,rasterBudget:4_000_000,shadows:true,shadowIntervalMs:120};
+}
