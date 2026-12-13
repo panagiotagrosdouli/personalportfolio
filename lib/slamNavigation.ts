@@ -1,5 +1,20 @@
 import {CELL,NX,NY,index,angleResidual,type Pose,type DriveCommand} from "./portfolioSlam";
 export type Goal={x:number;y:number};
+/** Fresh measured actor position, expressed in the estimated ground map.
+ * A soft route preference only; never authorizes a motion or changes occupancy. */
+export function observedActorGoal(last:{x:number;y:number;t:number}|undefined,time:number,scale:number):Goal|undefined{
+ if(!last||![last.x,last.y,last.t,time,scale].every(Number.isFinite)||scale<=0||time-last.t<0||time-last.t>.5)return;
+ return {x:last.x/scale,y:last.y/scale};
+}
+const actorValid=(actor:Goal|undefined):actor is Goal=>!!actor&&Number.isFinite(actor.x)&&Number.isFinite(actor.y);
+function actorRouteCost(point:Goal,actor:Goal){
+ return 3*Math.max(0,1-Math.hypot(point.x-actor.x,point.y-actor.y)/150)**2;
+}
+export function actorDeparturePreference(start:Goal,departure:Goal,actor:Goal|undefined){
+ if(!actorValid(actor))return 1;
+ const delta=Math.hypot(departure.x-actor.x,departure.y-actor.y)-Math.hypot(start.x-actor.x,start.y-actor.y);
+ return Math.exp(Math.max(-1,Math.min(1,delta/20))*1.5)/(1+actorRouteCost(departure,actor));
+}
 // Reuse the exact circular inflation stencil; interior cells need no
 // repeated Euclidean distance or coordinate-bound calculations.
 const inflationRadius=Math.ceil(30/CELL);
@@ -38,7 +53,7 @@ class OpenCells{
 }
 // Four-connected A* on observed free cells. Unknown cells are not traversable.
 // Inflate occupied cells by the illustrative robot radius plus grid margin.
-export function planKnownPath(map:Float32Array,start:Goal,goal:Goal):Goal[]{
+export function planKnownPath(map:Float32Array,start:Goal,goal:Goal,actor?:Goal):Goal[]{
  const from=index(start.x,start.y),to=index(goal.x,goal.y);
  if(map.length!==NX*NY||from<0||to<0)return [];
  for(const value of map)if(!Number.isFinite(value))return [];
@@ -63,8 +78,10 @@ export function planKnownPath(map:Float32Array,start:Goal,goal:Goal):Goal[]{
   const x=k%NX,y=Math.floor(k/NX);
   for(const [dx,dy] of [[1,0],[-1,0],[0,1],[0,-1]]){
    const X=x+dx,Y=y+dy;if(X<0||X>=NX||Y<0||Y>=NY)continue;
-   const n=Y*NX+X;if(!free(n)||g[k]+1>=g[n])continue;
-   g[n]=g[k]+1;parent[n]=k;open.push(n,g[n]+h(n),g[n]);
+   const n=Y*NX+X;if(!free(n))continue;
+   const cost=g[k]+1+(actorValid(actor)?actorRouteCost({x:(X+.5)*CELL,y:(Y+.5)*CELL},actor):0);
+   if(cost>=g[n])continue;
+   g[n]=cost;parent[n]=k;open.push(n,g[n]+h(n),g[n]);
   }
  }
  return [];
@@ -90,7 +107,7 @@ export type RejectedApproach={origin:Goal;heading:number};
 /** Reachability and information gain use only the accumulated occupancy map.
  * A breadth-first search excludes unknown cells, inflates occupied cells by
  * the robot footprint, and selects observed free viewpoints near unknown cells. */
-export function planFrontier(map:Float32Array,start:Goal,excluded:readonly Goal[]=[],rejected:readonly RejectedApproach[]=[]):FrontierPlan|undefined{
+export function planFrontier(map:Float32Array,start:Goal,excluded:readonly Goal[]=[],rejected:readonly RejectedApproach[]=[],actor?:Goal):FrontierPlan|undefined{
  const source=index(start.x,start.y);if(map.length!==NX*NY||source<0)return;
  const count=NX*NY,blocked=new Uint8Array(count),radius=Math.ceil(30/CELL);
  const integral=new Int32Array((NX+1)*(NY+1)),stride=NX+1;
@@ -126,7 +143,8 @@ export function planFrontier(map:Float32Array,start:Goal,excluded:readonly Goal[
    const gain=unknown(x,y,r);
    const first=departure[k],heading=Math.atan2(Math.floor(first/NX)-Math.floor(source/NX),first%NX-source%NX);
    const repeated=nearby.some(p=>Math.abs(angleResidual(heading,p.heading))<=Math.PI/4);
-   const score=gain/(1+distance[k]*CELL/100)*(repeated?.25:1);
+   const aim={x:(first%NX+.5)*CELL,y:(Math.floor(first/NX)+.5)*CELL};
+   const score=gain/(1+distance[k]*CELL/100)*(repeated?.25:1)*actorDeparturePreference(start,aim,actor);
    if(gain>=16&&score>bestScore){bestScore=score;best=k;bestGain=gain;}
   }
   for(const [dx,dy] of [[1,0],[-1,0],[0,1],[0,-1]]){

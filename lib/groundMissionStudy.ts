@@ -1,3 +1,4 @@
+import {observedActorGoal} from "./slamNavigation";
 import {AutonomousGroundMission,EXPLORATION_SECONDS,RETURN_SECONDS} from "./autonomousGroundMission";
 import {advanceCourtyardSimulation,createCourtyardSimulation,SCENE_SCALE,SLAM_DT,NX,NY,type DriveCommand} from "./portfolioSlam";
 import {GROUND_SCENARIOS,type GroundScenarioId} from "./groundScenario";
@@ -7,7 +8,7 @@ import {pedestrianAt} from "./groundPedestrian";
 
 export const GROUND_MISSION_BATCHES=[2,15] as const;
 export type GroundMissionBatch=typeof GROUND_MISSION_BATCHES[number];
-export type GroundMissionStudyPolicy="uncertainty-cv"|"unprotected"|"experimental-reverse"|"experimental-arc"|"experimental-recent-arc"|"experimental-stopping-window"|"experimental-braking-relative"|"experimental-goal-relative"|"experimental-goal-relative-turn"|"experimental-first-return"|"experimental-first-return-turn"|"experimental-first-return-turn-range"|"candidate-receding-clearance";
+export type GroundMissionStudyPolicy="uncertainty-cv"|"unprotected"|"experimental-reverse"|"experimental-arc"|"experimental-recent-arc"|"experimental-stopping-window"|"experimental-braking-relative"|"experimental-goal-relative"|"experimental-goal-relative-turn"|"experimental-first-return"|"experimental-first-return-turn"|"experimental-first-return-turn-range"|"candidate-receding-clearance"|"candidate-observation-aware-route";
 
 /** Per-physics-tick diagnostic, not a control input. Requested motion and
  * realized plant velocity are counted separately for each mission phase. */
@@ -38,7 +39,7 @@ export function runGroundMissionTrial(scenarioId:GroundScenarioId,batch:GroundMi
  const extendedRange=policy==="experimental-first-return-turn-range";
  const firstReturn=policy==="experimental-first-return"||policy==="experimental-first-return-turn"||extendedRange;
  const turnOnlyOnReturn=policy==="experimental-first-return-turn"||extendedRange;
- const sim=createCourtyardSimulation(scenario.seed,scenario.rangeSigmaUnits,true,prior,scenario.friction,{robust:true,recedingClearance:policy==="candidate-receding-clearance",experimentalExtendedPedestrianRange:extendedRange,pedestrianPolicy:policy==="unprotected"?"unprotected":"uncertainty-cv",experimentalRecentCv:policy==="experimental-recent-arc",experimentalPedestrianRecovery:policy==="experimental-goal-relative-turn"||turnOnlyOnReturn?"goal-relative-turn":policy==="experimental-goal-relative"||firstReturn?"goal-relative":policy==="experimental-braking-relative"?"braking-relative":policy==="experimental-stopping-window"?"stopping-window":policy==="experimental-arc"||policy==="experimental-recent-arc"?"arc":policy==="experimental-reverse"?"reverse":undefined});
+ const sim=createCourtyardSimulation(scenario.seed,scenario.rangeSigmaUnits,true,prior,scenario.friction,{robust:true,recedingClearance:policy==="candidate-receding-clearance"||policy==="candidate-observation-aware-route",experimentalExtendedPedestrianRange:extendedRange,pedestrianPolicy:policy==="unprotected"?"unprotected":"uncertainty-cv",experimentalRecentCv:policy==="experimental-recent-arc",experimentalPedestrianRecovery:policy==="experimental-goal-relative-turn"||turnOnlyOnReturn?"goal-relative-turn":policy==="experimental-goal-relative"||firstReturn?"goal-relative":policy==="experimental-braking-relative"?"braking-relative":policy==="experimental-stopping-window"?"stopping-window":policy==="experimental-arc"||policy==="experimental-recent-arc"?"arc":policy==="experimental-reverse"?"reverse":undefined});
  const mission=new AutonomousGroundMission(sim.time,sim.odometry,sim.blockedSteps,firstReturn);
  const truthHome={x:sim.truth.x,y:sim.truth.y};
  let firstFrontierTime:number|null=null,returnStartTime:number|null=null;
@@ -49,7 +50,8 @@ export function runGroundMissionTrial(scenarioId:GroundScenarioId,batch:GroundMi
  let lastTrace=-Infinity,lastPhase="",lastRejected=-1,lastReached=-1;
  const settled=()=>mission.terminal&&Math.abs(sim.linearVelocity)<2&&Math.abs(sim.angularVelocity)<.05;
  while(sim.steps<maxSteps&&!settled()){
-  const command=mission.update(sim.time,sim.map,sim.odometry,sim.blockedSteps);
+  const actor=policy==="candidate-observation-aware-route"?observedActorGoal(sim.pedestrian?.history.at(-1),sim.time,SCENE_SCALE):undefined;
+  const command=mission.update(sim.time,sim.map,sim.odometry,sim.blockedSteps,actor);
   const evidence=mission.evidence(sim.time,sim.odometry);
   if(firstFrontierTime===null&&evidence.frontiersReached>0)firstFrontierTime=sim.time;
   if(returnStartTime===null&&evidence.phase!=="explore")returnStartTime=sim.time;

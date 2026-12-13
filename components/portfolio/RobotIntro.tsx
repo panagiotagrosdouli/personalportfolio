@@ -6,7 +6,7 @@ import { createCourtyardSimulation, advanceCourtyardSimulation, courtyardRouteCo
 import dynamic from "next/dynamic";
 import {MissionActRail} from "./MissionActRail";
 import {ExperienceLoading} from "./ExperienceLoading";
-import {planKnownPath,followKnownPath,type Goal} from "@/lib/slamNavigation";
+import {planKnownPath,followKnownPath,observedActorGoal,type Goal} from "@/lib/slamNavigation";
 import {uncertaintyEllipse} from "@/lib/slamFusion";
 import type {SimulationBatch,SlamWorkerRequest,SlamWorkerResponse} from "@/lib/slamWorkerProtocol";
 import {CINEMATIC_PREVIEW_TIME_SCALE,cinematicFlightScale,simulationElapsed,acceptSimulationDemand,completedMapHoldElapsed,SLAM_COMPLETION_HOLD_SECONDS} from "@/lib/experienceTiming";
@@ -358,7 +358,8 @@ export function RobotIntro({initialMode="flight",firstVisit=false}:{firstVisit?:
       }
       if(explorationRef.current)independent??=new AutonomousGroundMission(sim.time,sim.odometry,sim.blockedSteps);
       else {independent=undefined;independentRetained=false;}
-      const independentCommand=independent?.update(sim.time,map,sim.odometry,sim.blockedSteps);
+      const actor=recedingClearance?observedActorGoal(sim.pedestrian?.history.at(-1),sim.time,SCENE_SCALE):undefined;
+      const independentCommand=independent?.update(sim.time,map,sim.odometry,sim.blockedSteps,actor);
       if(independent){
         const e=independent.evidence(sim.time,sim.odometry);
         const message=e.phase==="explore"?`Independent exploration · ${independent.frontier?.informationGain??0} nearby unknown cells · ${e.frontiersReached} reached`:e.phase==="return"?"Returning to initial estimated pose through observed free space":`Holding · ${e.returnOutcome} · estimated home error ${(e.homeErrorUnits*SCENE_SCALE).toFixed(2)} m`;
