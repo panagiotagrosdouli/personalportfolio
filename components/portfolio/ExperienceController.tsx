@@ -107,6 +107,16 @@ export function ExperienceController({autoStart=false}:{autoStart?:boolean}){
   const root=document.querySelector(".folio");
   const observer=new MutationObserver(syncModal);if(root)observer.observe(root,{childList:true});
   syncModal();
+  // The first-visit canvas mounts before it becomes visible. Acquire the
+  // modal lock only when its first actual display render is published.
+  const lockWhenShown=(event:Event)=>{
+   if(locked||!(event.target instanceof HTMLElement)||event.target.dataset.firstFrameReady!=="true")return;
+   const flight=event.target.closest<HTMLElement>(".pg-campus-flight[data-first-visit]");
+   if(!flight)return;
+   syncModal();
+   if(locked)flight.querySelector<HTMLButtonElement>(".pg-flight-skip")?.focus({preventScroll:true});
+  };
+  document.addEventListener("pg-rendered-frame",lockWhenShown);
   const trap=(event:KeyboardEvent)=>{
    if(document.querySelector("dialog[open]"))return;
    const modal=activeModal();
@@ -121,7 +131,7 @@ export function ExperienceController({autoStart=false}:{autoStart?:boolean}){
    if(event.shiftKey&&(current===first||!modal.contains(current))){event.preventDefault();last.focus();}
    else if(!event.shiftKey&&(current===last||!modal.contains(current))){event.preventDefault();first.focus();}
   };
-  document.addEventListener("keydown",trap);return()=>{observer.disconnect();document.removeEventListener("keydown",trap);underlay.forEach((el,i)=>{el.inert=previous[i];});document.body.style.overflow=previousOverflow;};
+  document.addEventListener("keydown",trap);return()=>{observer.disconnect();document.removeEventListener("pg-rendered-frame",lockWhenShown);document.removeEventListener("keydown",trap);underlay.forEach((el,i)=>{el.inert=previous[i];});document.body.style.overflow=previousOverflow;};
  },[request]);
  useEffect(()=>{
   if(!request||!automatic.current)return;

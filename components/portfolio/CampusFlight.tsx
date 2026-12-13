@@ -171,7 +171,7 @@ export function CampusFlight({
   useEffect(()=>{visitorOffsetRef.current=visitorOffset;},[visitorOffset]);
   useEffect(()=>{cooperativeRef.current=cooperative;},[cooperative]);
   useEffect(()=>{humanoidRouteRef.current=humanoidRoute;},[humanoidRoute]);
-  useEffect(() => { if (intro) skipButton.current?.focus(); }, [intro]);
+  useEffect(() => { if (intro&&!firstVisit) skipButton.current?.focus(); }, [intro,firstVisit]);
   useEffect(()=>()=>{audioRef.current?.close();audioRef.current=null;},[]);
 
   useEffect(() => {
@@ -3250,6 +3250,9 @@ export function CampusFlight({
         if(visible&&r-l>1&&b-t>1)element.dataset.humanoidHitRect=[l,t,r-l,b-t].map(v=>v.toFixed(2)).join(",");
         else delete element.dataset.humanoidHitRect;
       }else if(!portraitActive){delete element.dataset.humanoidHitRect;delete element.dataset.humanoidFullyInFrame;delete element.dataset.humanoidFrameHeightPct;lastHumanoidHitUpdate=-Infinity;}
+      // Set only after the actual display render above has completed.
+      // Shader preparation and asset waits must not reveal a blank overlay.
+      if(element.dataset.firstFrameReady!=="true")element.dataset.firstFrameReady="true";
       element.dispatchEvent(new CustomEvent('pg-rendered-frame',{bubbles:true}));
       if(now-lastMetricsUpdate>=1000){
         lastMetricsUpdate=now;
@@ -3345,7 +3348,7 @@ export function CampusFlight({
   return (
     <div
       className={enabled ? (intro ? "pg-campus-flight" : "pg-campus-flight--story") : "pg-campus-flight--idle"}
-      data-presentation={timeScale>1&&!pilot?"preview":"research"} data-controls-open={showFlightControls}
+      data-presentation={timeScale>1&&!pilot?"preview":"research"} data-controls-open={showFlightControls} data-first-visit={intro&&firstVisit?true:undefined}
       role={intro?"dialog":undefined} aria-modal={intro?true:undefined} aria-label={intro?"Aerial perception simulation":undefined}
       aria-hidden={intro ? "false" : "true"}
     >

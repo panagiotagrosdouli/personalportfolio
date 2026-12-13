@@ -1266,6 +1266,36 @@ def main() -> int:
             finally:
                 opening.close()
 
+            # Keep the professional page usable even after the WebGL host has
+            # mounted, but before its first display render. Delay only the
+            # real campus asset in this isolated startup regression.
+            pending_scene = browser.new_page(viewport={"width":390,"height":860}, reduced_motion="no-preference")
+            pending_scene.add_init_script("""(() => {
+              const fetchAsset=window.fetch.bind(window);
+              window.fetch=(input,init)=>{
+                const url=typeof input==='string'?input:input instanceof URL?input.href:input.url;
+                if(url.endsWith('/media/duth-ece-footprint.geojson'))
+                  return new Promise((resolve,reject)=>setTimeout(()=>fetchAsset(input,init).then(resolve,reject),12000));
+                return fetchAsset(input,init);
+              };
+            })();""")
+            try:
+                pending_scene.goto(origin + "/",wait_until="domcontentloaded",timeout=25000)
+                pending_scene.locator(".pg-campus-flight[data-first-visit] .pg-campus-render").wait_for(state="attached",timeout=25000)
+                pending_scene.wait_for_function("""() => {
+                  const flight=document.querySelector('.pg-campus-flight[data-first-visit]');
+                  const host=flight?.querySelector('.pg-campus-render');
+                  return host?.dataset.startupState==='awaiting-campus-assets' && host.dataset.firstFrameReady!=='true';
+                }""",timeout=10000)
+                if pending_scene.locator(".pg-campus-flight").is_visible() or pending_scene.locator("#main-content").evaluate("el=>el.inert") or not pending_scene.get_by_role("heading",name="Panagiota Grosdouli",exact=True).is_visible():
+                    failures.append("first-frame startup: empty flight overlay obscures or locks portfolio")
+                pending_scene.locator(".pg-experience-loading .pg-loading-skip").click(timeout=5000)
+                pending_scene.wait_for_function("() => !document.querySelector('.pg-campus-flight,.pg-campus-render,.pg-experience-loading,.pg-intro-overlay') && !document.querySelector('#main-content')?.inert",timeout=15000)
+            except Exception as exc:
+                failures.append(f"first-frame startup regression: {exc}")
+            finally:
+                pending_scene.close()
+
             # Both desktop and mobile launch first, then release all simulation resources on skip.
             for name, width in (("desktop", 1440), ("mobile", 390)):
                 page = browser.new_page(viewport={"width": width, "height": 860}, device_scale_factor=2 if name=="mobile" else 1, reduced_motion="no-preference")
@@ -1278,6 +1308,8 @@ def main() -> int:
                         failures.append(f"{name} first visit: automatic simulation missing")
                     initial_state = wait_for_automatic_preview(page)
                     (TARGET / f"first-visit-outcome-{name}.json").write_text(json.dumps({"outcome": initial_state}, indent=2))
+                    if initial_state == "rendered":
+                        page.wait_for_function("() => document.querySelector('.pg-campus-flight .pg-campus-render')?.dataset.firstFrameReady==='true' && document.querySelector('#main-content')?.inert",timeout=5000)
                     dismiss_initial_intro(page)
                     # Explicit replay is not subject to the automatic time/load
                     # budget. Require real WebGL raster evidence on every device.
