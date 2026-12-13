@@ -317,3 +317,11 @@ The root and Pages exports built. 362 Vitest cases passed. The first prototype r
 Reproduction starts with the licensed campus assets and npm run build. Serve out with gzip, set CHROME_PATH and run python3 scripts/preview-continuity.py against the root origin. For release evidence build with GITHUB_ACTIONS=true and run scripts/release_audit.py and scripts/browser_audit.py as configured in CI. Use fresh output directories. Review docs/COMPLETION_LEDGER.md for earlier scientific gates and ongoing results.
 
 Production verification observed a01806ead17765fe98467571395f3bf24263f362 on GitHub Pages. No Vercel portfolio project was visible in the connected team. No merge or deployment authorized. Recheck the latest Actions run before making any release claim.
+
+## 2026-12-13 — Claude layout patch integrated into PR #247
+
+Source: owner-supplied patch 1ff59b3da47752412f82a521647e30c6973b3d86 based on main 216a646. Integrated research rule and figure sizing, thesis image dimensions, grouped CV actions and lateral-landing regression with the connected portfolio design. Responsive sizes adjusted to match displayed image caps; screen-only layout overrides preserve print behavior.
+
+Claude reported local typecheck, 439 tests (113 files), lint, build and desktop screenshots on its original patch. Those are reported source results, not independently verified results for the combined PR. Exact combined-head CI and browser review remain required. No deployment claim.
+
+Claude also reported motion in 37/40 exploratory UGV trials without contact, but 0/40 returns. The experimental safety policy was not retained. Obtain the actual policy diff, seeds, traces and matched baseline before comparing it with existing offline ground-return ablations. Do not weaken the existing gates or activate the variant in live simulation on that evidence. Separate UGV controller work from connected portfolio layout work to avoid parallel edits.
