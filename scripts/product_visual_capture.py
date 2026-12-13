@@ -242,9 +242,22 @@ def main() -> int:
                 else:
                     report = {"testedCommit": tested, "arm": arm, "status": "incomplete",
                               "exitCode": run.returncode, "stderr": run.stderr[-12000:], "stdout": run.stdout[-12000:]}
+                    for line in reversed(run.stderr.splitlines()):
+                        if line.startswith("PG_PREVIEW_FAILURE "):
+                            try:
+                                report["failureDiagnostic"] = json.loads(line[len("PG_PREVIEW_FAILURE "):])
+                            except ValueError:
+                                pass
+                            break
             except (subprocess.TimeoutExpired, ValueError, IndexError, OSError) as exc:
                 report = {"testedCommit": tested, "arm": arm, "status": "incomplete", "error": str(exc)}
             (TARGET/(filename+".json")).write_text(json.dumps(report,indent=2)+"\n")
+            # The runner log is independently inspectable without downloading
+            # the full screenshot archive. Print only summary or failure.
+            print(json.dumps({"testedCommit":tested,"arm":arm,"status":report["status"],
+                              "flightPresentation":report.get("flightPresentation"),
+                              "failureDiagnostic":report.get("failureDiagnostic"),
+                              "error":report.get("error"),"exitCode":report.get("exitCode")}),flush=True)
             return report
         control = mobile_flight("aa-control", "mobile-flight-aa-control", "true", True)
         report = mobile_flight("no-aa-candidate", "mobile-flight-cadence", "false", False)

@@ -1,0 +1,5 @@
+# Preview benchmark failure provenance
+
+On main 0aeb102ba62d3983bee392c90e3d56b7a36cece3, #251 visual run 49096027097 recorded AA control incomplete and no-AA candidate measured. No paired delta was emitted. The summary workflow log lacks the failure stage and measured candidate FPS, so successful artifact upload is insufficient to evaluate the experiment.
+
+Keep the exact current control/candidate setup, frame window, assertions, browser renderer, simulation, sensors, visual design and release gates. On a failed continuity measurement record stage, exception, AA request/override, milestone, last actual rendered frame, sample count, preview outcome and page errors; retain an incomplete screenshot when possible. Keep nonzero exit status. Product visual capture retains the diagnostic and prints per-arm summary/failure to Actions logs; only both fully measured arms can enter the existing delta calculation. A failed stage or incomplete screenshot is never evidence of a successful run. No production changes, no deployment. Verify exact-head CI and actual benchmark outcomes.

@@ -53,56 +53,90 @@ with sync_playwright() as pw:
             }
           });
         });""")
-    page.goto(sys.argv[1])
-    page.wait_for_function("document.documentElement.dataset.previewBudgetOutcome", timeout=65000)
-    assert page.evaluate("document.documentElement.dataset.previewBudgetOutcome") == "sensor-observed", page.evaluate("[document.documentElement.dataset.previewBudgetOutcome,samples.at(-1)]")
-    page.wait_for_function("!!window.milestone")
-    before = page.evaluate("window.milestone")
-    assert before['time'] >= 10 and before['voxels'] > 0 and before['scans'] >= 2
-    assert 0 <= before['time'] - before['rgb'] <= 1.35
-    assert 0 <= before['time'] - before['range'] <= .24
-    page.wait_for_function("samples.at(-1).time > window.milestone.time+0.5 && samples.at(-1).position !== window.milestone.position", timeout=20000)
-    after = page.evaluate("samples.at(-1)")
-    assert page.evaluate("originalView && originalView===document.querySelector('.pg-campus-render canvas')")
-    assert page.evaluate("!samples.some(s=>s.paused) && !document.querySelector('.pg-flight-pause[open]')")
-    # Retain actual rendered-frame evidence, including slow software-rendered
-    # runs; the requested 3x scale is not proof of achieved playback speed.
-    page.wait_for_function("samples.at(-1).wall >= window.milestone.wall+5000 || samples.at(-1).time >= window.milestone.time+12", timeout=25000)
-    frames = page.evaluate("samples.filter(s => s.wall >= window.milestone.wall && Number.isFinite(s.time) && Number.isFinite(s.frameMs))")
-    assert len(frames) >= 2 and all(s["scale"] == 3 for s in frames), frames[-1]
-    assert not any(s["paused"] for s in frames)
-    if expected_aa is not None:
-        assert all(s.get("antialias") == expected_aa for s in frames), "Actual context AA does not match arm"
-    overrides = page.evaluate("window.previewAAOverrides || 0")
-    if force_aa:
-        assert overrides == 1, f"Expected exactly one compact context override, got {overrides}"
-    intervals = [b["wall"]-a["wall"] for a,b in zip(frames,frames[1:]) if b["wall"]>a["wall"]]
-    wall = (frames[-1]["wall"]-frames[0]["wall"])/1000
-    sim = frames[-1]["time"]-frames[0]["time"]
-    def p95(values):
-        values = sorted(v for v in values if isinstance(v,(int,float)) and math.isfinite(v))
-        return values[math.ceil(.95*len(values))-1] if values else None
-    motion = [s for s in frames if s["cameraBounded"]]
-    evidence = dict(contextAntialias=frames[-1].get("antialias"),controlOverrides=overrides,renderedFrames=len(frames),wallSeconds=wall,simulatedSeconds=sim,
-                    achievedScale=sim/wall if wall>0 else None,
-                    averageFps=len(intervals)/wall if wall>0 else None,
-                    medianFrameMs=statistics.median(intervals) if intervals else None,
-                    p95FrameMs=p95(intervals),
-                    over40msFraction=sum(v>40 for v in intervals)/len(intervals) if intervals else None,
-                    cameraBoundedFrames=len(motion),
-                    cameraTranslationStepP95M=p95([s["cameraStep"] for s in motion]),
-                    cameraRotationStepP95Deg=p95([s["cameraRotation"] for s in motion]),
-                    inFrameFraction=sum(s["inFrame"] for s in frames)/len(frames),
-                    lineOfSightFraction=sum(s["lineOfSight"] for s in frames)/len(frames),
-                    collisionFrames=sum(s["droneCollision"]!="none" or s["cameraCollision"]!="none" for s in frames),
-                    mainRenderCpuP95Ms=p95([s["mainRenderCpuMs"] for s in frames]),
-                    lidarCpuP95Ms=p95([s["lidarCpuMs"] for s in frames]),
-                    opticalCpuP95Ms=p95([s["aerialSensorCpuMs"] for s in frames]))
-    if len(sys.argv) > 2:
-        page.screenshot(path=sys.argv[2])
-    page.locator(".pg-campus-flight .pg-flight-skip").click()
-    page.wait_for_function("!document.querySelector('.pg-campus-flight') && !document.querySelector('#main-content').inert")
-    assert not errors, errors
-    print(json.dumps(dict(browser=browser.version, milestone=before, continued=after,
-                          exit=True, errors=errors, flightPresentation=evidence, frames=frames)))
-    browser.close()
+    stage = "navigation"
+    try:
+        stage = "navigation"
+        page.goto(sys.argv[1])
+        stage = "sensor-milestone"
+        page.wait_for_function("document.documentElement.dataset.previewBudgetOutcome", timeout=65000)
+        assert page.evaluate("document.documentElement.dataset.previewBudgetOutcome") == "sensor-observed", page.evaluate("[document.documentElement.dataset.previewBudgetOutcome,samples.at(-1)]")
+        page.wait_for_function("!!window.milestone")
+        before = page.evaluate("window.milestone")
+        assert before['time'] >= 10 and before['voxels'] > 0 and before['scans'] >= 2
+        assert 0 <= before['time'] - before['rgb'] <= 1.35
+        assert 0 <= before['time'] - before['range'] <= .24
+        stage = "continuity"
+        page.wait_for_function("samples.at(-1).time > window.milestone.time+0.5 && samples.at(-1).position !== window.milestone.position", timeout=20000)
+        after = page.evaluate("samples.at(-1)")
+        assert page.evaluate("originalView && originalView===document.querySelector('.pg-campus-render canvas')")
+        assert page.evaluate("!samples.some(s=>s.paused) && !document.querySelector('.pg-flight-pause[open]')")
+        # Retain actual rendered-frame evidence, including slow software-rendered
+        # runs; the requested 3x scale is not proof of achieved playback speed.
+        stage = "cadence-window"
+        page.wait_for_function("samples.at(-1).wall >= window.milestone.wall+5000 || samples.at(-1).time >= window.milestone.time+12", timeout=25000)
+        frames = page.evaluate("samples.filter(s => s.wall >= window.milestone.wall && Number.isFinite(s.time) && Number.isFinite(s.frameMs))")
+        assert len(frames) >= 2 and all(s["scale"] == 3 for s in frames), frames[-1] if frames else "No valid rendered frames"
+        assert not any(s["paused"] for s in frames)
+        stage = "context-validation"
+        if expected_aa is not None:
+            assert all(s.get("antialias") == expected_aa for s in frames), "Actual context AA does not match arm"
+        overrides = page.evaluate("window.previewAAOverrides || 0")
+        if force_aa:
+            assert overrides == 1, f"Expected exactly one compact context override, got {overrides}"
+        stage = "cadence-summary"
+        intervals = [b["wall"]-a["wall"] for a,b in zip(frames,frames[1:]) if b["wall"]>a["wall"]]
+        wall = (frames[-1]["wall"]-frames[0]["wall"])/1000
+        sim = frames[-1]["time"]-frames[0]["time"]
+        def p95(values):
+            values = sorted(v for v in values if isinstance(v,(int,float)) and math.isfinite(v))
+            return values[math.ceil(.95*len(values))-1] if values else None
+        motion = [s for s in frames if s["cameraBounded"]]
+        evidence = dict(contextAntialias=frames[-1].get("antialias"),controlOverrides=overrides,renderedFrames=len(frames),wallSeconds=wall,simulatedSeconds=sim,
+                        achievedScale=sim/wall if wall>0 else None,
+                        averageFps=len(intervals)/wall if wall>0 else None,
+                        medianFrameMs=statistics.median(intervals) if intervals else None,
+                        p95FrameMs=p95(intervals),
+                        over40msFraction=sum(v>40 for v in intervals)/len(intervals) if intervals else None,
+                        cameraBoundedFrames=len(motion),
+                        cameraTranslationStepP95M=p95([s["cameraStep"] for s in motion]),
+                        cameraRotationStepP95Deg=p95([s["cameraRotation"] for s in motion]),
+                        inFrameFraction=sum(s["inFrame"] for s in frames)/len(frames),
+                        lineOfSightFraction=sum(s["lineOfSight"] for s in frames)/len(frames),
+                        collisionFrames=sum(s["droneCollision"]!="none" or s["cameraCollision"]!="none" for s in frames),
+                        mainRenderCpuP95Ms=p95([s["mainRenderCpuMs"] for s in frames]),
+                        lidarCpuP95Ms=p95([s["lidarCpuMs"] for s in frames]),
+                        opticalCpuP95Ms=p95([s["aerialSensorCpuMs"] for s in frames]))
+        stage = "screenshot"
+        if len(sys.argv) > 2:
+            page.screenshot(path=sys.argv[2])
+        stage = "accessible-exit"
+        page.locator(".pg-campus-flight .pg-flight-skip").click()
+        page.wait_for_function("!document.querySelector('.pg-campus-flight') && !document.querySelector('#main-content').inert")
+        assert not errors, errors
+        print(json.dumps(dict(browser=browser.version, milestone=before, continued=after,
+                              exit=True, errors=errors, flightPresentation=evidence, frames=frames)))
+    except Exception as exc:
+        # Keep the original assertion/exit status. Partial telemetry is not
+        # a measured arm and must never enter a matched comparison.
+        diagnostic = {"stage":stage,"exceptionType":type(exc).__name__,"message":str(exc)[:1500],
+                      "expectedAA":expected_aa,"forcedAA":force_aa,"pageErrors":errors[-10:]}
+        try:
+            diagnostic.update(page.evaluate("""() => ({
+              previewBudgetOutcome:document.documentElement.dataset.previewBudgetOutcome??null,
+              overrides:window.previewAAOverrides??0,
+              sampleCount:window.samples?.length??0,
+              milestone:window.milestone??null,
+              lastFrame:window.samples?.at(-1)??null,
+              canvasPresent:!!document.querySelector('.pg-campus-render canvas')
+            })"""))
+        except Exception as probe_error:
+            diagnostic["probeError"]=str(probe_error)[:500]
+        print("PG_PREVIEW_FAILURE "+json.dumps(diagnostic,allow_nan=False),file=sys.stderr,flush=True)
+        if len(sys.argv)>2:
+            try:
+                page.screenshot(path=sys.argv[2]+".incomplete.png",timeout=5000)
+            except Exception:
+                pass
+        raise
+    finally:
+        browser.close()
