@@ -211,7 +211,7 @@ export function CampusFlight({
     renderer.shadowMap.autoUpdate = false;
     renderer.shadowMap.needsUpdate = true;
     element.appendChild(renderer.domElement);
-    element.dataset.graphicsStatus="available";element.dataset.presentationBudget=acceleratedPreview?"preview-raster-and-sensor-budget":"full";
+    element.dataset.graphicsStatus="available";element.dataset.presentationBudget=acceleratedPreview?"accelerated-raster-and-sensor-budget":"full";
 
     const basePath = process.env.NEXT_PUBLIC_PORTFOLIO_BASE_PATH ?? "";
     // Start real data requests before synchronous scene/texture construction.
@@ -1994,6 +1994,7 @@ export function CampusFlight({
       }
       if(!firstRealFrame){firstRealFrame=true;element.dataset.startupState="rendering";element.dataset.startupWaitFrames=String(startupWaitFrames);element.dataset.startupAssetReadyMs=(now-ambientStart).toFixed(2);}
       const landedBeforeFrame=landed;
+       const flightTimeBeforeFrame=flightBody.simulationTime;
       const frameCpuStart=performance.now();let aerialSensorCpuMs=0,headSensorCpuMs=0,lidarCpuMs=0,lidarCandidates=0,lidarPotential=0,lidarBoundsTests=0,aerialRenderCalls=0,aerialRenderTriangles=0;
       const countSensorDraw=()=>{aerialRenderCalls+=renderer.info.render.calls;aerialRenderTriangles+=renderer.info.render.triangles;};
        const frameMs = lastRenderFrame ? Math.max(0, now - lastRenderFrame) : 16.7;
@@ -2881,7 +2882,7 @@ export function CampusFlight({
         element.dataset.flightControl="manual";
       } else if (introMode.current) {
         onboardActive=false;
-        const trackingDt=flightTrackingElapsed(cameraDt,surveySteps*SURVEY_CONTROL_STEP);
+        const trackingDt=flightTrackingElapsed(cameraDt,flightBody.simulationTime-flightTimeBeforeFrame);
         // Follow takeoff, then track the nearest facade from outside the flight lap.
         // Never pull back to a high aerial overview in automatic mode.
         // Keep exterior tracking through descent, avoiding a camera swing at touchdown.
