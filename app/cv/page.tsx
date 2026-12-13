@@ -106,7 +106,7 @@ export default function CVPage() {
           </Section>
         </div>
       </div>
-      <Footer />
+      <Footer journey="cv" />
     </main>
   );
 }
