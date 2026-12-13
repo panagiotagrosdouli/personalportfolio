@@ -18,7 +18,7 @@ export function groundMetrics(sim:CourtyardSimulation):GroundMetrics{
 export type MissionResult={
   map:Float32Array;decision:HumanoidHandoff;trail:Pose[];aerial?:CampusEvidence;
   groundPose:{x:number;z:number};scans:number;observedCells:number;priorCells:number;
-  loops:number;rmse:number;simTime:number;explorationEnd:ExplorationEnd;independent?:GroundMissionEvidence;metrics?:GroundMetrics;scenario?:GroundScenario;cooperative?:CooperativeEvidence;
+  loops:number;rmse:number;simTime:number;explorationEnd:ExplorationEnd|NonNullable<GroundMissionEvidence["explorationEnd"]>;independent?:GroundMissionEvidence;metrics?:GroundMetrics;scenario?:GroundScenario;cooperative?:CooperativeEvidence;
 };
 export const MISSION_RESULT_EVENT="pg-mission-result";
 export function retainMissionResult(result:MissionResult):MissionResult {

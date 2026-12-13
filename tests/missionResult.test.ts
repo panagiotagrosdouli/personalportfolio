@@ -23,3 +23,11 @@ describe("retained mission evidence",()=>{
   const m=groundMetrics(sim);expect(m.truthTravelMeters).toBeGreaterThan(0);expect(m.onlineEstimateTravelMeters).toBeGreaterThan(0);expect(m.scanSamples).toBe(sim.scans);
  });
 });
+
+it("preserves the independent diagnostic frontier-target reason without calling it a completed return",()=>{
+ const result:MissionResult={map:new Float32Array(NX*NY),decision:{status:"hold",distanceM:0,clearanceM:.42,knownCells:0},trail:[],groundPose:{x:0,z:0},scans:3,observedCells:0,priorCells:0,loops:0,rmse:0,simTime:28,explorationEnd:"frontier-target",independent:{phase:"hold",explorationEnd:"frontier-target",returnOutcome:"return-stalled",frontiersReached:1,frontiersRejected:0,home:{x:100,y:380},homeErrorUnits:100,elapsedSeconds:28}};
+ const snapshot=JSON.parse(serializeMissionResult(retainMissionResult(result)));
+ expect(snapshot.explorationEnd).toBe("frontier-target");
+ expect(snapshot.independent.returnOutcome).toBe("return-stalled");
+ expect(snapshot.decision.status).toBe("hold");
+});

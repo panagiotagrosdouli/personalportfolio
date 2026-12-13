@@ -5,7 +5,7 @@ export const EXPLORATION_SECONDS=36;
 export const RETURN_SECONDS=30;
 export type ReturnOutcome="returned"|"home-unexplored"|"return-unreachable"|"return-timeout"|"return-stalled";
 export type GroundMissionPhase="explore"|"return"|"hold";
-export type GroundMissionEvidence={phase:GroundMissionPhase;explorationEnd:"budget"|"no-eligible-frontier"|null;returnOutcome:ReturnOutcome|null;frontiersReached:number;frontiersRejected:number;home:Goal;homeErrorUnits:number;elapsedSeconds:number};
+export type GroundMissionEvidence={phase:GroundMissionPhase;explorationEnd:"budget"|"no-eligible-frontier"|"frontier-target"|null;returnOutcome:ReturnOutcome|null;frontiersReached:number;frontiersRejected:number;home:Goal;homeErrorUnits:number;elapsedSeconds:number};
 const stop:DriveCommand={speed:0,turn:0};
 const distance=(a:Goal,b:Goal)=>Math.hypot(a.x-b.x,a.y-b.y);
 
@@ -28,7 +28,7 @@ export class AutonomousGroundMission {
   private returnOutcome:ReturnOutcome|null=null;
   private reached=0;
   private rejected=0;
-  constructor(readonly startTime:number,pose:Goal,contacts:number){
+  constructor(readonly startTime:number,pose:Goal,contacts:number,private readonly experimentalReturnAfterFirstFrontier=false){
     this.home={x:pose.x,y:pose.y};this.progressPose={...this.home};this.progressTime=startTime;this.lastContact=contacts;
   }
   get terminal(){return this.phase==="hold";}
@@ -67,7 +67,10 @@ export class AutonomousGroundMission {
           if(reached&&!contact)this.reached++;else this.rejected++;
           this.lastPlan=-Infinity;this.progressTime=time;this.progressPose={...pose};
         }
-        if(time-this.lastPlan>=1){
+        // Explicit offline ablation only; the normal mission still uses its
+        // original exploration budget. A rejected frontier never qualifies.
+        if(this.experimentalReturnAfterFirstFrontier&&this.reached>0)this.beginReturn(time,pose,"frontier-target");
+        else if(time-this.lastPlan>=1){
           this.lastPlan=time;
           if(this.frontier){
             const path=planKnownPath(map,pose,this.frontier.goal);
