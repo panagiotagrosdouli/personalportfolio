@@ -39,6 +39,8 @@ export function ResearchAssistant({result,onDismiss,journals=[]}:{result:Mission
    {result.aerial&&<figure style={{margin:0}}><canvas ref={aerialRef} width={320} height={320} style={{width:"100%"}} aria-label="Retained aerial range observations"/><figcaption>Retained aerial observations, schematic registration · <a href="https://www.openstreetmap.org/copyright">OSM contributors (ODbL)</a>.</figcaption></figure>}
    <nav aria-label="Research assistant navigation" style={{display:"grid",gap:8}}>
     <Link prefetch={false} href="/?view=portfolio#engineering-focus-heading" onClick={()=>setOpen(false)}>Continue my engineering journey ↗</Link><Link prefetch={false} href="/projects/diploma-thesis">Prediction · Explore my diploma thesis ↗</Link><Link prefetch={false} href="/research#directions-heading">Action · Explore my research interests ↗</Link><Link prefetch={false} href="/about#industry-heading">Perception · See my industry experience ↗</Link>
+    <Link prefetch={false} href="/cv" onClick={()=>setOpen(false)}>View my CV ↗</Link>
+    <Link prefetch={false} href="/projects" onClick={()=>setOpen(false)}>Explore robotics projects ↗</Link>
     <button type="button" onClick={()=>window.dispatchEvent(new Event("pg-replay-intro"))}>Replay the robotics mission ↗</button>
    </nav>
   </div>}

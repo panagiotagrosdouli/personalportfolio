@@ -580,7 +580,9 @@ export function RobotIntro({initialMode="flight",firstVisit=false}:{firstVisit?:
       // A verified terminal stance can close the experience without a wave.
       // Never count a withheld marker-based greeting as an observed gesture.
       stanceTime=cooperativeRef.current&&host?.dataset.humanoidExecutionVerified==="true"?stanceTime+dt:0;
-      const settledRoute=stanceTime>=4;
+      // Give an authorized wave time to finish and remain visible. A
+      // withheld or interrupted gesture can still end in a safe stance.
+      const settledRoute=stanceTime>=4&&host?.dataset.greetingActive!=="true"&&host?.dataset.humanoidGreetingComplete!=="true";
       const safeHold=cooperativeRef.current&&visibleTime>=3&&(finaleEvidence?.decision.status==="hold"||host?.dataset.humanoidExecutionVerified==="false");
       if(hold>=.65||settledRoute||safeHold||visibleTime>(cooperativeRef.current?100:35)||(graphicsUnavailable&&visibleTime>=1)){
         finished=true;markIntroductionSeen();

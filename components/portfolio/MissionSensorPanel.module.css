@@ -81,3 +81,18 @@
 .sensorPanel canvas[data-sensor-frame="unavailable"],.sensorPanel canvas[data-depth-pixels="0"]{height:8px;max-height:8px;opacity:.5}
 .sensorPanel .groundVision canvas[data-sensor-frame="unavailable"]{height:8px;max-height:8px}
 .sensorPanel .groundVision{align-items:center}
+
+/* A compact, scrollable set of real camera observations during playback.
+   Opening the flight controls restores the full instrument layout. */
+.sensorPanel[data-compact="true"] {
+  top: clamp(100px, 15dvh, 132px);
+  width: clamp(222px, 21vw, 308px);
+  max-height: min(27dvh, 202px);
+  box-sizing: border-box;
+}
+@media (max-width: 700px) {
+  .sensorPanel[data-compact="true"] { width: 36vw; max-height: min(20dvh, 174px); top: 112px; }
+}
+@media (max-height: 520px) {
+  .sensorPanel[data-compact="true"] { top: 72px; max-height: 21dvh; }
+}
