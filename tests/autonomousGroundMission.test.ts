@@ -52,3 +52,26 @@ it("does not label a stationary unexplored mission as returned",()=>{
  expect(mission.update(EXPLORATION_SECONDS,map,home,0)).toEqual({speed:0,turn:0});
  expect(mission.evidence(EXPLORATION_SECONDS,home)).toMatchObject({returnOutcome:"home-unexplored",frontiersReached:0});
 });
+
+it("begins return after the first observed frontier only in the explicit offline arm",()=>{
+ const map=known(),control=new AutonomousGroundMission(0,home,0),trial=new AutonomousGroundMission(0,home,0,true);
+ control.update(0,map,home,0);trial.update(0,map,home,0);
+ const target=trial.frontier?.goal;if(!target)throw Error("Expected eligible frontier");
+ expect(control.frontier?.goal).toEqual(target);
+ const pose={...target,a:Math.PI};
+ control.update(10,map,pose,0);trial.update(10,map,pose,0);
+ expect(control.phase).toBe("explore");
+ expect(trial.evidence(10,pose)).toMatchObject({phase:"return",explorationEnd:"frontier-target",frontiersReached:1});
+ expect(trial.activeGoal).toEqual({x:home.x,y:home.y});
+ expect(trial.activePath.length).toBeGreaterThan(0);
+ trial.update(11,map,home,0);
+ expect(trial.evidence(11,home).returnOutcome).toBe("returned");
+});
+it("does not trigger the experimental early return on a rejected or unreachable frontier",()=>{
+ const map=known(),trial=new AutonomousGroundMission(0,home,0,true);
+ trial.update(0,map,home,0);
+ const target=trial.frontier?.goal;if(!target)throw Error("Expected eligible frontier");
+ trial.update(10,map,{...target,a:0},1);
+ expect(trial.evidence(10,target).frontiersReached).toBe(0);
+ expect(trial.evidence(10,target).explorationEnd).not.toBe("frontier-target");
+});
