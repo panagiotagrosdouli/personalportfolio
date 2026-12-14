@@ -136,3 +136,45 @@ export function surveyGuidance(state:SurveyGuidance,route:readonly FlightVector[
  }
  return {velocityTarget:zero,accelerationFeedforward:zero,yawTarget:yaw};
 }
+
+/** Fixed mapped demonstration perimeter. Preserve the existing 13 m exterior
+ * clearance and 7 m radius; sample the tangent arcs at 15 degrees rather than
+ * 30 degrees. This is not a planner or a change to cooperative waypoints. */
+export function mappedSurveyRoute(bounds:{west:number;east:number;north:number;south:number},launchX:number,altitude=5.8):FlightVector[]{
+ const {west,east,north,south}=bounds,radius=7;
+ const route:FlightVector[]=[{x:launchX,y:.18,z:south},{x:launchX,y:altitude,z:south}];
+ const corner=(x:number,z:number,from:number)=>{
+  for(let i=0;i<=6;i++){
+   const angle=from-i*Math.PI/12;
+   route.push({x:x+radius*Math.cos(angle),y:altitude,z:z+radius*Math.sin(angle)});
+  }
+ };
+ corner(east-radius,south-radius,Math.PI/2);
+ corner(east-radius,north+radius,0);
+ corner(west+radius,north+radius,-Math.PI/2);
+ corner(west+radius,south-radius,-Math.PI);
+ route.push({x:launchX,y:altitude,z:south},{x:launchX,y:.18,z:south});
+ return route;
+}
+
+/** Round illustrative level-flight corners with tangent arcs. Preserve
+ * vertical stages, reversals and endpoints. The original fallback endpoint
+ * remains illustrative, not a contact-verified touchdown. */
+export function roundSurveyCorners(route:readonly FlightVector[],radius:number,segmentAngle=Math.PI/12):FlightVector[]{
+ if(!Number.isFinite(radius)||radius<=0||!Number.isFinite(segmentAngle)||segmentAngle<=0)return route.map(p=>({...p}));
+ const out:FlightVector[]=[];
+ for(let i=0;i<route.length;i++){
+  const p=route[i],a=route[i-1],b=route[i+1];
+  if(!a||!b||Math.abs(a.y-p.y)>1e-6||Math.abs(b.y-p.y)>1e-6){out.push({...p});continue;}
+  const inX=p.x-a.x,inZ=p.z-a.z,outX=b.x-p.x,outZ=b.z-p.z,li=Math.hypot(inX,inZ),lo=Math.hypot(outX,outZ);
+  if(li<1e-6||lo<1e-6){out.push({...p});continue;}
+  const ux=inX/li,uz=inZ/li,vx=outX/lo,vz=outZ/lo;
+  const turn=Math.acos(clamp(ux*vx+uz*vz,-1,1)),side=Math.sign(ux*vz-uz*vx);
+  if(turn<segmentAngle||turn>Math.PI*.7||side===0){out.push({...p});continue;}
+  const tangent=Math.min(radius*Math.tan(turn/2),li*.48,lo*.48),r=tangent/Math.tan(turn/2);
+  const sx=p.x-ux*tangent,sz=p.z-uz*tangent,cx=sx-uz*side*r,cz=sz+ux*side*r;
+  const start=Math.atan2(sz-cz,sx-cx),n=Math.ceil(turn/segmentAngle);
+  for(let k=0;k<=n;k++){const t=start+side*turn*k/n;out.push({x:cx+r*Math.cos(t),y:p.y,z:cz+r*Math.sin(t)});}
+ }
+ return out;
+}
