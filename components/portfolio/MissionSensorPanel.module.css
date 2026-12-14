@@ -85,7 +85,7 @@
 /* A compact, scrollable set of real camera observations during playback.
    Opening the flight controls restores the full instrument layout. */
 .sensorPanel[data-compact="true"] {
-  top: clamp(100px, 15dvh, 132px);
+  top: clamp(144px, 20dvh, 152px);
   width: clamp(222px, 21vw, 308px);
   max-height: min(27dvh, 202px);
   box-sizing: border-box;
@@ -94,5 +94,5 @@
   .sensorPanel[data-compact="true"] { width: 36vw; max-height: min(20dvh, 174px); top: 112px; }
 }
 @media (max-height: 520px) {
-  .sensorPanel[data-compact="true"] { top: 72px; max-height: 21dvh; }
+  .sensorPanel[data-compact="true"] { top: 134px; max-height: 21dvh; }
 }

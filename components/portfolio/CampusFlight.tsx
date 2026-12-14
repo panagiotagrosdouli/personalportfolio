@@ -47,7 +47,8 @@ import {clearView,findSlamEye} from "@/lib/slamCamera";
 import {sphereIntersectsWall,wallQuadKey,type VerticalWall} from "@/lib/courtyardWallGeometry";
 import {rotorExposure} from "@/lib/rotorExposure";
 import {SURVEY_TARGET_SECONDS,surveyLapLength,timedSurveyCruise} from "@/lib/timedSurvey";
-import {createSurveyGuidance,resetSurveyLeg,surveyGuidance,selectedLandingWaypoints} from "@/lib/flightTrajectory";
+import {createSurveyGuidance,resetSurveyLeg,surveyGuidance,selectedLandingWaypoints,mappedSurveyRoute,roundSurveyCorners} from "@/lib/flightTrajectory";
+import {RenderPoseInterpolator} from "@/lib/renderPose";
 import {scanLandingFootprint,landingScanDue} from "@/lib/landingFootprintScan";
 import {createLandingRecovery,landingRecoveryDecision} from "@/lib/landingRecovery";
 import {createFlightDiagnostics,sampleFlight,summarizeFlight} from "@/lib/flightDiagnostics";
@@ -1114,27 +1115,11 @@ export function CampusFlight({
         const launchX=campusOverview.x;
         const lapWest=west-5,lapEast=east+5,lapNorth=north-5,lapSouth=south+5;
         flightLimit=Math.max(42,Math.abs(west)+10,Math.abs(east)+10,Math.abs(north)+10,Math.abs(south)+10);
-        // One rounded rectangle, tangent to each straight side. The 7 m
-        // corner radius fits within the 13 m exterior clearance, so even
-        // blended waypoint turns stay outside the mapped building envelope.
-        const radius=7;
-        const lap:THREE.Vector3[]=[];
-        const corner=(x:number,z:number,from:number)=>{
-          for(let i=0;i<=3;i++){
-            const angle=from-i*Math.PI/6;
-            lap.push(new THREE.Vector3(x+radius*Math.cos(angle),altitude,z+radius*Math.sin(angle)));
-          }
-        };
-        corner(lapEast-radius,lapSouth-radius,Math.PI/2);
-        corner(lapEast-radius,lapNorth+radius,0);
-        corner(lapWest+radius,lapNorth+radius,-Math.PI/2);
-        corner(lapWest+radius,lapSouth-radius,-Math.PI);
-        surveyRoute.splice(0,surveyRoute.length,
-          new THREE.Vector3(launchX,.18,lapSouth),
-          new THREE.Vector3(launchX,altitude,lapSouth),
-          ...lap,
-          new THREE.Vector3(launchX,altitude,lapSouth),
-          new THREE.Vector3(launchX,.18,lapSouth));
+        // Keep the mapped perimeter and its clearance, but sample smoother
+        // tangent arcs. Cooperative exploration below replaces this fixed lap.
+        surveyRoute.splice(0,surveyRoute.length,...mappedSurveyRoute({
+          west:lapWest,east:lapEast,north:lapNorth,south:lapSouth
+        },launchX,altitude).map(p=>new THREE.Vector3(p.x,p.y,p.z)));
         if(cooperativeRef.current){
           // Only the launch hover and landing placeholder are prescribed. Each
           // intervening inspection goal comes from the estimated observed map.
@@ -1757,7 +1742,7 @@ export function CampusFlight({
     window.addEventListener("keydown",keyDown);
     window.addEventListener("keyup",keyUp);
     window.addEventListener("blur",clearFlightKeys);
-    const surveyRoute = [
+    const surveyVertices = [
       new THREE.Vector3(0, 0.18, 30),
       new THREE.Vector3(0, 12, 30),
       new THREE.Vector3(-15, 12, 24),
@@ -1769,6 +1754,8 @@ export function CampusFlight({
       new THREE.Vector3(0, 12, 4),
       new THREE.Vector3(0, 4, 4),
     ];
+    const surveyRoute=roundSurveyCorners(surveyVertices,6).map(p=>new THREE.Vector3(p.x,p.y,p.z));
+    const renderPose=new RenderPoseInterpolator();
     const surveyVelocity = new THREE.Vector3();
     const smoothOutward = new THREE.Vector3();
     const nextDirection = new THREE.Vector3();
@@ -1816,7 +1803,7 @@ export function CampusFlight({
     const resume = () => {
       if(graphicsLost)return;
       if(document.hidden){captureGeneration.invalidate();clearVision();}
-      surveyClock.reset();
+      surveyClock.reset();renderPose.reset();
       if (document.visibilityState === "visible") { lastFlightFrame = 0; lastRenderFrame = 0; if (!frame) frame = requestAnimationFrame(draw); } else { cancelAnimationFrame(frame); frame = 0; lastFlightFrame = 0; lastRenderFrame = 0; }
     };
     const motionChange = () => {
@@ -2055,6 +2042,7 @@ export function CampusFlight({
           start=now;drone.visible=true;element.dataset.droneReady="true";
         }
         if (start && motionAllowed && !pilotRef.current && !landed && !referenceDialog.current?.open) {
+          if(!lastFlightFrame)renderPose.reset();
           if(lastFlightFrame){
             const wall=Math.max(0,now-lastFlightFrame)/1000;
             const admitted=visibleFlightElapsed(wall,timeScaleRef.current);
@@ -2062,7 +2050,7 @@ export function CampusFlight({
             surveySteps=surveyClock.advance(admitted);
           }
           lastFlightFrame=now;
-        }else{lastFlightFrame=0;surveyClock.reset();}
+        }else{lastFlightFrame=0;surveyClock.reset();renderPose.reset();}
         // Continuous, monotonic narrative progress, rather than discrete waypoint jumps.
         if(surveyIndex>=surveyRoute.length)surveyProgress=1;
         else {
@@ -2229,6 +2217,7 @@ export function CampusFlight({
                 element.dataset.landingGear=gearPhase;
                 element.dataset.supportFeet=String(flightBody.contactTelemetry.supportFeet);
               }
+              renderPose.capture(drone);
               pilotCandidate.set(flightBody.position.x,flightBody.position.y,flightBody.position.z);
               if(droneLocalBounds){
                 pilotBounds.copy(droneLocalBounds).translate(drone.position);
@@ -2240,7 +2229,7 @@ export function CampusFlight({
               pilotBounds.union(sweptDroneBounds).expandByScalar(.15);
               surveyBlocked=obstacles.some(obstacle=>!(oldIndex===1&&obstacle.name==="takeoff-pad-roof")&&intersectsObstacle(pilotBounds,obstacle));
               if(!surveyBlocked){drone.position.copy(pilotCandidate);surveyBlockedTime=0;}
-              else {stopDynamics();resetSurveyLeg(guidance,oldIndex);surveyIndex=oldIndex;surveyBlockedTime+=surveyStep;}
+              else {renderPose.reset();stopDynamics();resetSurveyLeg(guidance,oldIndex);surveyIndex=oldIndex;surveyBlockedTime+=surveyStep;}
               sampleFlight(flightDiagnostics,before,flightBody,control.velocityTarget,surveyRoute[surveyIndex-1],surveyRoute[surveyIndex],surveyBlocked);
               updateAerialLocalization();
               surveyVelocity.set(flightBody.velocity.x,flightBody.velocity.y,flightBody.velocity.z);
@@ -2802,6 +2791,14 @@ export function CampusFlight({
         if(landingSurvey&&aerialEstimate&&!landingCommitted&&Math.hypot(aerialEstimate.position.x-landingSurvey.origin.x,aerialEstimate.position.z-landingSurvey.origin.z)<12&&lastDepthFrame===lastFlowTime&&lastDepthFrame!==lastLandingAssessmentScan){lastLandingAssessmentScan=lastDepthFrame;campusEvidence.landing=landingSurvey.assess(2*Math.sqrt(Math.max(aerialEstimate.covariance[0][0],aerialEstimate.covariance[2][0])));}
          if(navigationState.current&&aerialEstimate){const p=aerialEstimate.position;navigationState.current.textContent=`Pose error ${Math.hypot(p.x-drone.position.x,p.y-drone.position.y,p.z-drone.position.z).toFixed(2)} m · modeled 2σ ${ (2*Math.sqrt(Math.max(...aerialEstimate.covariance.map(p=>p[0])))).toFixed(2)} m · modeled ${flightBody.electricalPowerW.toFixed(0)} W / ${flightBody.energyUsedWh.toFixed(2)} Wh · ${Math.max(0,100*(1-flightBody.energyUsedWh/MODEL_BATTERY_WH)).toFixed(1)}% of assumed 75 Wh · landing ${campusEvidence.landing?.status??"awaiting evidence"}${cooperativeRef.current?" (selection enabled)":" (advisory)"}${aerialExploration?` · exploration ${element.dataset.aerialExplorationState??"takeoff"} · ${element.dataset.aerialExplorationObservedColumns??"0"} observed columns · ${element.dataset.aerialExplorationGoals??"0"} inspection goals`:""}`;}
       }
+      // Check physical bounds before temporarily changing the display pose.
+      // Do not interpolate manual, cooperative, landed or stationary scenes.
+      let physicalDroneCollision="none";
+      if(drone.visible&&droneLocalBounds){drone.updateWorldMatrix(true,false);droneBounds.copy(droneLocalBounds).applyMatrix4(drone.matrixWorld);physicalDroneCollision=obstacles.find(o=>intersectsObstacle(droneBounds,o))?.name??"none";}
+      if(introMode.current&&drone.visible&&!pilotRef.current&&!cooperativeRef.current&&!landed&&lastFlightFrame&&motionAllowed&&!referenceDialog.current?.open){
+        renderPose.apply(drone,surveyClock.remainder/SURVEY_CONTROL_STEP);
+      }else renderPose.reset();
+      try{
       if (introMode.current && pilotRef.current) {
         const mode=cameraRef.current;
         if(mode==="orbit")pilotOrbit+=dt*.48;
@@ -2996,13 +2993,13 @@ export function CampusFlight({
         camera.lookAt((activeChapter - 2) * 0.066, 1.3 + Math.sin(activeChapter * 0.7) * 0.05, 0);
         sun.intensity += (2.8+activeChapter*.07-sun.intensity)*(1-Math.exp(-2*cameraDt));
       }
-      let droneCollision = "none";
+      let droneCollision = physicalDroneCollision;
       if (drone.visible && droneLocalBounds) {
         // Only the drone world matrix is needed for this collision probe.
         // WebGLRenderer updates the scene before rendering below.
         drone.updateWorldMatrix(true, false);
         droneBounds.copy(droneLocalBounds).applyMatrix4(drone.matrixWorld);
-        droneCollision = obstacles.find((obstacle) => intersectsObstacle(droneBounds,obstacle))?.name ?? "none";
+        if(droneCollision==="none")droneCollision = obstacles.find((obstacle) => intersectsObstacle(droneBounds,obstacle))?.name ?? "none";
       }
       const inSlamView=!introMode.current&&slamActive&&introScene!==3&&Boolean(mobileRig);
       // A sweep must begin outside obstacles. An invalid previous eye cannot
@@ -3228,11 +3225,15 @@ export function CampusFlight({
       element.dataset.aerialGroundCue=groundCue.opacity>0?"display-only":"disabled";
       element.dataset.cameraPosition=camera.position.toArray().map(v=>v.toFixed(4)).join(",");
       element.dataset.cameraQuaternion=camera.quaternion.toArray().map(v=>v.toFixed(6)).join(",");
+      element.dataset.displayDronePosition=drone.position.toArray().map(v=>v.toFixed(6)).join(",");
+      element.dataset.displayDroneQuaternion=drone.quaternion.toArray().map(v=>v.toFixed(6)).join(",");
+      element.dataset.mainRenderCpuMs=(performance.now()-mainRenderStart).toFixed(2);
+      }finally{renderPose.restore(drone);}
       element.dataset.droneQuaternion=drone.quaternion.toArray().map(v=>v.toFixed(6)).join(",");
       element.dataset.frameMs = frameMs.toFixed(1);
       element.dataset.aerialRenderCalls=String(aerialRenderCalls);element.dataset.aerialRenderTriangles=String(aerialRenderTriangles);
       element.dataset.aerialSensorCpuMs=aerialSensorCpuMs.toFixed(2);element.dataset.headSensorCpuMs=headSensorCpuMs.toFixed(2);element.dataset.lidarCpuMs=lidarCpuMs.toFixed(2);element.dataset.frameLidarCandidates=String(lidarCandidates);element.dataset.frameLidarPotential=String(lidarPotential);element.dataset.frameLidarBoundsTests=String(lidarBoundsTests);
-      element.dataset.mainRenderCpuMs=(performance.now()-mainRenderStart).toFixed(2);element.dataset.finalRenderCalls=String(renderer.info.render.calls);element.dataset.finalRenderTriangles=String(renderer.info.render.triangles);element.dataset.frameCpuMs=(performance.now()-frameCpuStart).toFixed(2);
+      element.dataset.finalRenderCalls=String(renderer.info.render.calls);element.dataset.finalRenderTriangles=String(renderer.info.render.triangles);element.dataset.frameCpuMs=(performance.now()-frameCpuStart).toFixed(2);
       element.dataset.humanoidGreetingComplete=String(portraitActive&&androidGreetingRendered);
       element.dataset.humanoidPortraitClock=androidPortraitClock.toFixed(3);
       if(portraitActive&&humanoid&&now-lastHumanoidHitUpdate>=80){
