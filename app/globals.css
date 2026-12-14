@@ -611,15 +611,15 @@ html[data-profile-handoff="true"] .pg-narrative-hero{opacity:0;transform:transla
 @media(max-width:600px){.clean-portfolio .pg-profile-portrait img{outline-offset:3px}.clean-portfolio .clean-projects-body .clean-section h2{text-wrap:initial}.pg-intro-overlay .pg-camera-panel button{min-height:40px}}
 
 /* The live scene opens directly over the portfolio. No full-screen splash. */
-body:has(.pg-campus-flight){overflow:hidden}
+body:has(.pg-campus-flight:not([data-first-visit])),body:has(.pg-campus-flight[data-first-visit] .pg-campus-render[data-first-frame-ready="true"]){overflow:hidden}
 .pg-experience-loading{position:fixed;z-index:9995;inset:auto max(16px,env(safe-area-inset-right)) max(16px,env(safe-area-inset-bottom)) auto;display:flex;align-items:center;gap:12px;max-width:calc(100vw - 32px);padding:8px 10px 8px 14px;background:var(--pg-editorial-surface,#f5f3ed);color:var(--pg-editorial-ink,#172a2c);border:1px solid var(--pg-editorial-line,#c9d1c9);box-shadow:0 6px 24px #0002;font-size:12px;line-height:1.4;border-radius:4px}
 .pg-experience-loading button{min-height:44px;padding:8px 12px;color:var(--pg-editorial-ink,#172a2c);background:transparent;border:1px solid var(--pg-editorial-line,#c9d1c9);border-radius:3px;font-weight:650;cursor:pointer}
-.pg-experience-loading:has(~.pg-campus-flight),.pg-experience-loading:has(~.pg-intro-overlay){display:none}
+.pg-experience-loading:has(~.pg-campus-flight:not([data-first-visit])),.pg-experience-loading:has(~.pg-campus-flight[data-first-visit] .pg-campus-render[data-first-frame-ready="true"]),.pg-experience-loading:has(~.pg-intro-overlay){display:none}
 /* Keep the actual portfolio visible during first-visit asset and shader
    preparation. The existing loading control remains accessible until a
    completed display render; no timer exposes an empty WebGL overlay. */
 .pg-campus-flight[data-first-visit]:not(:has(.pg-campus-render[data-first-frame-ready="true"])){visibility:hidden}
-.pg-experience-loading:has(~.pg-campus-flight[data-first-visit]:not(:has(.pg-campus-render[data-first-frame-ready="true"]))){display:flex}
+/* Keep the loading action visible by default; :has() cannot be nested. */
 @media(max-width:350px){.pg-experience-loading{flex-wrap:wrap;gap:4px}}
 
 /* Keep caption geometry independent of camera composition: changing the
