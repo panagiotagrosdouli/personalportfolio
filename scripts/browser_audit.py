@@ -136,7 +136,7 @@ def wait_for_automatic_preview(page) -> str:
     state = page.wait_for_function("""() => {
       const host = document.querySelector('.pg-campus-flight .pg-campus-render');
       const outcome = document.documentElement.dataset.previewBudgetOutcome;
-      if (host?.dataset.simulationTimeScale === '3' && host.dataset.frameMs !== undefined
+      if (host?.dataset.simulationTimeScale === '2' && host.dataset.frameMs !== undefined
           && host.querySelector('canvas')?.isConnected) return 'rendered';
       if (document.querySelector('.pg-reduced-summary') &&
           ['partial-time-budget', 'partial-slow-renderer'].includes(outcome) &&
@@ -153,7 +153,7 @@ def read_campus_clarity(page) -> dict:
       const host = document.querySelector('.pg-campus-flight .pg-campus-render');
       const canvas = host?.querySelector('canvas');
       if (!canvas?.isConnected || host.dataset.frameMs === undefined ||
-          host.dataset.simulationTimeScale !== '3') return false;
+          host.dataset.simulationTimeScale !== '2') return false;
       const rect = canvas.getBoundingClientRect();
       if (!rect.width || !rect.height) return false;
       const layers = [];
@@ -460,7 +460,7 @@ def main() -> int:
                 for replay in range(2):
                     controls.locator("#world-replay").click(timeout=20000)
                     controls.locator(".pg-campus-flight .pg-flight-skip").wait_for(state="visible", timeout=25000)
-                    controls.wait_for_function("() => document.querySelector('.pg-campus-flight .pg-campus-render canvas')?.isConnected && document.querySelector('.pg-campus-render')?.dataset.simulationTimeScale === '3'", timeout=30000)
+                    controls.wait_for_function("() => document.querySelector('.pg-campus-flight .pg-campus-render canvas')?.isConnected && document.querySelector('.pg-campus-render')?.dataset.simulationTimeScale === '2'", timeout=30000)
                     controls.locator(".pg-campus-flight .pg-flight-skip").evaluate("el => el.click()")
                     controls.wait_for_function("() => !document.querySelector('.pg-experience-loading,.pg-campus-flight,.pg-campus-render,.pg-intro-overlay,.pg-reduced-summary') && !document.querySelector('#main-content')?.inert", timeout=20000)
             except Exception as exc:

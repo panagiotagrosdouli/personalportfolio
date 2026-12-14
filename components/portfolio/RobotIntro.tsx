@@ -49,7 +49,7 @@ function markIntroductionSeen() {
 
 export function RobotIntro({initialMode="flight",firstVisit=false}:{firstVisit?:boolean;initialMode?:"flight"|"slam"|"research"|"engineering"|"cooperative"}) {
   const canvas = useRef<HTMLCanvasElement>(null);
-  // The cinematic introduction and its 3× replay use the same campus survey
+  // The cinematic introduction and its replay use the same campus survey
   // and courtyard SLAM route. Independent cooperative exploration is opt-in.
   const cooperative=initialMode==="cooperative",cooperativeRef=useRef(cooperative);
   const [active, setActive] = useState(false);

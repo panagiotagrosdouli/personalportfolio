@@ -1,9 +1,11 @@
 // Accelerated presentation only; 1× research mode retains the original clock.
 export const CINEMATIC_PREVIEW_TIME_SCALE=3;
 
-/** Automatic cinematic flight and quick replay share the 3× target. Research and manual modes use physical time. */
+/** Give aerial motion a calmer presentation than the 3× ground preview.
+ * This changes wall-clock playback only, not the fixed-step physics. */
+export const CINEMATIC_FLIGHT_TIME_SCALE=2;
 export function cinematicFlightScale(automatic:boolean){
- return automatic?CINEMATIC_PREVIEW_TIME_SCALE:1;
+ return automatic?CINEMATIC_FLIGHT_TIME_SCALE:1;
 }
 
 /** Relative camera tracking follows integrated motion, not requested time.

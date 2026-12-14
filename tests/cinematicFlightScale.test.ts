@@ -1,12 +1,14 @@
 import {describe,expect,it} from "vitest";
-import {CINEMATIC_PREVIEW_TIME_SCALE,cinematicFlightScale,visibleFlightElapsed,flightTrackingElapsed} from "../lib/experienceTiming";
+import {CINEMATIC_PREVIEW_TIME_SCALE,CINEMATIC_FLIGHT_TIME_SCALE,cinematicFlightScale,visibleFlightElapsed,flightTrackingElapsed} from "../lib/experienceTiming";
 import {previewFrameUnderPressure,fullCinematicDisplay,sharpCampusPixelRatio} from "../lib/renderBudget";
 
 describe("cinematic flight playback",()=>{
- it("keeps automatic flight at 3× and research at 1×",()=>{
-  expect(cinematicFlightScale(true)).toBe(3);
+ it("uses a gentler 2× flight, preserves 3× ground playback and 1× research",()=>{
+  expect(cinematicFlightScale(true)).toBe(2);
+  expect(CINEMATIC_PREVIEW_TIME_SCALE).toBe(3);
+  expect(visibleFlightElapsed(1/60,cinematicFlightScale(true))).toBeLessThan(visibleFlightElapsed(1/60,CINEMATIC_PREVIEW_TIME_SCALE));
   expect(cinematicFlightScale(false)).toBe(1);
-  expect(visibleFlightElapsed(1/60,cinematicFlightScale(true))).toBeCloseTo(CINEMATIC_PREVIEW_TIME_SCALE/60,12);
+  expect(visibleFlightElapsed(1/60,cinematicFlightScale(true))).toBeCloseTo(CINEMATIC_FLIGHT_TIME_SCALE/60,12);
  });
  it("tracks integrated movement rather than replaying stalled wall time",()=>{
   expect(flightTrackingElapsed(1/60,3/60)).toBeCloseTo(.05,12);
