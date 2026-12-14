@@ -30,7 +30,7 @@ export function createSensorRayQuery(surfaces:readonly THREE.Mesh[]){
   }
   if(!local||local.isEmpty())return {mesh,bounds:null};
   const bounds=local.clone().applyMatrix4(mesh.matrixWorld);
-  const magnitude=Math.max(1,...bounds.min.toArray().map(Math.abs),...bounds.max.toArray().map(Math.abs));
+  const magnitude=Math.max(1,Math.abs(bounds.min.x),Math.abs(bounds.min.y),Math.abs(bounds.min.z),Math.abs(bounds.max.x),Math.abs(bounds.max.y),Math.abs(bounds.max.z));
   if(!Number.isFinite(magnitude))return {mesh,bounds:null};
   // Keep grazing and boundary rays in the exact narrow phase.
   bounds.expandByScalar(1e-7*magnitude);

@@ -2718,11 +2718,14 @@ export function CampusFlight({
         const scanSurfaces=surfaces.filter(surface=>{for(let node:THREE.Object3D|null=surface;node;node=node.parent)if(!node.visible)return false;return true;});
         const query=createSensorRayQuery(scanSurfaces);
         const activeBeams=beamsPerScan;
+        // The estimate and scan timestamp are invariant throughout this synchronous scan.
+        const scanPose2SigmaM=2*Math.sqrt(Math.max(aerialEstimate.covariance[0][0],aerialEstimate.covariance[2][0]));
+        const channelSpreads=[0.18,.42,.75,1.15];
         scanRanges.fill(NaN);
         for (let index = 0; index < activeBeams; index += 1) {
           // Interleaved downward channels with rotating azimuth, not a certified hardware model.
           const angle = (Math.floor(index/scanChannels)*scanChannels+index%scanChannels)*Math.PI*2/activeBeams + scanNumber*.381966;
-          const spread = [0.18,.42,.75,1.15][index%scanChannels];
+          const spread = channelSpreads[index%scanChannels];
           localDirection.set(Math.cos(angle) * spread, -1, Math.sin(angle) * spread).normalize();
           direction.copy(localDirection).applyQuaternion(drone.quaternion);
           raycaster.set(origin, direction);
@@ -2730,12 +2733,13 @@ export function CampusFlight({
           const hits = query.intersect(raycaster,scanHits);
           if (hits[0]) architectureHits += 1;
           const point = hits[0]?.point ?? raycaster.ray.intersectPlane(groundPlane, hitPoint);
-          if (!point || origin.distanceTo(point) > AERIAL_SENSOR_RANGE || origin.distanceTo(point)<.12) {
+          const trueRange=point?origin.distanceTo(point):NaN;
+          if (!point || trueRange > AERIAL_SENSOR_RANGE || trueRange<.12) {
             missedReturns++;
             rayData.set([origin.x,origin.y,origin.z,origin.x,origin.y,origin.z], index*6);
             continue;
           }
-          const measuredRange=THREE.MathUtils.clamp(origin.distanceTo(point)+rangeNoise(),.12,AERIAL_SENSOR_RANGE);
+          const measuredRange=THREE.MathUtils.clamp(trueRange+rangeNoise(),.12,AERIAL_SENSOR_RANGE);
           scanRanges[index]=measuredRange;lastRangeReturn=lastScan;
           measuredPoint.copy(origin).addScaledVector(direction,measuredRange);
           rayData.set([origin.x,origin.y,origin.z,measuredPoint.x,measuredPoint.y,measuredPoint.z],index*6);
@@ -2745,7 +2749,7 @@ export function CampusFlight({
           recordCampusReturn(campusEvidence,reconstructed.x,reconstructed.y,reconstructed.z,scanNumber);
           if(campusEvidence.localRegistration&&accumulateRegisteredGroundReturn(retainedLocalPrior,reconstructed.x,reconstructed.y,reconstructed.z,campusEvidence.localRegistration))retainedLocalCells++;
           aerialExploration?.observe(reconstructed,flightBody.simulationTime);
-          if(registeredAerialMap)registeredAerialMap.observe(reconstructed,flightBody.simulationTime,2*Math.sqrt(Math.max(aerialEstimate.covariance[0][0],aerialEstimate.covariance[2][0])),"range");
+          if(registeredAerialMap)registeredAerialMap.observe(reconstructed,flightBody.simulationTime,scanPose2SigmaM,"range");
           const slot=insertVoxelReturn(voxelMap,reconstructed.x,reconstructed.y,reconstructed.z);
           if(slot>=0){
             pointColor.setHSL(.55-.43*THREE.MathUtils.clamp(pointPositions[slot*3+1]/18,0,1),.65,.59);
