@@ -1133,7 +1133,7 @@ def main() -> int:
                 preview_evidence = preview_page.evaluate("window.__previewAudit")
                 if preview_evidence.get("cooperativePreview"):
                     failures.append("accelerated preview: experimental cooperative exploration must not replace the ordinary cinematic SLAM route")
-                if preview_evidence.get("scale") != "3" or preview_evidence.get("order") != ["1","2","3","4","5"]:
+                if preview_evidence.get("scale") != "2" or preview_evidence.get("order") != ["1","2","3","4","5"]:
                     failures.append(f"accelerated preview: missing scale or ordered narrative {preview_evidence}")
                 if [preview_evidence["chapters"].get(str(i)) for i in range(1,6)] != EXPECTED_FLIGHT_NARRATIVE:
                     failures.append("accelerated preview: historical narrative differs")
