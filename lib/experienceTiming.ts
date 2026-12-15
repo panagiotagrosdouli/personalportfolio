@@ -3,7 +3,7 @@ export const CINEMATIC_PREVIEW_TIME_SCALE=3;
 
 /** Give aerial motion a calmer presentation than the 3× ground preview.
  * This changes wall-clock playback only, not the fixed-step physics. */
-export const CINEMATIC_FLIGHT_TIME_SCALE=2;
+export const CINEMATIC_FLIGHT_TIME_SCALE=1.5;
 export function cinematicFlightScale(automatic:boolean){
  return automatic?CINEMATIC_FLIGHT_TIME_SCALE:1;
 }
