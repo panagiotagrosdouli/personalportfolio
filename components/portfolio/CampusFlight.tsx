@@ -2910,7 +2910,7 @@ export function CampusFlight({
           const contextBlend=Math.sin(Math.PI*THREE.MathUtils.smoothstep(progress,.18,.84))**2;
           const wideDistance=THREE.MathUtils.clamp(campusOverviewRadius*.36,11,19);
           const exteriorDistance=THREE.MathUtils.lerp(5.6+1.5*contextBlend,wideDistance,reveal)*(1-.38*landingClose)*aspectAllowance;
-          const exteriorHeight=THREE.MathUtils.lerp(1.6+.95*contextBlend,wideDistance*.58,reveal)*(1-.55*landingClose);
+          const exteriorHeight=THREE.MathUtils.lerp(1.6+.95*contextBlend,Math.min(wideDistance*.58,4.4),reveal)*(1-.55*landingClose);
           const lateral=1.5*Math.sin(Math.PI*THREE.MathUtils.smoothstep(progress,.48,.8))*(1-landingClose);
           cameraGoal.x=THREE.MathUtils.lerp(cameraGoal.x,drone.position.x+outwardCamera.x*exteriorDistance+outwardCamera.z*lateral,blend);
           cameraGoal.z=THREE.MathUtils.lerp(cameraGoal.z,drone.position.z+outwardCamera.z*exteriorDistance-outwardCamera.x*lateral,blend);
