@@ -480,6 +480,21 @@ def main() -> int:
                         controls.get_by_role("combobox", name="Aerial test scenario").select_option("nominal")
                         controls.wait_for_function("() => document.querySelector('.pg-campus-render')?.dataset.gnssAvailable==='true'",timeout=15000)
                         controls.screenshot(path=str(TARGET/"manual-flight-assist.png"),full_page=False)
+                    else:
+                        controls.get_by_role("button", name="Flight controls", exact=True).click(timeout=25000)
+                        controls.get_by_role("button", name="Enable moving obstacle experiment").click(timeout=25000)
+                        controls.wait_for_function("""() => {
+                            const d=document.querySelector('.pg-campus-render')?.dataset;
+                            return !!d?.crossingObstaclePosition && ['advance','hold','detour-left','detour-right'].includes(d.localAvoidance) && JSON.parse(d.avoidanceClearances||'[]').length===3;
+                        }""",timeout=90000)
+                        before = controls.locator(".pg-campus-render").evaluate("el=>({scan:Number(el.dataset.avoidanceScanSeconds),position:el.dataset.crossingObstaclePosition})")
+                        controls.wait_for_function("""before => {
+                            const d=document.querySelector('.pg-campus-render')?.dataset;
+                            return !!d?.crossingObstaclePosition && d.crossingObstaclePosition!==before.position && Number(d.avoidanceScanSeconds)>before.scan;
+                        }""",arg=before,timeout=30000)
+                        controls.screenshot(path=str(TARGET/"dynamic-obstacle-experiment.png"),full_page=False)
+                        controls.get_by_role("button", name="Disable moving obstacle experiment").click(timeout=15000)
+                        controls.wait_for_function("() => !document.querySelector('.pg-campus-render')?.dataset.crossingObstaclePosition",timeout=15000)
                     controls.locator(".pg-campus-flight .pg-flight-skip").evaluate("el => el.click()")
                     controls.wait_for_function("() => !document.querySelector('.pg-experience-loading,.pg-campus-flight,.pg-campus-render,.pg-intro-overlay,.pg-reduced-summary') && !document.querySelector('#main-content')?.inert", timeout=20000)
             except Exception as exc:
