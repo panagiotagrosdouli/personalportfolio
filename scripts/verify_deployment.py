@@ -23,7 +23,7 @@ for attempt in range(8):
             raise ValueError("Live homepage does not contain the profile")
         for path, expected in (
             ("/about/", b"Democritus University of Thrace"),
-            ("/research/", b"Research interests"),
+            ("/research/", b"View diploma thesis"),
             ("/research/lab/", b"Trajectory lab"),
             ("/projects/", b"Diploma thesis"),
             ("/projects/diploma-thesis/", b"Trajectory Prediction"),

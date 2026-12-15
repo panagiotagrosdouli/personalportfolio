@@ -91,18 +91,9 @@ def main() -> int:
                     key = f"trajectory-lab-{device}-{theme}"
                     try:
                         page.goto(origin+"/research/", wait_until="load", timeout=25000)
-                        method=page.locator("#method-heading")
-                        if method.get_attribute("open") is not None:
-                            failures.append({"capture":key,"error":"Scientific depth must be optional by default"})
-                        method.locator("summary").click()
-                        method.locator(".pg-metric-definitions").wait_for(state="visible",timeout=5000)
-                        page.screenshot(path=str(TARGET/f"methodology-{device}-{theme}.png"),animations="disabled")
-                        method.locator("summary").click()
-                        method.locator(".pg-metric-definitions").wait_for(state="hidden",timeout=5000)
-                        if page.get_by_role("button",name="Launch trajectory lab",exact=False).count():
-                            failures.append({"capture":key,"error":"Trajectory controls must not be embedded in the academic Research page"})
-                        page.get_by_role("link",name="Open the trajectory lab",exact=False).click(timeout=15000)
-                        page.wait_for_url("**/research/lab/",timeout=15000)
+                        if page.locator("#main-content h2, #main-content details, #main-content input, #main-content canvas").count():
+                            failures.append({"capture":key,"error":"Removed Research overview content remains visible"})
+                        page.goto(origin+"/research/lab/",wait_until="load",timeout=25000)
                         page.get_by_role("button",name="Launch trajectory lab",exact=False).click(timeout=15000)
                         plot = page.get_by_role("img",name="Observed trajectory, constant velocity forecast",exact=False)
                         plot.wait_for(state="visible",timeout=15000)

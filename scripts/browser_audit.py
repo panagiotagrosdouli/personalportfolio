@@ -248,17 +248,12 @@ def main() -> int:
                         if "rosie 600" in page.locator("body").inner_text().lower():
                             failures.append(f"{route} [{width}] removed Rosie 600 visualization remains in rendered content")
                         if route == "/research/":
-                            headings = page.locator("section.clean-section h2").all_text_contents()
-                            expected = ["Trajectory Prediction of Vulnerable Road Users at Smart Intersections for Road Safety and Autonomous Driving Applications", "Research interests"]
-                            if headings != expected:
-                                failures.append(f"{route} [{width}] research sections differ from the approved research content after removal of Robotics Lab: {headings}")
-                            if page.get_by_role("button", name="Launch trajectory lab", exact=False).count():
-                                failures.append(f"{route} [{width}] trajectory lab controls embedded in academic research")
-                            if not page.get_by_role("link", name="Open the trajectory lab", exact=False).is_visible():
-                                failures.append(f"{route} [{width}] missing separate trajectory lab link")
-                            projects = page.locator("section.pg-research-study h2").all_text_contents()
-                            if projects != expected[:1]:
-                                failures.append(f"{route} [{width}] unexpected completed research case studies: {projects}")
+                            if page.locator("#main-content h2, #main-content h3, #main-content details, #main-content canvas, #main-content svg, #main-content input, #main-content table").count():
+                                failures.append(f"{route} [{width}] removed research content is still rendered")
+                            if not page.get_by_role("link", name="View diploma thesis", exact=False).is_visible():
+                                failures.append(f"{route} [{width}] missing diploma thesis link")
+                            if page.locator("#main-content a[href*='/research/lab']").count():
+                                failures.append(f"{route} [{width}] removed trajectory lab link remains")
                         if route == "/projects/" and page.locator("#vision-title").count():
                             failures.append(f"{route} [{width}] removed Computer Vision Playground is still rendered")
                         scroll_width = page.evaluate("document.documentElement.scrollWidth")
