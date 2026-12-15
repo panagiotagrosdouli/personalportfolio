@@ -493,6 +493,19 @@ def main() -> int:
                             return !!d?.crossingObstaclePosition && d.crossingObstaclePosition!==before.position && Number(d.avoidanceScanSeconds)>before.scan;
                         }""",arg=before,timeout=30000)
                         controls.screenshot(path=str(TARGET/"dynamic-obstacle-experiment.png"),full_page=False)
+                        controls.get_by_role("checkbox",name="Experimental motion tracking and prediction").check(timeout=15000)
+                        controls.wait_for_function("""() => {
+                            const d=document.querySelector('.pg-campus-render')?.dataset;
+                            return ['hold-unreliable-estimate','hold-predicted-conflict','no-confirmed-conflict'].includes(d?.predictionDecision) && !!d.dynamicTracks && Number(d.trackingScanSeconds)>=0;
+                        }""",timeout=60000)
+                        track_time = float(controls.locator(".pg-campus-render").get_attribute("data-tracking-scan-seconds"))
+                        controls.wait_for_function("before => Number(document.querySelector('.pg-campus-render')?.dataset.trackingScanSeconds)>before",arg=track_time,timeout=30000)
+                        tracking = controls.locator(".pg-campus-render").evaluate("el=>({decision:el.dataset.predictionDecision,tracks:JSON.parse(el.dataset.dynamicTracks),returns:Number(el.dataset.trackingReturnCount),moving:Number(el.dataset.dynamicTrackCount),conflict:JSON.parse(el.dataset.predictedConflict||'null')})")
+                        if tracking["decision"]=="hold-predicted-conflict" and not tracking["conflict"]:
+                            failures.append("prediction: conflict decision missing numerical evidence")
+                        (TARGET/"aerial-motion-tracking.json").write_text(json.dumps(tracking,indent=2))
+                        controls.screenshot(path=str(TARGET/"aerial-motion-tracking.png"),full_page=False)
+                        controls.get_by_role("checkbox",name="Experimental motion tracking and prediction").uncheck(timeout=15000)
                         controls.get_by_role("checkbox",name="Experimental 3D occupancy A* planning").check(timeout=15000)
                         controls.wait_for_function("""() => {
                             const d=document.querySelector('.pg-campus-render')?.dataset;
