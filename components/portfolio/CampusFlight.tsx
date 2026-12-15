@@ -75,6 +75,7 @@ import {visibleFlightElapsed,landingHoldElapsed,landingHandoffReady,flightTracki
 import {FixedSurveyClock,SURVEY_CONTROL_STEP,SurveyPacing} from "@/lib/fixedSurveyClock";
 import {captureHoldTarget,positionHoldCommand,type HoldTarget,type HoldEstimate} from "@/lib/manualFlightAssist";
 import {aerialScenarios,scenarioGnssAvailable,scenarioWind,type AerialScenarioId,type AerialScenario} from "@/lib/aerialScenario";
+import {MISSION_STAGE_EVENT,type StageEvidence} from "@/lib/missionJournal";
 import {boundFlightCamera,FLIGHT_CAMERA_LINEAR_SPEED,FLIGHT_CAMERA_ANGULAR_SPEED} from "@/lib/flightCameraMotion";
 import {cinematicEffectsPolicy} from "@/lib/cinematicEffectsPolicy";
 import { SLAM_BEAM_COUNT, walls, lawns, mapToScene, sceneToMap, routeIntersectsFootprint, accumulateRegisteredGroundReturn, NX, NY, createCampusEvidence, recordCampusReturn, type CampusEvidence, type Beam, type Pose } from "@/lib/portfolioSlam";
@@ -1684,7 +1685,9 @@ export function CampusFlight({
     const pilotVelocity=new THREE.Vector3();
     const flightBody=createQuadrotorDynamicsState(),flightDiagnostics=createFlightDiagnostics();
     let activeScenario:AerialScenario={id:"nominal",startedAt:0};
-    const scenario=()=>{if(activeScenario.id!==scenarioRef.current)activeScenario={id:scenarioRef.current,startedAt:flightBody.simulationTime};return activeScenario;};
+    let lastGnssAvailable=true;
+    const recordExperiment=(transition:string,evidence:StageEvidence["evidence"])=>window.dispatchEvent(new CustomEvent<StageEvidence>(MISSION_STAGE_EVENT,{detail:{robot:"uav",transition,simulationSeconds:flightBody.simulationTime,outcome:"observed",evidence}}));
+    const scenario=()=>{if(activeScenario.id!==scenarioRef.current){activeScenario={id:scenarioRef.current,startedAt:flightBody.simulationTime};recordExperiment("test-scenario",{scenario:activeScenario.id});}return activeScenario;};
     const modeledWind=()=>scenarioWind(scenario(),flightBody.position,flightBody.simulationTime);
     let aerialSensors:AerialSensors|undefined,aerialEstimate:AerialEstimator|undefined,aerialHistory:AerialLagHistory|undefined,lastSensorTime=0;
     let visionLate=0,visionInnovationRejected=0,visionInvalid=0;
@@ -1725,7 +1728,9 @@ export function CampusFlight({
       const elapsed=flightBody.simulationTime-lastSensorTime;
       if(elapsed<1e-6)return;
       lastSensorTime=flightBody.simulationTime;
-      const measurement=sampleAerialSensors(aerialSensors,flightBody,elapsed,scenarioGnssAvailable(scenario(),flightBody.simulationTime));
+      const gnssAvailable=scenarioGnssAvailable(scenario(),flightBody.simulationTime);
+      if(lastGnssAvailable!==gnssAvailable){lastGnssAvailable=gnssAvailable;recordExperiment(gnssAvailable?"gnss-restored":"gnss-outage",{scenario:activeScenario.id,gnssUpdates:aerialEstimate.gnssUpdates,horizontalUncertaintyM:2*Math.sqrt(Math.max(aerialEstimate.covariance[0][0],aerialEstimate.covariance[2][0]))});}
+      const measurement=sampleAerialSensors(aerialSensors,flightBody,elapsed,gnssAvailable);
       advanceAerialLagHistory(aerialHistory,aerialEstimate,measurement,elapsed,lastSensorTime);
       if(aerialBaseline){advanceAerialEstimator(aerialBaseline,measurement,elapsed);recordAerialEvaluation(aerialEvaluation,aerialBaseline,aerialEstimate,flightBody,elapsed);}
     };
