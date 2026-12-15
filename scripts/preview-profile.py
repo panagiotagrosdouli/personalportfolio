@@ -43,8 +43,9 @@ with sync_playwright() as pw:
     errors = []
     page.on("pageerror", lambda error: errors.append(str(error)))
     page.add_init_script(TRACE)
-    page.goto(sys.argv[1])
     replay = "--replay" in sys.argv
+    base_url = sys.argv[1].split('#',1)[0]
+    page.goto(base_url + ('&' if '?' in base_url else '?') + ('view=portfolio' if replay else 'view=experience'))
     if replay:
         page.wait_for_load_state("networkidle")
         page.evaluate("window.dispatchEvent(new Event('pg-replay-intro'))")
