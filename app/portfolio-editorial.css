@@ -244,7 +244,8 @@
  .pg-visitor-connection>small{font-size:11px;line-height:1.4;font-weight:400;letter-spacing:0}
  .pg-campus-flight .pg-visitor-connection,.pg-intro-overlay .pg-visitor-connection{color:#d0f0eb}
  .pg-campus-flight .pg-visitor-connection a,.pg-intro-overlay .pg-visitor-connection a{color:#d0f0eb}
- .pg-campus-flight .pg-visitor-connection>small{display:none}
+ .pg-campus-flight .pg-visitor-connection>small{color:#c8d7d4;max-width:48ch}
+ @media(max-width:600px),(max-height:520px){.pg-campus-flight .pg-visitor-connection>small{display:none}}
  .pg-campus-flight .pg-visitor-links{gap:4px 12px}
  @media(max-width:600px){
   .pg-visitor-picker{gap:8px}
