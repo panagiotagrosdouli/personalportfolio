@@ -461,6 +461,25 @@ def main() -> int:
                     controls.locator("#world-replay").click(timeout=20000)
                     controls.locator(".pg-campus-flight .pg-flight-skip").wait_for(state="visible", timeout=25000)
                     controls.wait_for_function("() => document.querySelector('.pg-campus-flight .pg-campus-render canvas')?.isConnected && document.querySelector('.pg-campus-render')?.dataset.simulationTimeScale === '1.5'", timeout=30000)
+                    if replay == 0:
+                        controls.get_by_role("button", name="Flight controls", exact=True).click(timeout=25000)
+                        controls.get_by_role("button", name="Explore campus · Fly the drone").click(timeout=25000)
+                        controls.get_by_role("button", name="Enable position hold").click(timeout=10000)
+                        controls.get_by_role("combobox", name="Aerial test scenario").select_option("gnss-outage")
+                        controls.wait_for_function("""() => {
+                            const d=document.querySelector('.pg-campus-render')?.dataset;
+                            return d?.manualControlHz==='60' && Number(d.manualGuidanceTicks)>0 && d.aerialScenario==='gnss-outage' && d.gnssAvailable==='false';
+                        }""",timeout=60000)
+                        before = controls.locator(".pg-campus-render").evaluate("el=>({ticks:Number(el.dataset.manualGuidanceTicks),gnss:Number(el.dataset.gnssUpdates)})")
+                        controls.wait_for_function("""before => {
+                            const d=document.querySelector('.pg-campus-render')?.dataset;
+                            return d?.gnssAvailable==='false' && Number(d.manualGuidanceTicks)>=before.ticks+30;
+                        }""",arg=before,timeout=30000)
+                        if int(controls.locator(".pg-campus-render").get_attribute("data-gnss-updates"))!=before["gnss"]:
+                            failures.append("aerial fault injection: GNSS updates continued during the outage")
+                        controls.get_by_role("combobox", name="Aerial test scenario").select_option("nominal")
+                        controls.wait_for_function("() => document.querySelector('.pg-campus-render')?.dataset.gnssAvailable==='true'",timeout=15000)
+                        controls.screenshot(path=str(TARGET/"manual-flight-assist.png"),full_page=False)
                     controls.locator(".pg-campus-flight .pg-flight-skip").evaluate("el => el.click()")
                     controls.wait_for_function("() => !document.querySelector('.pg-experience-loading,.pg-campus-flight,.pg-campus-render,.pg-intro-overlay,.pg-reduced-summary') && !document.querySelector('#main-content')?.inert", timeout=20000)
             except Exception as exc:
