@@ -173,7 +173,7 @@ export function ExperienceController({autoStart=false}:{autoStart?:boolean}){
   <p id="preview-budget-status" role="status">{budgetFallback==="slow-renderer"?"Rendering remained slow at the lowest adaptive quality.":"The automatic preview reached its time budget."} The simulation was interrupted, not completed.</p>
   <p className="pg-interruption-context">Explore my portfolio now, or restart the full simulation when you are ready.</p>
   <div className="pg-interruption-actions"><button autoFocus type="button" className="pg-interruption-primary" data-preview-dismiss="true" onClick={close}>Continue to portfolio</button><button type="button" onClick={retry}>Restart full simulation</button></div>
-  {visitorIntent&&<VisitorConnection stage={visitorJourneys[visitorIntent].destination} intent={visitorIntent}/>}
+  <VisitorConnection stage={visitorJourneys[visitorIntent??"research"].destination} intent={visitorIntent}/>
   <details className="pg-interruption-transcript"><summary>Read the flight narrative</summary><ol>{flightNarrative.map(chapter=><li key={chapter.label}><span className="pg-transcript-label">{chapter.label}</span><strong>{chapter.title}</strong><p>{chapter.text}</p></li>)}</ol></details>
  </div></div>;
  const loading=<ExperienceLoading onCancel={close}/>;
