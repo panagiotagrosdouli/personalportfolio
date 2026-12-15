@@ -8,6 +8,8 @@ import { ExperienceController } from "@/components/portfolio/ExperienceControlle
 import { canonical } from "@/lib/siteMetadata";
 import { PortfolioJourney } from "@/components/portfolio/PortfolioJourney";
 import { WorldLaunch } from "@/components/portfolio/WorldLaunch";
+import { MissionEntrance } from "@/components/portfolio/MissionEntrance";
+import { MissionAtlas } from "@/components/portfolio/MissionAtlas";
 import { publicThesisSummary } from "@/data/publicThesisSummary";
 
 
@@ -37,13 +39,14 @@ export default function Home() {
             <p className="clean-lead">{publicProfile.role}</p>
             <p className="pg-hero-degree">{publicProfile.degree} · {publicProfile.university} · {publicProfile.graduation}</p>
             <p className="pg-personal-thesis">Perceive. Predict. Create.</p>
+            <p className="pg-signature-statement">Exploring how machines see, anticipate and act in a world that never stands still.</p>
             <div className="clean-actions pg-professional-actions" aria-label="Professional links">
               {base?<a className="clean-primary print-hide" href={base+pdfPath} download>Download CV (PDF) ↗</a>:<Link prefetch={false} className="clean-primary" href="/cv">View CV ↗</Link>}
               {base&&<Link prefetch={false} className="clean-link" href="/cv">View CV ↗</Link>}
               <Link prefetch={false} className="clean-link" href="/projects/diploma-thesis">Diploma thesis ↗</Link>
               <Link prefetch={false} className="clean-link" href="/research">Research ↗</Link>
             </div>
-            <p className="pg-identity-summary">My work connects robotic vision with human-motion forecasting. My next questions concern intelligent systems that act under uncertainty. <Link prefetch={false} href="/about" className="pg-inline-link">My journey ↗</Link></p><a className="pg-mission-anchor" href="#mission-feature-title">Enter my interactive world <span aria-hidden="true">↓</span></a>
+            <p className="pg-identity-summary">My work connects robotic vision with human-motion forecasting. My next questions concern intelligent systems that act under uncertainty. <Link prefetch={false} href="/about" className="pg-inline-link">My journey ↗</Link></p><MissionEntrance />
             <div className="pg-hero-social" aria-label="Professional contact">
               <a href={publicProfile.contact.linkedin} target="_blank" rel="noopener noreferrer">LinkedIn ↗</a>
               <a href={publicProfile.contact.github} target="_blank" rel="noopener noreferrer">GitHub ↗</a>
@@ -60,7 +63,7 @@ export default function Home() {
           
         </section>
         <section className="pg-mission-feature" aria-labelledby="mission-feature-title">
-          <div className="pg-mission-feature-story"><p className="pg-mission-eyebrow">01 / INTERACTIVE ROBOTICS</p><h2 id="mission-feature-title">A world to perceive.<br/>A path to decide.</h2><p>Three robots. One journey through perception, prediction and action. Choose what you want to discover: my research, engineering experience or qualifications. Follow the live simulation and open the relevant real work at any stage, or go straight to it.</p><ol className="pg-mission-acts"><li><span>01</span> Perceive</li><li><span>02</span> Understand</li><li><span>03</span> Predict</li><li><span>04</span> Act</li></ol><p className="pg-mission-scope">AI-assisted educational simulation · separate from completed research and professional work.</p><a className="pg-mission-story-link" href="#engineering-focus-heading">Discover the work behind the ideas <span aria-hidden="true">↓</span></a></div>
+          <div className="pg-mission-feature-story"><p className="pg-mission-eyebrow">01 / INTERACTIVE ROBOTICS</p><h2 id="mission-feature-title">A world to perceive.<br/>A path to decide.</h2><p>Three robots. One journey through perception, prediction and action. Choose what you want to discover: my research, engineering experience or qualifications. Follow the live simulation and open the relevant real work at any stage, or go straight to it.</p><ol className="pg-mission-acts"><li><span>01</span> Perceive</li><li><span>02</span> Understand</li><li><span>03</span> Predict</li><li><span>04</span> Act</li></ol><p className="pg-mission-scope">AI-assisted educational simulation · separate from completed research and professional work.</p><MissionAtlas /><a className="pg-mission-story-link" href="#engineering-focus-heading">Discover the work behind the ideas <span aria-hidden="true">↓</span></a></div>
           <div className="pg-experience-choice"><WorldLaunch /></div>
         </section>
         <PortfolioJourney />
@@ -80,7 +83,7 @@ export default function Home() {
 
       </div>
       <Footer />
-      <ExperienceController autoStart />
+      <ExperienceController autoStart="requested" />
     </main>
   );
 }
