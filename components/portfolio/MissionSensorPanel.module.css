@@ -96,3 +96,30 @@
 @media (max-height: 520px) {
   .sensorPanel[data-compact="true"] { top: 134px; max-height: 21dvh; }
 }
+
+
+/* Preserve all instrument buffers and keyboard scrolling. During the cinematic
+   opening/reveal the compact panel is a small instrument strip; the survey
+   gives the sensor evidence more room. Expanded controls retain full access. */
+:global(.pg-campus-flight[data-cinematic-shot="takeoff"]) .sensorPanel[data-compact="true"],
+:global(.pg-campus-flight[data-cinematic-shot="campus-reveal"]) .sensorPanel[data-compact="true"],
+:global(.pg-campus-flight[data-cinematic-shot="landing"]) .sensorPanel[data-compact="true"] {
+  width: clamp(172px, 17vw, 252px);
+  max-height: min(15dvh, 132px);
+  background: #102421dc;
+}
+.sensorPanel[data-compact="true"] .scrollHint {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: #102421;
+  padding: 3px;
+}
+@media (max-width: 700px) {
+  :global(.pg-campus-flight[data-cinematic-shot]) .sensorPanel[data-compact="true"] {
+    width: clamp(120px, 32vw, 172px);
+  }
+  :global(.pg-campus-flight[data-cinematic-shot="survey"]) .sensorPanel[data-compact="true"] {
+    max-height: min(20dvh, 174px);
+  }
+}
