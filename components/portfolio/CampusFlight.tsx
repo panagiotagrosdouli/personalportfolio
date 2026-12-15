@@ -70,10 +70,11 @@ import {batchRigidAndroidMeshes} from "@/lib/androidMeshBatch";
 import {createRotorAudio,type RotorAudio} from "@/lib/rotorAudio";
 import {createAerialSensors,createAerialEstimator,sampleAerialSensors,advanceAerialLagHistory,createAerialLagHistory,fuseAerialIntervalVelocity,estimatedReturn,advanceAerialEstimator,createAerialEvaluation,recordAerialEvaluation,summarizeAerialEvaluation,type AerialSensors,type AerialEstimator,type AerialLagHistory} from "@/lib/aerialLocalization";
 
-import { createRangeNoise, campusWind, AERIAL_SENSOR_RANGE, createRotorMotorState, stepRotorMotor, createQuadrotorDynamicsState, stepQuadrotorDynamics, SURVEY_GENTLE_CRUISE, totalTilt, MODEL_BATTERY_WH } from "@/lib/dronePhysics";
+import { createRangeNoise, AERIAL_SENSOR_RANGE, createRotorMotorState, stepRotorMotor, createQuadrotorDynamicsState, stepQuadrotorDynamics, SURVEY_GENTLE_CRUISE, totalTilt, MODEL_BATTERY_WH } from "@/lib/dronePhysics";
 import {visibleFlightElapsed,landingHoldElapsed,landingHandoffReady,flightTrackingElapsed} from "@/lib/experienceTiming";
 import {FixedSurveyClock,SURVEY_CONTROL_STEP,SurveyPacing} from "@/lib/fixedSurveyClock";
 import {captureHoldTarget,positionHoldCommand,type HoldTarget,type HoldEstimate} from "@/lib/manualFlightAssist";
+import {aerialScenarios,scenarioGnssAvailable,scenarioWind,type AerialScenarioId,type AerialScenario} from "@/lib/aerialScenario";
 import {boundFlightCamera,FLIGHT_CAMERA_LINEAR_SPEED,FLIGHT_CAMERA_ANGULAR_SPEED} from "@/lib/flightCameraMotion";
 import {cinematicEffectsPolicy} from "@/lib/cinematicEffectsPolicy";
 import { SLAM_BEAM_COUNT, walls, lawns, mapToScene, sceneToMap, routeIntersectsFootprint, accumulateRegisteredGroundReturn, NX, NY, createCampusEvidence, recordCampusReturn, type CampusEvidence, type Beam, type Pose } from "@/lib/portfolioSlam";
@@ -146,6 +147,8 @@ export function CampusFlight({
   const [pilot,setPilot]=useState(false);
   const [positionHold,setPositionHold]=useState(false);
   const holdEnabled=useRef(false);
+  const [scenarioId,setScenarioId]=useState<AerialScenarioId>("nominal");
+  const scenarioRef=useRef<AerialScenarioId>("nominal");
   const manualTelemetry=useRef<HTMLElement>(null);
   const pilotRef=useRef(false);
   const [flightCamera,setFlightCamera]=useState("follow");
@@ -1680,6 +1683,9 @@ export function CampusFlight({
     let lastHud=0;
     const pilotVelocity=new THREE.Vector3();
     const flightBody=createQuadrotorDynamicsState(),flightDiagnostics=createFlightDiagnostics();
+    let activeScenario:AerialScenario={id:"nominal",startedAt:0};
+    const scenario=()=>{if(activeScenario.id!==scenarioRef.current)activeScenario={id:scenarioRef.current,startedAt:flightBody.simulationTime};return activeScenario;};
+    const modeledWind=()=>scenarioWind(scenario(),flightBody.position,flightBody.simulationTime);
     let aerialSensors:AerialSensors|undefined,aerialEstimate:AerialEstimator|undefined,aerialHistory:AerialLagHistory|undefined,lastSensorTime=0;
     let visionLate=0,visionInnovationRejected=0,visionInvalid=0;
     let aerialBaseline:AerialEstimator|undefined;const aerialEvaluation=createAerialEvaluation();
@@ -1719,7 +1725,7 @@ export function CampusFlight({
       const elapsed=flightBody.simulationTime-lastSensorTime;
       if(elapsed<1e-6)return;
       lastSensorTime=flightBody.simulationTime;
-      const measurement=sampleAerialSensors(aerialSensors,flightBody,elapsed);
+      const measurement=sampleAerialSensors(aerialSensors,flightBody,elapsed,scenarioGnssAvailable(scenario(),flightBody.simulationTime));
       advanceAerialLagHistory(aerialHistory,aerialEstimate,measurement,elapsed,lastSensorTime);
       if(aerialBaseline){advanceAerialEstimator(aerialBaseline,measurement,elapsed);recordAerialEvaluation(aerialEvaluation,aerialBaseline,aerialEstimate,flightBody,elapsed);}
     };
@@ -2223,7 +2229,7 @@ export function CampusFlight({
               if(cooperativeRef.current&&!landingCommitted&&surveyIndex===surveyRoute.length-1&&oldIndex!==surveyIndex){if(explorationTarget&&explorationDecision?.kind==="inspect"&&campusEvidence.exploration){campusEvidence.exploration.completedGoals++;element.dataset.aerialExplorationCompletedGoals=String(campusEvidence.exploration.completedGoals);}resetSurveyLeg(guidance,surveyIndex);explorationLastPlan=-Infinity;continue;}
               if(surveyIndex>=surveyRoute.length)break;
               const before={position:{...flightBody.position},velocity:{...flightBody.velocity},simulationTime:flightBody.simulationTime,groundContactSteps:flightBody.groundContactSteps,accelerationCommand:{...flightBody.accelerationCommand}};
-              stepQuadrotorDynamics(flightBody,{forward:0,right:0,climb:0,yaw:0,...control,unloadGear:gearPhase==="unloading"||gearPhase==="settled",environment:{wind:campusWind(flightBody.position,flightBody.simulationTime),groundHeight:.18,distributedGear:true}},surveyStep);
+              stepQuadrotorDynamics(flightBody,{forward:0,right:0,climb:0,yaw:0,...control,unloadGear:gearPhase==="unloading"||gearPhase==="settled",environment:{wind:modeledWind(),groundHeight:.18,distributedGear:true}},surveyStep);
               flightElapsed+=(flightBody.simulationTime-before.simulationTime)*1000;
               if(gearPhase==="unloading"||gearPhase==="settled"){
                 element.dataset.peakContactSpeed=String(flightBody.contactTelemetry.peakImpactSpeedMps);
@@ -2298,7 +2304,7 @@ export function CampusFlight({
           const assist=holdTarget&&positionHoldCommand(holdTarget,estimate);
           if(!assist)holdTarget=undefined;
           holdStatus=commanded?"pilot-command":assist?"holding":holdEnabled.current?"awaiting-estimate":"off";
-          stepQuadrotorDynamics(flightBody,{forward,right:side,climb:vertical,yaw,brake:keys.has(" "),...assist,environment:{wind:campusWind(flightBody.position,flightBody.simulationTime),groundHeight:.18,distributedGear:true}},SURVEY_CONTROL_STEP);
+          stepQuadrotorDynamics(flightBody,{forward,right:side,climb:vertical,yaw,brake:keys.has(" "),...assist,environment:{wind:modeledWind(),groundHeight:.18,distributedGear:true}},SURVEY_CONTROL_STEP);
           if(droneLocalBounds)pilotBounds.copy(droneLocalBounds).translate(drone.position);
           else pilotBounds.setFromCenterAndSize(drone.position,new THREE.Vector3(2,1,2));
           flightBody.position.x=THREE.MathUtils.clamp(flightBody.position.x,-flightLimit,flightLimit);
@@ -2330,12 +2336,16 @@ export function CampusFlight({
           element.dataset.manualControlHz="60";
           element.dataset.manualGuidanceTicks=String(manualGuidanceTicks);
           element.dataset.manualBlockedTicks=String(manualBlockedTicks);
-          if(manualTelemetry.current){const e=holdEstimate();const error=e&&holdTarget?Math.hypot(e.position.x-holdTarget.position.x,e.position.y-holdTarget.position.y,e.position.z-holdTarget.position.z):undefined;manualTelemetry.current.textContent=`Hold: ${holdStatus} · ${error===undefined?"No hold target":error.toFixed(2)+" m estimated target error"} · ${flightBody.electricalPowerW.toFixed(0)} W · ${flightBody.energyUsedWh.toFixed(2)} Wh · ${manualBlockedTicks} blocked guidance ticks`; }
+          if(manualTelemetry.current){const e=holdEstimate();const error=e&&holdTarget?Math.hypot(e.position.x-holdTarget.position.x,e.position.y-holdTarget.position.y,e.position.z-holdTarget.position.z):undefined;manualTelemetry.current.textContent=`Hold: ${holdStatus} · ${error===undefined?"No hold target":error.toFixed(2)+" m estimated target error"} · ${flightBody.electricalPowerW.toFixed(0)} W · ${flightBody.energyUsedWh.toFixed(2)} Wh · ${manualBlockedTicks} blocked guidance ticks · GNSS ${scenarioGnssAvailable(scenario(),flightBody.simulationTime)?"available":"outage"}`; }
         }else{manualClock.reset();manualLastFrame=0;holdTarget=undefined;}
         if(!pilotRef.current){delete element.dataset.manualPositionHold;delete element.dataset.manualControlHz;}
         if(photoFinished&&modelReady&&(element.dataset.campusGeometry!=="loading"||now-ambientStart>20000)&&!element.dataset.pilotAvailable){element.dataset.pilotAvailable="true";setFlightReady(true);}
         element.dataset.dronePosition = drone.position.toArray().map((value) => value.toFixed(2)).join(",");
         const velocity=pilotRef.current?pilotVelocity:surveyVelocity;
+        element.dataset.aerialScenario=scenario().id;
+        element.dataset.scenarioSeconds=(flightBody.simulationTime-scenario().startedAt).toFixed(2);
+        element.dataset.gnssAvailable=String(scenarioGnssAvailable(scenario(),flightBody.simulationTime));
+        element.dataset.gnssUpdates=String(aerialEstimate?.gnssUpdates??0);
         element.dataset.flightAltitude=drone.position.y.toFixed(2);
         element.dataset.flightSpeed=velocity.length().toFixed(2);
         element.dataset.flightYaw=THREE.MathUtils.radToDeg(drone.rotation.y).toFixed(1);
@@ -2382,7 +2392,7 @@ export function CampusFlight({
           element.dataset.aerialBarometerUpdates=String(aerialEstimate.barometerUpdates);
           element.dataset.aerialUncertainty=(2*Math.sqrt(Math.max(...aerialEstimate.covariance.map(p=>p[0])))).toFixed(3);
         }
-        const wind=campusWind(flightBody.position,flightBody.simulationTime);
+        const wind=modeledWind();
         element.dataset.physicsModel="coupled-newton-euler";
         element.dataset.thrustForce=flightBody.thrustForce.toFixed(2);
         element.dataset.bodyTorque=Math.hypot(flightBody.bodyTorque.x,flightBody.bodyTorque.y,flightBody.bodyTorque.z).toFixed(3);
@@ -3451,6 +3461,8 @@ export function CampusFlight({
         <button type="button" onClick={()=>{flightKeys.current.clear();referenceDialog.current?.showModal();}}>Environment references</button>
         <button type="button" aria-pressed={sound} onClick={toggleSound}>{sound?"Mute rotor audio":"Enable rotor audio"}</button>
         <button type="button" aria-pressed={cinematic} onClick={()=>{cinematicRef.current=!cinematicRef.current;setCinematic(cinematicRef.current);}}>{cinematic?"Balanced graphics":"Enable cinematic graphics"}</button>
+        <label>Simulation test conditions <select aria-label="Aerial test scenario" value={scenarioId} onChange={event=>{const next=aerialScenarios.find(item=>item.id===event.currentTarget.value);if(next){scenarioRef.current=next.id;setScenarioId(next.id);}}}>{aerialScenarios.map(item=><option key={item.id} value={item.id}>{item.label}</option>)}</select></label>
+        <small>GNSS outage starts after 2 simulated seconds and lasts 12 seconds. Wind disturbance is deterministic. These are modeled conditions, not measured weather.</small>
         <button type="button" aria-expanded={missionControl} onClick={()=>setMissionControl(value=>!value)}>{missionControl?"Hide mission control":"Mission control"}</button>
         <button type="button" aria-pressed={surfaceMode} onClick={()=>{surfaceModeRef.current=!surfaceModeRef.current;setSurfaceMode(surfaceModeRef.current);}}>{surfaceMode?"Hide reconstructed surface":"Show reconstructed surface"}</button>
         <button type="button" aria-pressed={pilot&&flightCamera==="campus"} onClick={viewCampus}>ECE buildings A &amp; B · overhead view</button>
