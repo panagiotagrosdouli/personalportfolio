@@ -268,3 +268,26 @@
  .pg-campus-flight .pg-visitor-switch>span{display:none}
  @media(max-width:600px){.pg-visitor-switch select{min-height:36px;font-size:12px}}
 }
+
+
+/* The mission entry is always dark, independent of the page's theme.
+   Give its controls an explicit local palette rather than inheriting the
+   light-page accent and muted colours identified by Lighthouse. */
+@media screen {
+ .clean-portfolio.pg-signature-home .pg-mission-feature{
+  --pg-editorial-accent:#a6d9c4;
+  --pg-editorial-muted:#c6dad0;
+  --pg-editorial-line:#638478;
+  --clean-muted:#c6dad0;
+  color:#f0f3e9;
+ }
+ .clean-portfolio.pg-signature-home .pg-mission-feature .pg-visitor-heading,
+ .clean-portfolio.pg-signature-home .pg-mission-feature .pg-visitor-intents button{color:#f0f3e9}
+ .clean-portfolio.pg-signature-home .pg-mission-feature .pg-visitor-picker>p:not(.pg-visitor-heading){color:#c6dad0}
+ .clean-portfolio.pg-signature-home .pg-mission-feature .pg-visitor-intents button[aria-pressed="true"]{background:#d6e8d8;color:#142c2b;border-color:#d6e8d8}
+ .clean-portfolio.pg-signature-home .pg-mission-feature .pg-visitor-links a,
+ .clean-portfolio.pg-signature-home .pg-mission-feature .pg-visitor-links button,
+ .clean-portfolio.pg-signature-home .pg-mission-feature .clean-label{color:#a6d9c4}
+ .clean-portfolio.pg-signature-home .pg-mission-feature .pg-visitor-links button:disabled{opacity:1;color:#c6dad0;cursor:default}
+ .clean-portfolio.pg-signature-home .pg-mission-feature :is(a,button):focus-visible{outline:2px solid #f5dfaa;outline-offset:3px}
+}
