@@ -442,6 +442,13 @@ def main() -> int:
             try:
                 controls.goto(origin + "/", wait_until="domcontentloaded", timeout=25000)
                 controls.wait_for_function("() => document.documentElement.dataset.cinematicIntroReady === 'true'", timeout=10000)
+                controls.wait_for_timeout(1200)
+                if controls.locator("html[data-cinematic-auto-started=true],.pg-experience-loading,.pg-campus-render,.pg-intro-overlay,canvas").count() or controls.locator("#main-content").evaluate("el=>el.inert"):
+                    failures.append("default entry: unsolicited simulation or locked profile")
+                if not controls.get_by_role("link",name="Download CV (PDF)",exact=False).first.is_visible():
+                    failures.append("default entry: CV unavailable")
+                controls.locator(".pg-guided-preview-link").click(timeout=10000)
+                controls.wait_for_function("() => document.documentElement.dataset.cinematicIntroReady === 'true'", timeout=10000)
                 if controls.locator("html[data-cinematic-auto-started=true]").count()!=1:
                     failures.append("first visit: automatic simulation did not start")
                 # First-visit rendering or an honest partial fallback are both
@@ -1261,7 +1268,7 @@ def main() -> int:
               window.setTimeout=(fn,ms,...args)=>timeout(fn,ms===450?4000:ms,...args);
             })();""")
             try:
-                opening.goto(origin + "/",wait_until="domcontentloaded",timeout=25000)
+                opening.goto(origin + "/?view=preview",wait_until="domcontentloaded",timeout=25000)
                 loading=opening.locator("[data-experience-loading=pending]")
                 loading.wait_for(state="visible",timeout=10000)
                 if opening.locator(".pg-opening-cover,.pg-mission-opening").count() or not opening.get_by_role("heading",name="Panagiota Grosdouli",exact=True).is_visible() or not opening.get_by_role("img",name="Portrait of Panagiota Grosdouli").is_visible() or opening.locator("#main-content").evaluate("el=>el.inert") or not opening.get_by_role("link",name="Download CV (PDF)",exact=False).first.is_visible():
@@ -1290,7 +1297,7 @@ def main() -> int:
               };
             })();""")
             try:
-                pending_scene.goto(origin + "/",wait_until="domcontentloaded",timeout=25000)
+                pending_scene.goto(origin + "/?view=preview",wait_until="domcontentloaded",timeout=25000)
                 pending_scene.locator(".pg-campus-flight[data-first-visit] .pg-campus-render").wait_for(state="attached",timeout=25000)
                 pending_scene.wait_for_function("""() => {
                   const flight=document.querySelector('.pg-campus-flight[data-first-visit]');
@@ -1313,6 +1320,11 @@ def main() -> int:
                 page.on("pageerror", lambda exc: page_errors.append(str(exc)))
                 try:
                     page.goto(origin + "/", wait_until="domcontentloaded", timeout=25000)
+                    page.wait_for_function("() => document.documentElement.dataset.cinematicIntroReady === 'true'", timeout=10000)
+                    page.wait_for_timeout(1200)
+                    if page.locator("html[data-cinematic-auto-started=true],.pg-experience-loading,.pg-campus-render,.pg-intro-overlay,canvas").count():
+                        failures.append(f"{name} default entry: unsolicited simulation")
+                    page.goto(origin + "/?view=preview", wait_until="domcontentloaded", timeout=25000)
                     page.wait_for_function("() => document.documentElement.dataset.cinematicIntroReady === 'true'", timeout=10000)
                     if page.locator("html[data-cinematic-auto-started=true]").count()!=1:
                         failures.append(f"{name} first visit: automatic simulation missing")
@@ -1359,7 +1371,7 @@ def main() -> int:
               window.setTimeout=(fn,ms,...args)=>timeout(fn,ms===60000?1000:ms,...args);
             })();""")
             try:
-                budget_page.goto(origin + "/",wait_until="domcontentloaded",timeout=25000)
+                budget_page.goto(origin + "/?view=preview",wait_until="domcontentloaded",timeout=25000)
                 budget_page.wait_for_function("() => document.documentElement.dataset.previewBudgetOutcome === 'partial-time-budget'",timeout=25000)
                 budget_page.get_by_role("dialog",name="A journey through robotics").wait_for(state="visible",timeout=10000)
                 if budget_page.locator(".pg-campus-render,.pg-campus-flight,.pg-intro-overlay").count():
@@ -1436,7 +1448,7 @@ def main() -> int:
                 })();
             """)
             try:
-                fallback.goto(origin + "/", wait_until="domcontentloaded", timeout=25000)
+                fallback.goto(origin + "/?view=preview", wait_until="domcontentloaded", timeout=25000)
                 fallback.wait_for_function("() => document.documentElement.dataset.cinematicIntroReady === 'true'", timeout=15000)
                 if fallback.locator("html[data-cinematic-auto-started=true]").count()!=1:
                     failures.append("WebGL fallback: first visit did not launch automatically")

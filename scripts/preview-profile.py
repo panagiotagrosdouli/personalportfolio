@@ -2,6 +2,7 @@
 import json
 import os
 import sys
+from urllib.parse import urlsplit, urlunsplit, parse_qsl, urlencode
 from playwright.sync_api import sync_playwright
 
 TRACE = """
@@ -43,7 +44,10 @@ with sync_playwright() as pw:
     errors = []
     page.on("pageerror", lambda error: errors.append(str(error)))
     page.add_init_script(TRACE)
-    page.goto(sys.argv[1])
+    url = urlsplit(sys.argv[1])
+    query = dict(parse_qsl(url.query))
+    query["view"] = "portfolio" if "--replay" in sys.argv else "preview"
+    page.goto(urlunsplit(url._replace(query=urlencode(query), fragment="")))
     replay = "--replay" in sys.argv
     if replay:
         page.wait_for_load_state("networkidle")
