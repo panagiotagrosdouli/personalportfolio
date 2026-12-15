@@ -1697,7 +1697,7 @@ export function CampusFlight({
     const crossingBounds=new THREE.Box3(),crossingPrevious=new THREE.Box3(),crossingSize=new THREE.Vector3(1.3,1.5,1.3),crossingPosition=new THREE.Vector3();
     const avoidRay=new THREE.Raycaster(),avoidDirection=new THREE.Vector3(),avoidOrigin=new THREE.Vector3(),avoidHits:THREE.Intersection[]=[],avoidNoise=createRangeNoise(2049,.025);
     avoidRay.far=AVOIDANCE_RANGE_M;
-    const removeCrossing=()=>{if(crossingMesh)crossingMesh.visible=false;if(crossingBody){const index=obstacles.indexOf(crossingBody);if(index>=0)obstacles.splice(index,1);}crossingBody=undefined;crossingAnchor=undefined;avoidanceScan=undefined;};
+    const removeCrossing=()=>{if(crossingMesh)crossingMesh.visible=false;if(crossingBody){const index=obstacles.indexOf(crossingBody);if(index>=0)obstacles.splice(index,1);}crossingBody=undefined;crossingAnchor=undefined;avoidanceScan=undefined;delete element.dataset.crossingObstaclePosition;};
     const updateCrossing=(goal:THREE.Vector3)=>{
       const p=flightBody.position,t=flightBody.simulationTime;
       if(!crossingAnchor){
@@ -2277,14 +2277,15 @@ export function CampusFlight({
                   });
                   avoidanceScan={time,heading,clearances:[distances[0],distances[1],distances[2]]};
                 }
-                const decision=localAvoidance(avoidanceScan,{time,position:estimate?.position??{x:NaN,y:NaN,z:NaN},velocity:estimate?.velocity??{x:0,y:0,z:0},goal,uncertaintyM:estimate?2*Math.sqrt(Math.max(estimate.covariance[0][0],estimate.covariance[2][0])):Infinity});
+                const uncertaintyM=estimate?2*Math.sqrt(Math.max(estimate.covariance[0][0],estimate.covariance[2][0])):Infinity;
+                const decision=localAvoidance(avoidanceScan,{time,position:estimate?.position??{x:NaN,y:NaN,z:NaN},velocity:estimate?.velocity??{x:0,y:0,z:0},goal,uncertaintyM});
                 const distance=estimate?Math.hypot(goal.x-estimate.position.x,goal.z-estimate.position.z):Infinity;
-                const arrived=!!estimate&&distance<.65&&Math.abs(goal.y-estimate.position.y)<.45&&Math.hypot(estimate.velocity.x,estimate.velocity.z)<.7&&decision.requiredM<3;
+                const arrived=!!estimate&&Number.isFinite(uncertaintyM)&&uncertaintyM>=0&&uncertaintyM<=.65&&distance<.65&&Math.abs(goal.y-estimate.position.y)<.45&&Math.hypot(estimate.velocity.x,estimate.velocity.z)<.7;
                 if(arrived){resetSurveyLeg(guidance,guidance.index+1);avoidanceScan=undefined;}
                 holdControl={velocityTarget:{...decision.velocityTarget,y:decision.kind==="hold"||arrived||!estimate?0:THREE.MathUtils.clamp((goal.y-estimate.position.y)*.65,-.35,.35)},accelerationFeedforward:{x:0,y:0,z:0},yawTarget:estimate?.attitude.yaw??flightBody.yaw};
                 if(arrived)holdControl.velocityTarget={x:0,y:0,z:0};
                 if(avoidanceState!==decision.kind){avoidanceState=decision.kind;recordExperiment("local-avoidance-decision",{decision:decision.kind,clearanceM:decision.clearanceM,requiredM:decision.requiredM});}
-                element.dataset.localAvoidance=decision.kind;element.dataset.avoidanceClearances=JSON.stringify(avoidanceScan?.clearances??[]);
+                element.dataset.localAvoidance=decision.kind;element.dataset.avoidanceClearances=JSON.stringify(avoidanceScan?.clearances??[]);element.dataset.avoidanceScanSeconds=String(avoidanceScan?.time??-1);element.dataset.avoidanceRequiredM=decision.requiredM.toFixed(3);
                 if(avoidanceTelemetry.current)avoidanceTelemetry.current.textContent=`${decision.kind} · measured clearance ${decision.clearanceM.toFixed(2)} m · stopping envelope ${decision.requiredM.toFixed(2)} m · ${crossingBody?"moving obstacle active":"waiting for obstacle placement"}`;
               }else if(avoidanceWasActive){removeCrossing();avoidanceWasActive=false;avoidanceState="";resetSurveyLeg(guidance,guidance.index);delete element.dataset.localAvoidance;}
               const gearPhase=mappedReady&&guidance.index===surveyRoute.length-1&&!holdControl?
