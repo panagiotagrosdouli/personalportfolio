@@ -1699,8 +1699,8 @@ export function CampusFlight({
     const modeledWind=()=>scenarioWind(scenario(),flightBody.position,flightBody.simulationTime);
     let avoidanceUsed=false,avoidanceWasActive=false,avoidanceState="",avoidanceScan:AvoidanceScan|undefined;
     const occupancy=new AerialOccupancy(),occupancyGround=new THREE.Vector3();
-    const objectTracker=new AerialObjectTracker();let tracks:AerialTrack[]=[],trackingWasEnabled=false,predictionState="";
-    const clearTracking=()=>{objectTracker.clear();tracks=[];predictionState="";delete element.dataset.predictedConflict;delete element.dataset.dynamicTrackCount;delete element.dataset.dynamicTracks;delete element.dataset.predictionDecision;};
+    const objectTracker=new AerialObjectTracker(),trackingNoise=createRangeNoise(2031,.035);let tracks:AerialTrack[]=[],trackingWasEnabled=false,predictionState="";
+    const clearTracking=()=>{objectTracker.clear();tracks=[];predictionState="";delete element.dataset.predictedConflict;delete element.dataset.dynamicTrackCount;delete element.dataset.dynamicTracks;delete element.dataset.predictionDecision;delete element.dataset.trackingReturnCount;delete element.dataset.trackingScanSeconds;};
     let voxelPlan:OccupancyPlan|undefined,voxelPlanTime=-Infinity,voxelWasEnabled=false,voxelPlanState="";
     let crossingMesh:THREE.Mesh|undefined,crossingBody:CampusObstacle|undefined,crossingStart=0,crossingHeading=0,crossingAnchor: {x:number;y:number;z:number}|undefined;
     const crossingBounds=new THREE.Box3(),crossingPrevious=new THREE.Box3(),crossingSize=new THREE.Vector3(1.3,1.5,1.3),crossingPosition=new THREE.Vector3();
@@ -2284,7 +2284,7 @@ export function CampusFlight({
                     for(const az of [-.11,0,.11])for(const elevation of [-.12,0,.12]){
                       const estimatedAngle=heading+sector+az,angle=estimatedAngle+flightBody.yaw-estimate.attitude.yaw;
                       avoidDirection.set(Math.sin(angle),elevation,Math.cos(angle)).normalize();avoidRay.set(avoidOrigin,avoidDirection);
-                      const hit=query.intersect(avoidRay,avoidHits)[0];if(hit){const range=THREE.MathUtils.clamp(hit.distance+avoidNoise(),0,AVOIDANCE_RANGE_M);nearest=Math.min(nearest,range);if(trackingEnabled){const scale=range/Math.hypot(1,elevation);measuredReturns.push({x:estimate.position.x+Math.sin(estimatedAngle)*scale,y:estimate.position.y+.15+elevation*scale,z:estimate.position.z+Math.cos(estimatedAngle)*scale});}}
+                      const hit=query.intersect(avoidRay,avoidHits)[0];if(hit){const range=THREE.MathUtils.clamp(hit.distance+avoidNoise(),0,AVOIDANCE_RANGE_M);nearest=Math.min(nearest,range);}
                     }
                     return nearest;
                   });
@@ -2312,7 +2312,19 @@ export function CampusFlight({
                   }
                   if(trackingEnabled){
                     const sigma=2*Math.sqrt(Math.max(estimate.covariance[0][0],estimate.covariance[1][0],estimate.covariance[2][0]));
-                    if(Number.isFinite(sigma)&&sigma<=.65){tracks=objectTracker.update(clusterRangeReturns(measuredReturns),time);}else clearTracking();
+                    if(Number.isFinite(sigma)&&sigma<=.65){
+                      // Dedicated 63-ray forward scan; fill gaps between avoidance sectors.
+                      // Independent noise stream preserves baseline proximity measurements.
+                      for(let az=-10;az<=10;az++)for(const elevation of [-.12,0,.12]){
+                        const angle=heading+az*Math.PI/30,actual=angle+flightBody.yaw-estimate.attitude.yaw;
+                        avoidDirection.set(Math.sin(actual),elevation,Math.cos(actual)).normalize();avoidRay.set(avoidOrigin,avoidDirection);
+                        const hit=query.intersect(avoidRay,avoidHits)[0];if(!hit)continue;
+                        const range=THREE.MathUtils.clamp(hit.distance+trackingNoise(),.05,AVOIDANCE_RANGE_M),scale=range/Math.hypot(1,elevation);
+                        measuredReturns.push({x:estimate.position.x+Math.sin(angle)*scale,y:estimate.position.y+.15+elevation*scale,z:estimate.position.z+Math.cos(angle)*scale});
+                      }
+                      tracks=objectTracker.update(clusterRangeReturns(measuredReturns),time);
+                    }else clearTracking();
+                    element.dataset.trackingReturnCount=String(measuredReturns.length);
                     element.dataset.dynamicTrackCount=String(tracks.filter(track=>track.moving&&track.hits>=3).length);
                     element.dataset.dynamicTracks=JSON.stringify(tracks);
                     element.dataset.trackingScanSeconds=String(time);
