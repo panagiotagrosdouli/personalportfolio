@@ -78,6 +78,7 @@ import {aerialScenarios,scenarioGnssAvailable,scenarioWind,type AerialScenarioId
 import {MISSION_STAGE_EVENT,type StageEvidence} from "@/lib/missionJournal";
 import {AVOIDANCE_RANGE_M,AVOIDANCE_SCAN_INTERVAL,AVOIDANCE_SECTORS,localAvoidance,crossingObstacle,type AvoidanceScan} from "@/lib/aerialAvoidance";
 import {AerialOccupancy,type OccupancyPlan} from "@/lib/aerialOccupancy";
+import {AerialObjectTracker,clusterRangeReturns,predictedConflict,TRACK_HORIZON_SECONDS,type AerialTrack} from "@/lib/aerialObjectTracking";
 import {boundFlightCamera,FLIGHT_CAMERA_LINEAR_SPEED,FLIGHT_CAMERA_ANGULAR_SPEED} from "@/lib/flightCameraMotion";
 import {cinematicEffectsPolicy} from "@/lib/cinematicEffectsPolicy";
 import { SLAM_BEAM_COUNT, walls, lawns, mapToScene, sceneToMap, routeIntersectsFootprint, accumulateRegisteredGroundReturn, NX, NY, createCampusEvidence, recordCampusReturn, type CampusEvidence, type Beam, type Pose } from "@/lib/portfolioSlam";
@@ -156,6 +157,8 @@ export function CampusFlight({
   const [avoidanceEnabled,setAvoidanceEnabled]=useState(false);
   const avoidanceRef=useRef(false),avoidanceTelemetry=useRef<HTMLElement>(null);
   const [voxelPlanning,setVoxelPlanning]=useState(false),voxelPlanningRef=useRef(false);
+  const [predictiveTracking,setPredictiveTracking]=useState(false),predictiveTrackingRef=useRef(false);
+  const trackingTelemetry=useRef<HTMLElement>(null);
   const pilotRef=useRef(false);
   const [flightCamera,setFlightCamera]=useState("follow");
   const cameraRef=useRef("follow");
@@ -1696,12 +1699,14 @@ export function CampusFlight({
     const modeledWind=()=>scenarioWind(scenario(),flightBody.position,flightBody.simulationTime);
     let avoidanceUsed=false,avoidanceWasActive=false,avoidanceState="",avoidanceScan:AvoidanceScan|undefined;
     const occupancy=new AerialOccupancy(),occupancyGround=new THREE.Vector3();
+    const objectTracker=new AerialObjectTracker();let tracks:AerialTrack[]=[],trackingWasEnabled=false,predictionState="";
+    const clearTracking=()=>{objectTracker.clear();tracks=[];predictionState="";delete element.dataset.predictedConflict;delete element.dataset.dynamicTrackCount;delete element.dataset.dynamicTracks;delete element.dataset.predictionDecision;};
     let voxelPlan:OccupancyPlan|undefined,voxelPlanTime=-Infinity,voxelWasEnabled=false,voxelPlanState="";
     let crossingMesh:THREE.Mesh|undefined,crossingBody:CampusObstacle|undefined,crossingStart=0,crossingHeading=0,crossingAnchor: {x:number;y:number;z:number}|undefined;
     const crossingBounds=new THREE.Box3(),crossingPrevious=new THREE.Box3(),crossingSize=new THREE.Vector3(1.3,1.5,1.3),crossingPosition=new THREE.Vector3();
     const avoidRay=new THREE.Raycaster(),avoidDirection=new THREE.Vector3(),avoidOrigin=new THREE.Vector3(),avoidHits:THREE.Intersection[]=[],avoidNoise=createRangeNoise(2049,.025);
     avoidRay.far=AVOIDANCE_RANGE_M;
-    const removeCrossing=()=>{if(crossingMesh)crossingMesh.visible=false;if(crossingBody){const index=obstacles.indexOf(crossingBody);if(index>=0)obstacles.splice(index,1);}crossingBody=undefined;crossingAnchor=undefined;avoidanceScan=undefined;occupancy.clear();voxelPlan=undefined;voxelPlanTime=-Infinity;delete element.dataset.crossingObstaclePosition;delete element.dataset.voxelPlan;};
+    const removeCrossing=()=>{if(crossingMesh)crossingMesh.visible=false;if(crossingBody){const index=obstacles.indexOf(crossingBody);if(index>=0)obstacles.splice(index,1);}crossingBody=undefined;crossingAnchor=undefined;avoidanceScan=undefined;occupancy.clear();voxelPlan=undefined;voxelPlanTime=-Infinity;clearTracking();delete element.dataset.crossingObstaclePosition;delete element.dataset.voxelPlan;};
     const updateCrossing=(goal:THREE.Vector3)=>{
       const p=flightBody.position,t=flightBody.simulationTime;
       if(!crossingAnchor){
@@ -2262,7 +2267,8 @@ export function CampusFlight({
               if(avoidanceActive){
                 if(!avoidanceWasActive){avoidanceUsed=true;avoidanceWasActive=true;recordExperiment("local-avoidance-start",{priorTransfer:"withheld for dynamic-scene experiment"});}
                 updateCrossing(goal);
-                const voxelEnabled=voxelPlanningRef.current;
+                const voxelEnabled=voxelPlanningRef.current,trackingEnabled=predictiveTrackingRef.current;
+                if(trackingEnabled!==trackingWasEnabled){clearTracking();avoidanceScan=undefined;trackingWasEnabled=trackingEnabled;}
                 if(voxelEnabled!==voxelWasEnabled){occupancy.clear();voxelPlan=undefined;voxelPlanTime=-Infinity;avoidanceScan=undefined;voxelWasEnabled=voxelEnabled;voxelPlanState="";if(!voxelEnabled)delete element.dataset.voxelPlan;}
                 const estimate=aerialEstimate,time=flightBody.simulationTime;
                 const heading=estimate?Math.atan2(goal.x-estimate.position.x,goal.z-estimate.position.z):0;
@@ -2272,12 +2278,13 @@ export function CampusFlight({
                   if(crossingMesh?.visible)visible.push(crossingMesh);
                   const query=createSensorRayQuery(visible);
                   avoidOrigin.copy(drone.position);avoidOrigin.y+=.15;
+                  const measuredReturns:{x:number;y:number;z:number}[]=[];
                   const distances=AVOIDANCE_SECTORS.map(sector=>{
                     let nearest=AVOIDANCE_RANGE_M;
                     for(const az of [-.11,0,.11])for(const elevation of [-.12,0,.12]){
-                      const angle=heading+sector+az+flightBody.yaw-estimate.attitude.yaw;
+                      const estimatedAngle=heading+sector+az,angle=estimatedAngle+flightBody.yaw-estimate.attitude.yaw;
                       avoidDirection.set(Math.sin(angle),elevation,Math.cos(angle)).normalize();avoidRay.set(avoidOrigin,avoidDirection);
-                      const hit=query.intersect(avoidRay,avoidHits)[0];if(hit)nearest=Math.min(nearest,THREE.MathUtils.clamp(hit.distance+avoidNoise(),0,AVOIDANCE_RANGE_M));
+                      const hit=query.intersect(avoidRay,avoidHits)[0];if(hit){const range=THREE.MathUtils.clamp(hit.distance+avoidNoise(),0,AVOIDANCE_RANGE_M);nearest=Math.min(nearest,range);if(trackingEnabled){const scale=range/Math.hypot(1,elevation);measuredReturns.push({x:estimate.position.x+Math.sin(estimatedAngle)*scale,y:estimate.position.y+.15+elevation*scale,z:estimate.position.z+Math.cos(estimatedAngle)*scale});}}
                     }
                     return nearest;
                   });
@@ -2303,6 +2310,13 @@ export function CampusFlight({
                     const stats=occupancy.stats(time);element.dataset.voxelPlan=voxelPlan.kind;element.dataset.voxelPlanPath=JSON.stringify(voxelPlan.path);element.dataset.voxelPlanExpanded=String(voxelPlan.expanded);element.dataset.voxelFreeCells=String(stats.free);element.dataset.voxelOccupiedCells=String(stats.occupied);
                     if(voxelPlanState!==voxelPlan.kind){voxelPlanState=voxelPlan.kind;recordExperiment("voxel-plan",{decision:voxelPlan.kind,pathCells:voxelPlan.path.length,freeCells:stats.free,occupiedCells:stats.occupied});}
                   }
+                  if(trackingEnabled){
+                    const sigma=2*Math.sqrt(Math.max(estimate.covariance[0][0],estimate.covariance[1][0],estimate.covariance[2][0]));
+                    if(Number.isFinite(sigma)&&sigma<=.65){tracks=objectTracker.update(clusterRangeReturns(measuredReturns),time);}else clearTracking();
+                    element.dataset.dynamicTrackCount=String(tracks.filter(track=>track.moving&&track.hits>=3).length);
+                    element.dataset.dynamicTracks=JSON.stringify(tracks);
+                    element.dataset.trackingScanSeconds=String(time);
+                  }
                 }
                 const uncertaintyM=estimate?2*Math.sqrt(Math.max(estimate.covariance[0][0],estimate.covariance[2][0])):Infinity;
                 const decision=localAvoidance(avoidanceScan,{time,position:estimate?.position??{x:NaN,y:NaN,z:NaN},velocity:estimate?.velocity??{x:0,y:0,z:0},goal,uncertaintyM});
@@ -2318,6 +2332,17 @@ export function CampusFlight({
                   const delta=usable&&next&&estimate?{x:next.x-estimate.position.x,y:next.y-estimate.position.y,z:next.z-estimate.position.z}:{x:0,y:0,z:0};
                   const factor=Math.min(.65,.65/Math.max(.001,Math.hypot(delta.x,delta.y,delta.z)));
                   holdControl.velocityTarget={x:delta.x*factor,y:THREE.MathUtils.clamp(delta.y*factor,-.35,.35),z:delta.z*factor};
+                }
+                if(trackingEnabled){
+                  const sigma=estimate?2*Math.sqrt(Math.max(estimate.covariance[0][0],estimate.covariance[1][0],estimate.covariance[2][0])):Infinity;
+                  const fresh=!!estimate&&Number.isFinite(sigma)&&sigma<=.65&&!!avoidanceScan&&time>=avoidanceScan.time&&time-avoidanceScan.time<=.45;
+                  const conflict=fresh&&estimate?(predictedConflict(tracks,estimate.position,holdControl.velocityTarget,time,sigma)??predictedConflict(tracks,estimate.position,estimate.velocity,time,sigma)):undefined;
+                  const state=!fresh?"hold-unreliable-estimate":conflict?"hold-predicted-conflict":"no-confirmed-conflict";
+                  if(!fresh||conflict)holdControl.velocityTarget={x:0,y:0,z:0};
+                  element.dataset.predictionDecision=state;
+                  element.dataset.predictedConflict=JSON.stringify(conflict??null);
+                  if(predictionState!==state){predictionState=state;recordExperiment("trajectory-prediction",{decision:state,trackId:conflict?.trackId??null,closestTime:conflict?.closestTime??null,separationM:conflict?.separationM??null});}
+                  if(trackingTelemetry.current)trackingTelemetry.current.textContent=`${tracks.filter(track=>track.moving&&track.hits>=3).length} moving hypotheses · ${TRACK_HORIZON_SECONDS}s horizon · ${state}${conflict?" · closest approach "+conflict.separationM.toFixed(2)+" m":""}`;
                 }
                 if(arrived){holdControl.velocityTarget={x:0,y:0,z:0};voxelPlan=undefined;}
                 if(avoidanceState!==decision.kind){avoidanceState=decision.kind;recordExperiment("local-avoidance-decision",{decision:decision.kind,clearanceM:decision.clearanceM,requiredM:decision.requiredM});}
@@ -3571,7 +3596,7 @@ export function CampusFlight({
         <button type="button" aria-pressed={cinematic} onClick={()=>{cinematicRef.current=!cinematicRef.current;setCinematic(cinematicRef.current);}}>{cinematic?"Balanced graphics":"Enable cinematic graphics"}</button>
         <label>Simulation test conditions <select aria-label="Aerial test scenario" value={scenarioId} onChange={event=>{const next=aerialScenarios.find(item=>item.id===event.currentTarget.value);if(next){scenarioRef.current=next.id;setScenarioId(next.id);}}}>{aerialScenarios.map(item=><option key={item.id} value={item.id}>{item.label}</option>)}</select></label>
         <small>GNSS outage starts after 2 simulated seconds and lasts 12 seconds. Wind disturbance is deterministic. These are modeled conditions, not measured weather.</small>
-        {!cooperative&&<><button type="button" aria-pressed={avoidanceEnabled} onClick={()=>{avoidanceRef.current=!avoidanceRef.current;setAvoidanceEnabled(avoidanceRef.current);}}>{avoidanceEnabled?"Disable moving obstacle experiment":"Enable moving obstacle experiment"}</button>{avoidanceEnabled&&<><small>Local range-based steering on level autonomous legs; sparse rays are not certified free space. Aerial prior transfer is withheld after this experiment.</small><label><input type="checkbox" checked={voxelPlanning} onChange={event=>{voxelPlanningRef.current=event.currentTarget.checked;setVoxelPlanning(event.currentTarget.checked);}}/> Experimental 3D occupancy A* planning</label><small>Observed ray voxels only; unknown cells are excluded. May hold if no observed path is available.</small><small ref={avoidanceTelemetry} aria-live="off">Waiting for level autonomous survey</small></>}</>}
+        {!cooperative&&<><button type="button" aria-pressed={avoidanceEnabled} onClick={()=>{avoidanceRef.current=!avoidanceRef.current;setAvoidanceEnabled(avoidanceRef.current);}}>{avoidanceEnabled?"Disable moving obstacle experiment":"Enable moving obstacle experiment"}</button>{avoidanceEnabled&&<><small>Local range-based steering on level autonomous legs; sparse rays are not certified free space. Aerial prior transfer is withheld after this experiment.</small><label><input type="checkbox" checked={voxelPlanning} onChange={event=>{voxelPlanningRef.current=event.currentTarget.checked;setVoxelPlanning(event.currentTarget.checked);}}/> Experimental 3D occupancy A* planning</label><small>Observed ray voxels only; unknown cells are excluded. May hold if no observed path is available.</small><label><input type="checkbox" checked={predictiveTracking} onChange={event=>{predictiveTrackingRef.current=event.currentTarget.checked;setPredictiveTracking(event.currentTarget.checked);}}/> Experimental motion tracking and prediction</label>{predictiveTracking&&<><small>Range clusters, estimated velocity and 2 s constant-velocity forecast. No confirmed conflict is not proof of safety.</small><small ref={trackingTelemetry} aria-live="off">Waiting for range observations</small></>}<small ref={avoidanceTelemetry} aria-live="off">Waiting for level autonomous survey</small></>}</>}
         <button type="button" aria-expanded={missionControl} onClick={()=>setMissionControl(value=>!value)}>{missionControl?"Hide mission control":"Mission control"}</button>
         <button type="button" aria-pressed={surfaceMode} onClick={()=>{surfaceModeRef.current=!surfaceModeRef.current;setSurfaceMode(surfaceModeRef.current);}}>{surfaceMode?"Hide reconstructed surface":"Show reconstructed surface"}</button>
         <button type="button" aria-pressed={pilot&&flightCamera==="campus"} onClick={viewCampus}>ECE buildings A &amp; B · overhead view</button>
