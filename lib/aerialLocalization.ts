@@ -27,7 +27,7 @@ function gaussian(s:AerialSensors){
 /** Simulated sensor boundary. Truth is used only to generate noisy measurements.
  * GNSS is local Cartesian and gyro measures Euler rates for this small-angle
  * model, not an actual navigation-grade IMU or geodetic receiver. */
-export function sampleAerialSensors(s:AerialSensors,truth:AerialTruth,dt:number):AerialMeasurement{
+export function sampleAerialSensors(s:AerialSensors,truth:AerialTruth,dt:number,gnssAvailable=true):AerialMeasurement{
  const h=Math.max(1e-6,dt);s.time+=h;
  const a={roll:truth.roll,pitch:truth.pitch,yaw:truth.yaw};
  const acceleration=vector(...axes.map(k=>(truth.velocity[k]-s.previousVelocity[k])/h) as [number,number,number]);
@@ -37,7 +37,7 @@ export function sampleAerialSensors(s:AerialSensors,truth:AerialTruth,dt:number)
  const gyro={roll:wrap(a.roll-s.previousAttitude.roll)/h+.001+.004*gaussian(s),pitch:wrap(a.pitch-s.previousAttitude.pitch)/h-.001+.004*gaussian(s),yaw:wrap(a.yaw-s.previousAttitude.yaw)/h+.002+.004*gaussian(s)};
  s.previousVelocity=copy(truth.velocity);s.previousAttitude=a;
  const m:AerialMeasurement={specificForce,gyro};
- if(s.time-s.lastGnss>=.2-1e-6){s.lastGnss=s.time;m.gnss=vector(truth.position.x+.15*gaussian(s),truth.position.y+.27*gaussian(s),truth.position.z+.15*gaussian(s));}
+ if(s.time-s.lastGnss>=.2-1e-6){s.lastGnss=s.time;const fix=vector(truth.position.x+.15*gaussian(s),truth.position.y+.27*gaussian(s),truth.position.z+.15*gaussian(s));if(gnssAvailable)m.gnss=fix;}
  if(s.time-s.lastBarometer>=.1-1e-6){s.lastBarometer=s.time;m.barometer=truth.position.y+.035+.055*gaussian(s);}
  if(s.time-s.lastAttitude>=.05-1e-6){s.lastAttitude=s.time;m.attitude={roll:a.roll+.004*gaussian(s),pitch:a.pitch+.004*gaussian(s),yaw:a.yaw+.008*gaussian(s)};}
  return m;
