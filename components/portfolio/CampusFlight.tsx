@@ -211,7 +211,7 @@ export function CampusFlight({
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.setClearColor(0xb9cbd4);
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.02;
+    renderer.toneMappingExposure = 0.96;
     renderer.shadowMap.enabled = display.shadows;
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     renderer.shadowMap.autoUpdate = false;
@@ -249,7 +249,7 @@ export function CampusFlight({
     // Procedural outdoor radiance map: the previous indoor workshop HDR
     // introduced artificial ceiling reflections on exterior windows.
     // Generate a small linear HDR sky once, then let Three prefilter it.
-    const environmentPixels=createOutdoorRadiance(new THREE.Color(0x91bde6),new THREE.Color(0xe4e9e9),new THREE.Color(0x777e58),new THREE.Vector3(-28,38,19).normalize());
+    const environmentPixels=createOutdoorRadiance(new THREE.Color(0x91bde6),new THREE.Color(0xe4e9e9),new THREE.Color(0x777e58),new THREE.Vector3(-28,26,19).normalize());
     const environmentTexture=new THREE.DataTexture(environmentPixels,256,128,THREE.RGBAFormat,THREE.FloatType);
     environmentTexture.mapping=THREE.EquirectangularReflectionMapping;
     environmentTexture.needsUpdate=true;
@@ -260,12 +260,13 @@ export function CampusFlight({
     const camera = new THREE.PerspectiveCamera(60, 1, 0.1, 180);
     camera.position.set(0, 3.8, 11);
     camera.lookAt(0, 1.3, 0);
-    scene.add(new THREE.HemisphereLight(0xe4efff, 0x9b947d, 1.05));
-    const sun = new THREE.DirectionalLight(0xffe7c7, 2.65);
-    sun.position.set(-28, 38, 19);
+    scene.add(new THREE.HemisphereLight(0xe1ecff, 0x9b947d, 0.82));
+    const sun = new THREE.DirectionalLight(0xffe2bd, 2.85);
+    sun.position.set(-28, 26, 19);
     sun.castShadow = true;
     sun.shadow.mapSize.set(window.innerWidth>=900?2048:1024,window.innerWidth>=900?2048:1024);
-    sun.shadow.normalBias=.12;
+    sun.shadow.normalBias=.07;
+    sun.shadow.radius=3;
     sun.shadow.camera.left = -55;
     sun.shadow.camera.right = 55;
     sun.shadow.camera.top = 55;
@@ -2846,13 +2847,17 @@ export function CampusFlight({
       } else if (introMode.current) {
         onboardActive=false;
         const trackingDt=flightTrackingElapsed(cameraDt,flightBody.simulationTime-flightTimeBeforeFrame);
-        // Follow takeoff, then track the nearest facade from outside the flight lap.
-        // Never pull back to a high aerial overview in automatic mode.
-        // Keep exterior tracking through descent, avoiding a camera swing at touchdown.
+        // Direct the presentation independently of the fixed-step aircraft dynamics.
+        // Close takeoff, elevated campus reveal, lateral survey and close landing.
+        // All proposed eyes still pass the existing visibility and motion bounds.
         const altitudeBlend=THREE.MathUtils.smootherstep(drone.position.y,1.2,5.5);
         const landingBlend=THREE.MathUtils.smootherstep(progress,.85,.94);
         const blend=mappedReady?Math.max(altitudeBlend,landingBlend):0;
         const opening=1-THREE.MathUtils.smootherstep(progress,.025,.13);
+        const reveal=THREE.MathUtils.smootherstep(progress,.10,.26)*(1-THREE.MathUtils.smootherstep(progress,.38,.55));
+        const landingClose=THREE.MathUtils.smootherstep(progress,.82,.97);
+        element.dataset.cinematicShot=progress<.10?"takeoff":progress<.55?"campus-reveal":progress<.82?"survey":"landing";
+        element.parentElement?.setAttribute("data-cinematic-shot",element.dataset.cinematicShot);
         // Chase from the actual direction of travel. During vertical segments retain the last heading.
         if(Math.hypot(surveyVelocity.x,surveyVelocity.z)>.4){
           nextDirection.set(-surveyVelocity.x,0,-surveyVelocity.z).normalize();
@@ -2865,8 +2870,8 @@ export function CampusFlight({
           cameraHeading.set(Math.sin(angle),0,Math.cos(angle));
         }
         const aspectAllowance=THREE.MathUtils.clamp(1/Math.max(.5,camera.aspect),1,1.4);
-        const chaseDistance=THREE.MathUtils.lerp(5.2,3.8,opening)*aspectAllowance;
-        const chaseHeight=THREE.MathUtils.lerp(2.6,1.35,opening);
+        const chaseDistance=THREE.MathUtils.lerp(5.2,3.4,opening)*aspectAllowance;
+        const chaseHeight=THREE.MathUtils.lerp(2.6,1.05,opening);
         const sideOffset=THREE.MathUtils.lerp(1.6,1.15,opening);
         cameraGoal.set(drone.position.x+cameraHeading.x*chaseDistance+cameraHeading.z*sideOffset,drone.position.y+chaseHeight,drone.position.z+cameraHeading.z*chaseDistance-cameraHeading.x*sideOffset);
         // Reserve the caption's actual screen area on compact displays.
@@ -2893,17 +2898,21 @@ export function CampusFlight({
             }
           }
           outwardCamera.copy(smoothOutward);
-          // Stable exterior view: no chase-heading reversal or camera orbit
-          // after takeoff. Smoothly approach a fixed offset from the aircraft.
-          // Restrained variation over the perimeter circuit: survey close-up,
-          // then a slightly wider context view. No discontinuous camera cuts.
+          // A continuous dolly-out establishes the building and landscape before
+          // returning to a more intimate tracking shot. Keep the aircraft as
+          // the subject, with the campus entering the composition behind it.
           const contextBlend=Math.sin(Math.PI*THREE.MathUtils.smoothstep(progress,.18,.84))**2;
-          const exteriorDistance=(5.0+1.25*contextBlend)*aspectAllowance;
-          cameraGoal.x=THREE.MathUtils.lerp(cameraGoal.x,drone.position.x+outwardCamera.x*exteriorDistance,blend);
-          cameraGoal.z=THREE.MathUtils.lerp(cameraGoal.z,drone.position.z+outwardCamera.z*exteriorDistance,blend);
-          cameraGoal.y=THREE.MathUtils.lerp(cameraGoal.y,drone.position.y+1.5+.95*contextBlend,blend);
-          // Keep the aircraft above the bottom caption; the campus remains context,
-          // never the optical target of the automatic tracking camera.
+          const wideDistance=THREE.MathUtils.clamp(campusOverviewRadius*.36,11,19);
+          const exteriorDistance=THREE.MathUtils.lerp(5.6+1.5*contextBlend,wideDistance,reveal)*(1-.38*landingClose)*aspectAllowance;
+          const exteriorHeight=THREE.MathUtils.lerp(1.6+.95*contextBlend,wideDistance*.58,reveal)*(1-.55*landingClose);
+          const lateral=1.5*Math.sin(Math.PI*THREE.MathUtils.smoothstep(progress,.48,.8))*(1-landingClose);
+          cameraGoal.x=THREE.MathUtils.lerp(cameraGoal.x,drone.position.x+outwardCamera.x*exteriorDistance+outwardCamera.z*lateral,blend);
+          cameraGoal.z=THREE.MathUtils.lerp(cameraGoal.z,drone.position.z+outwardCamera.z*exteriorDistance-outwardCamera.x*lateral,blend);
+          cameraGoal.y=THREE.MathUtils.lerp(cameraGoal.y,drone.position.y+exteriorHeight,blend);
+          // Shift the composition gently toward the campus without abandoning
+          // the tracked aircraft or bypassing the existing framing guard.
+          cinematicLook.x=THREE.MathUtils.lerp(cinematicLook.x,campusOverview.x,.12*reveal*blend);
+          cinematicLook.z=THREE.MathUtils.lerp(cinematicLook.z,campusOverview.z,.12*reveal*blend);
         }
         if((!cameraInitialized||!cameraGeometryReady)&&modelReady&&mappedReady&&!!start){
           // Geometry arrives asynchronously. Establish a valid eye before the first mapped frame.
