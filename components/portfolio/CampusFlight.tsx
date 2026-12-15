@@ -2983,7 +2983,12 @@ export function CampusFlight({
           estimatedTrack.push({x:aerialEstimate.position.x,z:aerialEstimate.position.z});truthTrack.push({x:drone.position.x,z:drone.position.z});
           if(estimatedTrack.length>1200){estimatedTrack.shift();truthTrack.shift();}
         }
-        const ctx=missionMap.current?.getContext("2d");if(ctx)drawMissionMinimap(ctx,surveyRoute,surveyIndex,aerialEstimate?.position,pointPositions,pointCount,campusEvidence.footprint?.points,estimatedTrack,truthTrack);
+        const ctx=missionMap.current?.getContext("2d");if(ctx){
+          const time=flightBody.simulationTime;
+          const showExperiment=avoidanceRef.current&&avoidanceWasActive&&!pilotRef.current;
+          const experiment=showExperiment?{path:voxelPlanningRef.current&&time-voxelPlanTime<=.45?voxelPlan?.path??[]:[],predictions:predictiveTrackingRef.current?tracks.filter(track=>track.moving&&track.hits>=3&&time>=track.time&&time-track.time<=.6).map(track=>({position:track.position,end:{x:track.position.x+track.velocity.x*TRACK_HORIZON_SECONDS,z:track.position.z+track.velocity.z*TRACK_HORIZON_SECONDS}})):[]}:undefined;
+          drawMissionMinimap(ctx,surveyRoute,surveyIndex,aerialEstimate?.position,pointPositions,pointCount,campusEvidence.footprint?.points,estimatedTrack,truthTrack,experiment);
+        }
         if(landingSurvey&&aerialEstimate&&!landingCommitted&&Math.hypot(aerialEstimate.position.x-landingSurvey.origin.x,aerialEstimate.position.z-landingSurvey.origin.z)<12&&lastDepthFrame===lastFlowTime&&lastDepthFrame!==lastLandingAssessmentScan){lastLandingAssessmentScan=lastDepthFrame;campusEvidence.landing=landingSurvey.assess(2*Math.sqrt(Math.max(aerialEstimate.covariance[0][0],aerialEstimate.covariance[2][0])));}
          if(navigationState.current&&aerialEstimate){const p=aerialEstimate.position;navigationState.current.textContent=`Pose error ${Math.hypot(p.x-drone.position.x,p.y-drone.position.y,p.z-drone.position.z).toFixed(2)} m · modeled 2σ ${ (2*Math.sqrt(Math.max(...aerialEstimate.covariance.map(p=>p[0])))).toFixed(2)} m · modeled ${flightBody.electricalPowerW.toFixed(0)} W / ${flightBody.energyUsedWh.toFixed(2)} Wh · ${Math.max(0,100*(1-flightBody.energyUsedWh/MODEL_BATTERY_WH)).toFixed(1)}% of assumed 75 Wh · landing ${campusEvidence.landing?.status??"awaiting evidence"}${cooperativeRef.current?" (selection enabled)":" (advisory)"}${aerialExploration?` · exploration ${element.dataset.aerialExplorationState??"takeoff"} · ${element.dataset.aerialExplorationObservedColumns??"0"} observed columns · ${element.dataset.aerialExplorationGoals??"0"} inspection goals`:""}`;}
       }
