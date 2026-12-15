@@ -3,13 +3,15 @@ import {MissionJournalPanel} from "./MissionJournalPanel";
 import type {MissionJournal} from "@/lib/missionJournal";
 import {useEffect,useRef,useState} from "react";
 import Link from "next/link";
+import {visitorJourneys,type VisitorIntent} from "@/data/visitorJourney";
+import {VisitorConnection} from "./VisitorConnection";
 import {CELL,NX,NY,SCENE_SCALE} from "@/lib/portfolioSlam";
 import {drawHumanoidRoute} from "@/lib/humanoidRoute";
 import {drawHumanoidHandoff} from "@/lib/humanoidHandoff";
 import {drawCampusSurvey} from "@/lib/campusSurvey";
 import {serializeMissionResult,type MissionResult} from "@/lib/missionResult";
 import {missionMetricRows,missionMetricsCsv} from "@/lib/missionMetrics";
-export function ResearchAssistant({result,onDismiss,journals=[]}:{result:MissionResult;onDismiss:()=>void;journals?:readonly MissionJournal[]}){
+export function ResearchAssistant({result,onDismiss,journals=[],visitorIntent}:{result:MissionResult;onDismiss:()=>void;journals?:readonly MissionJournal[];visitorIntent?:VisitorIntent}){
  const [open,setOpen]=useState(false),mapRef=useRef<HTMLCanvasElement>(null),aerialRef=useRef<HTMLCanvasElement>(null);
  const download=(format:"json"|"csv")=>{const url=URL.createObjectURL(new Blob([format==="json"?serializeMissionResult(result):missionMetricsCsv(result)],{type:format==="json"?"application/json":"text/csv;charset=utf-8"}));const a=document.createElement("a");a.href=url;a.download=format==="json"?"robotics-mission.json":"robotics-mission-metrics.csv";a.click();window.setTimeout(()=>URL.revokeObjectURL(url),1000);};
  const metrics=open?missionMetricRows(result):[];
@@ -24,6 +26,7 @@ export function ResearchAssistant({result,onDismiss,journals=[]}:{result:Mission
  },[open,result]);
  return <aside aria-label="Research assistant" className="pg-research-assistant" style={{position:"fixed",right:12,bottom:12,zIndex:40,width:"min(390px, calc(100vw - 24px))",maxHeight:"75dvh",overflow:"auto",background:"#f8f6f0",color:"#203a38",border:"1px solid #879e98",borderRadius:8,padding:12,boxShadow:"0 6px 24px #0002"}}>
   <div style={{display:"flex",justifyContent:"space-between",gap:12}}><button type="button" aria-expanded={open} aria-controls="pg-assistant-results" onClick={()=>setOpen(!open)} style={{fontWeight:600}}>Research assistant · {open?"Hide results":"Inspect results"}</button><button type="button" onClick={onDismiss} aria-label="Dismiss research assistant">Close ×</button></div>
+  {visitorIntent&&<VisitorConnection stage={visitorJourneys[visitorIntent].destination} intent={visitorIntent}/>}
   {open&&<div id="pg-assistant-results" style={{display:"grid",gap:10,paddingTop:12}}>
    <p>Recorded browser simulation · no AI backend or hardware validation.</p>
    <div><strong>{result.scans} ground scans · {result.loops} accepted loop constraints</strong><p>{(100*result.observedCells/(NX*NY)).toFixed(1)}% observed grid · {result.priorCells} prior cells · {result.rmse.toFixed(3)} m online position RMSE (illustrative scale)</p><p>{result.simTime.toFixed(1)} simulated seconds · {result.explorationEnd==="budget"?"Frontier time budget reached":"No eligible reachable frontier"}</p></div>

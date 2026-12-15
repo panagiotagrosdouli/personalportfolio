@@ -16,6 +16,8 @@ import type { HumanoidHandoff } from "@/lib/humanoidHandoff";
 import {APPROACH_DISTANCE_M} from "@/lib/humanoidBalance";
 import missionStyles from "./MissionSensorPanel.module.css";
 import { flightNarrative, flightNarrativeIndex, missionExplanation } from "@/data/flightNarrative";
+import {flightConnections,type VisitorIntent} from "@/data/visitorJourney";
+import {VisitorConnection} from "./VisitorConnection";
 import Image from "next/image";
 import MappedEceView from "./MappedEceView";
 import { campusFrameDistance, findClearCameraAltitude } from "@/lib/campusFraming";
@@ -95,6 +97,7 @@ export function CampusFlight({
   timeScale,
   finaleDecision,
   firstVisit=false,
+  visitorIntent,
   visitorOffset=0,
   cooperative=false,
   humanoidRoute,
@@ -107,6 +110,7 @@ export function CampusFlight({
   timeScale: number;
   finaleDecision?: HumanoidHandoff;
   firstVisit?:boolean;
+  visitorIntent?:VisitorIntent;
   visitorOffset?:number;
   cooperative?:boolean;
   humanoidRoute?:HumanoidRoutePlan;
@@ -128,6 +132,7 @@ export function CampusFlight({
   const cooperativeRef=useRef(cooperative);
   const humanoidRouteRef=useRef(humanoidRoute);
   const skipButton = useRef<HTMLButtonElement>(null);
+  const [storyChapter,setStoryChapter]=useState(0);
   const storyMarker = useRef<HTMLSpanElement>(null);
   const storyTitle = useRef<HTMLElement>(null);
   const storyText = useRef<HTMLParagraphElement>(null);
@@ -2086,6 +2091,7 @@ export function CampusFlight({
         if(chapter!==lastStoryChapter||lastStoryScale!==scale){
           lastStoryScale=scale;
           lastStoryChapter=chapter;
+          setStoryChapter(chapter);
           const story=flightStory[chapter];
           if(storyMarker.current)storyMarker.current.textContent=story.label;
           if(storyTitle.current)storyTitle.current.textContent=story.title;
@@ -2904,7 +2910,7 @@ export function CampusFlight({
           const contextBlend=Math.sin(Math.PI*THREE.MathUtils.smoothstep(progress,.18,.84))**2;
           const wideDistance=THREE.MathUtils.clamp(campusOverviewRadius*.36,11,19);
           const exteriorDistance=THREE.MathUtils.lerp(5.6+1.5*contextBlend,wideDistance,reveal)*(1-.38*landingClose)*aspectAllowance;
-          const exteriorHeight=THREE.MathUtils.lerp(1.6+.95*contextBlend,wideDistance*.58,reveal)*(1-.55*landingClose);
+          const exteriorHeight=THREE.MathUtils.lerp(1.6+.95*contextBlend,Math.min(wideDistance*.58,4.4),reveal)*(1-.55*landingClose);
           const lateral=1.5*Math.sin(Math.PI*THREE.MathUtils.smoothstep(progress,.48,.8))*(1-landingClose);
           cameraGoal.x=THREE.MathUtils.lerp(cameraGoal.x,drone.position.x+outwardCamera.x*exteriorDistance+outwardCamera.z*lateral,blend);
           cameraGoal.z=THREE.MathUtils.lerp(cameraGoal.z,drone.position.z+outwardCamera.z*exteriorDistance-outwardCamera.x*lateral,blend);
@@ -3382,6 +3388,7 @@ export function CampusFlight({
         <span ref={storyMarker}>{flightNarrative[0].label}</span>
         <strong ref={storyTitle}>{flightNarrative[0].title}</strong>
         <p ref={storyText} aria-live="polite">{flightNarrative[0].text}</p>
+        {intro&&<VisitorConnection stage={flightConnections[storyChapter]??flightConnections[0]} intent={visitorIntent}/> }
         <div className="pg-flight-hud" aria-label="Live synthetic flight telemetry"><span>120 Hz dynamics</span><span>Waypoint <b ref={liveWaypoint}>Preparing</b></span><span>LiDAR <b ref={liveLidar}>Awaiting returns</b></span></div><div className="pg-flight-progress" aria-hidden="true"><span ref={liveProgress}/></div><small className="pg-flight-story-status"><span ref={liveMissionPhase}>Preparing aerial survey</span><span>{timeScale>1&&!pilot?`Up to ${timeScale}×`:"1× simulation"}</span></small><small className="pg-flight-scope">{missionExplanation.aerial} · Illustrative campus reconstruction</small>
       </div>
       {intro && <dialog ref={pauseDialog} className="pg-flight-pause" aria-labelledby="flight-pause-title" aria-describedby="flight-pause-summary">

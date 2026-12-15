@@ -136,7 +136,7 @@ def wait_for_automatic_preview(page) -> str:
     state = page.wait_for_function("""() => {
       const host = document.querySelector('.pg-campus-flight .pg-campus-render');
       const outcome = document.documentElement.dataset.previewBudgetOutcome;
-      if (host?.dataset.simulationTimeScale === '2' && host.dataset.frameMs !== undefined
+      if (host?.dataset.simulationTimeScale === '1.5' && host.dataset.frameMs !== undefined
           && host.querySelector('canvas')?.isConnected) return 'rendered';
       if (document.querySelector('.pg-reduced-summary') &&
           ['partial-time-budget', 'partial-slow-renderer'].includes(outcome) &&
@@ -153,7 +153,7 @@ def read_campus_clarity(page) -> dict:
       const host = document.querySelector('.pg-campus-flight .pg-campus-render');
       const canvas = host?.querySelector('canvas');
       if (!canvas?.isConnected || host.dataset.frameMs === undefined ||
-          host.dataset.simulationTimeScale !== '2') return false;
+          host.dataset.simulationTimeScale !== '1.5') return false;
       const rect = canvas.getBoundingClientRect();
       if (!rect.width || !rect.height) return false;
       const layers = [];
@@ -460,7 +460,7 @@ def main() -> int:
                 for replay in range(2):
                     controls.locator("#world-replay").click(timeout=20000)
                     controls.locator(".pg-campus-flight .pg-flight-skip").wait_for(state="visible", timeout=25000)
-                    controls.wait_for_function("() => document.querySelector('.pg-campus-flight .pg-campus-render canvas')?.isConnected && document.querySelector('.pg-campus-render')?.dataset.simulationTimeScale === '2'", timeout=30000)
+                    controls.wait_for_function("() => document.querySelector('.pg-campus-flight .pg-campus-render canvas')?.isConnected && document.querySelector('.pg-campus-render')?.dataset.simulationTimeScale === '1.5'", timeout=30000)
                     controls.locator(".pg-campus-flight .pg-flight-skip").evaluate("el => el.click()")
                     controls.wait_for_function("() => !document.querySelector('.pg-experience-loading,.pg-campus-flight,.pg-campus-render,.pg-intro-overlay,.pg-reduced-summary') && !document.querySelector('#main-content')?.inert", timeout=20000)
             except Exception as exc:
@@ -1133,7 +1133,7 @@ def main() -> int:
                 preview_evidence = preview_page.evaluate("window.__previewAudit")
                 if preview_evidence.get("cooperativePreview"):
                     failures.append("accelerated preview: experimental cooperative exploration must not replace the ordinary cinematic SLAM route")
-                if preview_evidence.get("scale") != "2" or preview_evidence.get("order") != ["1","2","3","4","5"]:
+                if preview_evidence.get("scale") != "1.5" or preview_evidence.get("order") != ["1","2","3","4","5"]:
                     failures.append(f"accelerated preview: missing scale or ordered narrative {preview_evidence}")
                 if [preview_evidence["chapters"].get(str(i)) for i in range(1,6)] != EXPECTED_FLIGHT_NARRATIVE:
                     failures.append("accelerated preview: historical narrative differs")
@@ -1406,6 +1406,17 @@ def main() -> int:
                 }))""")
                 if transcript != EXPECTED_FLIGHT_NARRATIVE:
                     failures.append(f"cinematic [reduced-motion] exact transcript mismatch: {transcript!r}")
+                # Goal changes must change the links, not start a renderer.
+                intent_picker = reduced.get_by_role("dialog", name="A journey through robotics").get_by_role("combobox", name="Your portfolio interest")
+                intent_picker.select_option("engineering")
+                guided_link = reduced.get_by_role("dialog", name="A journey through robotics").get_by_role("link", name="See my industry experience", exact=False)
+                if not guided_link.is_visible() or not (guided_link.get_attribute("href") or "").endswith("/about#industry-heading") and not (guided_link.get_attribute("href") or "").endswith("/about/#industry-heading"):
+                    failures.append("visitor guidance: engineering destination missing after changing interest")
+                if reduced.locator(".pg-campus-render,.pg-campus-flight").count():
+                    failures.append("visitor guidance: changing interest unexpectedly started graphics")
+                intent_picker.select_option("recruitment")
+                if not reduced.get_by_role("dialog", name="A journey through robotics").get_by_role("link", name="View my CV", exact=False).is_visible():
+                    failures.append("visitor guidance: CV destination missing after changing interest")
                 transcript_panel = reduced.locator(".pg-reduced-summary > div")
                 if not transcript_panel.evaluate("el => el.scrollWidth <= el.clientWidth + 3"):
                     failures.append("cinematic [reduced-motion] transcript horizontally overflows")
