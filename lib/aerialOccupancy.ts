@@ -52,7 +52,7 @@ export class AerialOccupancy{
   const s=this.cell(start),g=this.cell(goal),sk=key(s);
   // Maintain the local flight altitude envelope; permit observed vertical
   // detours only in this bounded slab, never a descent to the ground.
-  const low=Math.max(2,Math.min(s.y,g.y)-1),high=Math.max(s.y,g.y)+1;
+  const low=Math.max(2,g.y-1),high=g.y+1;
   const cache=new Map<string,boolean>();
   const traversable=(p:VoxelCell)=>{
    const k=key(p),known=cache.get(k);if(known!==undefined)return known;
