@@ -12,6 +12,12 @@ The first-visit cinematic introduction connects the drone, ground robot and huma
 
 The optional campus experience connects synthetic aerial range observations, local LiDAR/odometry SLAM, occupancy-based motion assessment and a reduced-order humanoid gait. The mapped ECE footprint is a geographic reference; local geometry and registration are schematic. The browser mission is an illustrative computational simulation, not physical robot validation or a measured digital twin. It is distinct from the completed thesis.
 
+## Interactive flight experiments
+
+The original cinematic and cooperative modes remain available. Open Flight controls during the mapped aerial survey to select modeled wind/GNSS conditions, manual guidance with optional estimated-position hold, and the optional moving obstacle experiment. Within that experiment, enable 3D occupancy A* planning or motion tracking and prediction.
+
+The existing Mission Control and minimap display recent computed values and plans; Mission Journal records decisions and numerical evidence. A hold, missing measurement or incomplete handoff is an experimental outcome, not proof of failure-free autonomy. The moving obstacle experiments are local non-cooperative tests and do not authorize a static aerial prior transfer.
+
 ## Project structure
 
 | Location | Responsibility |
