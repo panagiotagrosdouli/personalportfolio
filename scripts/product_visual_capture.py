@@ -165,7 +165,7 @@ def main() -> int:
                                           record_video_dir=str(TARGET / "entry-recording"))
             page = context.new_page()
             try:
-                page.goto(origin+"/", wait_until="domcontentloaded", timeout=25000)
+                page.goto(origin+"/?view=experience", wait_until="domcontentloaded", timeout=25000)
                 page.wait_for_function("() => document.documentElement.dataset.cinematicIntroReady === 'true'", timeout=15000)
                 page.screenshot(path=str(TARGET/"automatic-entry.png"), animations="disabled")
                 if page.locator(".pg-opening-cover,.pg-mission-opening").count():
@@ -200,7 +200,7 @@ def main() -> int:
                                 sameCanvas:window.__previewOriginalCanvas===host?.querySelector('canvas'),scale:Number(host?.dataset.simulationTimeScale)};
                     }""")
                     records.append({"automaticFlightContinuity":{"before":before,"after":after}})
-                    if before["paused"] or after["paused"] or not after["sameCanvas"] or before["scale"] != 3 or after["scale"] != 3:
+                    if before["paused"] or after["paused"] or not after["sameCanvas"] or before["scale"] != 1.5 or after["scale"] != 1.5:
                         failures.append({"capture":"automatic-flight-continuity","before":before,"after":after})
                 page.screenshot(path=str(TARGET/"automatic-entry-outcome.png"),animations="disabled")
                 records.append({"automaticEntryOutcome":page.evaluate("""() => ({outcome:document.documentElement.dataset.previewBudgetOutcome,position:document.querySelector('.pg-campus-render')?.dataset.dronePosition || null,phase:document.querySelector('.pg-campus-render')?.dataset.missionPhase || null})""")})

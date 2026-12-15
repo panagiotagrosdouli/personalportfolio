@@ -268,3 +268,35 @@
  .pg-campus-flight .pg-visitor-switch>span{display:none}
  @media(max-width:600px){.pg-visitor-switch select{min-height:36px;font-size:12px}}
 }
+
+
+/* Signature mission entrance: no 3D dependency is needed for this first paint. */
+@media screen {
+ .pg-signature-statement{max-width:39ch;font-size:clamp(15px,1.7vw,21px);line-height:1.55;color:var(--pg-editorial-ink);margin:12px 0 16px}
+ .pg-signature-entry{display:flex;align-items:center;gap:12px 22px;flex-wrap:wrap;margin:18px 0}
+ .pg-enter-world{display:inline-flex;align-items:center;gap:12px;background:#1a3b36;color:#f1f7ed;border:1px solid #477669;border-radius:4px;padding:12px 16px;min-height:60px;font-size:14px;font-weight:650;line-height:1.35;transition:background .18s ease,transform .18s ease}
+ .pg-enter-world:hover{background:#285e56;transform:translateY(-2px)}
+ .pg-enter-world small{display:block;color:#c7e4d7;font-weight:400;font-size:11px;margin-top:3px}
+ .pg-play-mark{display:grid;place-items:center;width:34px;height:34px;border:1px solid #8cc5b1;border-radius:50%;font-size:12px;flex:none}
+ .pg-entry-secondary{color:var(--pg-editorial-accent);font-size:13px;font-weight:650;text-decoration:underline;text-underline-offset:4px;min-height:44px;display:inline-flex;align-items:center}
+ .pg-enter-world:focus-visible,.pg-entry-secondary:focus-visible,.pg-mission-atlas a:focus-visible{outline:2px solid currentColor;outline-offset:4px}
+ .pg-mission-atlas{margin:24px 0 12px;border:1px solid #638478;background:#0d1e23;overflow:hidden}
+ .pg-mission-atlas svg{display:block;width:100%;height:auto}
+ .pg-mission-atlas figcaption{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;padding:10px 12px;color:#c6e8db;font-size:9px;letter-spacing:.07em}
+ .pg-mission-atlas figcaption a{font-size:11px;letter-spacing:0;text-decoration:underline;text-underline-offset:3px;min-height:24px;display:inline-flex;align-items:center}
+ .pg-mission-feature .pg-visitor-picker{border-color:#638478}
+ .pg-mission-feature .pg-visitor-picker>p:not(.pg-visitor-heading){color:#c6dad0}
+ .pg-mission-feature .pg-visitor-intents button{border-color:#638478;color:#edf4ec}
+ .pg-mission-feature .pg-visitor-intents button[aria-pressed=true]{background:#d6e8d8;color:#142c2b;border-color:#d6e8d8}
+ .pg-mission-feature .pg-visitor-picker .pg-visitor-links{color:#d6e8d8}
+ .pg-mission-feature .pg-visitor-picker .pg-visitor-links button{background:#d6e8d8;color:#142c2b;padding:8px 12px;border-radius:3px;min-height:44px;text-decoration:none}
+ @media(prefers-reduced-motion:no-preference){.pg-atlas-route{animation:pg-atlas-flow 3s linear infinite}@keyframes pg-atlas-flow{to{stroke-dashoffset:-22}}}
+ @media(prefers-reduced-motion:reduce){.pg-enter-world{transition:none}.pg-enter-world:hover{transform:none}}
+ @media(max-width:600px){
+  .clean-portfolio.pg-signature-home .pg-signature-statement,.clean-portfolio.pg-signature-home .pg-signature-entry{grid-column:1/-1}
+  .pg-signature-entry{margin:4px 0;gap:6px 16px}
+  .pg-signature-statement{margin:0;font-size:15px}
+  .pg-enter-world{width:100%;justify-content:space-between;min-height:56px}
+  .pg-mission-atlas{margin-top:16px}
+ }
+}

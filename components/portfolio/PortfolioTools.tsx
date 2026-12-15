@@ -25,7 +25,7 @@ export function PortfolioTools(){
     <form onSubmit={e=>{e.preventDefault();ref.current?.querySelector<HTMLAnchorElement>(".portfolio-result")?.click();}}>
       <div className="portfolio-query"><input ref={inputRef} value={query} onChange={e=>setQuery(e.target.value)} aria-label="Find a page" placeholder="Find a page…" maxLength={240}/></div>
     </form>
-    <div className="portfolio-results">{matches.length?matches.map(item=><Link className="portfolio-result" key={item.href} href={item.href} onClick={()=>ref.current?.close()}>{item.label}<span aria-hidden="true">↗</span></Link>):<p className="tool-note">No matching page.</p>}</div>
+    <div className="portfolio-results">{matches.length?matches.map(item=><Link prefetch={false} className="portfolio-result" key={item.href} href={item.href} onClick={()=>ref.current?.close()}>{item.label}<span aria-hidden="true">↗</span></Link>):<p className="tool-note">No matching page.</p>}</div>
    </div>
   </dialog>
  </div>;
