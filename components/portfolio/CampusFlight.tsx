@@ -2313,7 +2313,8 @@ export function CampusFlight({
                 if(voxelEnabled){
                   const next=voxelPlan?.path[1];
                   // Recompute each sensor sweep; never execute stale or unknown cells.
-                  const usable=!!next&&!!estimate&&uncertaintyM<=.65&&time-voxelPlanTime<=.45&&decision.clearanceM>=1.6;
+                  const spatialUncertainty=estimate?2*Math.sqrt(Math.max(estimate.covariance[0][0],estimate.covariance[1][0],estimate.covariance[2][0])):Infinity;
+                  const usable=!!next&&!!estimate&&spatialUncertainty<=.65&&time>=voxelPlanTime&&time-voxelPlanTime<=.45&&decision.clearanceM>=1.6&&Math.hypot(estimate.velocity.x,estimate.velocity.y,estimate.velocity.z)<=1.5;
                   const delta=usable&&next&&estimate?{x:next.x-estimate.position.x,y:next.y-estimate.position.y,z:next.z-estimate.position.z}:{x:0,y:0,z:0};
                   const factor=Math.min(.65,.65/Math.max(.001,Math.hypot(delta.x,delta.y,delta.z)));
                   holdControl.velocityTarget={x:delta.x*factor,y:THREE.MathUtils.clamp(delta.y*factor,-.35,.35),z:delta.z*factor};
