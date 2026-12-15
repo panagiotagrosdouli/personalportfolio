@@ -27,9 +27,9 @@ function claimAutomaticPreview(){
  try{if(sessionStorage.getItem(SESSION_KEY)==="started")return false;sessionStorage.setItem(SESSION_KEY,"started");}catch{/* In-memory fallback. */}
  openedInMemory=true;return true;
 }
-/** First homepage visit per tab session, including mobile. Respect reduced motion,
- * data saving, deep links and the explicit ?view=portfolio bypass. */
-export function ExperienceController({autoStart=false}:{autoStart?:boolean}){
+/** Automatic preview is available through an explicit experience URL. The
+ * normal professional landing page never requests the heavy 3D chunk on load. */
+export function ExperienceController({autoStart=false}:{autoStart?:boolean|"requested"}){
  const [request,setRequest]=useState<Mode|null>(null);
  const [visitorIntent,setVisitorIntent]=useState<VisitorIntent|undefined>(undefined);
  const [mountReady,setMountReady]=useState(false);
@@ -69,7 +69,7 @@ export function ExperienceController({autoStart=false}:{autoStart?:boolean}){
   const close=(event:Event)=>{const reason=(event as CustomEvent<{reason?:string}>).detail?.reason??"skip";archive(reason);automatic.current=false;setMountReady(false);setBudgetFallback(null);setRequest(null);const target=opener.current;opener.current=null;if(restoreFocusFrame.current!==null)cancelAnimationFrame(restoreFocusFrame.current);restoreFocusFrame.current=requestAnimationFrame(()=>{restoreFocusFrame.current=null;if(target&&target!==document.body&&target.isConnected)target.focus({preventScroll:true});else document.getElementById("main-content")?.focus({preventScroll:true});});};
   window.addEventListener("pg-experience-closed",close);
   const frame=requestAnimationFrame(()=>{
-   if(autoStart&&claimAutomaticPreview()){document.documentElement.dataset.cinematicAutoStarted="true";automatic.current=true;delete document.documentElement.dataset.previewBudgetOutcome;flight();}
+   if((autoStart===true||(autoStart==="requested"&&new URLSearchParams(window.location.search).get("view")==="experience"))&&claimAutomaticPreview()){document.documentElement.dataset.cinematicAutoStarted="true";automatic.current=true;delete document.documentElement.dataset.previewBudgetOutcome;flight();}
    document.documentElement.dataset.cinematicIntroReady="true";
   });
   return()=>{
