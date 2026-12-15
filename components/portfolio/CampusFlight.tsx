@@ -288,10 +288,10 @@ export function CampusFlight({
 
     const material = (color: number, metalness = 0, roughness = 0.7) =>
       new THREE.MeshStandardMaterial({ color, metalness, roughness });
-    const concrete = material(0xe9e7df, 0, 0.86);
+    const concrete = material(0xe5e2d9, 0, 0.78);
     const roof = material(0xa6a7a1, 0.05, 0.83);
-    const road = material(0x646461, 0, 0.96);
-    const grass = material(0x737c48, 0, 0.98);
+    const road = material(0x5d6060, 0, 0.92);
+    const grass = material(0x68774a, 0, 0.96);
     let surfaceReady=false,surfaceFailed=false;
     let displayGrassTexture:THREE.DataTexture|undefined;
     const displayGrassMaterials=new Set<THREE.MeshStandardMaterial>([grass]);
@@ -901,7 +901,7 @@ export function CampusFlight({
         const facadeGroup=new THREE.Group();
         facadeGroup.name="ECE reference-inspired architectural elevations";
         scene.add(facadeGroup);distantCampusGroups.push(facadeGroup);
-        const glazing=new THREE.MeshStandardMaterial({color:0x667f8b,metalness:.18,roughness:.28,envMapIntensity:1.05});
+        const glazing=new THREE.MeshStandardMaterial({color:0x607a88,metalness:.23,roughness:.23,envMapIntensity:1.2});
         const recessMat=material(0x353c3e,.05,.79);
         const frameMat=material(0x55595a,.45,.48);
         const slabMat=material(0xe4e1d8,0,.82);
