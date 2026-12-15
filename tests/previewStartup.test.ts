@@ -1,5 +1,5 @@
 import {describe,it,expect,vi} from "vitest";
-import {AUTO_PREVIEW_STARTUP_GRACE_MS,schedulePreviewAfterPaint} from "../lib/previewStartup";
+import {AUTO_PREVIEW_STARTUP_GRACE_MS,requestsGuidedPreview,schedulePreviewAfterPaint} from "../lib/previewStartup";
 function harness(){
  let id=0;
  const frames=new Map<number,()=>void>(),timers=new Map<number,()=>void>();
@@ -8,6 +8,11 @@ function harness(){
  return {scheduler,frames,timers,frame:()=>flush(frames),time:()=>flush(timers)};
 }
 describe("automatic preview startup",()=>{
+ it("launches a guided tour only for an explicitly selected preview URL",()=>{
+  for(const query of ["","?view=portfolio","?source=mail","?view=unknown"])expect(requestsGuidedPreview(query,"")).toBe(false);
+  expect(requestsGuidedPreview("?view=preview","")).toBe(true);
+  expect(requestsGuidedPreview("?view=preview","#professional-profile")).toBe(false);
+ });
  it("waits for two paint opportunities and the grace timer",()=>{
   const h=harness(),ready=vi.fn();schedulePreviewAfterPaint(h.scheduler,ready);
   h.frame();expect(ready).not.toHaveBeenCalled();expect(h.timers.size).toBe(0);

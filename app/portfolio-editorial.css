@@ -218,6 +218,7 @@
 @media print{.pg-journey-continuation{display:none!important}}
 
 @media screen{.pg-mission-story-link{display:inline-flex;align-items:center;gap:8px;min-height:44px;color:#d6e8d8;font-size:13px;font-weight:650;text-decoration:underline;text-underline-offset:4px}.pg-mission-story-link:focus-visible{outline:2px solid #f5dfaa;outline-offset:3px}}
+@media screen{.pg-guided-preview-link{display:inline-flex;align-items:center;gap:8px;min-height:44px;width:fit-content;color:#d6e8d8;font-size:12px;line-height:1.5;text-underline-offset:4px;text-decoration:underline}.pg-guided-preview-link:focus-visible,.pg-mission-anchor:focus-visible{outline:2px solid currentColor;outline-offset:4px}.pg-mode-copy{min-width:0;overflow-wrap:anywhere}}
 
 /* Layout corrections supplied by Claude, integrated with the journey design. */
 @media screen{

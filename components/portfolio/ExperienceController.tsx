@@ -6,7 +6,7 @@ import {flightNarrative} from "@/data/flightNarrative";
 import {createJournal,recordStage,closeJournal,MISSION_STAGE_EVENT,type MissionJournal,type StageEvidence} from "@/lib/missionJournal";
 import {MissionJournalPanel} from "./MissionJournalPanel";
 import {AUTO_PREVIEW_BUDGET_MS} from "@/lib/experienceTiming";
-import {schedulePreviewAfterPaint} from "@/lib/previewStartup";
+import {requestsGuidedPreview,schedulePreviewAfterPaint} from "@/lib/previewStartup";
 import {previewObservation} from "@/lib/previewObservation";
 import {AutomaticPreviewLoadGuard} from "@/lib/automaticPreviewLoadGuard";
 const RobotIntro=lazy(()=>import("./RobotIntro").then(m=>({default:m.RobotIntro})));
@@ -19,14 +19,14 @@ const SESSION_KEY="pg-auto-preview-v11";
 let openedInMemory=false;
 function claimAutomaticPreview(){
  if(window.matchMedia("(prefers-reduced-motion: reduce)").matches||openedInMemory)return false;
- if(new URLSearchParams(window.location.search).get("view")==="portfolio"||window.location.hash)return false;
+ if(!requestsGuidedPreview(window.location.search,window.location.hash))return false;
  const connection=(navigator as Navigator & {connection?:{saveData?:boolean}}).connection;
  if(connection?.saveData)return false;
  try{if(sessionStorage.getItem(SESSION_KEY)==="started")return false;sessionStorage.setItem(SESSION_KEY,"started");}catch{/* In-memory fallback. */}
  openedInMemory=true;return true;
 }
-/** First homepage visit per tab session, including mobile. Respect reduced motion,
- * data saving, deep links and the explicit ?view=portfolio bypass. */
+/** Only an explicitly selected ?view=preview URL requests the guided tour.
+ * Respect reduced motion, data saving, deep links and the per-tab session. */
 export function ExperienceController({autoStart=false}:{autoStart?:boolean}){
  const [request,setRequest]=useState<Mode|null>(null);
  const [mountReady,setMountReady]=useState(false);

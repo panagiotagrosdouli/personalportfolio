@@ -4,6 +4,7 @@ import math
 import statistics
 import os
 import sys
+from urllib.parse import urlsplit, urlunsplit, parse_qsl, urlencode
 from playwright.sync_api import sync_playwright
 
 with sync_playwright() as pw:
@@ -71,7 +72,10 @@ with sync_playwright() as pw:
     stage = "navigation"
     try:
         stage = "navigation"
-        page.goto(sys.argv[1])
+        url = urlsplit(sys.argv[1])
+        query = dict(parse_qsl(url.query))
+        query["view"] = "preview"
+        page.goto(urlunsplit(url._replace(query=urlencode(query), fragment="")))
         stage = "sensor-milestone"
         page.wait_for_function("document.documentElement.dataset.previewBudgetOutcome", timeout=65000)
         assert page.evaluate("document.documentElement.dataset.previewBudgetOutcome") == "sensor-observed", page.evaluate("[document.documentElement.dataset.previewBudgetOutcome,samples.at(-1)]")
@@ -86,11 +90,11 @@ with sync_playwright() as pw:
         assert page.evaluate("originalView && originalView===document.querySelector('.pg-campus-render canvas')")
         assert page.evaluate("!samples.some(s=>s.paused) && !document.querySelector('.pg-flight-pause[open]')")
         # Retain actual rendered-frame evidence, including slow software-rendered
-        # runs; the requested 3x scale is not proof of achieved playback speed.
+        # runs; the requested 2x scale is not proof of achieved playback speed.
         stage = "cadence-window"
         page.wait_for_function("samples.at(-1).wall >= window.milestone.wall+5000 || samples.at(-1).time >= window.milestone.time+12", timeout=25000)
         frames = page.evaluate("samples.filter(s => s.wall >= window.milestone.wall && Number.isFinite(s.time) && Number.isFinite(s.frameMs))")
-        assert len(frames) >= 2 and all(s["scale"] == 3 for s in frames), frames[-1] if frames else "No valid rendered frames"
+        assert len(frames) >= 2 and all(s["scale"] == 2 for s in frames), frames[-1] if frames else "No valid rendered frames"
         assert not any(s["paused"] for s in frames)
         stage = "context-validation"
         if expected_aa is not None:
