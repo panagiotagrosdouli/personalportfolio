@@ -23,7 +23,7 @@ export const visitorJourneys = {
   title: "Hiring & collaboration",
   description: "Find my qualifications, experience and ways to get in touch.",
   mode: "flight",
-  simulationLabel: "Watch the short introduction",
+  simulationLabel: "Watch the cinematic introduction",
   destination: {label:"View my CV",href:"/cv",context:"Education, completed research, skills and professional experience."},
  },
 } as const satisfies Record<VisitorIntent,{title:string;description:string;mode:VisitorMode;simulationLabel:string;destination:VisitorDestination}>;
