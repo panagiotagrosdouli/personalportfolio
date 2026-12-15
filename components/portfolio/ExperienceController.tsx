@@ -52,7 +52,7 @@ export function ExperienceController({autoStart=false}:{autoStart?:boolean}){
   const research=()=>open("research");
   const engineering=()=>open("engineering");
   const cooperative=()=>open("cooperative");
-  const guided=(event:Event)=>{const intent=(event as CustomEvent<{intent?:unknown}>).detail?.intent;if(isVisitorIntent(intent))open(visitorJourneys[intent].mode,intent);};
+  const guided=(event:Event)=>{const detail=(event as CustomEvent<{intent?:unknown;retargetOnly?:boolean}>).detail;const intent=detail?.intent;if(!isVisitorIntent(intent))return;if(journal.current||detail?.retargetOnly){setVisitorIntent(intent);return;}open(visitorJourneys[intent].mode,intent);};
   window.addEventListener(VISITOR_MISSION_EVENT,guided);
   const stage=(event:Event)=>append((event as CustomEvent<StageEvidence>).detail);
   window.addEventListener(MISSION_STAGE_EVENT,stage);
