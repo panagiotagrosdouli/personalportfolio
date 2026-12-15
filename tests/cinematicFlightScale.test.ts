@@ -3,8 +3,8 @@ import {CINEMATIC_PREVIEW_TIME_SCALE,CINEMATIC_FLIGHT_TIME_SCALE,cinematicFlight
 import {previewFrameUnderPressure,fullCinematicDisplay,sharpCampusPixelRatio} from "../lib/renderBudget";
 
 describe("cinematic flight playback",()=>{
- it("uses a gentler 2× flight, preserves 3× ground playback and 1× research",()=>{
-  expect(cinematicFlightScale(true)).toBe(2);
+ it("uses a gentler 1.5× flight, preserves 3× ground playback and 1× research",()=>{
+  expect(cinematicFlightScale(true)).toBe(1.5);
   expect(CINEMATIC_PREVIEW_TIME_SCALE).toBe(3);
   expect(visibleFlightElapsed(1/60,cinematicFlightScale(true))).toBeLessThan(visibleFlightElapsed(1/60,CINEMATIC_PREVIEW_TIME_SCALE));
   expect(cinematicFlightScale(false)).toBe(1);
