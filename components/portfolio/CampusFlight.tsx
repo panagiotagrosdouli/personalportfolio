@@ -76,6 +76,7 @@ import {FixedSurveyClock,SURVEY_CONTROL_STEP,SurveyPacing} from "@/lib/fixedSurv
 import {captureHoldTarget,positionHoldCommand,type HoldTarget,type HoldEstimate} from "@/lib/manualFlightAssist";
 import {aerialScenarios,scenarioGnssAvailable,scenarioWind,type AerialScenarioId,type AerialScenario} from "@/lib/aerialScenario";
 import {MISSION_STAGE_EVENT,type StageEvidence} from "@/lib/missionJournal";
+import {AVOIDANCE_RANGE_M,AVOIDANCE_SCAN_INTERVAL,AVOIDANCE_SECTORS,localAvoidance,crossingObstacle,type AvoidanceScan} from "@/lib/aerialAvoidance";
 import {boundFlightCamera,FLIGHT_CAMERA_LINEAR_SPEED,FLIGHT_CAMERA_ANGULAR_SPEED} from "@/lib/flightCameraMotion";
 import {cinematicEffectsPolicy} from "@/lib/cinematicEffectsPolicy";
 import { SLAM_BEAM_COUNT, walls, lawns, mapToScene, sceneToMap, routeIntersectsFootprint, accumulateRegisteredGroundReturn, NX, NY, createCampusEvidence, recordCampusReturn, type CampusEvidence, type Beam, type Pose } from "@/lib/portfolioSlam";
@@ -151,6 +152,8 @@ export function CampusFlight({
   const [scenarioId,setScenarioId]=useState<AerialScenarioId>("nominal");
   const scenarioRef=useRef<AerialScenarioId>("nominal");
   const manualTelemetry=useRef<HTMLElement>(null);
+  const [avoidanceEnabled,setAvoidanceEnabled]=useState(false);
+  const avoidanceRef=useRef(false),avoidanceTelemetry=useRef<HTMLElement>(null);
   const pilotRef=useRef(false);
   const [flightCamera,setFlightCamera]=useState("follow");
   const cameraRef=useRef("follow");
@@ -1689,6 +1692,33 @@ export function CampusFlight({
     const recordExperiment=(transition:string,evidence:StageEvidence["evidence"])=>window.dispatchEvent(new CustomEvent<StageEvidence>(MISSION_STAGE_EVENT,{detail:{robot:"uav",transition,simulationSeconds:flightBody.simulationTime,outcome:"observed",evidence}}));
     const scenario=()=>{if(activeScenario.id!==scenarioRef.current){activeScenario={id:scenarioRef.current,startedAt:flightBody.simulationTime};recordExperiment("test-scenario",{scenario:activeScenario.id});}return activeScenario;};
     const modeledWind=()=>scenarioWind(scenario(),flightBody.position,flightBody.simulationTime);
+    let avoidanceUsed=false,avoidanceWasActive=false,avoidanceState="",avoidanceScan:AvoidanceScan|undefined;
+    let crossingMesh:THREE.Mesh|undefined,crossingBody:CampusObstacle|undefined,crossingStart=0,crossingHeading=0,crossingAnchor: {x:number;y:number;z:number}|undefined;
+    const crossingBounds=new THREE.Box3(),crossingPrevious=new THREE.Box3(),crossingSize=new THREE.Vector3(1.3,1.5,1.3),crossingPosition=new THREE.Vector3();
+    const avoidRay=new THREE.Raycaster(),avoidDirection=new THREE.Vector3(),avoidOrigin=new THREE.Vector3(),avoidHits:THREE.Intersection[]=[],avoidNoise=createRangeNoise(2049,.025);
+    avoidRay.far=AVOIDANCE_RANGE_M;
+    const removeCrossing=()=>{if(crossingMesh)crossingMesh.visible=false;if(crossingBody){const index=obstacles.indexOf(crossingBody);if(index>=0)obstacles.splice(index,1);}crossingBody=undefined;crossingAnchor=undefined;avoidanceScan=undefined;};
+    const updateCrossing=(goal:THREE.Vector3)=>{
+      const p=flightBody.position,t=flightBody.simulationTime;
+      if(!crossingAnchor){
+        const dx=goal.x-p.x,dz=goal.z-p.z,d=Math.hypot(dx,dz);if(d<5.5)return;
+        const heading=Math.atan2(dx,dz),anchor={x:p.x+5*dx/d,y:p.y,z:p.z+5*dz/d};
+        // World setup may inspect geometry; the controller below cannot.
+        for(const offset of [-2.8,-1.4,0,1.4,2.8]){crossingPosition.set(anchor.x+Math.cos(heading)*offset,anchor.y,anchor.z-Math.sin(heading)*offset);crossingBounds.setFromCenterAndSize(crossingPosition,crossingSize).expandByScalar(.2);if(obstacles.some(o=>intersectsObstacle(crossingBounds,o)))return;}
+        crossingAnchor=anchor;crossingHeading=heading;crossingStart=t;
+        crossingMesh??=new THREE.Mesh(new THREE.BoxGeometry(1.3,1.5,1.3),new THREE.MeshStandardMaterial({color:0xd98632,roughness:.65}));
+        crossingMesh.name="Experimental moving suspended obstacle";crossingMesh.visible=true;scene.add(crossingMesh);
+        crossingBody={name:"experimental-crossing-obstacle",bounds:new THREE.Box3()};obstacles.push(crossingBody);
+        recordExperiment("crossing-obstacle-start",{motion:"deterministic lateral crossing"});
+      }
+      if(!crossingMesh||!crossingBody||!crossingAnchor)return;
+      const point=crossingObstacle(crossingAnchor,crossingHeading,t-crossingStart);
+      crossingPrevious.setFromCenterAndSize(crossingMesh.position,crossingSize);
+      crossingMesh.position.set(point.x,point.y,point.z);crossingMesh.updateWorldMatrix(true,false);
+      crossingBody.bounds.setFromCenterAndSize(crossingMesh.position,crossingSize);
+      if(t>crossingStart)crossingBody.bounds.union(crossingPrevious);
+      element.dataset.crossingObstaclePosition=crossingMesh.position.toArray().map(v=>v.toFixed(2)).join(",");
+    };
     let aerialSensors:AerialSensors|undefined,aerialEstimate:AerialEstimator|undefined,aerialHistory:AerialLagHistory|undefined,lastSensorTime=0;
     let visionLate=0,visionInnovationRejected=0,visionInvalid=0;
     let aerialBaseline:AerialEstimator|undefined;const aerialEvaluation=createAerialEvaluation();
@@ -1971,6 +2001,7 @@ export function CampusFlight({
     const draw = (now: number) => {
       frame = 0;
       if(graphicsLost||disposed||pause?.open)return;
+      if((!introMode.current||!avoidanceRef.current||pilotRef.current||cooperativeRef.current)&&crossingBody)removeCrossing();
       if(surfaceFailed){unavailableCallback.current?.();if(introMode.current&&!completed){completed=true;finish.current();}return;}
       if(!surfaceReady){if(!document.hidden)frame=requestAnimationFrame(draw);return;}
       // Do not advance a cooperative planner against a pending camera frame.
@@ -2221,6 +2252,41 @@ export function CampusFlight({
                 }
                 const oldIndex=guidance.index;
               const estimatedCruise=!!explorationTarget&&!!aerialEstimate&&!landingCommitted;
+              // Opt-in non-cooperative local avoidance experiment on level survey legs.
+              const goal=surveyRoute[guidance.index];
+              const avoidanceActive=avoidanceRef.current&&!cooperativeRef.current&&mappedReady&&!!goal&&guidance.index>1&&guidance.index<surveyRoute.length-1;
+              if(avoidanceActive){
+                if(!avoidanceWasActive){avoidanceUsed=true;avoidanceWasActive=true;recordExperiment("local-avoidance-start",{priorTransfer:"withheld for dynamic-scene experiment"});}
+                updateCrossing(goal);
+                const estimate=aerialEstimate,time=flightBody.simulationTime;
+                const heading=estimate?Math.atan2(goal.x-estimate.position.x,goal.z-estimate.position.z):0;
+                if(estimate&&(!avoidanceScan||time-avoidanceScan.time>=AVOIDANCE_SCAN_INTERVAL)){
+                  scene.updateMatrixWorld(true);
+                  const visible=surfaces.filter(surface=>{for(let node:THREE.Object3D|null=surface;node;node=node.parent)if(!node.visible)return false;return true;});
+                  if(crossingMesh?.visible)visible.push(crossingMesh);
+                  const query=createSensorRayQuery(visible);
+                  avoidOrigin.copy(drone.position);avoidOrigin.y+=.15;
+                  const distances=AVOIDANCE_SECTORS.map(sector=>{
+                    let nearest=AVOIDANCE_RANGE_M;
+                    for(const az of [-.11,0,.11])for(const elevation of [-.12,0,.12]){
+                      const angle=heading+sector+az+flightBody.yaw-estimate.attitude.yaw;
+                      avoidDirection.set(Math.sin(angle),elevation,Math.cos(angle)).normalize();avoidRay.set(avoidOrigin,avoidDirection);
+                      const hit=query.intersect(avoidRay,avoidHits)[0];if(hit)nearest=Math.min(nearest,THREE.MathUtils.clamp(hit.distance+avoidNoise(),0,AVOIDANCE_RANGE_M));
+                    }
+                    return nearest;
+                  });
+                  avoidanceScan={time,heading,clearances:[distances[0],distances[1],distances[2]]};
+                }
+                const decision=localAvoidance(avoidanceScan,{time,position:estimate?.position??{x:NaN,y:NaN,z:NaN},velocity:estimate?.velocity??{x:0,y:0,z:0},goal,uncertaintyM:estimate?2*Math.sqrt(Math.max(estimate.covariance[0][0],estimate.covariance[2][0])):Infinity});
+                const distance=estimate?Math.hypot(goal.x-estimate.position.x,goal.z-estimate.position.z):Infinity;
+                const arrived=!!estimate&&distance<.65&&Math.abs(goal.y-estimate.position.y)<.45&&Math.hypot(estimate.velocity.x,estimate.velocity.z)<.7&&decision.requiredM<3;
+                if(arrived){resetSurveyLeg(guidance,guidance.index+1);avoidanceScan=undefined;}
+                holdControl={velocityTarget:{...decision.velocityTarget,y:decision.kind==="hold"||arrived||!estimate?0:THREE.MathUtils.clamp((goal.y-estimate.position.y)*.65,-.35,.35)},accelerationFeedforward:{x:0,y:0,z:0},yawTarget:estimate?.attitude.yaw??flightBody.yaw};
+                if(arrived)holdControl.velocityTarget={x:0,y:0,z:0};
+                if(avoidanceState!==decision.kind){avoidanceState=decision.kind;recordExperiment("local-avoidance-decision",{decision:decision.kind,clearanceM:decision.clearanceM,requiredM:decision.requiredM});}
+                element.dataset.localAvoidance=decision.kind;element.dataset.avoidanceClearances=JSON.stringify(avoidanceScan?.clearances??[]);
+                if(avoidanceTelemetry.current)avoidanceTelemetry.current.textContent=`${decision.kind} · measured clearance ${decision.clearanceM.toFixed(2)} m · stopping envelope ${decision.requiredM.toFixed(2)} m · ${crossingBody?"moving obstacle active":"waiting for obstacle placement"}`;
+              }else if(avoidanceWasActive){removeCrossing();avoidanceWasActive=false;avoidanceState="";resetSurveyLeg(guidance,guidance.index);delete element.dataset.localAvoidance;}
               const gearPhase=mappedReady&&guidance.index===surveyRoute.length-1&&!holdControl?
                 landingPhase(flightBody,surveyRoute[surveyRoute.length-1]):"approach";
               if(gearPhase==="rejected"){
@@ -3337,7 +3403,7 @@ export function CampusFlight({
         element.dataset.staticBoxMeshes=String(staticBoxes.requests);element.dataset.staticBoxGeometries=String(staticBoxes.size);
         element.dataset.gpuTextures=String(renderer.info.memory.textures);
       }
-      if (introMode.current && !pilotRef.current && surveyIndex >= surveyRoute.length && !completed && (!mappedReady||(landed&&settledLanding))) { completed = true;campusEvidence.flight=summarizeFlight(flightDiagnostics,flightBody.energyUsedWh,landed&&settledLanding&&landingContactVerified,flightBody.contactTelemetry);const transfer=landed&&registeredAerialMap?registeredAerialMap.finish(retainedLocalPrior):undefined;if(transfer)campusEvidence.aerialTransfer=transfer.report;finish.current(landed&&transfer?transfer.filtered:undefined,campusEvidence); }
+      if (introMode.current && !pilotRef.current && surveyIndex >= surveyRoute.length && !completed && (!mappedReady||(landed&&settledLanding))) { completed = true;campusEvidence.flight=summarizeFlight(flightDiagnostics,flightBody.energyUsedWh,landed&&settledLanding&&landingContactVerified,flightBody.contactTelemetry);const transfer=landed&&registeredAerialMap&&!avoidanceUsed?registeredAerialMap.finish(retainedLocalPrior):undefined;if(transfer)campusEvidence.aerialTransfer=transfer.report;finish.current(landed&&transfer?transfer.filtered:undefined,campusEvidence); }
       if (!(cooperativeRef.current&&previewReadPending) && !pause?.open && document.visibilityState === "visible" && (motionAllowed || !modelReady)) frame = requestAnimationFrame(draw);
     };
 
@@ -3468,6 +3534,7 @@ export function CampusFlight({
         <button type="button" aria-pressed={cinematic} onClick={()=>{cinematicRef.current=!cinematicRef.current;setCinematic(cinematicRef.current);}}>{cinematic?"Balanced graphics":"Enable cinematic graphics"}</button>
         <label>Simulation test conditions <select aria-label="Aerial test scenario" value={scenarioId} onChange={event=>{const next=aerialScenarios.find(item=>item.id===event.currentTarget.value);if(next){scenarioRef.current=next.id;setScenarioId(next.id);}}}>{aerialScenarios.map(item=><option key={item.id} value={item.id}>{item.label}</option>)}</select></label>
         <small>GNSS outage starts after 2 simulated seconds and lasts 12 seconds. Wind disturbance is deterministic. These are modeled conditions, not measured weather.</small>
+        {!cooperative&&<><button type="button" aria-pressed={avoidanceEnabled} onClick={()=>{avoidanceRef.current=!avoidanceRef.current;setAvoidanceEnabled(avoidanceRef.current);}}>{avoidanceEnabled?"Disable moving obstacle experiment":"Enable moving obstacle experiment"}</button>{avoidanceEnabled&&<><small>Local range-based steering on level autonomous legs; sparse rays are not certified free space. Aerial prior transfer is withheld after this experiment.</small><small ref={avoidanceTelemetry} aria-live="off">Waiting for level autonomous survey</small></>}</>}
         <button type="button" aria-expanded={missionControl} onClick={()=>setMissionControl(value=>!value)}>{missionControl?"Hide mission control":"Mission control"}</button>
         <button type="button" aria-pressed={surfaceMode} onClick={()=>{surfaceModeRef.current=!surfaceModeRef.current;setSurfaceMode(surfaceModeRef.current);}}>{surfaceMode?"Hide reconstructed surface":"Show reconstructed surface"}</button>
         <button type="button" aria-pressed={pilot&&flightCamera==="campus"} onClick={viewCampus}>ECE buildings A &amp; B · overhead view</button>
