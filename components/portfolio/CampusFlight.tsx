@@ -78,6 +78,7 @@ import {aerialScenarios,scenarioGnssAvailable,scenarioWind,type AerialScenarioId
 import {MISSION_STAGE_EVENT,type StageEvidence} from "@/lib/missionJournal";
 import {AVOIDANCE_RANGE_M,AVOIDANCE_SCAN_INTERVAL,AVOIDANCE_SECTORS,localAvoidance,crossingObstacle,type AvoidanceScan} from "@/lib/aerialAvoidance";
 import {AerialOccupancy,type OccupancyPlan} from "@/lib/aerialOccupancy";
+import {roadPaintGeometry,parkingPaintGeometry,type RoadPaint} from "@/lib/campusRoadDetail";
 import {AerialObjectTracker,clusterRangeReturns,predictedConflict,TRACK_HORIZON_SECONDS,type AerialTrack} from "@/lib/aerialObjectTracking";
 import {boundFlightCamera,FLIGHT_CAMERA_LINEAR_SPEED,FLIGHT_CAMERA_ANGULAR_SPEED} from "@/lib/flightCameraMotion";
 import {cinematicEffectsPolicy} from "@/lib/cinematicEffectsPolicy";
@@ -255,12 +256,14 @@ export function CampusFlight({
     void terrainRequest.catch(()=>{});void footprintRequest.catch(()=>{});
     const scene = new THREE.Scene();
     const economicalMaterials=new EconomicalCampusMaterials();
+    // Shared illustrative sun direction for direct light, sky and environment reflections.
+    const sunDirection=new THREE.Vector3(-28,26,19).normalize();
     // Atmospheric daylight backdrop; decorative, not a reconstruction of Xanthi terrain.
     const sky = new THREE.Mesh(new THREE.SphereGeometry(1,32,16),new THREE.ShaderMaterial({
       side:THREE.BackSide,depthWrite:false,depthTest:true,depthFunc:THREE.LessEqualDepth,
-      uniforms:{horizon:{value:new THREE.Color(0xd5dfe2)},zenith:{value:new THREE.Color(0x7199c1)}},
+      uniforms:{horizon:{value:new THREE.Color(0xd5dfe2)},zenith:{value:new THREE.Color(0x7199c1)},sunDirection:{value:sunDirection},sunTint:{value:new THREE.Color(0xffdfae)}},
       vertexShader:`varying vec3 direction; void main(){direction=position; vec4 clip=projectionMatrix*modelViewMatrix*vec4(position,1.); gl_Position=clip.xyww;}`,
-      fragmentShader:`varying vec3 direction; uniform vec3 horizon; uniform vec3 zenith; void main(){float h=max(0.,normalize(direction).y);gl_FragColor=vec4(mix(horizon,zenith,pow(h,.55)),1.); #include <tonemapping_fragment>
+      fragmentShader:`varying vec3 direction; uniform vec3 horizon; uniform vec3 zenith; uniform vec3 sunDirection; uniform vec3 sunTint; void main(){vec3 ray=normalize(direction);float h=max(0.,ray.y);float alignment=max(0.,dot(ray,sunDirection));float halo=pow(alignment,24.);float disc=smoothstep(.99965,.99987,alignment);vec3 daylight=mix(horizon,zenith,pow(h,.55));daylight=mix(daylight,sunTint,.19*halo)+sunTint*disc*.8;gl_FragColor=vec4(daylight,1.); #include <tonemapping_fragment>
       #include <colorspace_fragment>
       }`.replace("; #include",";\n#include")
     }));
@@ -270,7 +273,7 @@ export function CampusFlight({
     // Procedural outdoor radiance map: the previous indoor workshop HDR
     // introduced artificial ceiling reflections on exterior windows.
     // Generate a small linear HDR sky once, then let Three prefilter it.
-    const environmentPixels=createOutdoorRadiance(new THREE.Color(0x91bde6),new THREE.Color(0xe4e9e9),new THREE.Color(0x777e58),new THREE.Vector3(-28,26,19).normalize());
+    const environmentPixels=createOutdoorRadiance(new THREE.Color(0x91bde6),new THREE.Color(0xe4e9e9),new THREE.Color(0x777e58),sunDirection);
     const environmentTexture=new THREE.DataTexture(environmentPixels,256,128,THREE.RGBAFormat,THREE.FloatType);
     environmentTexture.mapping=THREE.EquirectangularReflectionMapping;
     environmentTexture.needsUpdate=true;
@@ -992,7 +995,7 @@ export function CampusFlight({
         // Material-only batches span the whole campus, defeating frustum
         // rejection for low-altitude cameras. Preserve exact instances in
         // conservative spatial batches; Three computes full instance bounds.
-        const transform=new THREE.Object3D();let facadeBatchCount=0;
+        const transform=new THREE.Object3D(),glazingTint=new THREE.Color();let facadeBatchCount=0;
         for(const mat of [glazing,recessMat,frameMat,slabMat,plinthMat]){
           const batches=spatialInstanceBatches(panels.filter(p=>p.mat===mat),32);
           for(const batch of batches){
@@ -1000,8 +1003,9 @@ export function CampusFlight({
           batch.forEach((p,i)=>{
             transform.position.set(p.x,p.y,p.z);transform.rotation.set(0,p.angle,0);
             transform.scale.set(p.width,p.height,p.depth);transform.updateMatrix();instanced.setMatrixAt(i,transform.matrix);
+            if(mat===glazing){const variation=.5+.5*Math.sin(p.x*1.73+p.z*.91+p.y*.63);glazingTint.setRGB(.82+.18*variation,.88+.12*variation,.94+.06*variation);instanced.setColorAt(i,glazingTint);}
           });
-          instanced.instanceMatrix.needsUpdate=true;instanced.computeBoundingSphere();
+          instanced.instanceMatrix.needsUpdate=true;if(instanced.instanceColor)instanced.instanceColor.needsUpdate=true;instanced.computeBoundingSphere();
           instanced.castShadow=false;instanced.receiveShadow=true;facadeGroup.add(instanced);
           // The opaque mapped wall prisms represent the facade in the synthetic sensor.
           // Decorative mullions and window instances are excluded from expensive per-beam intersections.
@@ -1082,6 +1086,12 @@ export function CampusFlight({
         const accessRoad=new THREE.Mesh(roadGeometry,new THREE.MeshStandardMaterial({color:0x777873,roughness:.97,side:THREE.DoubleSide,map:road.map,bumpMap:road.bumpMap,roughnessMap:road.roughnessMap,bumpScale:.025}));
         accessRoad.name="Illustrative road alignment from official site diagram";
         accessRoad.receiveShadow=true;scene.add(accessRoad);surfaces.push(accessRoad);
+        // Metric paint geometry instead of screen-width lines. Illustrative markings,
+        // not surveyed traffic infrastructure; do not add obstacle volumes.
+        const paintMaterial=new THREE.MeshStandardMaterial({color:0xd9d8c8,roughness:.89,side:THREE.DoubleSide,polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-1});
+        const paintGroup=new THREE.Group();paintGroup.name="Illustrative road surface markings";scene.add(paintGroup);distantCampusGroups.push(paintGroup);
+        const addPaint=(data:RoadPaint)=>{if(!data.indices.length)return;const geometry=new THREE.BufferGeometry();geometry.setAttribute("position",new THREE.Float32BufferAttribute(data.positions,3));geometry.setIndex(data.indices);geometry.computeVertexNormals();const mesh=new THREE.Mesh(geometry,paintMaterial);mesh.receiveShadow=true;paintGroup.add(mesh);};
+        const roadPaint=roadPaintGeometry(roadSamples);addPaint(roadPaint);element.dataset.roadPaintDashes=String(roadPaint.dashCount);
         // The official study-guide photo shows a marked parking strip beside
         // the western approach. Its dimensions are illustrative, not surveyed.
         const parkingStart=roadNorth+12;
@@ -1091,17 +1101,11 @@ export function CampusFlight({
           const parkingX=roadWest-6.1;
           const parking=box(5.8,.045,parkingLength,parkingX,.027,(parkingStart+parkingEnd)/2,road);
           parking.receiveShadow=true;parking.castShadow=false;surfaces.push(parking);
-          const stripes:number[]=[];
-          for(let z=parkingStart;z<=parkingEnd;z+=2.6){
-            stripes.push(parkingX-2.85,.055,z,parkingX+2.85,.055,z);
-          }
-          stripes.push(parkingX-2.85,.055,parkingStart,parkingX-2.85,.055,parkingEnd);
-          const markings=new THREE.BufferGeometry();
-          markings.setAttribute("position",new THREE.Float32BufferAttribute(stripes,3));
-          scene.add(new THREE.LineSegments(markings,new THREE.LineBasicMaterial({color:0xe4e4dc})));
+          addPaint(parkingPaintGeometry(parkingX,parkingStart,parkingEnd));
         }
         element.dataset.parkingGeometry="photo-referenced-unmeasured";
         element.dataset.roadGeometry="study-guide-schematic";
+        element.dataset.roadMarkings="metric-illustrative-paint";
         element.dataset.facadeGeometry="reference-inspired-unmeasured";
         const groundExtent=Math.max(110,bounds.getSize(new THREE.Vector2()).length()*2+40);
         // The shared terrain already covers the mapped campus and horizon.
