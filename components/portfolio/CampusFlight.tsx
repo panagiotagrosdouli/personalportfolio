@@ -242,9 +242,9 @@ export function CampusFlight({
     // Atmospheric daylight backdrop; decorative, not a reconstruction of Xanthi terrain.
     const sky = new THREE.Mesh(new THREE.SphereGeometry(1,32,16),new THREE.ShaderMaterial({
       side:THREE.BackSide,depthWrite:false,depthTest:true,depthFunc:THREE.LessEqualDepth,
-      uniforms:{horizon:{value:new THREE.Color(0xd5dfe2)},zenith:{value:new THREE.Color(0x7199c1)}},
+      uniforms:{horizon:{value:new THREE.Color(0xdbe0d9)},zenith:{value:new THREE.Color(0x6795c2)},sunDirection:{value:new THREE.Vector3(-28,26,19).normalize()},sunTint:{value:new THREE.Color(0xffdfae)}},
       vertexShader:`varying vec3 direction; void main(){direction=position; vec4 clip=projectionMatrix*modelViewMatrix*vec4(position,1.); gl_Position=clip.xyww;}`,
-      fragmentShader:`varying vec3 direction; uniform vec3 horizon; uniform vec3 zenith; void main(){float h=max(0.,normalize(direction).y);gl_FragColor=vec4(mix(horizon,zenith,pow(h,.55)),1.); #include <tonemapping_fragment>
+      fragmentShader:`varying vec3 direction; uniform vec3 horizon; uniform vec3 zenith; uniform vec3 sunDirection; uniform vec3 sunTint; void main(){vec3 ray=normalize(direction);float h=max(0.,ray.y);float alignment=max(0.,dot(ray,sunDirection));float halo=pow(alignment,24.);float disc=smoothstep(.99965,.99987,alignment);vec3 daylight=mix(horizon,zenith,pow(h,.55));daylight=mix(daylight,sunTint,.19*halo)+sunTint*disc*.8;gl_FragColor=vec4(daylight,1.); #include <tonemapping_fragment>
       #include <colorspace_fragment>
       }`.replace("; #include",";\n#include")
     }));
@@ -976,7 +976,7 @@ export function CampusFlight({
         // Material-only batches span the whole campus, defeating frustum
         // rejection for low-altitude cameras. Preserve exact instances in
         // conservative spatial batches; Three computes full instance bounds.
-        const transform=new THREE.Object3D();let facadeBatchCount=0;
+        const transform=new THREE.Object3D();const glazingTint=new THREE.Color();let facadeBatchCount=0;
         for(const mat of [glazing,recessMat,frameMat,slabMat,plinthMat]){
           const batches=spatialInstanceBatches(panels.filter(p=>p.mat===mat),32);
           for(const batch of batches){
@@ -984,8 +984,10 @@ export function CampusFlight({
           batch.forEach((p,i)=>{
             transform.position.set(p.x,p.y,p.z);transform.rotation.set(0,p.angle,0);
             transform.scale.set(p.width,p.height,p.depth);transform.updateMatrix();instanced.setMatrixAt(i,transform.matrix);
+            // Subtle deterministic glazing variation; no new geometry, rays or textures.
+            if(mat===glazing){const variation=.5+.5*Math.sin(p.x*1.73+p.z*.91+p.y*.63);glazingTint.setRGB(.83+.17*variation,.88+.12*variation,.92+.08*variation);instanced.setColorAt(i,glazingTint);}
           });
-          instanced.instanceMatrix.needsUpdate=true;instanced.computeBoundingSphere();
+          instanced.instanceMatrix.needsUpdate=true;if(instanced.instanceColor)instanced.instanceColor.needsUpdate=true;instanced.computeBoundingSphere();
           instanced.castShadow=false;instanced.receiveShadow=true;facadeGroup.add(instanced);
           // The opaque mapped wall prisms represent the facade in the synthetic sensor.
           // Decorative mullions and window instances are excluded from expensive per-beam intersections.
