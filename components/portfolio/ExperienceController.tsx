@@ -3,6 +3,8 @@ import {lazy,Suspense,useCallback,useEffect,useRef,useState} from "react";
 import {SimulationBoundary} from "./SimulationBoundary";
 import {ExperienceLoading} from "./ExperienceLoading";
 import {flightNarrative} from "@/data/flightNarrative";
+import {isVisitorIntent,visitorJourneys,VISITOR_MISSION_EVENT,type VisitorIntent} from "@/data/visitorJourney";
+import {VisitorConnection} from "./VisitorConnection";
 import {createJournal,recordStage,closeJournal,MISSION_STAGE_EVENT,type MissionJournal,type StageEvidence} from "@/lib/missionJournal";
 import {MissionJournalPanel} from "./MissionJournalPanel";
 import {AUTO_PREVIEW_BUDGET_MS} from "@/lib/experienceTiming";
@@ -29,6 +31,7 @@ function claimAutomaticPreview(){
  * data saving, deep links and the explicit ?view=portfolio bypass. */
 export function ExperienceController({autoStart=false}:{autoStart?:boolean}){
  const [request,setRequest]=useState<Mode|null>(null);
+ const [visitorIntent,setVisitorIntent]=useState<VisitorIntent|undefined>(undefined);
  const [mountReady,setMountReady]=useState(false);
  const [budgetFallback,setBudgetFallback]=useState<"time-budget"|"slow-renderer"|null>(null);
  const automatic=useRef(false);
@@ -43,12 +46,14 @@ export function ExperienceController({autoStart=false}:{autoStart?:boolean}){
  const append=useCallback((e:StageEvidence)=>{if(journal.current)journal.current=recordStage(journal.current,e,new Date().toISOString());},[]);
  const archive=useCallback((reason:string)=>{if(!journal.current)return;const finished=closeJournal(journal.current,reason,new Date().toISOString());journal.current=null;setJournals(old=>[...old.slice(-7),finished]);},[]);
  useEffect(()=>{
-  const open=(mode:Mode)=>{if(journal.current)return;if(restoreFocusFrame.current!==null){cancelAnimationFrame(restoreFocusFrame.current);restoreFocusFrame.current=null;}begin(mode);planned.current=undefined;setResult(null);if(!opener.current&&document.activeElement instanceof HTMLElement)opener.current=document.activeElement;setFirstVisit(automatic.current);setMountReady(!automatic.current);setRequest(current=>current??mode);};
+  const open=(mode:Mode,intent?:VisitorIntent)=>{if(journal.current)return;setVisitorIntent(intent);if(restoreFocusFrame.current!==null){cancelAnimationFrame(restoreFocusFrame.current);restoreFocusFrame.current=null;}begin(mode);planned.current=undefined;setResult(null);if(!opener.current&&document.activeElement instanceof HTMLElement)opener.current=document.activeElement;setFirstVisit(automatic.current);setMountReady(!automatic.current);setRequest(current=>current??mode);};
   const flight=()=>open("flight");
   const slam=()=>open("slam");
   const research=()=>open("research");
   const engineering=()=>open("engineering");
   const cooperative=()=>open("cooperative");
+  const guided=(event:Event)=>{const intent=(event as CustomEvent<{intent?:unknown}>).detail?.intent;if(isVisitorIntent(intent))open(visitorJourneys[intent].mode,intent);};
+  window.addEventListener(VISITOR_MISSION_EVENT,guided);
   const stage=(event:Event)=>append((event as CustomEvent<StageEvidence>).detail);
   window.addEventListener(MISSION_STAGE_EVENT,stage);
   const routeFinished=(event:Event)=>{const execution=(event as CustomEvent<NonNullable<CooperativeEvidence["execution"]>>).detail;setResult(current=>current?.cooperative?.humanoid==="planned"?{...current,cooperative:{...current.cooperative,humanoid:routeExecutionAccepted(current.cooperative,execution)?"executed":"execution-unverified",execution}}:current);
@@ -70,6 +75,7 @@ export function ExperienceController({autoStart=false}:{autoStart?:boolean}){
   return()=>{
    cancelAnimationFrame(frame);
    if(restoreFocusFrame.current!==null){cancelAnimationFrame(restoreFocusFrame.current);restoreFocusFrame.current=null;}
+   window.removeEventListener(VISITOR_MISSION_EVENT,guided);
    window.removeEventListener("pg-launch-world",flight);
    window.removeEventListener("pg-replay-intro",flight);
    window.removeEventListener("pg-open-slam",slam);
@@ -167,9 +173,10 @@ export function ExperienceController({autoStart=false}:{autoStart?:boolean}){
   <p id="preview-budget-status" role="status">{budgetFallback==="slow-renderer"?"Rendering remained slow at the lowest adaptive quality.":"The automatic preview reached its time budget."} The simulation was interrupted, not completed.</p>
   <p className="pg-interruption-context">Explore my portfolio now, or restart the full simulation when you are ready.</p>
   <div className="pg-interruption-actions"><button autoFocus type="button" className="pg-interruption-primary" data-preview-dismiss="true" onClick={close}>Continue to portfolio</button><button type="button" onClick={retry}>Restart full simulation</button></div>
+  {visitorIntent&&<VisitorConnection stage={visitorJourneys[visitorIntent].destination} intent={visitorIntent}/>}
   <details className="pg-interruption-transcript"><summary>Read the flight narrative</summary><ol>{flightNarrative.map(chapter=><li key={chapter.label}><span className="pg-transcript-label">{chapter.label}</span><strong>{chapter.title}</strong><p>{chapter.text}</p></li>)}</ol></details>
  </div></div>;
  const loading=<ExperienceLoading onCancel={close}/>;
  if(request&&!mountReady)return loading;
- return request?<SimulationBoundary fallback={<ExperienceLoading failed onCancel={close}/>}><Suspense fallback={loading}><RobotIntro initialMode={request} firstVisit={firstVisit}/></Suspense></SimulationBoundary>:result?<Suspense fallback={null}><ResearchAssistant result={result} journals={journals} onDismiss={()=>{setResult(null);setJournals([]);}}/></Suspense>:<MissionJournalPanel journals={journals} onDismiss={()=>setJournals([])}/>;
+ return request?<SimulationBoundary fallback={<ExperienceLoading failed onCancel={close}/>}><Suspense fallback={loading}><RobotIntro initialMode={request} firstVisit={firstVisit} visitorIntent={visitorIntent}/></Suspense></SimulationBoundary>:result?<Suspense fallback={null}><ResearchAssistant result={result} journals={journals} onDismiss={()=>{setResult(null);setJournals([]);}}/></Suspense>:<MissionJournalPanel journals={journals} onDismiss={()=>setJournals([])}/>;
 }
