@@ -1406,6 +1406,17 @@ def main() -> int:
                 }))""")
                 if transcript != EXPECTED_FLIGHT_NARRATIVE:
                     failures.append(f"cinematic [reduced-motion] exact transcript mismatch: {transcript!r}")
+                # Goal changes must change the links, not start a renderer.
+                intent_picker = reduced.get_by_role("dialog", name="A journey through robotics").get_by_role("combobox", name="Your portfolio interest")
+                intent_picker.select_option("engineering")
+                guided_link = reduced.get_by_role("dialog", name="A journey through robotics").get_by_role("link", name="See my industry experience", exact=False)
+                if not guided_link.is_visible() or not (guided_link.get_attribute("href") or "").endswith("/about#industry-heading") and not (guided_link.get_attribute("href") or "").endswith("/about/#industry-heading"):
+                    failures.append("visitor guidance: engineering destination missing after changing interest")
+                if reduced.locator(".pg-campus-render,.pg-campus-flight").count():
+                    failures.append("visitor guidance: changing interest unexpectedly started graphics")
+                intent_picker.select_option("recruitment")
+                if not reduced.get_by_role("dialog", name="A journey through robotics").get_by_role("link", name="View my CV", exact=False).is_visible():
+                    failures.append("visitor guidance: CV destination missing after changing interest")
                 transcript_panel = reduced.locator(".pg-reduced-summary > div")
                 if not transcript_panel.evaluate("el => el.scrollWidth <= el.clientWidth + 3"):
                     failures.append("cinematic [reduced-motion] transcript horizontally overflows")
