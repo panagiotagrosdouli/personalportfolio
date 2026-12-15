@@ -146,6 +146,7 @@ export function CampusFlight({
   const [pilot,setPilot]=useState(false);
   const [positionHold,setPositionHold]=useState(false);
   const holdEnabled=useRef(false);
+  const manualTelemetry=useRef<HTMLElement>(null);
   const pilotRef=useRef(false);
   const [flightCamera,setFlightCamera]=useState("follow");
   const cameraRef=useRef("follow");
@@ -1782,7 +1783,7 @@ export function CampusFlight({
     let previouslyManual = false;
     let lastFlightFrame = 0;
     const surveyClock=new FixedSurveyClock(),manualClock=new FixedSurveyClock(),pacing=new SurveyPacing();
-    let holdTarget:HoldTarget|undefined,manualLastFrame=0;
+    let holdTarget:HoldTarget|undefined,manualLastFrame=0,manualBlockedTicks=0,manualGuidanceTicks=0;
     const holdEstimate=():HoldEstimate|undefined=>aerialEstimate?{position:aerialEstimate.position,velocity:aerialEstimate.velocity,yaw:aerialEstimate.attitude.yaw,uncertaintyM:2*Math.sqrt(Math.max(aerialEstimate.covariance[0][0],aerialEstimate.covariance[2][0]))}:undefined;
     let displayWasManual=pilotRef.current;
     let lastRenderFrame = 0;
@@ -2290,6 +2291,7 @@ export function CampusFlight({
           const ticks=manualClock.advance(manualLastFrame?Math.min(.2,Math.max(0,now-manualLastFrame)/1000):0);manualLastFrame=now;
           let holdStatus=holdEnabled.current?"awaiting-estimate":"off";
           for(let tick=0;tick<ticks;tick++){
+          manualGuidanceTicks++;
           const estimate=holdEstimate();
           if(commanded||!holdEnabled.current)holdTarget=undefined;
           else holdTarget??=captureHoldTarget(estimate);
@@ -2315,6 +2317,7 @@ export function CampusFlight({
           }
           if(!obstacles.some(obstacle=>intersectsObstacle(pilotBounds,obstacle)))drone.position.copy(pilotCandidate);
           else{
+            manualBlockedTicks++;holdTarget=undefined;
             flightBody.position.x=drone.position.x;flightBody.position.y=drone.position.y;flightBody.position.z=drone.position.z;
             flightBody.velocity.x=0;flightBody.velocity.y=0;flightBody.velocity.z=0;
           }
@@ -2325,6 +2328,9 @@ export function CampusFlight({
           }
           element.dataset.manualPositionHold=holdStatus;
           element.dataset.manualControlHz="60";
+          element.dataset.manualGuidanceTicks=String(manualGuidanceTicks);
+          element.dataset.manualBlockedTicks=String(manualBlockedTicks);
+          if(manualTelemetry.current){const e=holdEstimate();const error=e&&holdTarget?Math.hypot(e.position.x-holdTarget.position.x,e.position.y-holdTarget.position.y,e.position.z-holdTarget.position.z):undefined;manualTelemetry.current.textContent=`Hold: ${holdStatus} · ${error===undefined?"No hold target":error.toFixed(2)+" m estimated target error"} · ${flightBody.electricalPowerW.toFixed(0)} W · ${flightBody.energyUsedWh.toFixed(2)} Wh · ${manualBlockedTicks} blocked guidance ticks`; }
         }else{manualClock.reset();manualLastFrame=0;holdTarget=undefined;}
         if(!pilotRef.current){delete element.dataset.manualPositionHold;delete element.dataset.manualControlHz;}
         if(photoFinished&&modelReady&&(element.dataset.campusGeometry!=="loading"||now-ambientStart>20000)&&!element.dataset.pilotAvailable){element.dataset.pilotAvailable="true";setFlightReady(true);}
@@ -3453,6 +3459,7 @@ export function CampusFlight({
           <strong>MANUAL FLIGHT</strong><span aria-live="off">{flightHud}</span>
           <button type="button" aria-pressed={positionHold} onClick={()=>{holdEnabled.current=!holdEnabled.current;setPositionHold(holdEnabled.current);}}>{positionHold?"Disable position hold":"Enable position hold"}</button>
           {positionHold&&<small>Release controls to hold an estimated airborne position. If localization is uncertain, assisted hold disengages; this is not obstacle avoidance.</small>}
+          <small ref={manualTelemetry} aria-live="off">Waiting for manual flight telemetry</small>
           <button type="button" onClick={()=>{flightKeys.current.clear();pilotRef.current=false;setPilot(false);setRecoveryNotice("");}}>Resume autonomous survey</button>
           <div className="pg-flight-views">{["follow","third","orbit","top","onboard","front","rear","left","right","free"].map(mode=><button type="button" key={mode} aria-pressed={flightCamera===mode} onClick={()=>chooseFlightCamera(mode)}>{mode[0].toUpperCase()+mode.slice(1)}</button>)}</div>
           {flightCamera==="free" && <button type="button" aria-label="Rotate drone camera with arrow keys or drag" onKeyDown={event=>{const delta:Record<string,[number,number]>={ArrowLeft:[-.15,0],ArrowRight:[.15,0],ArrowUp:[0,.12],ArrowDown:[0,-.12]};if(!delta[event.key])return;event.preventDefault();event.stopPropagation();freeOrbit.current.yaw+=delta[event.key][0];freeOrbit.current.pitch=THREE.MathUtils.clamp(freeOrbit.current.pitch+delta[event.key][1],.1,1.4);}} onPointerDown={event=>{event.currentTarget.setPointerCapture(event.pointerId);orbitDrag.current={x:event.clientX,y:event.clientY};}} onPointerMove={event=>{if(!orbitDrag.current)return;freeOrbit.current.yaw+=(event.clientX-orbitDrag.current.x)*.012;freeOrbit.current.pitch=THREE.MathUtils.clamp(freeOrbit.current.pitch+(event.clientY-orbitDrag.current.y)*.008,.1,1.4);orbitDrag.current={x:event.clientX,y:event.clientY};}} onPointerUp={()=>{orbitDrag.current=null;}} onPointerCancel={()=>{orbitDrag.current=null;}} onLostPointerCapture={()=>{orbitDrag.current=null;}}>Rotate camera ↔</button>}
