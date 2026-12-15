@@ -1160,8 +1160,12 @@ export function CampusFlight({
         // Keep them inside the perimeter flight path, away from access roads,
         // and label the planting as illustrative rather than surveyed.
         const shrubs=new THREE.Group();shrubs.name="Illustrative east-side planting";scene.add(shrubs);distantCampusGroups.push(shrubs);
-        const plantingMaterial=material(0x697b4a,0,.98);
-        const plantingGeometry=new THREE.IcosahedronGeometry(1,1);
+        const plantingMaterial=material(0xffffff,0,.94);
+        const plantingGeometry=new THREE.IcosahedronGeometry(1,2);
+        // Bounded irregular foliage silhouettes, with shared instanced geometry.
+        const foliageVertices=plantingGeometry.getAttribute("position");
+        for(let i=0;i<foliageVertices.count;i++){const x=foliageVertices.getX(i),y=foliageVertices.getY(i),z=foliageVertices.getZ(i),r=.89+.11*Math.sin(13*x+7*y+11*z)*Math.cos(17*z-9*y);foliageVertices.setXYZ(i,x*r,y*r,z*r);}
+        foliageVertices.needsUpdate=true;plantingGeometry.computeVertexNormals();
         const plantingPositions:THREE.Vector3[]=[];
         for(let z=mappedBounds.min.z+5;z<mappedBounds.max.z-5;z+=4.5){
           const x=mappedBounds.max.x+3.1;
@@ -1173,21 +1177,21 @@ export function CampusFlight({
         if(plantingPositions.length){
           // Clustered irregular foliage instead of single identical spheres.
           // Keep the entire planting strip below the low flight envelope.
-          const plants=new THREE.InstancedMesh(plantingGeometry,plantingMaterial,plantingPositions.length*5);
+          const plants=new THREE.InstancedMesh(plantingGeometry,plantingMaterial,plantingPositions.length*9);
           const pose=new THREE.Object3D();
           const foliageColor=new THREE.Color();
           plantingPositions.forEach((point,i)=>{
-            for(let j=0;j<5;j++){
-              const angle=j*2.399963+i*.83,spread=j===0?0:.38;
-              pose.position.set(point.x+Math.cos(angle)*spread,.38+(j===0?.19:.06*Math.sin(angle)),point.z+Math.sin(angle)*spread);
+            for(let j=0;j<9;j++){
+              const angle=j*2.399963+i*.83,spread=j===0?0:j<6?.37:.19;
+              pose.position.set(point.x+Math.cos(angle)*spread,.35+(j===0?.21:j>=6?.25:.05*Math.sin(angle)),point.z+Math.sin(angle)*spread);
               pose.rotation.set(.2*Math.sin(angle),angle,.15*Math.cos(angle));
-              pose.scale.set(.44+.08*Math.sin(i+j),.39+.08*Math.cos(i+j),.43);
-              pose.updateMatrix();const instance=i*5+j;plants.setMatrixAt(instance,pose.matrix);
-              foliageColor.setHSL(.23+.025*Math.sin(i+j),.24+.08*Math.cos(j),.55+.10*Math.sin(angle));
+              pose.scale.set(.34+.07*Math.sin(i+j),.37+.07*Math.cos(i+j),.34);
+              pose.updateMatrix();const instance=i*9+j;plants.setMatrixAt(instance,pose.matrix);
+              foliageColor.setHSL(.23+.025*Math.sin(i+j),.40+.08*Math.cos(j),.24+.055*Math.sin(angle));
               plants.setColorAt(instance,foliageColor);
             }
           });
-          plants.instanceMatrix.needsUpdate=true;plants.computeBoundingSphere();plants.receiveShadow=true;shrubs.add(plants);
+          plants.instanceMatrix.needsUpdate=true;if(plants.instanceColor)plants.instanceColor.needsUpdate=true;plants.computeBoundingSphere();plants.receiveShadow=true;shrubs.add(plants);
         }else{plantingGeometry.dispose();plantingMaterial.dispose();}
         element.dataset.landscapeGeometry="illustrative-east-shrubs";
         element.dataset.surveyGeometry="mapped-low-perimeter-lap";
