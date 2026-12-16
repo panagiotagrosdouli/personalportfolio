@@ -53,3 +53,6 @@ After merge #296, add a third paired compact GNSS-denied case with the same seed
 
 ## Combined experiment integration
 Merged #297 into the #298 candidate, preserving the independent heading and circular-clearance scenarios as separate comparisons. No default geometry change and no claim of improved completion before exact-head validation.
+
+## Frontier arrival and braking candidate
+After explicitly requested merges #297 and #298, retain all independent sensor and clearance cases. The previous proximity branch could count an explored frontier while the vehicle was still moving or immediately select another target. Require three distinct scan revisions with measured speed below .035 m/s, turn below .08 rad/s, and the same observed-clear inflated footprint within the existing .45 m arrival radius. Bound the first arrival attempt to five seconds even if the estimate oscillates around the boundary; a failure requests return/reobservation without counting a completed frontier. Limit approach speed using the existing illustrative .96 m/s² braking assumption plus a full scan period of latency. The perimeter and return acceptance remain unchanged. This may reduce coverage, prolong the mission or yield additional holds; it is not physical stop certification and exact-head tests and numerical comparison are required.
