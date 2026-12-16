@@ -1,20 +1,28 @@
 import {CampusIndoorPortal} from "./campusIndoorPortal";
 import {CampusIndoorMultifloor} from "./campusIndoorMultifloor";
 import {indoorWalkingReference,type IndoorWalkingReceipt} from "./campusIndoorHumanoid";
+import {CampusIndoorAerialSurvey} from "./campusIndoorAerialSurvey";
 export class CampusIndoorConnected{
  readonly portal:CampusIndoorPortal;
+ readonly aerial?:CampusIndoorAerialSurvey;
  indoor?:CampusIndoorMultifloor;
  private entryReceipt?:ReturnType<CampusIndoorPortal["summary"]>;
  handoff:{revision:number;scans:number;archive:number;distanceM:number;mapIdentity:boolean;estimatorIdentity:boolean}|null=null;
- stage:"entry"|"mapping"|"walking"|"reference-complete"|"hold"="entry";
+ stage:"aerial"|"entry"|"mapping"|"walking"|"reference-complete"|"hold"="entry";
  reason="Exterior apron approach";steps=0;
  walking:IndoorWalkingReceipt[]=[];
- constructor(readonly seed=6109,readonly door:"open"|"closed"="open"){this.portal=new CampusIndoorPortal("estimated",door,seed,true);}
+ constructor(readonly seed=6109,readonly door:"open"|"closed"="open",readonly aerialFirst=false){this.portal=new CampusIndoorPortal("estimated",door,seed,true);if(aerialFirst){this.aerial=new CampusIndoorAerialSurvey(this.portal.world,seed);this.stage="aerial";this.reason="Aerial candidate opening observation";}}
  get terminal(){return this.stage==="reference-complete"||this.stage==="hold";}
  private hold(reason:string){this.stage="hold";this.reason=reason;}
  step(){
   if(this.terminal)return;
-  if(++this.steps>7500){this.hold("Connected mission step budget");return;}
+  if(++this.steps>(this.aerialFirst?8700:7500)){this.hold("Connected mission step budget");return;}
+  if(this.stage==="aerial"){
+   const a=this.aerial;if(!a){this.hold("Missing aerial survey");return;}
+   a.step();if(a.stage==="hold"){this.hold(a.reason);return;}
+   if(a.stage==="complete"){if(!a.receipt||this.portal.map.revision!==0){this.hold("Invalid aerial task receipt");return;}this.stage="entry";this.reason="Aerial candidate accepted; independent ground confirmation";}
+   return;
+  }
   if(this.stage==="entry"){
    this.portal.step();
    if(this.portal.stage==="hold"){this.hold(this.portal.reason);return;}
@@ -39,5 +47,5 @@ export class CampusIndoorConnected{
   if(this.walking.some(r=>r.status!=="reference-ready")){this.hold("Walking reference not accepted on both floors");return;}
   this.stage="reference-complete";this.reason="Continuous entry, two floor returns and walking references accepted";
  }
- summary(){return {schema:"pg-indoor-connected/1",scope:"Synthetic apron and two floors; continuous planar entry; abstract vertical transport; separate reduced-order walking references; no real building entrance or UAV plant in this fixture",seed:this.seed,door:this.door,stage:this.stage,reason:this.reason,steps:this.steps,entry:this.entryReceipt??this.portal.summary(),handoff:this.handoff,indoor:this.indoor?.summary()??null,walking:this.walking};}
+ summary(){return {schema:"pg-indoor-connected/1",scope:"Synthetic apron and two floors; continuous planar entry; abstract vertical transport; separate reduced-order walking references; optional local airborne-start truth-assisted survey; no real building entrance or simultaneous agents",seed:this.seed,door:this.door,aerialFirst:this.aerialFirst,aerial:this.aerial?.summary()??null,stage:this.stage,reason:this.reason,steps:this.steps,entry:this.entryReceipt??this.portal.summary(),handoff:this.handoff,indoor:this.indoor?.summary()??null,walking:this.walking};}
 }
