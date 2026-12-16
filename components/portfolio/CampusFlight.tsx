@@ -3399,7 +3399,13 @@ export function CampusFlight({
       // Expensive postprocessing is opt-in and disabled on constrained GPUs.
       // Keep direct rendering for depth-sensitive mapping overlays and sensor frames.
       const mainRenderStart=performance.now();
-      const mappingOverlay=pointCloud.visible||surfaceMesh.visible||beams.visible||slamRays.visible;
+      // Only presentation visibility changes, after all sensor submissions.
+      // Keep the original flags for the next physical/sensor step.
+      const storyDisplay=storyMode&&(introMode.current?element.parentElement?.dataset.storyView==="true":Boolean(document.querySelector('.pg-intro-overlay[data-story-view="true"]')));
+      const displayOverlays=[pointCloud,surfaceMesh,beams,slamRays,slamHits];
+      const originalOverlayVisibility=displayOverlays.map(o=>o.visible);
+      const mappingOverlay=!storyDisplay&&(pointCloud.visible||surfaceMesh.visible||beams.visible||slamRays.visible);
+      element.dataset.storyDisplay=storyDisplay?"clean":"technical";
       const effects=cinematicEffectsPolicy({accelerated:false,cinematic:cinematicRef.current,motion:motionAllowed,reduced:reducedResolution,width:element.clientWidth,failed:cinematicFailed,mapping:mappingOverlay});
       const effectsAllowed=effects.render;
       if(effectsAllowed&&!effectsModule&&!effectsLoading){
@@ -3420,6 +3426,7 @@ export function CampusFlight({
       // made visible; restore even when display rendering throws.
       const originalGroundMaps:[THREE.MeshStandardMaterial,THREE.Texture|null][]=[];
       try{
+      if(storyDisplay)for(const o of displayOverlays)o.visible=false;
       if(displayGrassTexture){for(const m of displayGrassMaterials){originalGroundMaps.push([m,m.map]);m.map=displayGrassTexture;}}
       displayGpu?.begin();
       if(cinematicRenderer&&effectsAllowed){
@@ -3438,7 +3445,7 @@ export function CampusFlight({
         element.dataset.displayLighting=essentialResolution?"diffuse-adaptive":"original-pbr";
         element.dataset.cinematicEffects=cinematicRef.current?(cinematicFailed?"fallback":mappingOverlay?"mapping-safe":"adaptive-disabled"):"balanced";
       }
-      }finally{displayGpu?.end();for(const [m,map] of originalGroundMaps)m.map=map;aerialContact.visible=false;}
+      }finally{displayGpu?.end();for(const [m,map] of originalGroundMaps)m.map=map;displayOverlays.forEach((o,i)=>{o.visible=originalOverlayVisibility[i];});aerialContact.visible=false;}
       element.dataset.displayGrassTile=displayGrassTexture?"8m-authored-display-only":"original";
       element.dataset.aerialGroundCue=groundCue.opacity>0?"display-only":"disabled";
       element.dataset.cameraPosition=camera.position.toArray().map(v=>v.toFixed(4)).join(",");
