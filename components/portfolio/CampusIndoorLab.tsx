@@ -4,6 +4,7 @@ import {CampusIndoorMission,evaluateIndoorCoverage,type IndoorScenario} from "..
 import type {IndoorFloor} from "../../lib/campusIndoorWorld";
 import {CampusIndoorScene} from "./CampusIndoorScene";
 import {CampusIndoorMultifloorLab} from "./CampusIndoorMultifloorLab";
+import {CampusIndoorPortalLab} from "./CampusIndoorPortalLab";
 const button={background:"#263e4d",color:"#f0f7fa",border:"1px solid #78909c",borderRadius:6,padding:"7px 12px"};
 export function CampusIndoorLab(){
  const [mission,setMission]=useState(()=>new CampusIndoorMission()),[playing,setPlaying]=useState(false),[revision,setRevision]=useState(0),[showRefined,setShowRefined]=useState(false);
@@ -52,6 +53,7 @@ export function CampusIndoorLab(){
   {summary.refinementStatus!=="disabled"&&<p style={{margin:0}}>Loop closure: {summary.refinementStatus} · Archived scans: {summary.archivedScans} · Replayed: {summary.refinementProcessed}/{summary.refinementTotal}{refinedCoverage&&<> · Reconstructed coverage: {(refinedCoverage.observedFraction*100).toFixed(2)}% · Original coverage: {(coverage.observedFraction*100).toFixed(2)}%</>}</p>}
   {summary.multiLoopDiagnostics&&<p style={{margin:0}}>Multi-loop candidates: {summary.multiLoopDiagnostics.candidates} · constraints: {summary.multiLoopDiagnostics.constraints} · graph gate: {summary.multiLoopDiagnostics.accepted?"accepted":"not accepted"}</p>}
   {summary.lastReturnFailure&&<p style={{margin:0}}>Last failed return · {summary.lastReturnFailure.reason} · start unknown / occupied: {summary.lastReturnFailure.start?.unknown??"—"} / {summary.lastReturnFailure.start?.occupied??"—"} · home unknown / occupied: {summary.lastReturnFailure.home?.unknown??"—"} / {summary.lastReturnFailure.home?.occupied??"—"}</p>}
+  <details><summary>Continuous synthetic exterior-to-interior entry</summary><CampusIndoorPortalLab/></details>
   <details><summary>Multi-floor mission with abstract lift</summary><CampusIndoorMultifloorLab/></details>
   <p style={{margin:0,color:"#b9ced8"}}>Dashed: synthetic plant walls (display only). Green: measured free. Cream: occupied. Dark: unknown. Blue: planned path. The planner uses no floor-plan occupancy prior.</p>
  </section>;
