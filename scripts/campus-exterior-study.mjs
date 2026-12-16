@@ -17,6 +17,7 @@ const cases=[
  ["compact",compact,"ground","dropout",6104,1500],
  ["campus",campus,"aerial","gust",6105,900],
  ["campus",campus,"ground","nominal",6106,1500],
+ ["compact",compact,"ground","gnssDenied",6108,1500],
  ["campus",campus,"cooperative","nominal",6107,2400],
 ];
 const rows=[];mkdirSync(out,{recursive:true});

@@ -1,0 +1,39 @@
+import {describe,it,expect} from "vitest";
+import {MetricOccupancy} from "../lib/metricOccupancy";
+import {chooseCampusFrontier,planKnownCampusRoute} from "../lib/campusRoutePlanner";
+import {planCampusGait} from "../lib/campusGaitPlanner";
+import {CampusScanReferences} from "../lib/campusScanMatching";
+const bounds={west:0,east:20,north:0,south:20};
+function observedRoom(){const g=new MetricOccupancy(.25),w=40,h=40;const cells=new Float32Array(w*h).fill(-1);for(let z=0;z<h;z++)for(let x=0;x<w;x++)if(x===0||z===0||z===h-1)cells[z*w+x]=1;g.replaceRaster(cells,w,h,1);return g;}
+describe("return-aware campus planning",()=>{
+ it("selects only a measured-free frontier with sufficient return reserve",()=>{
+  const g=observedRoom(),home={x:1.125,z:5.125},p={x:3.125,z:5.125};
+  const r=chooseCampusFrontier(g,p,home,.25,bounds,30);
+  expect(r.kind).toBe("explore");
+  if(r.kind==="explore"){expect(r.returnReserveM).toBeGreaterThan(2);expect(r.path.every(q=>g.clear(g.cell(q)!, .25))).toBe(true);}
+  expect(chooseCampusFrontier(g,p,home,.25,bounds,1).kind).toBe("hold");
+ });
+ it("does not mistake unreachable or unknown space for a route",()=>{
+  const g=observedRoom(),p={x:3.125,z:5.125};
+  expect(planKnownCampusRoute(g,p,{x:11,z:5},.25,bounds)).toBeUndefined();
+  expect(planKnownCampusRoute(g,p,{x:6.125,z:5.125},.25,bounds)?.distanceM).toBeGreaterThan(2.9);
+  expect(chooseCampusFrontier(g,p,{x:11,z:5},.25,bounds,30).kind).toBe("hold");
+ });
+ it("respects geofence and explicitly ends when there is no eligible frontier",()=>{
+  const g=observedRoom(),p={x:3.125,z:5.125};
+  const r=chooseCampusFrontier(g,p,p,.25,{west:1,east:8,north:1,south:8},30);
+  expect(r.kind).toBe("return");
+ });
+ it("builds a longer gait reference only from a known corridor",()=>{
+  const g=new MetricOccupancy(.25),values=new Float32Array(64*20).fill(-1);g.replaceRaster(values,64,20,1);
+  const plan=planCampusGait(g,{x:1.5,z:2.5},[],.03);
+  expect(plan?.distanceM).toBeGreaterThan(2.16);expect(plan?.distanceM).toBeLessThanOrEqual(10.8+1e-8);
+  expect(planCampusGait(new MetricOccupancy(.25),{x:1.5,z:2.5},[],.03)).toBeUndefined();
+ });
+ it("retains detached spatial scan references and rejects absent match evidence",()=>{
+  const r=new CampusScanReferences(),frame={scan:1,pose:{x:0,y:0,a:0},beams:Array.from({length:20},(_,i)=>({a:i*.1,r:50,hit:false}))};
+  r.add(frame);expect(r.count).toBe(1);frame.pose.x=9999;
+  expect(r.match({x:0,y:0,a:0},[],100)).toBeUndefined();
+  r.add({...frame,scan:2,beams:[]});expect(r.count).toBe(1);
+ });
+});
