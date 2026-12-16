@@ -1375,6 +1375,8 @@ def main() -> int:
                     premature_assets=page.evaluate("""() => performance.getEntriesByType('resource').filter(e=>/\\/(models|env)\\//.test(new URL(e.name).pathname)).map(e=>e.name)""")
                     if premature_assets:
                         failures.append(f"{name} default entry: unsolicited 3D assets {premature_assets}")
+                    if page.locator("link[data-mission-styles]").count() or page.evaluate("() => performance.getEntriesByType('resource').some(e=>e.name.includes('/mission-scene-'))"):
+                        failures.append(f"{name} default entry: scene CSS loaded before launch")
                     page.screenshot(path=str(TARGET / f"default-entry-{name}.png"),full_page=False)
                     # Preserve the independent first-visit preview acceptance.
                     page.goto(origin + "/?view=experience", wait_until="domcontentloaded", timeout=25000)
@@ -1390,6 +1392,8 @@ def main() -> int:
                     # budget. Require real WebGL raster evidence on every device.
                     page.locator("#world-replay").click(timeout=20000)
                     page.locator(".pg-campus-flight .pg-flight-skip").wait_for(state="visible",timeout=25000)
+                    if not page.locator("link[data-mission-styles]").evaluate("el=>!!el.sheet"):
+                        failures.append(f"{name} explicit launch: scene CSS missing")
                     clarity = read_campus_clarity(page)
                     (TARGET / f"campus-raster-{name}.json").write_text(json.dumps(clarity,indent=2))
                     floor=min(1.5,max(1,clarity["dpr"]))
