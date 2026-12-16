@@ -121,7 +121,7 @@ export type CampusFrontierDecision={kind:"explore"|"return";goal:MetricPoint;pat
 /** Coarse information-gain estimate, using the observed map only. A
  * ray stops at an occupied cell or geofence. Unknown space is a potential
  * observation, never a traversable cell or a guaranteed visible surface. */
-export function estimateFrontierGain(map:MetricOccupancy,position:MetricPoint,bounds:CampusBounds,rangeM=12){
+export function estimateFrontierGain(map:MetricOccupancy,position:MetricPoint,bounds:CampusBounds,rangeM=12,requestedRegion?:CampusBounds){
  if(!Number.isFinite(rangeM)||rangeM<=0||rangeM>12||!withinCampusRegion(position,bounds))return 0;
  const root=map.cell(position);if(!root||map.state(root.i,root.j)!=="free")return 0;
  const unknown=new Set<string>();
@@ -135,13 +135,13 @@ export function estimateFrontierGain(map:MetricOccupancy,position:MetricPoint,bo
    if(state==="unknown"){
     // Count only the first unobserved cell along a ray. Occlusion behind
     // an unknown cell is itself unknown.
-    unknown.add(id(c));break;
+    if(!requestedRegion||withinCampusRegion(map.center(c),requestedRegion))unknown.add(id(c));break;
    }
   }
  }
  return unknown.size;
 }
-export function chooseCampusFrontier(map:MetricOccupancy,start:MetricPoint,home:MetricPoint,radius:number,bounds:CampusBounds,travelBudgetM:number,excluded:readonly MetricPoint[]=[],maxVisited=160000):CampusFrontierDecision{
+export function chooseCampusFrontier(map:MetricOccupancy,start:MetricPoint,home:MetricPoint,radius:number,bounds:CampusBounds,travelBudgetM:number,excluded:readonly MetricPoint[]=[],maxVisited=160000,requestedRegion?:CampusBounds):CampusFrontierDecision{
  if(!Number.isFinite(travelBudgetM)||travelBudgetM<0)return {kind:"hold",reason:"invalid-travel-budget"};
  const back=findCampusDockRoute(map,start,home,radius,bounds,Math.min(700,travelBudgetM),Math.max(maxVisited,160000));
  if(back.kind!=="route")return {kind:"hold",reason:"return-"+back.reason};
@@ -154,6 +154,7 @@ export function chooseCampusFrontier(map:MetricOccupancy,start:MetricPoint,home:
  const s=search(map,start,radius,bounds,Math.min(45,outwardBudget),maxVisited);
  if(!s)return returnDecision("no-observed-exploration-start");
  const shortlist=new Map<string,{index:number;score:number;gain:number}>();
+ const requestedShortlist=new Map<string,{index:number;score:number;gain:number}>();
  let best=-1,bestScore=-Infinity,bestGain=0;
  const reach=Math.ceil(radius/map.resolution)+1,probe=reach+Math.max(1,Math.floor(1/map.resolution));
  for(let k=1;k<s.nodes.length;k++){
@@ -174,14 +175,21 @@ export function chooseCampusFrontier(map:MetricOccupancy,start:MetricPoint,home:
   // adjacent cells. Expensive sensor visibility is evaluated only below.
   const bucket=Math.floor(p.x/2)+","+Math.floor(p.z/2),old=shortlist.get(bucket);
   if(!old||score>old.score)shortlist.set(bucket,{index:k,score,gain});
+  if(requestedRegion){
+   const dx=Math.max(0,requestedRegion.west-p.x,p.x-requestedRegion.east),dz=Math.max(0,requestedRegion.north-p.z,p.z-requestedRegion.south),offset=Math.hypot(dx,dz);
+   if(offset<=12){const taskScore=score/(1+offset),previous=requestedShortlist.get(bucket);if(!previous||taskScore>previous.score)requestedShortlist.set(bucket,{index:k,score:taskScore,gain});}
+  }
  }
  if(best<0)return returnDecision(s.exhausted?"no-eligible-observed-frontier":"frontier-search-budget-or-distance-limit");
  // Rescore a bounded set by the unknown cells visible along modeled
  // range rays. Preserve the existing local frontier and return constraints.
  let chosen=-Infinity;
- for(const candidate of [...shortlist.values()].sort((a,b)=>b.score-a.score).slice(0,24)){
+ const candidates=[...shortlist.values()].sort((a,b)=>b.score-a.score).slice(0,24);
+ if(requestedRegion)for(const candidate of [...requestedShortlist.values()].sort((a,b)=>b.score-a.score).slice(0,24))if(!candidates.some(c=>c.index===candidate.index))candidates.push(candidate);
+ for(const candidate of candidates){
   const node=s.nodes[candidate.index],p=map.center(node.cell),travel=node.depth*map.resolution;
-  const score=(candidate.gain+estimateFrontierGain(map,p,bounds))/(1+.08*travel);
+  const taskGain=requestedRegion?estimateFrontierGain(map,p,bounds,12,requestedRegion):0;
+  const score=(candidate.gain+estimateFrontierGain(map,p,bounds)+3*taskGain)/(1+.08*travel);
   if(score>chosen){chosen=score;best=candidate.index;bestGain=candidate.gain;}
  }
  const goal=map.center(s.nodes[best].cell);
