@@ -1795,7 +1795,7 @@ export function CampusFlight({
       flightBody.position={x:drone.position.x,y:drone.position.y,z:drone.position.z};
       flightBody.velocity={x:0,y:0,z:0};flightBody.accelerationCommand={x:0,y:0,z:0};flightBody.velocityIntegral={x:0,y:0,z:0};
     };
-    const pilotCandidate=new THREE.Vector3();
+    const pilotCandidate=new THREE.Vector3(),fallbackDroneSize=new THREE.Vector3(2,1,2);
     const pilotBounds=new THREE.Box3();
     const sweptDroneBounds=new THREE.Box3();
     const keyDown=(event:KeyboardEvent)=>{
@@ -2396,8 +2396,8 @@ export function CampusFlight({
                 pilotBounds.copy(droneLocalBounds).translate(drone.position);
                 sweptDroneBounds.copy(droneLocalBounds).translate(pilotCandidate);
               }else{
-                pilotBounds.setFromCenterAndSize(drone.position,new THREE.Vector3(2,1,2));
-                sweptDroneBounds.setFromCenterAndSize(pilotCandidate,new THREE.Vector3(2,1,2));
+                pilotBounds.setFromCenterAndSize(drone.position,fallbackDroneSize);
+                sweptDroneBounds.setFromCenterAndSize(pilotCandidate,fallbackDroneSize);
               }
               pilotBounds.union(sweptDroneBounds).expandByScalar(.15);
               surveyBlocked=obstacles.some(obstacle=>!(oldIndex===1&&obstacle.name==="takeoff-pad-roof")&&intersectsObstacle(pilotBounds,obstacle));
@@ -2459,7 +2459,7 @@ export function CampusFlight({
           holdStatus=commanded?"pilot-command":assist?"holding":holdEnabled.current?"awaiting-estimate":"off";
           stepQuadrotorDynamics(flightBody,{forward,right:side,climb:vertical,yaw,brake:keys.has(" "),...assist,environment:{wind:modeledWind(),groundHeight:.18,distributedGear:true}},SURVEY_CONTROL_STEP);
           if(droneLocalBounds)pilotBounds.copy(droneLocalBounds).translate(drone.position);
-          else pilotBounds.setFromCenterAndSize(drone.position,new THREE.Vector3(2,1,2));
+          else pilotBounds.setFromCenterAndSize(drone.position,fallbackDroneSize);
           flightBody.position.x=THREE.MathUtils.clamp(flightBody.position.x,-flightLimit,flightLimit);
           flightBody.position.y=Math.min(flightBody.position.y,28);
           flightBody.position.z=THREE.MathUtils.clamp(flightBody.position.z,-flightLimit,flightLimit);
@@ -2471,7 +2471,7 @@ export function CampusFlight({
             sweptDroneBounds.copy(droneLocalBounds).translate(pilotCandidate);
             pilotBounds.union(sweptDroneBounds).expandByScalar(.35);
           }else{
-            sweptDroneBounds.setFromCenterAndSize(pilotCandidate,new THREE.Vector3(2,1,2));
+            sweptDroneBounds.setFromCenterAndSize(pilotCandidate,fallbackDroneSize);
             pilotBounds.union(sweptDroneBounds);
           }
           if(!obstacles.some(obstacle=>intersectsObstacle(pilotBounds,obstacle)))drone.position.copy(pilotCandidate);

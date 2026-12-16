@@ -33,7 +33,11 @@ export function observeGroundPedestrian(s:PedestrianState,time:number,truth:Pose
  // near-field information as a confirmed clear scene.
  while(s.history.length>1&&(s.history.length>12||time-s.history[0].t>2.5))s.history.shift();
 }
+function validObservationHistory(history:readonly Observation[],time:number){
+ return Number.isFinite(time)&&history.every((p,i)=>Number.isFinite(p.x)&&Number.isFinite(p.y)&&Number.isFinite(p.t)&&p.t<=time&&(i===0||p.t>history[i-1].t));
+}
 export function predictGroundPedestrian(s:PedestrianState,time:number,policy:StudyPolicy="uncertainty-cv"):PedestrianForecast|undefined{
+ if(!validObservationHistory(s.history,time))return;
  const last=s.history.at(-1),age=last?time-last.t:Infinity;if(!last||age<0||age>MAX_AGE)return;
  const times=Array.from({length:Math.round(HORIZON/SAMPLE)+1},(_,i)=>i*SAMPLE),history=s.history.map(p=>({...p,t:p.t-time}));
  const f=forecastObserved(history,times,policy,MEASUREMENT_SIGMA);
@@ -124,7 +128,7 @@ export function recoveryGoalProgress(points:readonly Point[],goal:Point){
 export function limitForPedestrian(s:PedestrianState,time:number,pose:Pose,currentSpeed:number,command:DriveCommand,pose2SigmaM:number,scale:number,policy:StudyPolicy="uncertainty-cv",experimentalRecovery?:RecoveryCheck,recoveryMode:ExperimentalRecoveryMode="reverse",experimentalRecentCv=false,experimentalGoal?:Point,experimentalTurnRequested=false,recedingCheck?:RecoveryCheck):DriveCommand{
  const stop=()=>({speed:0,turn:0}),last=s.history.at(-1);
  s.forecast=undefined;s.lastMarginM=null;s.bestCandidateMarginM=null;s.limitReason=null;
- if(![time,pose.x,pose.y,pose.a,currentSpeed,command.speed,command.turn,pose2SigmaM,scale].every(Number.isFinite)||scale<=0||pose2SigmaM<0){s.action="infeasible";s.limitReason="invalid-input";s.infeasibleTicks++;return stop();}
+ if(![time,pose.x,pose.y,pose.a,currentSpeed,command.speed,command.turn,pose2SigmaM,scale].every(Number.isFinite)||scale<=0||pose2SigmaM<0||!validObservationHistory(s.history,time)){s.action="infeasible";s.limitReason="invalid-input";s.infeasibleTicks++;return stop();}
  const forecast=experimentalRecentCv&&policy==="uncertainty-cv"?predictExperimentalRecentCv(s,time):predictGroundPedestrian(s,time,policy);s.forecast=forecast;
  // Offline-only rotation comparator. The circular planar model does not
  // increase its nominal radius when rotating, but wheel slip and stale

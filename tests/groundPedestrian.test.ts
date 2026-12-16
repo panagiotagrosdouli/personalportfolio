@@ -173,3 +173,14 @@ it("bounds translation during latency and braking for either direction without s
  expect(recedingStopEnvelope(NaN,0,.012)).toBeUndefined();
  expect(recedingStopEnvelope(500,500,.012)).toBeUndefined();
 });
+
+
+it("holds on corrupted, duplicate or future pedestrian observations rather than interpreting them as clear space",()=>{
+ const p={x:100,y:100,a:0},cmd={speed:24,turn:0};
+ for(const history of [[{t:0,x:NaN,y:2}],[{t:2,x:30,y:30}],[{t:.5,x:1,y:2},{t:.5,x:1,y:2}],[{t:.75,x:1,y:2},{t:.25,x:1,y:2}]]){
+  const s=createGroundPedestrian(10);s.history=history;
+  expect(predictGroundPedestrian(s,1)).toBeUndefined();
+  expect(limitForPedestrian(s,1,p,0,cmd,.05,SCENE_SCALE)).toEqual({speed:0,turn:0});
+  expect(s.limitReason).toBe("invalid-input");
+ }
+});

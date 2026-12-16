@@ -180,3 +180,18 @@ it.each([[20261212,64],[984117,96]])("transfers load safely across residual-velo
   expect(body.contactTelemetry.peakImpactSpeedMps).toBeLessThanOrEqual(.25);
  }
 },30000);
+
+
+it("uses the same row-major circular footprint for diagnostics and selected-patch assessment",()=>{
+ for(const uncertainty of [0,.001,.1,.25,.5,.65]){
+  const survey=new LandingSurvey({x:3,z:-2}),target={x:3,z:-2},radius=1.5+uncertainty+.5/Math.sqrt(2),r=Math.ceil(radius/.5);
+  const expected:{x:number;z:number}[]=[];
+  for(let dy=-r;dy<=r;dy++)for(let dx=-r;dx<=r;dx++)
+   if(Math.hypot(dx,dy)*.5<=radius)expected.push({x:target.x+dx*.5,z:target.z+dy*.5});
+  expect(survey.footprintCenters(target,uncertainty)).toEqual(expected);
+  survey.observeRangeFrame(expected.map(p=>({...p,y:0})),1);
+  expect(survey.assess(uncertainty,{now:1,maxAge:2},target)).toMatchObject({status:"candidate",tested:1,candidate:{coverage:1,slopeDeg:0,reliefM:0}});
+  expect(survey.footprintFreshness(target,uncertainty,1)).toMatchObject({required:expected.length,fresh:expected.length,unknown:0,stale:0});
+ }
+ expect(new LandingSurvey({x:NaN,z:0}).observe(0,0,0,1)).toBe(false);
+});
