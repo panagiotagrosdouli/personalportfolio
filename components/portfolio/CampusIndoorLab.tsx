@@ -11,7 +11,7 @@ export function CampusIndoorLab(){
   const timer=window.setInterval(()=>{
    if(document.hidden)return;
    for(let i=0;i<4&&!mission.terminal;i++)mission.step();
-   setRevision(mission.scans);if(mission.terminal)setPlaying(false);
+   setRevision(mission.steps);if(mission.terminal)setPlaying(false);
   },140);
   return()=>window.clearInterval(timer);
  },[mission,playing]);
@@ -33,16 +33,18 @@ export function CampusIndoorLab(){
   <p style={{margin:0,color:"#b9ced8"}}>Invented 24 × 18 m floor plans, not DUTH interiors. Ideal-pose and noisy scan-matching experiments, observed-free frontier planning and kinematic return. No stair traversal or physical validation.</p>
   <div style={{display:"flex",flexWrap:"wrap",gap:8}}>
    <label>Floor <select aria-label="Synthetic indoor floor" style={button} value={summary.floor} onChange={e=>restart(Number(e.target.value) as IndoorFloor)}><option value={0}>Ground</option><option value={1}>Upper</option></select></label>
-   <label>Experiment <select aria-label="Indoor localization experiment" style={button} value={summary.scenario} onChange={e=>restart(summary.floor,e.target.value as IndoorScenario)}><option value="ideal">Ideal baseline</option><option value="ideal-buffered">Ideal + clearance margin</option><option value="estimated">Noisy estimated pose</option></select></label>
+   <label>Experiment <select aria-label="Indoor localization experiment" style={button} value={summary.scenario} onChange={e=>restart(summary.floor,e.target.value as IndoorScenario)}><option value="ideal">Ideal baseline</option><option value="ideal-buffered">Ideal + clearance margin</option><option value="estimated">Noisy estimated pose</option><option value="estimated-buffered">Estimated + clearance margin</option><option value="estimated-conservative">Estimated + margin + covariance floor</option><option value="estimated-guarded">Estimated + guarded return</option></select></label>
    <button type="button" style={button} disabled={mission.terminal} onClick={()=>setPlaying(v=>!v)}>{playing?"Pause indoor":"Run indoor"}</button>
-   <button type="button" style={button} disabled={playing||mission.terminal} onClick={()=>{mission.step();setRevision(mission.scans);}}>Scan / advance</button>
+   <button type="button" style={button} disabled={playing||mission.terminal} onClick={()=>{mission.step();setRevision(mission.steps);}}>Scan / advance</button>
    <button type="button" style={button} onClick={()=>restart(summary.floor)}>Reset floor</button>
    <button type="button" style={button} onClick={exportEvidence}>Export indoor evidence</button>
   </div>
   <canvas ref={mapRef} width={600} height={450} aria-label="Synthetic floor walls and measured occupancy" style={{width:"100%",maxWidth:720,height:"auto",background:"#101e28"}}/>
   <p role="status" style={{margin:0}}><strong>{summary.stage.toUpperCase()}</strong> · {summary.reason}</p>
-  <div style={{display:"flex",flexWrap:"wrap",gap:14}}><span>Scans: <strong>{summary.scans}</strong></span><span>Travel: <strong>{summary.distanceM.toFixed(1)} m</strong></span><span>Frontiers: <strong>{summary.goals}</strong></span><span>Reachable observed: <strong>{(coverage.observedFraction*100).toFixed(1)}%</strong></span><span>Contacts: <strong>{summary.contacts}</strong></span></div>
-  {summary.localization&&<p style={{margin:0}}>Pose RMSE (truth evaluation): {summary.localization.rmseM?.toFixed(3)??"—"} m · Modeled uncertainty: {summary.localization.uncertaintyM.toFixed(3)} m · Accepted scan matches: {summary.localization.scanAccepted} · Purple: estimated track.</p>}
+  <div style={{display:"flex",flexWrap:"wrap",gap:14}}><span>Scans: <strong>{summary.scans}</strong></span><span>Travel: <strong>{summary.distanceM.toFixed(1)} m</strong></span><span>Frontiers: <strong>{summary.goals}</strong></span><span>Reachable observed: <strong>{(coverage.observedFraction*100).toFixed(1)}%</strong></span><span>Contacts: <strong>{summary.contacts}</strong></span><span>Free-label precision: <strong>{coverage.freePrecision===null?"—":(coverage.freePrecision*100).toFixed(1)+"%"}</strong></span></div>
+  {summary.localization&&<p style={{margin:0}}>Pose RMSE (truth evaluation): {summary.localization.rmseM?.toFixed(3)??"—"} m · Modeled uncertainty: {summary.localization.uncertaintyM.toFixed(3)} m · Accepted scan matches: {summary.localization.scanAccepted} · Mean NEES: {summary.localization.meanNees?.toFixed(2)??"—"} · Purple: estimated track.</p>}
+  {summary.scenario==="estimated-guarded"&&<p style={{margin:0}}>Exploration / return radius: {summary.explorationRadius.toFixed(2)} / {summary.planningRadius.toFixed(2)} m · Stationary retries: {summary.returnRescans} · Guarded early returns: {summary.guardedEarlyReturns} · Segment rejects: {summary.guardedPathRejects}</p>}
+  {summary.lastReturnFailure&&<p style={{margin:0}}>Last failed return · {summary.lastReturnFailure.reason} · start unknown / occupied: {summary.lastReturnFailure.start?.unknown??"—"} / {summary.lastReturnFailure.start?.occupied??"—"} · home unknown / occupied: {summary.lastReturnFailure.home?.unknown??"—"} / {summary.lastReturnFailure.home?.occupied??"—"}</p>}
   <p style={{margin:0,color:"#b9ced8"}}>Dashed: synthetic plant walls (display only). Green: measured free. Cream: occupied. Dark: unknown. Blue: planned path. The planner uses no floor-plan occupancy prior.</p>
  </section>;
 }

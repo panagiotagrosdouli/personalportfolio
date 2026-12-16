@@ -5,8 +5,8 @@ const require=createRequire(import.meta.url),[compiled,out,revision]=process.arg
 if(!compiled||!out||!revision)throw Error("Expected compiled directory, output and commit");
 const {CampusIndoorMission,evaluateIndoorCoverage}=require(resolve(compiled,"campusIndoorMission.js"));
 const rows=[];mkdirSync(out,{recursive:true});
-for(const floor of [0,1])for(const scenario of ["ideal","ideal-buffered","estimated"]){
- const m=new CampusIndoorMission(floor,scenario,6109);let exception=null;
+for(const floor of [0,1])for(const scenario of ["ideal","ideal-buffered","estimated","estimated-buffered","estimated-conservative","estimated-guarded"])for(const seed of scenario.startsWith("ideal")?[6109]:[6109,6110,6111]){
+ const m=new CampusIndoorMission(floor,scenario,seed);let exception=null;
  try{while(!m.terminal&&m.steps<1502)m.step();}catch(e){exception=String(e);}
  const row={...m.summary(),coverage:evaluateIndoorCoverage(m),exception};
  rows.push(row);console.log(JSON.stringify(row));
