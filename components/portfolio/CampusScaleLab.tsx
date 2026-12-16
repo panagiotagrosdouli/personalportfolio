@@ -10,6 +10,8 @@ import type {MetricPoint} from "../../lib/metricOccupancy";
 import {createSurfaceData} from "../../lib/campusSurfaceData";
 import {evaluateCampusCoverage} from "../../lib/campusCoverage";
 import {CampusIndoorLab} from "./CampusIndoorLab";
+import {CampusIndoorMultifloorLab} from "./CampusIndoorMultifloorLab";
+import {exteriorIndoorAuthorization} from "../../lib/campusMissionBridge";
 type Summary=ReturnType<CampusScaleMission["summary"]>;
 type CameraMode="overview"|"follow"|"uav"|"ugv"|"humanoid";
 type Coverage=ReturnType<typeof evaluateCampusCoverage>;
@@ -176,7 +178,13 @@ export function CampusScaleLab(){
    <p style={{marginBottom:0,color:"#b9ced8"}}>Perimeter checkpoint and observed-edge counts are not full-area coverage. A hold is an explicit incomplete outcome. A rendered gait reference is not proof of contact dynamics.</p>
   </section>}
   {coverage&&<section style={panel} aria-label="Independent coverage snapshot"><h3>Coverage evaluation snapshot</h3><div style={{display:"flex",flexWrap:"wrap",gap:18}}>{[["Reachable ground",coverage.reachableObservedFraction],["Facade",coverage.facadeFraction],["Roof",coverage.roofFraction],["Labeled-cell accuracy",coverage.labeledGroundAccuracy],["Free-label precision",coverage.freeLabelPrecision]].map(([label,fraction])=><div key={String(label)}><span>{label}</span> <strong>{typeof fraction==="number"?(100*fraction).toFixed(1)+"%":"—"}</strong></div>)}</div><p>{coverage.unknownGroundSamples} unknown reachable samples. Evaluation uses the synthetic world at a 1 m resolution; refresh explicitly to sample the latest state.</p></section>}
+  {summary&&<ChainedCampusPanel summary={summary}/>}
   <details style={panel}><summary style={{cursor:"pointer",fontWeight:600}}>Synthetic indoor reference laboratory</summary><div style={{marginTop:10}}><CampusIndoorLab/></div></details>
   <p style={{margin:0,fontSize:11}}>Map data © <a href="https://www.openstreetmap.org/way/468190902" target="_blank" rel="noreferrer">OpenStreetMap contributors</a> · <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">ODbL</a>. All sensor data are simulated.</p>
  </div>;
+}
+
+function ChainedCampusPanel({summary}:{summary:Summary}){
+ const source=exteriorIndoorAuthorization(summary);
+ return <details style={panel}><summary style={{cursor:"pointer",fontWeight:600}}>Sequential UAV → UGV → humanoid mission</summary><p>Requires accepted cooperative exterior return and gait reference before enabling the separate synthetic indoor mission. No physical entry or spatial transform is modeled.</p>{source?<CampusIndoorMultifloorLab key={source.seed+":"+source.scenario+":"+source.ground.revision+":"+source.exteriorSeconds} authorization={source}/>:<p role="status">Awaiting a completed cooperative exterior mission with valid aerial and ground receipts. Holds do not authorize indoor work.</p>}</details>;
 }

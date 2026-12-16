@@ -4,7 +4,8 @@ import {CampusIndoorMultifloor} from "../../lib/campusIndoorMultifloor";
 import {sharedIndoorMap,indoorLayer} from "../../lib/campusIndoorSharedMap";
 import {CampusIndoorSharedScene} from "./CampusIndoorSharedScene";
 import {prepareIndoorWalking,type IndoorWalkingReceipt,type IndoorWalkingPlayback} from "../../lib/campusIndoorHumanoid";
-export function CampusIndoorMultifloorLab(){
+import {campusChainedEvidence,type ExteriorIndoorAuthorization} from "../../lib/campusMissionBridge";
+export function CampusIndoorMultifloorLab({authorization}:{authorization?:ExteriorIndoorAuthorization}={}){
  const [run,setRun]=useState(()=>new CampusIndoorMultifloor()),[playing,setPlaying]=useState(false),[revision,setRevision]=useState(0),[preferRefined,setPreferRefined]=useState(false),[walking,setWalking]=useState<IndoorWalkingReceipt[]>([]),[playbacks,setPlaybacks]=useState<IndoorWalkingPlayback[]>([]),[walkFloor,setWalkFloor]=useState<0|1>(0),[walkTime,setWalkTime]=useState(0),[walkPlaying,setWalkPlaying]=useState(false);
  const canvas=useRef<HTMLCanvasElement>(null);
  const selected=playbacks.find(p=>p.receipt.floor===walkFloor)??null;
@@ -39,9 +40,10 @@ export function CampusIndoorMultifloorLab(){
  function clearWalking(){setWalking([]);setPlaybacks([]);setWalkPlaying(false);setWalkTime(0);}
  function planWalking(){const results=([0,1] as const).map(f=>prepareIndoorWalking(run,f,preferRefined));const ready=results.flatMap(r=>r.playback?[r.playback]:[]);setWalking(results.map(r=>r.receipt));setPlaybacks(ready);setWalkFloor(ready[0]?.receipt.floor??0);setWalkPlaying(false);setWalkTime(0);}
  function reset(seed:number){clearWalking();setPlaying(false);setRun(new CampusIndoorMultifloor(seed));setRevision(0);}
- function save(){const url=URL.createObjectURL(new Blob([JSON.stringify({summary:s,sharedMap:sharedIndoorMap(run,preferRefined),walkingReferences:walking},null,2)],{type:"application/json"})),a=document.createElement("a");a.href=url;a.download="synthetic-multifloor-"+s.seed+".json";a.click();URL.revokeObjectURL(url);}
+ function save(){const url=URL.createObjectURL(new Blob([JSON.stringify({summary:s,sharedMap:sharedIndoorMap(run,preferRefined),walkingReferences:walking,chained:authorization?campusChainedEvidence(authorization,run,walking):null},null,2)],{type:"application/json"})),a=document.createElement("a");a.href=url;a.download="synthetic-multifloor-"+s.seed+".json";a.click();URL.revokeObjectURL(url);}
  return <section aria-label="Synthetic multi-floor mission" style={{display:"grid",gap:8}}>
   <h4 style={{margin:0}}>Multi-floor mission · abstract lift service</h4>
+  {authorization&&<p role="status" style={{margin:0}}>Exterior task receipt accepted · UAV r{authorization.aerial.revision} · UGV r{authorization.ground.revision} · chain: {campusChainedEvidence(authorization,run,walking).stage}. Separate indoor initialization, not a physical transfer.</p>}
   <p style={{margin:0}}>Aligned invented floors, 3.2 m apart. Transport preserves horizontal pose and covariance, with no LiDAR scans during transit. Not a real lift or stair-climbing model.</p>
   <div style={{display:"flex",gap:8,flexWrap:"wrap"}}><label>Seed <select value={s.seed} onChange={e=>reset(Number(e.target.value))}>{[6109,6110,6111].map(n=><option key={n}>{n}</option>)}</select></label><button type="button" disabled={run.terminal} onClick={()=>setPlaying(v=>!v)}>{playing?"Pause":"Run both floors"}</button><button type="button" disabled={playing||run.terminal} onClick={()=>{run.step();setRevision(run.steps);}}>Advance</button><button type="button" onClick={()=>reset(s.seed)}>Reset</button><button type="button" onClick={save}>Export multi-floor evidence</button></div>
   <label><input type="checkbox" checked={preferRefined} onChange={e=>{clearWalking();setPreferRefined(e.target.checked);}}/> Prefer accepted reconstructed layers (otherwise original online map)</label>
