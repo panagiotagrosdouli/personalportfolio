@@ -5,10 +5,10 @@ const require=createRequire(import.meta.url),[compiled,out,revision]=process.arg
 if(!compiled||!out||!revision)throw Error("Expected compiled directory, output and commit");
 const {CampusIndoorMission,evaluateIndoorCoverage}=require(resolve(compiled,"campusIndoorMission.js"));
 const rows=[];mkdirSync(out,{recursive:true});
-for(const floor of [0,1])for(const scenario of ["ideal","ideal-buffered","estimated","estimated-buffered","estimated-conservative","estimated-guarded"])for(const seed of scenario.startsWith("ideal")?[6109]:[6109,6110,6111]){
+for(const floor of [0,1])for(const scenario of ["ideal","ideal-buffered","estimated","estimated-buffered","estimated-conservative","estimated-guarded","estimated-fine-guarded","estimated-fine-replan","estimated-fine-loop"])for(const seed of scenario.startsWith("ideal")?[6109]:[6109,6110,6111]){
  const m=new CampusIndoorMission(floor,scenario,seed);let exception=null;
- try{while(!m.terminal&&m.steps<1502)m.step();}catch(e){exception=String(e);}
- const row={...m.summary(),coverage:evaluateIndoorCoverage(m),exception};
+ try{while(!m.terminal&&m.steps<m.stepLimit+2)m.step();}catch(e){exception=String(e);}
+ const row={...m.summary(),coverage:evaluateIndoorCoverage(m),refinedCoverage:m.refinedMap?evaluateIndoorCoverage(m,m.refinedMap):null,exception};
  rows.push(row);console.log(JSON.stringify(row));
  writeFileSync(join(out,"indoor-reference.json"),JSON.stringify({tested_commit:revision,rows},null,2)+"\n");
 }

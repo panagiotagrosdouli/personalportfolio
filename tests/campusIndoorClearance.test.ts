@@ -32,3 +32,15 @@ describe("guarded indoor exploration",()=>{
   expect(m.scans).toBeGreaterThan(0);expect(m.contacts).toBe(0);
  });
 });
+
+describe("fine guarded raster experiment",()=>{
+ it("preserves physical margins while changing spatial discretization",()=>{
+  const a=new CampusIndoorMission(0,"estimated-guarded",6109),b=new CampusIndoorMission(0,"estimated-fine-guarded",6109);
+  expect(a.map.resolution).toBe(.25);expect(b.map.resolution).toBe(.125);
+  expect(a.planningRadius).toBe(b.planningRadius);expect(a.explorationRadius).toBe(b.explorationRadius);
+  expect(b.guarded).toBe(true);expect(b.stepLimit).toBe(3000);
+  expect(b.summary().mapResolutionM).toBe(.125);
+  for(let i=0;i<12&&!b.terminal;i++)b.step();
+  expect(b.scans).toBeGreaterThan(0);expect(b.contacts).toBe(0);
+ });
+});
