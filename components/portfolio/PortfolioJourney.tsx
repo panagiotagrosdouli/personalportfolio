@@ -13,6 +13,6 @@ export function JourneyContinuation({page}:{page:JourneyPage}){
  const item=journeyContinuation[page];
  return <section className="pg-journey-continuation print-hide" aria-labelledby="journey-continuation-title">
   <div><p className="clean-label">CONTINUE THE JOURNEY</p><h2 id="journey-continuation-title">{item.title}</h2><p>{item.description}</p></div>
-  <div className="pg-journey-next"><Link prefetch={false} href={item.next.href} className="clean-primary">{item.next.label} <span aria-hidden="true">↗</span></Link><Link prefetch={false} href={item.related.href} className="clean-link">{item.related.label} <span aria-hidden="true">↗</span></Link></div>
+  <div className="pg-journey-next"><Link prefetch={false} href={item.next.href} className="clean-primary">{item.next.label} <span aria-hidden="true">↗</span></Link></div>
  </section>;
 }

@@ -14,10 +14,10 @@ export function WorldLaunch(){
   sync();return()=>observer.disconnect();
  },[]);
  const modes=[
-  {id:"world-research",event:"pg-research-simulation",title:"Cinematic experience",detail:"Flight, mapping and robot interaction",speed:1},
-  {id:"world-replay",event:"pg-replay-intro",title:"Quick preview",detail:"The same flight, SLAM and humanoid sequence",speed:CINEMATIC_PREVIEW_TIME_SCALE},
-  {id:"world-engineering",event:"pg-engineering-lab",title:"Engineering mode",detail:"Sensor streams and algorithm evidence",speed:1},
-  {id:"world-cooperative",event:"pg-cooperative-mission",title:"Cooperative mission",detail:"Experimental UAV → UGV → humanoid",speed:1},
+  {id:"world-research",event:"pg-research-simulation",title:"Cinematic experience",detail:"UAV survey → UGV mapping → humanoid finale",speed:1},
+  {id:"world-replay",event:"pg-replay-intro",title:"Quick preview",detail:"The same three stages, accelerated",speed:CINEMATIC_PREVIEW_TIME_SCALE},
+  {id:"world-engineering",event:"pg-engineering-lab",title:"Engineering mode",detail:"Inspect simulated sensors, maps and decision evidence",speed:1},
+  {id:"world-cooperative",event:"pg-cooperative-mission",title:"Cooperative mission",detail:"Evidence-gated handoffs; motion may be withheld",speed:1},
  ];
  return <div className="pg-preview-actions pg-mode-picker" role="group" aria-labelledby="robotics-experience-label">
   <p id="robotics-experience-label" className="clean-label pg-mode-heading">ENTER THE MISSION</p>

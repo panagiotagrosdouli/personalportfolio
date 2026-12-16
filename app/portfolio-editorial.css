@@ -307,3 +307,24 @@
   .pg-robot-sequence small{grid-column:2}
  }
 }
+
+/* Three-stage mission cards: lightweight schematics with no WebGL dependency. */
+@media screen {
+ .pg-mission-feature .pg-robot-sequence {gap:10px;align-items:stretch}
+ .pg-mission-feature .pg-robot-sequence li {display:flex;flex-direction:column;gap:7px;padding:12px 10px 14px;border:1px solid #54766c;border-radius:10px;background:#ffffff06}
+ .pg-robot-schematic {display:block;width:100%;height:auto;max-height:88px;color:#a6d9c4}
+ .pg-mission-feature .pg-robot-sequence .pg-robot-question {font-size:12px;line-height:1.45;color:#edf1e8;margin:0}
+ .pg-mission-feature .pg-robot-sequence small {font-size:11px;line-height:1.5}
+ .pg-mission-feature .pg-robot-sequence .pg-robot-evidence {font-size:11px;line-height:1.45;color:#c6dad0;margin:auto 0 0;padding-top:9px;border-top:1px solid #54766c}
+ .pg-robot-evidence b {display:block;color:#a6d9c4;font-size:10px;text-transform:uppercase;letter-spacing:.08em;margin-bottom:3px}
+ .pg-act-rail {flex-wrap:wrap}
+ .pg-act-rail li {white-space:normal}
+ @media(max-width:600px){
+  .pg-mission-feature .pg-robot-sequence {gap:8px}
+  .pg-mission-feature .pg-robot-sequence li {display:grid;grid-template-columns:88px minmax(0,1fr);column-gap:12px;padding:12px;align-items:start}
+  .pg-mission-feature .pg-robot-sequence li>span {grid-column:1;grid-row:1}
+  .pg-robot-schematic {grid-column:1;grid-row:2 / span 3;align-self:center}
+  .pg-mission-feature .pg-robot-sequence li>strong,.pg-mission-feature .pg-robot-sequence .pg-robot-question,.pg-mission-feature .pg-robot-sequence small,.pg-mission-feature .pg-robot-sequence .pg-robot-evidence {grid-column:2}
+  .pg-mission-feature .pg-robot-sequence li>strong {grid-row:1}
+ }
+}

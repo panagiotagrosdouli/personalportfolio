@@ -8,6 +8,7 @@ import { ExperienceController } from "@/components/portfolio/ExperienceControlle
 import { canonical } from "@/lib/siteMetadata";
 import { PortfolioJourney } from "@/components/portfolio/PortfolioJourney";
 import { WorldLaunch } from "@/components/portfolio/WorldLaunch";
+import { RobotMissionStages } from "@/components/portfolio/RobotMissionStages";
 import { publicThesisSummary } from "@/data/publicThesisSummary";
 
 
@@ -60,7 +61,7 @@ export default function Home() {
           
         </section>
         <section className="pg-mission-feature" aria-labelledby="mission-feature-title">
-          <div className="pg-mission-feature-story"><p className="pg-mission-eyebrow">01 / INTERACTIVE ROBOTICS</p><h2 id="mission-feature-title">A world to perceive.<br/>A path to decide.</h2><p>Three robots. One journey through perception, prediction and action. Follow a simulated mission or explore the research and engineering work behind it.</p><ol className="pg-robot-sequence" aria-label="Robotic mission stages"><li><span>01 / UAV</span><strong>Aerial perception</strong><small>Flight, range sensing and mapping</small></li><li><span>02 / UGV</span><strong>Ground autonomy</strong><small>Localization, SLAM and prediction</small></li><li><span>03 / HUMANOID</span><strong>Motion and action</strong><small>Observed-free route and gait reference</small></li></ol><ol className="pg-mission-acts"><li><span>01</span> Perceive</li><li><span>02</span> Understand</li><li><span>03</span> Predict</li><li><span>04</span> Act</li></ol><p className="pg-mission-scope">AI-assisted educational simulation · schematic campus reconstruction, not a measured digital twin or hardware validation. <a className="pg-campus-source-link" href="https://commons.wikimedia.org/wiki/File:Democritus_University_of_Thrace_buildings_in_Xanthi.jpg" target="_blank" rel="noopener noreferrer">Real campus photograph ↗</a></p><a className="pg-mission-story-link" href="#engineering-focus-heading">Discover the work behind the ideas <span aria-hidden="true">↓</span></a></div>
+          <div className="pg-mission-feature-story"><p className="pg-mission-eyebrow">01 / INTERACTIVE ROBOTICS</p><h2 id="mission-feature-title">A world to perceive.<br/>A path to decide.</h2><p>Three robots, three distinct roles. Follow the flow of simulated observations from aerial survey to ground mapping and, when supported by the evidence, humanoid motion.</p><RobotMissionStages /><ol className="pg-mission-acts"><li><span>01</span> Perceive</li><li><span>02</span> Understand</li><li><span>03</span> Predict</li><li><span>04</span> Act</li></ol><p className="pg-mission-scope">AI-assisted educational simulation · schematic campus reconstruction, not a measured digital twin or hardware validation. <a className="pg-campus-source-link" href="https://commons.wikimedia.org/wiki/File:Democritus_University_of_Thrace_buildings_in_Xanthi.jpg" target="_blank" rel="noopener noreferrer">Real campus photograph ↗</a></p><a className="pg-mission-story-link" href="#engineering-focus-heading">Discover the work behind the ideas <span aria-hidden="true">↓</span></a></div>
           <div className="pg-experience-choice"><WorldLaunch /></div>
         </section>
         <PortfolioJourney />
