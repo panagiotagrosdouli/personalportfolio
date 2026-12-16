@@ -12,7 +12,8 @@ import {schedulePreviewAfterPaint,shouldStartGuidedPreview} from "@/lib/previewS
 import {previewObservation} from "@/lib/previewObservation";
 import {AutomaticPreviewLoadGuard} from "@/lib/automaticPreviewLoadGuard";
 import {loadMissionStyles} from "@/lib/missionStyles";
-const RobotIntro=lazy(()=>Promise.all([import("./RobotIntro"),loadMissionStyles()]).then(([m])=>({default:m.RobotIntro})));
+const loadRobotIntro=()=>import("./RobotIntro");
+const RobotIntro=lazy(()=>loadRobotIntro().then(m=>({default:m.RobotIntro})));
 import {HUMANOID_ROUTE_RESULT,routeExecutionAccepted} from "@/lib/routeExecutionAcceptance";
 import type {CooperativeEvidence} from "@/lib/cooperativeSupervisor";
 import type {MissionResult} from "@/lib/missionResult";
@@ -37,6 +38,7 @@ export function ExperienceController({autoStart=false}:{autoStart?:boolean}){
  const [request,setRequest]=useState<Mode|null>(null);
  const [visitorIntent,setVisitorIntent]=useState<VisitorIntent|undefined>(undefined);
  const [mountReady,setMountReady]=useState(false);
+ const [styleStatus,setStyleStatus]=useState<"pending"|"ready"|"failed">("pending");
  const [budgetFallback,setBudgetFallback]=useState<"time-budget"|"slow-renderer"|null>(null);
  const automatic=useRef(false);
  const [firstVisit,setFirstVisit]=useState(false);
@@ -50,7 +52,7 @@ export function ExperienceController({autoStart=false}:{autoStart?:boolean}){
  const append=useCallback((e:StageEvidence)=>{if(journal.current)journal.current=recordStage(journal.current,e,new Date().toISOString());},[]);
  const archive=useCallback((reason:string)=>{if(!journal.current)return;const finished=closeJournal(journal.current,reason,new Date().toISOString());journal.current=null;setJournals(old=>[...old.slice(-7),finished]);},[]);
  useEffect(()=>{
-  const open=(mode:Mode,intent?:VisitorIntent)=>{if(journal.current)return;setVisitorIntent(intent);if(restoreFocusFrame.current!==null){cancelAnimationFrame(restoreFocusFrame.current);restoreFocusFrame.current=null;}begin(mode);planned.current=undefined;setResult(null);if(!opener.current&&document.activeElement instanceof HTMLElement)opener.current=document.activeElement;setFirstVisit(automatic.current);setMountReady(!automatic.current);setRequest(current=>current??mode);};
+  const open=(mode:Mode,intent?:VisitorIntent)=>{if(journal.current)return;setStyleStatus("pending");setVisitorIntent(intent);if(restoreFocusFrame.current!==null){cancelAnimationFrame(restoreFocusFrame.current);restoreFocusFrame.current=null;}begin(mode);planned.current=undefined;setResult(null);if(!opener.current&&document.activeElement instanceof HTMLElement)opener.current=document.activeElement;setFirstVisit(automatic.current);setMountReady(!automatic.current);setRequest(current=>current??mode);};
   const flight=()=>open("flight");
   const slam=()=>open("slam");
   const research=()=>open("research");
@@ -70,7 +72,7 @@ export function ExperienceController({autoStart=false}:{autoStart?:boolean}){
   window.addEventListener("pg-replay-intro",flight);
   window.addEventListener("pg-open-slam",slam);
   window.addEventListener("pg-research-simulation",research);
-  const close=(event:Event)=>{const reason=(event as CustomEvent<{reason?:string}>).detail?.reason??"skip";archive(reason);automatic.current=false;setMountReady(false);setBudgetFallback(null);setRequest(null);const target=opener.current;opener.current=null;if(restoreFocusFrame.current!==null)cancelAnimationFrame(restoreFocusFrame.current);restoreFocusFrame.current=requestAnimationFrame(()=>{restoreFocusFrame.current=null;if(target&&target!==document.body&&target.isConnected)target.focus({preventScroll:true});else document.getElementById("main-content")?.focus({preventScroll:true});});};
+  const close=(event:Event)=>{const reason=(event as CustomEvent<{reason?:string}>).detail?.reason??"skip";archive(reason);automatic.current=false;setStyleStatus("pending");setMountReady(false);setBudgetFallback(null);setRequest(null);const target=opener.current;opener.current=null;if(restoreFocusFrame.current!==null)cancelAnimationFrame(restoreFocusFrame.current);restoreFocusFrame.current=requestAnimationFrame(()=>{restoreFocusFrame.current=null;if(target&&target!==document.body&&target.isConnected)target.focus({preventScroll:true});else document.getElementById("main-content")?.focus({preventScroll:true});});};
   window.addEventListener("pg-experience-closed",close);
   const frame=requestAnimationFrame(()=>{
    if(autoStart&&claimAutomaticPreview()){document.documentElement.dataset.cinematicAutoStarted="true";automatic.current=true;delete document.documentElement.dataset.previewBudgetOutcome;flight();}
@@ -99,6 +101,17 @@ export function ExperienceController({autoStart=false}:{autoStart?:boolean}){
   if(!request||!automatic.current)return;
   return schedulePreviewAfterPaint({requestFrame:callback=>requestAnimationFrame(callback),cancelFrame:handle=>cancelAnimationFrame(handle),setTimer:(callback,delay)=>window.setTimeout(callback,delay),clearTimer:handle=>window.clearTimeout(handle)},()=>{if(automatic.current&&journal.current)setMountReady(true);});
  },[request]);
+ // Do not cache a stylesheet network failure in React.lazy's module state.
+ // The next explicit launch can retry the failed asset without reloading the page.
+ useEffect(()=>{
+  if(!request||!mountReady||budgetFallback)return;
+  let active=true;
+  // Start the module and stylesheet concurrently. The module is rendered only
+  // after CSS has loaded; a skipped or interrupted request cannot update state.
+  void loadRobotIntro().catch(()=>{/* The existing module boundary reports import failure. */});
+  void loadMissionStyles().then(()=>{if(active)setStyleStatus("ready");},()=>{if(active)setStyleStatus("failed");});
+  return()=>{active=false;};
+ },[request,mountReady,budgetFallback]);
  useEffect(()=>{
   if(!request)return;
   const underlay=Array.from(document.querySelectorAll<HTMLElement>(".folio > .folio-nav-wrap,.folio > #main-content,.folio > .folio-footer,.pg-skip-link"));
@@ -170,7 +183,7 @@ export function ExperienceController({autoStart=false}:{autoStart?:boolean}){
   return()=>{window.clearTimeout(timer);document.removeEventListener("pg-rendered-frame",observe);document.removeEventListener("visibilitychange",resetLoad);};
  },[request,append]);
  const close=()=>window.dispatchEvent(new CustomEvent("pg-experience-closed",{detail:{reason:budgetFallback??"skip"}}));
- const retry=()=>{archive(budgetFallback??"restart");if(request)begin(request);planned.current=undefined;setResult(null);automatic.current=false;setFirstVisit(false);setMountReady(true);setBudgetFallback(null);};
+ const retry=()=>{archive(budgetFallback??"restart");if(request)begin(request);planned.current=undefined;setResult(null);automatic.current=false;setFirstVisit(false);setStyleStatus("pending");setMountReady(true);setBudgetFallback(null);};
  if(request&&budgetFallback)return <div className="pg-reduced-summary pg-preview-interruption" role="dialog" aria-modal="true" aria-labelledby="preview-budget-title" aria-describedby="preview-budget-status" onKeyDown={event=>{if(event.key==="Escape")close();}}><div>
   <p className="clean-label">INTERACTIVE ROBOTICS / PREVIEW INTERRUPTED</p>
   <h2 id="preview-budget-title">A journey through robotics</h2>
@@ -181,6 +194,7 @@ export function ExperienceController({autoStart=false}:{autoStart?:boolean}){
   <details className="pg-interruption-transcript"><summary>Read the flight narrative</summary><ol>{flightNarrative.map(chapter=><li key={chapter.label}><span className="pg-transcript-label">{chapter.label}</span><strong>{chapter.title}</strong><p>{chapter.text}</p></li>)}</ol></details>
  </div></div>;
  const loading=<ExperienceLoading onCancel={close}/>;
- if(request&&!mountReady)return loading;
+ if(request&&styleStatus==="failed")return <ExperienceLoading failed onCancel={close}/>;
+ if(request&&(!mountReady||styleStatus!=="ready"))return loading;
  return request?<SimulationBoundary fallback={<ExperienceLoading failed onCancel={close}/>}><Suspense fallback={loading}><RobotIntro initialMode={request} firstVisit={firstVisit} visitorIntent={visitorIntent}/></Suspense></SimulationBoundary>:result?<Suspense fallback={null}><ResearchAssistant result={result} journals={journals} visitorIntent={visitorIntent} onDismiss={()=>{setResult(null);setJournals([]);}}/></Suspense>:<MissionJournalPanel journals={journals} onDismiss={()=>setJournals([])}/>;
 }

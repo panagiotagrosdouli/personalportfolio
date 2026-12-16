@@ -1,0 +1,42 @@
+name: Ground fusion additional-seed validation
+on:
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  holdout:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        scenario: [nominal, noisy-lidar, low-traction]
+    env:
+      TESTED_COMMIT: ${{ github.event.pull_request.head.sha || github.sha }}
+      SCENARIO: ${{ matrix.scenario }}
+      PG_GROUND_HOLDOUT: "1"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: test "$(git rev-parse HEAD)" = "$TESTED_COMMIT"
+      - run: npm ci --legacy-peer-deps
+      - name: Compile ground experiment
+        run: node node_modules/typescript/bin/tsc --strict --skipLibCheck --target es2022 --module commonjs --outDir /tmp/pg-ground lib/groundMissionStudy.ts
+      - name: Paired additional seeds without prior
+        run: node scripts/ground-mission-study.mjs /tmp/pg-ground ground-holdout "$TESTED_COMMIT" "$SCENARIO"
+      - name: Paired additional seeds with recorded prior
+        run: node scripts/ground-mission-study.mjs /tmp/pg-ground ground-holdout/replay "$TESTED_COMMIT" "$SCENARIO" docs/evidence/ground/accepted-aerial-prior-013297b.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ground-fusion-holdout-${{ matrix.scenario }}
+          path: ground-holdout/
+          if-no-files-found: error
+          retention-days: 14
