@@ -34,14 +34,14 @@ function supportReference(time:number){
  }
  return {feet,lift,zmpX:mix(footX[0],0,(t-(DYNAMIC_APPROACH_DURATION-SETTLE))/.65),zmpZ:.54,swing:0,support:"double"};
 }
-function solve(axis:"zmpX"|"zmpZ",start:number,end:number){
+function solve(reference:Float64Array,start:number,end:number){
  const lambda=BALANCE_DT**2*GRAVITY/COM_HEIGHT,diagonal=2+lambda;
  const c=new Float64Array(N+1),d=new Float64Array(N+1),x=new Float64Array(N+1);
  x[0]=start;x[N]=end;
  for(let i=1;i<N;i++){
   const den=diagonal+(i>1?c[i-1]:0);
   c[i]=-1/den;
-  d[i]=(lambda*supportReference(i*BALANCE_DT)[axis]+(i===1?start:0)+(i===N-1?end:0)+(i>1?d[i-1]:0))/den;
+  d[i]=(lambda*reference[i]+(i===1?start:0)+(i===N-1?end:0)+(i>1?d[i-1]:0))/den;
  }
  for(let i=N-1;i>=1;i--)x[i]=d[i]-c[i]*(i===N-1?0:x[i+1]);
  return x;
@@ -56,7 +56,11 @@ function interpolate(samples:Float64Array,time:number){
 }
 export function balanceSample(time:number){
  const t=Math.max(0,Math.min(DYNAMIC_APPROACH_DURATION,Number.isFinite(time)?time:0));
- plan??={x:solve("zmpX",0,0),z:solve("zmpZ",0,.54)};
+ if(!plan){
+  const x=new Float64Array(N+1),z=new Float64Array(N+1);
+  for(let i=1;i<N;i++){const reference=supportReference(i*BALANCE_DT);x[i]=reference.zmpX;z[i]=reference.zmpZ;}
+  plan={x:solve(x,0,0),z:solve(z,0,.54)};
+ }
  const reference=supportReference(t);
  return {...reference,lateral:interpolate(plan.x,t),forward:interpolate(plan.z,t),time:t};
 }

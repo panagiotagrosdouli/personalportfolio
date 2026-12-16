@@ -30,7 +30,8 @@ export function createSensorRayQuery(surfaces:readonly THREE.Mesh[]){
   }
   if(!local||local.isEmpty())return {mesh,bounds:null};
   const bounds=local.clone().applyMatrix4(mesh.matrixWorld);
-  const magnitude=Math.max(1,...bounds.min.toArray().map(Math.abs),...bounds.max.toArray().map(Math.abs));
+  const {min,max}=bounds;
+  const magnitude=Math.max(1,Math.abs(min.x),Math.abs(min.y),Math.abs(min.z),Math.abs(max.x),Math.abs(max.y),Math.abs(max.z));
   if(!Number.isFinite(magnitude))return {mesh,bounds:null};
   // Keep grazing and boundary rays in the exact narrow phase.
   bounds.expandByScalar(1e-7*magnitude);
@@ -66,7 +67,10 @@ export function createSensorRayQuery(surfaces:readonly THREE.Mesh[]){
    potentialTests+=entries.length;
    // Three expects a normalized direction. For unusual input, retain the
    // previous unbounded broad phase rather than assume metric range.
-   const far=Number.isFinite(raycaster.far)&&raycaster.far>=0&&Math.abs(raycaster.ray.direction.lengthSq()-1)<1e-9?raycaster.far:Infinity;
+   const {origin,direction}=raycaster.ray;
+   const normalized=[origin.x,origin.y,origin.z,direction.x,direction.y,direction.z].every(Number.isFinite)&&Math.abs(direction.lengthSq()-1)<1e-9;
+   if(!normalized){candidatesTested+=surfaces.length;return raycaster.intersectObjects(surfaces.slice(),false,hits);}
+   const far=Number.isFinite(raycaster.far)&&raycaster.far>=0?raycaster.far:Infinity;
    if(tree){
     indices.length=0;
     for(const index of unbounded)indices.push(index);

@@ -72,3 +72,13 @@ it("prunes beyond finite sensor range while keeping boundary, inside and custom 
  expect(query.candidatesTested).toBeLessThan(query.potentialTests/8);
  geometry.dispose();material.dispose();
 });
+
+
+it("retains original narrow-phase behavior for non-unit rays",()=>{
+ const geometry=new THREE.BoxGeometry(2,2,2),material=new THREE.MeshBasicMaterial({side:THREE.DoubleSide});
+ const meshes=Array.from({length:40},(_,i)=>{const mesh=new THREE.Mesh(geometry,material);mesh.position.z=-i*4;mesh.updateMatrixWorld(true);return mesh;});
+ const ray=new THREE.Raycaster(new THREE.Vector3(0,0,3),new THREE.Vector3(0,0,-2),0,15);
+ const signature=(hits:THREE.Intersection[])=>hits.map(h=>[h.object.id,h.distance,h.faceIndex]);
+ expect(signature(createSensorRayQuery(meshes).intersect(ray,[]))).toEqual(signature(ray.intersectObjects(meshes,false)));
+ geometry.dispose();material.dispose();
+});

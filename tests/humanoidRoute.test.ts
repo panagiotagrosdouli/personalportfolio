@@ -71,3 +71,11 @@ it("preserves exact swept-corridor distance and rejects malformed geometry",()=>
  expect(humanoidCorridorDistance([path[0],path[0]])({x:0,z:0})).toBe(Infinity);
  expect(humanoidCorridorDistance([])({x:0,z:0})).toBe(Infinity);
 });
+
+
+it("rejects non-finite gait timestamps instead of returning fabricated joint samples",()=>{
+ const plan=buildHumanoidRoute([{x:250,y:250},{x:295,y:250}]);if(!plan)throw Error("route");
+ for(const time of [NaN,Infinity,-Infinity])expect(()=>sampleHumanoidRoute(plan,time)).toThrow(RangeError);
+ expect(sampleHumanoidRoute(plan,-1)).toEqual(sampleHumanoidRoute(plan,0));
+ expect(sampleHumanoidRoute(plan,plan.duration+1)).toEqual(sampleHumanoidRoute(plan,plan.duration));
+});

@@ -24,6 +24,8 @@ import { campusFrameDistance, findClearCameraAltitude } from "@/lib/campusFramin
 import * as THREE from "three";
 import {campusProgramQueue} from "@/lib/campusProgramQueue";
 import {sharpCampusPixelRatio,nextDisplayTier,previewFrameUnderPressure,fullCinematicDisplay} from "@/lib/renderBudget";
+import {FrameIntervalWindow} from "@/lib/frameIntervalWindow";
+import {DisplayGpuTimer} from "@/lib/displayGpuTimer";
 import { ECE_ELEVATION, facadeOutwardNormal, matchConnectorAnchors } from "@/lib/campusArchitecture";
 import { surfaceTextures, applySurfaceMaps, createDisplayGrassTexture } from "@/lib/campusMaterials";
 import {loadCampusSurfaceData} from "@/lib/campusSurfaceLoader";
@@ -1795,7 +1797,7 @@ export function CampusFlight({
       flightBody.position={x:drone.position.x,y:drone.position.y,z:drone.position.z};
       flightBody.velocity={x:0,y:0,z:0};flightBody.accelerationCommand={x:0,y:0,z:0};flightBody.velocityIntegral={x:0,y:0,z:0};
     };
-    const pilotCandidate=new THREE.Vector3();
+    const pilotCandidate=new THREE.Vector3(),fallbackDroneSize=new THREE.Vector3(2,1,2);
     const pilotBounds=new THREE.Box3();
     const sweptDroneBounds=new THREE.Box3();
     const keyDown=(event:KeyboardEvent)=>{
@@ -1851,8 +1853,9 @@ export function CampusFlight({
     let localDetailLatched = false;
     let lastShadowUpdate=-Infinity;
     let lastMetricsUpdate=-Infinity;
-    const frameHistory=new Float32Array(120);
-    let frameHistoryCount=0,frameHistoryIndex=0;
+    const frameHistory=new FrameIntervalWindow();
+    const gpuContext=renderer.getContext();
+    const displayGpu=typeof WebGL2RenderingContext!=="undefined"&&gpuContext instanceof WebGL2RenderingContext?new DisplayGpuTimer(gpuContext):undefined;
     let wasFlight = introMode.current;
     let ambientStart = 0;
     let frame = 0;
@@ -1873,7 +1876,7 @@ export function CampusFlight({
     const resume = () => {
       if(graphicsLost)return;
       if(document.hidden){captureGeneration.invalidate();clearVision();}
-      surveyClock.reset();manualClock.reset();manualLastFrame=0;holdTarget=undefined;renderPose.reset();
+      surveyClock.reset();manualClock.reset();manualLastFrame=0;holdTarget=undefined;renderPose.reset();frameHistory.reset();
       if (document.visibilityState === "visible") { lastFlightFrame = 0; lastRenderFrame = 0; if (!frame) frame = requestAnimationFrame(draw); } else { cancelAnimationFrame(frame); frame = 0; lastFlightFrame = 0; lastRenderFrame = 0; }
     };
     const motionChange = () => {
@@ -2089,7 +2092,7 @@ export function CampusFlight({
         resize();
         element.dataset.renderQuality=essentialResolution?"adaptive-essential":"adaptive-low";
       }
-      frameHistory[frameHistoryIndex]=frameMs;frameHistoryIndex=(frameHistoryIndex+1)%frameHistory.length;frameHistoryCount=Math.min(frameHistoryCount+1,frameHistory.length);
+      frameHistory.observe(now,motionAllowed&&!referenceDialog.current?.open&&document.visibilityState==="visible");
       if (wasFlight && !introMode.current) { pilotVelocity.set(0,0,0); }
       wasFlight = introMode.current;
       let progress = 0;
@@ -2396,8 +2399,8 @@ export function CampusFlight({
                 pilotBounds.copy(droneLocalBounds).translate(drone.position);
                 sweptDroneBounds.copy(droneLocalBounds).translate(pilotCandidate);
               }else{
-                pilotBounds.setFromCenterAndSize(drone.position,new THREE.Vector3(2,1,2));
-                sweptDroneBounds.setFromCenterAndSize(pilotCandidate,new THREE.Vector3(2,1,2));
+                pilotBounds.setFromCenterAndSize(drone.position,fallbackDroneSize);
+                sweptDroneBounds.setFromCenterAndSize(pilotCandidate,fallbackDroneSize);
               }
               pilotBounds.union(sweptDroneBounds).expandByScalar(.15);
               surveyBlocked=obstacles.some(obstacle=>!(oldIndex===1&&obstacle.name==="takeoff-pad-roof")&&intersectsObstacle(pilotBounds,obstacle));
@@ -2459,7 +2462,7 @@ export function CampusFlight({
           holdStatus=commanded?"pilot-command":assist?"holding":holdEnabled.current?"awaiting-estimate":"off";
           stepQuadrotorDynamics(flightBody,{forward,right:side,climb:vertical,yaw,brake:keys.has(" "),...assist,environment:{wind:modeledWind(),groundHeight:.18,distributedGear:true}},SURVEY_CONTROL_STEP);
           if(droneLocalBounds)pilotBounds.copy(droneLocalBounds).translate(drone.position);
-          else pilotBounds.setFromCenterAndSize(drone.position,new THREE.Vector3(2,1,2));
+          else pilotBounds.setFromCenterAndSize(drone.position,fallbackDroneSize);
           flightBody.position.x=THREE.MathUtils.clamp(flightBody.position.x,-flightLimit,flightLimit);
           flightBody.position.y=Math.min(flightBody.position.y,28);
           flightBody.position.z=THREE.MathUtils.clamp(flightBody.position.z,-flightLimit,flightLimit);
@@ -2471,7 +2474,7 @@ export function CampusFlight({
             sweptDroneBounds.copy(droneLocalBounds).translate(pilotCandidate);
             pilotBounds.union(sweptDroneBounds).expandByScalar(.35);
           }else{
-            sweptDroneBounds.setFromCenterAndSize(pilotCandidate,new THREE.Vector3(2,1,2));
+            sweptDroneBounds.setFromCenterAndSize(pilotCandidate,fallbackDroneSize);
             pilotBounds.union(sweptDroneBounds);
           }
           if(!obstacles.some(obstacle=>intersectsObstacle(pilotBounds,obstacle)))drone.position.copy(pilotCandidate);
@@ -3413,6 +3416,7 @@ export function CampusFlight({
       const originalGroundMaps:[THREE.MeshStandardMaterial,THREE.Texture|null][]=[];
       try{
       if(displayGrassTexture){for(const m of displayGrassMaterials){originalGroundMaps.push([m,m.map]);m.map=displayGrassTexture;}}
+      displayGpu?.begin();
       if(cinematicRenderer&&effectsAllowed){
         try{
           cinematicRenderer.render(dt);
@@ -3429,7 +3433,7 @@ export function CampusFlight({
         element.dataset.displayLighting=essentialResolution?"diffuse-adaptive":"original-pbr";
         element.dataset.cinematicEffects=cinematicRef.current?(cinematicFailed?"fallback":mappingOverlay?"mapping-safe":"adaptive-disabled"):"balanced";
       }
-      }finally{for(const [m,map] of originalGroundMaps)m.map=map;aerialContact.visible=false;}
+      }finally{displayGpu?.end();for(const [m,map] of originalGroundMaps)m.map=map;aerialContact.visible=false;}
       element.dataset.displayGrassTile=displayGrassTexture?"8m-authored-display-only":"original";
       element.dataset.aerialGroundCue=groundCue.opacity>0?"display-only":"disabled";
       element.dataset.cameraPosition=camera.position.toArray().map(v=>v.toFixed(4)).join(",");
@@ -3480,10 +3484,19 @@ export function CampusFlight({
       element.dispatchEvent(new CustomEvent('pg-rendered-frame',{bubbles:true}));
       if(now-lastMetricsUpdate>=1000){
         lastMetricsUpdate=now;
-        const samples=Array.from(frameHistory.subarray(0,frameHistoryCount)).sort((a,b)=>a-b);
-        element.dataset.frameMedianMs=samples[Math.floor((samples.length-1)*.5)].toFixed(1);
-        element.dataset.frameP95Ms=samples[Math.floor((samples.length-1)*.95)].toFixed(1);
-        element.dataset.slowFrameFraction=(samples.filter(t=>t>50).length/samples.length).toFixed(3);
+        const timing=frameHistory.summary(),gpu=displayGpu?.report();
+        element.dataset.frameIntervalSamples=String(timing?.samples??0);
+        element.dataset.gpuTimingStatus=gpu?.status??"unavailable";
+        element.dataset.gpuTimingSamples=String(gpu?.samples??0);
+        if(gpu?.milliseconds!=null)element.dataset.displayGpuMs=gpu.milliseconds.toFixed(2);else delete element.dataset.displayGpuMs;
+        if(timing){
+          element.dataset.frameMedianMs=timing.medianMs.toFixed(1);
+          element.dataset.frameP95Ms=timing.p95Ms.toFixed(1);
+          element.dataset.slowFrameFraction=timing.slowFraction.toFixed(3);
+          element.dataset.measuredFps=timing.fps.toFixed(2);
+          element.dataset.within60FpsBudget=timing.within60.toFixed(3);
+          element.dataset.within30FpsBudget=timing.within30.toFixed(3);
+        }else for(const key of ["frameMedianMs","frameP95Ms","slowFrameFraction","measuredFps","within60FpsBudget","within30FpsBudget"])delete element.dataset[key];
         element.dataset.drawCalls=String(renderer.info.render.calls);
         element.dataset.triangles=String(renderer.info.render.triangles);
         element.dataset.gpuGeometries=String(renderer.info.memory.geometries);
@@ -3561,6 +3574,7 @@ export function CampusFlight({
       environmentTexture?.dispose();
       flowTarget.dispose();flowDepthTarget.dispose();forwardReadTarget.dispose();depthMaterial.dispose();
       cinematicRenderer?.dispose();
+      displayGpu?.dispose();
       renderer.dispose();
       // This renderer owns its canvas. Release its GPU context immediately
       // rather than waiting for GC across repeated Skip/Replay cycles.

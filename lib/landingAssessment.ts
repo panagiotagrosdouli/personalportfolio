@@ -4,6 +4,14 @@ import {reconstructDownwardDepth} from "./depthReconstruction";
 export type LandingCandidate={x:number;z:number;coverage:number;slopeDeg:number;reliefM:number;uncertaintyM:number;clearanceM:number;score:number};
 export type LandingAssessment={status:"candidate";candidate:LandingCandidate;tested:number;scanTime:number}|{status:"hold";reason:"insufficient-observations"|"stale-observations"|"uncertainty"|"no-eligible-patch";tested:number;scanTime:number};
 const CELL=.5,SIDE=25,HALF=(SIDE-1)*CELL/2;
+/** Identical circular footprint and row-major iteration for every candidate.
+ * Compute the geometric membership once, not once per candidate patch. */
+function footprintOffsets(radius:number){
+ const r=Math.ceil(radius/CELL),offsets:{dx:number;dy:number;index:number;x:number;z:number}[]=[];
+ for(let dy=-r;dy<=r;dy++)for(let dx=-r;dx<=r;dx++)
+  if(Math.hypot(dx,dy)*CELL<=radius)offsets.push({dx,dy,index:dy*SIDE+dx,x:dx*CELL,z:dy*CELL});
+ return offsets;
+}
 export class LandingSurvey{
  private count=new Uint16Array(SIDE*SIDE);
  private sum=new Float64Array(SIDE*SIDE);
@@ -14,7 +22,7 @@ export class LandingSurvey{
  private observedAt=new Float64Array(SIDE*SIDE).fill(-Infinity);
  constructor(readonly origin:{x:number;z:number}){}
  observe(x:number,y:number,z:number,time?:number){
-  if(![x,y,z].every(Number.isFinite))return false;
+  if(![x,y,z,this.origin.x,this.origin.z].every(Number.isFinite))return false;
   const i=Math.round((x-this.origin.x+HALF)/CELL),j=Math.round((z-this.origin.z+HALF)/CELL);
   if(i<0||j<0||i>=SIDE||j>=SIDE)return false;
   const k=j*SIDE+i;
@@ -36,9 +44,8 @@ export class LandingSurvey{
  /** Targets are in the estimated map. Only reconstructed returns renew cells. */
  footprintCenters(target:{x:number;z:number},uncertaintyM:number){
   if(![target.x,target.z,uncertaintyM].every(Number.isFinite)||uncertaintyM<0||uncertaintyM>.65)return [];
-  const radius=1.5+uncertaintyM+CELL/Math.sqrt(2),r=Math.ceil(radius/CELL),points:{x:number;z:number}[]=[];
-  for(let dy=-r;dy<=r;dy++)for(let dx=-r;dx<=r;dx++)if(Math.hypot(dx,dy)*CELL<=radius)points.push({x:target.x+dx*CELL,z:target.z+dy*CELL});
-  return points;
+  const radius=1.5+uncertaintyM+CELL/Math.sqrt(2);
+  return footprintOffsets(radius).map(p=>({x:target.x+p.x,z:target.z+p.z}));
  }
  /** Diagnostic counts use the same cell centers and freshness rule as assessment. */
  footprintFreshness(target:{x:number;z:number},uncertaintyM:number,now:number,maxAge=4){
@@ -69,19 +76,19 @@ export class LandingSurvey{
    const age=now-scanTime;
    if(!Number.isFinite(latest)||!Number.isFinite(age)||!Number.isFinite(maxAge)||age<0||maxAge<0||age>maxAge)return hold("stale-observations");
   }
-  const radius=1.5+uncertaintyM+CELL/Math.sqrt(2),r=Math.ceil(radius/CELL);
+  const radius=1.5+uncertaintyM+CELL/Math.sqrt(2),offsets=footprintOffsets(radius);
   let best:LandingCandidate|undefined,tested=0,stale=false;
   for(let j=6;j<=18;j++)for(let i=6;i<=18;i++){
    const x=(i-12)*CELL,z=(j-12)*CELL;if(Math.hypot(x,z)>2.5||target&&Math.hypot(this.origin.x+x-target.x,this.origin.z+z-target.z)>1e-6)continue;tested++;
    let total=0,known=0,invalid=false,min=Infinity,max=-Infinity,sx=0,sz=0,sxx=0,szz=0,sy=0;
-   for(let dy=-r;dy<=r;dy++)for(let dx=-r;dx<=r;dx++){
-    if(Math.hypot(dx,dy)*CELL>radius)continue;total++;
-    const k=(j+dy)*SIDE+i+dx;
+   for(const offset of offsets){
+    total++;
+    const k=j*SIDE+i+offset.index;
     if(!this.count[k]){invalid=true;continue;}
     if(freshness&&(freshness.now-this.observedAt[k]>freshness.maxAge||freshness.now<this.observedAt[k])){stale=true;invalid=true;continue;}
     const h=this.sum[k]/this.count[k];known++;
     if(Math.abs(h)>.22||this.maximum[k]-this.minimum[k]>.24||this.maximum[k]>.30){invalid=true;continue;}
-    min=Math.min(min,h);max=Math.max(max,h);sx+=dx*CELL*h;sz+=dy*CELL*h;sxx+=(dx*CELL)**2;szz+=(dy*CELL)**2;sy+=h;
+    min=Math.min(min,h);max=Math.max(max,h);sx+=offset.x*h;sz+=offset.z*h;sxx+=offset.x**2;szz+=offset.z**2;sy+=h;
    }
    if(invalid||known!==total||!known||!sxx||!szz)continue;
    const slopeDeg=Math.atan(Math.hypot(sx/sxx,sz/szz))*180/Math.PI,reliefM=max-min;

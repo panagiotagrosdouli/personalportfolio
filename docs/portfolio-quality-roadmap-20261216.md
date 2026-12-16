@@ -23,3 +23,27 @@ Baseline: main `cd9211d60f7d8a7165cf0f30208da9ac16325c0c`; [CI 49521159864](http
 | Production | Exact-head CI, dependency/security audit, CV, metadata, accessibility, browser matrix, owner approval and verified deployed revision |
 
 Status: candidate only; no merge or deployment. Local full build and real-device checks were not available during authoring. Do not mark any acceptance gate complete until actual evidence exists. No extra backend or libraries introduced.
+
+## Phase 2 candidate — targeted computational and evidence corrections
+
+Phase 1 exact head `d49e4d072b69be8e79fe3bba3d604241d44effc5`: quality, dependency security and all three research fusion jobs passed. Product visual evidence [49806023522](https://github.com/panagiotagrosdouli/personalportfolio/actions/runs/49806023522) and ground diagnostics [49806023116](https://github.com/panagiotagrosdouli/personalportfolio/actions/runs/49806023116) passed. Full CI [49806023112](https://github.com/panagiotagrosdouli/personalportfolio/actions/runs/49806023112) remained in progress; the production audit had already failed. Its job logs were unavailable at inspection, so no newer Lighthouse numbers are asserted.
+
+Candidate changes:
+- UAV: compute landing footprint offsets once per assessment rather than recomputing membership for every candidate; maintain the exact circular membership, order, slope and clearance calculations. Reject non-finite map origins. Reuse fallback collision-size vector in flight hot loops.
+- UGV: malformed, duplicate or future observations cannot be mistaken for clear space; hold with invalid-input reason. Add paired forecast RMSE and excluded sample counts; no predictor promotion or modified valid-input clearance policy.
+- Humanoid: solve the same fixed-step LIPM reference using one shared support schedule for both axes, and reject non-finite route sample timestamps. Existing support, IK and swept-footprint gates unchanged.
+- Cooperation: accepted route planning must precede sampled execution to report a completed journal. Invalid numeric evidence becomes null, not zero. Prior-transfer and execution gates unchanged.
+- UX: expose the optional guided URL and improve its keyboard focus and the main simulation choice hierarchy.
+
+Regression tests added for footprint equivalence, invalid observations, paired RMSE, gait timestamps, and mission-stage order. No measured performance improvement, new simulation success rate, full visual redesign, hardware realism or production readiness is claimed. New exact-head CI and actual screenshots required; preserve previous failure evidence and all mandatory Lighthouse thresholds. No merge or deploy.
+
+## Phase 3 candidate — presentation and measured rendering
+
+Phase 2 exact head `96562e92a1f2cdafd6a8049cc34ddc236ff25d90`: quality, all three research fusion jobs, production dependency audit and ground diagnostics passed at inspection. Full browser and visual workflows remained in progress. Phase 1 was merged externally into main; its production audit failed, and successful deployment has not been verified.
+
+- UI: clearer three-stage robotics editorial sequence, responsive layout, restrained campus-inspired gradient, and a link to the already documented real CC0 photograph. No new blocking image, credentials, or measured-digital-twin claim.
+- Runtime: remove intermediate array allocations in sensor broad phase, retain original raycast behavior for non-unit rays, and add bounded actual visible frame intervals. Startup solver defaults and suspended intervals do not count as measured FPS.
+- Optional display-only GPU elapsed-time queries, polled non-blockingly when supported, never query result before available; disjoint/unsupported are missing. Sensor CPU and final display timings remain separate. No GPU hardware claim from the software runner.
+- Add duration-weighted flight error alongside existing sample RMSE and retain excluded collision rollback duration separately. New regressions exercise telemetry, ray equivalence, and unequal measurement intervals.
+
+No measured rendering improvement, stable device FPS, full photorealism or complete autonomous mission is claimed. Actual repeated performance reports, full browser evidence, real-device measurements and owner visual review remain mandatory. No change to scientific control laws or release thresholds, no merge or deployment performed in this phase.
