@@ -6,7 +6,7 @@ import {inflateSync} from "node:zlib";
 const require=createRequire(import.meta.url);
 const [compiled,out,revision,scenario,priorFile]=process.argv.slice(2);
 if(!compiled||!out||!revision||!["nominal","noisy-lidar","low-traction"].includes(scenario))throw Error("Usage: node scripts/ground-mission-study.mjs COMPILED_DIR OUTPUT_DIR TESTED_COMMIT SCENARIO [PRIOR_JSON]");
-const {runGroundMissionTrial,GROUND_MISSION_BATCHES}=require(resolve(compiled,"groundMissionStudy.js"));
+const {runGroundMissionTrial,GROUND_MISSION_BATCHES,GROUND_FUSION_VARIANTS}=require(resolve(compiled,"groundMissionStudy.js"));
 let prior,priorSource=null;
 if(priorFile){
  const input=JSON.parse(readFileSync(priorFile,"utf8"));
@@ -32,3 +32,11 @@ mkdirSync(out,{recursive:true});
 writeFileSync(join(out,"ground-mission-study.json"),JSON.stringify({schema:"pg-ground-mission-study/1",testedCommit:revision,priorSource,scope:"Offline ground-only diagnostics; unprotected and all experimental comparators are not deployed; no production acceptance; prior is absent unless explicitly supplied.",rows},null,2)+"\n");
 const summary=rows.map(({trace,...r})=>({...r,traceSamples:trace.length}));
 console.log(JSON.stringify({scenario,summary},null,2));
+// Separate paired ablation: same seed, prior, batch and bidirectional
+// planner. Only the two already implemented estimator options change.
+// Keep all outcomes and never select a winner from a single scenario.
+const fusionRows=GROUND_MISSION_BATCHES.flatMap(batch=>GROUND_FUSION_VARIANTS.map(variant=>variant==="baseline"?rows.find(r=>r.batch===batch&&r.policy==="candidate-bidirectional-route"):runGroundMissionTrial(scenario,batch,"candidate-bidirectional-route",prior,variant)));
+if(fusionRows.some(r=>!r))throw Error("Missing paired baseline");
+writeFileSync(join(out,"ground-fusion-ablation.json"),JSON.stringify({schema:"pg-ground-fusion-ablation/1",testedCommit:revision,priorSource,scope:"Offline same-scenario estimator ablation; not a calibrated covariance or live controller authorization.",rows:fusionRows},null,2)+"\n");
+const fusionSummary=fusionRows.map(({trace,...row})=>({...row,traceSamples:trace.length}));
+console.log(JSON.stringify({scenario,fusionAblation:fusionSummary},null,2));
