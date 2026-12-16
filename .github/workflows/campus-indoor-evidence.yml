@@ -1,0 +1,40 @@
+name: Campus indoor reference evidence
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'lib/campusIndoor*.ts'
+      - 'lib/campusRoutePlanner.ts'
+      - 'lib/metricOccupancy.ts'
+      - 'scripts/campus-indoor-study.mjs'
+      - '.github/workflows/campus-indoor-evidence.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  indoor:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci --legacy-peer-deps
+      - run: node node_modules/typescript/bin/tsc --strict --skipLibCheck --target es2022 --module commonjs --outDir /tmp/pg-indoor lib/campusIndoorMission.ts
+      - name: Run both synthetic floors, retain holds
+        env:
+          TESTED_COMMIT: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          test "$(git rev-parse HEAD)" = "$TESTED_COMMIT"
+          node scripts/campus-indoor-study.mjs /tmp/pg-indoor campus-indoor-evidence "$TESTED_COMMIT"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: campus-indoor-reference-evidence
+          path: campus-indoor-evidence/
+          if-no-files-found: error
+          retention-days: 14

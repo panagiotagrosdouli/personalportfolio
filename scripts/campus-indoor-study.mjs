@@ -1,0 +1,15 @@
+import {createRequire} from "node:module";
+import {resolve,join} from "node:path";
+import {mkdirSync,writeFileSync} from "node:fs";
+const require=createRequire(import.meta.url),[compiled,out,revision]=process.argv.slice(2);
+if(!compiled||!out||!revision)throw Error("Expected compiled directory, output and commit");
+const {CampusIndoorMission,evaluateIndoorCoverage}=require(resolve(compiled,"campusIndoorMission.js"));
+const rows=[];mkdirSync(out,{recursive:true});
+for(const floor of [0,1])for(const scenario of ["ideal","ideal-buffered","estimated"]){
+ const m=new CampusIndoorMission(floor,scenario,6109);let exception=null;
+ try{while(!m.terminal&&m.steps<1502)m.step();}catch(e){exception=String(e);}
+ const row={...m.summary(),coverage:evaluateIndoorCoverage(m),exception};
+ rows.push(row);console.log(JSON.stringify(row));
+ writeFileSync(join(out,"indoor-reference.json"),JSON.stringify({tested_commit:revision,rows},null,2)+"\n");
+}
+if(rows.some(r=>r.exception))process.exitCode=1;
