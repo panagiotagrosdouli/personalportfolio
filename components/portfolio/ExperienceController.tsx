@@ -35,6 +35,7 @@ function claimAutomaticPreview(){
  * tab session. The ordinary homepage never starts WebGL automatically. */
 export function ExperienceController({autoStart=false}:{autoStart?:boolean}){
  const [request,setRequest]=useState<Mode|null>(null);
+ const [storyMode,setStoryMode]=useState(false);
  const [visitorIntent,setVisitorIntent]=useState<VisitorIntent|undefined>(undefined);
  const [mountReady,setMountReady]=useState(false);
  const [budgetFallback,setBudgetFallback]=useState<"time-budget"|"slow-renderer"|null>(null);
@@ -50,10 +51,11 @@ export function ExperienceController({autoStart=false}:{autoStart?:boolean}){
  const append=useCallback((e:StageEvidence)=>{if(journal.current)journal.current=recordStage(journal.current,e,new Date().toISOString());},[]);
  const archive=useCallback((reason:string)=>{if(!journal.current)return;const finished=closeJournal(journal.current,reason,new Date().toISOString());journal.current=null;setJournals(old=>[...old.slice(-7),finished]);},[]);
  useEffect(()=>{
-  const open=(mode:Mode,intent?:VisitorIntent)=>{if(journal.current)return;setVisitorIntent(intent);if(restoreFocusFrame.current!==null){cancelAnimationFrame(restoreFocusFrame.current);restoreFocusFrame.current=null;}begin(mode);planned.current=undefined;setResult(null);if(!opener.current&&document.activeElement instanceof HTMLElement)opener.current=document.activeElement;setFirstVisit(automatic.current);setMountReady(!automatic.current);setRequest(current=>current??mode);};
+  const open=(mode:Mode,intent?:VisitorIntent,story=false)=>{if(journal.current)return;setStoryMode(story);setVisitorIntent(intent);if(restoreFocusFrame.current!==null){cancelAnimationFrame(restoreFocusFrame.current);restoreFocusFrame.current=null;}begin(mode);planned.current=undefined;setResult(null);if(!opener.current&&document.activeElement instanceof HTMLElement)opener.current=document.activeElement;setFirstVisit(automatic.current);setMountReady(!automatic.current);setRequest(current=>current??mode);};
   const flight=()=>open("flight");
   const slam=()=>open("slam");
   const research=()=>open("research");
+  const story=()=>open("research",undefined,true);
   const engineering=()=>open("engineering");
   const cooperative=()=>open("cooperative");
   const guided=(event:Event)=>{const detail=(event as CustomEvent<{intent?:unknown;retargetOnly?:boolean}>).detail;const intent=detail?.intent;if(!isVisitorIntent(intent))return;if(journal.current||detail?.retargetOnly){setVisitorIntent(intent);return;}open(visitorJourneys[intent].mode,intent);};
@@ -70,6 +72,7 @@ export function ExperienceController({autoStart=false}:{autoStart?:boolean}){
   window.addEventListener("pg-replay-intro",flight);
   window.addEventListener("pg-open-slam",slam);
   window.addEventListener("pg-research-simulation",research);
+  window.addEventListener("pg-cinematic-story",story);
   const close=(event:Event)=>{const reason=(event as CustomEvent<{reason?:string}>).detail?.reason??"skip";archive(reason);automatic.current=false;setMountReady(false);setBudgetFallback(null);setRequest(null);const target=opener.current;opener.current=null;if(restoreFocusFrame.current!==null)cancelAnimationFrame(restoreFocusFrame.current);restoreFocusFrame.current=requestAnimationFrame(()=>{restoreFocusFrame.current=null;if(target&&target!==document.body&&target.isConnected)target.focus({preventScroll:true});else document.getElementById("main-content")?.focus({preventScroll:true});});};
   window.addEventListener("pg-experience-closed",close);
   const frame=requestAnimationFrame(()=>{
@@ -84,6 +87,7 @@ export function ExperienceController({autoStart=false}:{autoStart?:boolean}){
    window.removeEventListener("pg-replay-intro",flight);
    window.removeEventListener("pg-open-slam",slam);
    window.removeEventListener("pg-research-simulation",research);
+   window.removeEventListener("pg-cinematic-story",story);
    window.removeEventListener("pg-mission-result",retain);
    window.removeEventListener("pg-engineering-lab",engineering);
    window.removeEventListener("pg-cooperative-mission",cooperative);window.removeEventListener(HUMANOID_ROUTE_RESULT,routeFinished);
@@ -182,5 +186,5 @@ export function ExperienceController({autoStart=false}:{autoStart?:boolean}){
  </div></div>;
  const loading=<ExperienceLoading onCancel={close}/>;
  if(request&&!mountReady)return loading;
- return request?<SimulationBoundary fallback={<ExperienceLoading failed onCancel={close}/>}><Suspense fallback={loading}><RobotIntro initialMode={request} firstVisit={firstVisit} visitorIntent={visitorIntent}/></Suspense></SimulationBoundary>:result?<Suspense fallback={null}><ResearchAssistant result={result} journals={journals} visitorIntent={visitorIntent} onDismiss={()=>{setResult(null);setJournals([]);}}/></Suspense>:<MissionJournalPanel journals={journals} onDismiss={()=>setJournals([])}/>;
+ return request?<SimulationBoundary fallback={<ExperienceLoading failed onCancel={close}/>}><Suspense fallback={loading}><RobotIntro initialMode={request} firstVisit={firstVisit} visitorIntent={visitorIntent} storyMode={storyMode}/></Suspense></SimulationBoundary>:storyMode?null:result?<Suspense fallback={null}><ResearchAssistant result={result} journals={journals} visitorIntent={visitorIntent} onDismiss={()=>{setResult(null);setJournals([]);}}/></Suspense>:<MissionJournalPanel journals={journals} onDismiss={()=>setJournals([])}/>;
 }

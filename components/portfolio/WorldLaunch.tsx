@@ -27,7 +27,10 @@ export function WorldLaunch(){
   {id:"world-engineering",event:"pg-engineering-lab",title:"Engineering mode",detail:"Inspect simulated sensors, maps and decision evidence",speed:1},
   {id:"world-cooperative",event:"pg-cooperative-mission",title:"Cooperative mission",detail:"Evidence-gated handoffs; motion may be withheld",speed:1},
  ];
- return <div className="pg-preview-actions pg-mode-picker" role="group" aria-labelledby="robotics-experience-label">
+ return <div className="pg-story-launch" role="group" aria-label="Robotics experience">
+  <button id="world-story" type="button" className="pg-story-cta" disabled={!ready} onClick={()=>window.dispatchEvent(new Event("pg-cinematic-story"))}>Begin the experience <span aria-hidden="true">↗</span></button>
+  <p className="pg-story-note">An interactive simulation inspired by my university journey. Based on simulated robot dynamics and sensor observations, not recorded hardware data.</p>
+  <details className="pg-story-advanced"><summary>Engineering lab and other modes</summary><div className="pg-preview-actions pg-mode-picker" role="group" aria-labelledby="robotics-experience-label">
   <p id="robotics-experience-label" className="clean-label pg-mode-heading">Choose an experience</p>
   {modes.map(mode=><button key={mode.id} id={mode.id} type="button" disabled={!ready} className="pg-world-launch pg-signature-launch" data-featured={mode.id==="world-research"?"true":undefined} onClick={()=>window.dispatchEvent(new Event(mode.event))}>
    <span className="pg-mode-copy"><strong>{mode.title}</strong><small>{mode.detail} · {mode.speed>1?"up to ":""}{mode.speed}×</small></span><span aria-hidden="true">↗</span>
@@ -42,5 +45,5 @@ export function WorldLaunch(){
   </div>
   <a className="pg-guided-entry" href="?view=experience">Open the guided first-visit introduction <span aria-hidden="true">↗</span></a>
   <p className="pg-mode-note">All modes use simulated sensors. Motion may stop when evidence is insufficient; playback may slow under load.</p>
- </div>;
+ </div></details></div>;
 }

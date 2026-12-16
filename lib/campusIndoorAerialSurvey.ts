@@ -1,4 +1,4 @@
-import {createQuadrotorDynamicsState,stepQuadrotorDynamics,type FlightVector} from "./dronePhysics";
+import {createAirborneQuadrotorDynamicsState,stepQuadrotorDynamics,type FlightVector} from "./dronePhysics";
 import {INDOOR_WALL_HEIGHT,type CampusIndoorWorld} from "./campusIndoorWorld";
 const stations:readonly FlightVector[]=[{x:-3,y:1.5,z:9.125},{x:-5,y:1.5,z:9.125},{x:-6,y:1.5,z:13}];
 const bins=[8.625,8.875,9.125,9.375,9.625];
@@ -10,7 +10,7 @@ export type EntrySurveyReceipt={schema:"pg-entry-aerial-observation/1";frame:"sy
  * not an independent navigation/localization or takeoff/landing experiment.
  * No aerial ray modifies the UGV map or certifies ground traversability. */
 export class CampusIndoorAerialSurvey{
- readonly drone=createQuadrotorDynamicsState(stations[0]);
+ readonly drone=createAirborneQuadrotorDynamicsState(stations[0]);
  stage:"survey"|"departure"|"complete"|"hold"="survey";
  reason="Airborne start; station keeping";station=0;steps=0;revision=0;plantRejectedSegments=0;
  private rng:number;private dwell=0;private stationScans=0;

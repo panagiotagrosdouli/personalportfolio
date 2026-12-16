@@ -106,6 +106,7 @@ export function CampusFlight({
   timeScale,
   finaleDecision,
   firstVisit=false,
+  storyMode=false,
   visitorIntent,
   visitorOffset=0,
   cooperative=false,
@@ -119,6 +120,7 @@ export function CampusFlight({
   timeScale: number;
   finaleDecision?: HumanoidHandoff;
   firstVisit?:boolean;
+  storyMode?:boolean;
   visitorIntent?:VisitorIntent;
   visitorOffset?:number;
   cooperative?:boolean;
@@ -173,8 +175,8 @@ export function CampusFlight({
   const [sound,setSound]=useState(false);
   const [surfaceMode,setSurfaceMode]=useState(false);
   const [missionControl,setMissionControl]=useState(false);
-  const [cinematic,setCinematic]=useState(false);
-  const cinematicRef=useRef(false);
+  const [cinematic,setCinematic]=useState(storyMode);
+  const cinematicRef=useRef(storyMode);
   const surfaceModeRef=useRef(false);
   const audioRef=useRef<RotorAudio|null>(null);
   const toggleSound=()=>{
@@ -3586,7 +3588,7 @@ export function CampusFlight({
   return (
     <div
       className={enabled ? (intro ? "pg-campus-flight" : "pg-campus-flight--story") : "pg-campus-flight--idle"}
-      data-presentation={timeScale>1&&!pilot?"preview":"research"} data-controls-open={showFlightControls} data-first-visit={intro&&firstVisit?true:undefined}
+      data-story-view={storyMode&&!showFlightControls&&!pilot?"true":undefined} data-presentation={timeScale>1&&!pilot?"preview":"research"} data-controls-open={showFlightControls} data-first-visit={intro&&firstVisit?true:undefined}
       role={intro?"dialog":undefined} aria-modal={intro?true:undefined} aria-label={intro?"Aerial perception simulation":undefined}
       aria-hidden={intro ? "false" : "true"}
     >
@@ -3626,8 +3628,8 @@ export function CampusFlight({
         </figure>
         <p><a href="https://www.ee.duth.gr/en/the-department/facilities/" target="_blank" rel="noreferrer">Official ECE facilities and building layouts</a></p>
       </dialog>}
-      {intro&&flightReady&&timeScale>1&&!pilot&&<button type="button" className="pg-preview-flight-controls" aria-expanded={showFlightControls} onClick={()=>setShowFlightControls(v=>!v)}>{showFlightControls?"Hide flight controls":"Flight controls"}</button>}
-      {intro && flightReady && (timeScale<=1||pilot||showFlightControls) && <aside className="pg-flight-console" aria-label="Drone flight controls">
+      {intro&&flightReady&&(storyMode||timeScale>1)&&!pilot&&<button type="button" className="pg-preview-flight-controls" aria-expanded={showFlightControls} onClick={()=>setShowFlightControls(v=>!v)}>{showFlightControls?"Hide flight controls":storyMode?"Technical view":"Flight controls"}</button>}
+      {intro && flightReady && ((!storyMode&&timeScale<=1)||pilot||showFlightControls) && <aside className="pg-flight-console" aria-label="Drone flight controls">
         {recoveryNotice&&<p role="status">{recoveryNotice}</p>}
         <button type="button" onClick={()=>host.current?.dispatchEvent(new Event("pg-pause-flight"))}>Pause flight</button>
         <button type="button" onClick={()=>{flightKeys.current.clear();referenceDialog.current?.showModal();}}>Environment references</button>

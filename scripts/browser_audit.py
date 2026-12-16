@@ -312,6 +312,8 @@ def main() -> int:
                         page.keyboard.press("Escape")
                         dialog.wait_for(state="hidden")
                         if route == "/":
+                            if not page.locator("#world-story").is_visible() or page.locator(".pg-story-advanced").evaluate("el => el.open"):
+                                failures.append(f"home [{width}]: story launch or collapsed technical modes missing")
                             chapters = page.locator("[data-personal-chapter]")
                             if chapters.count() != 5 or any(not chapter.is_visible() for chapter in chapters.all()):
                                 failures.append(f"home [{width}]: personal story chapters not visible")
@@ -340,6 +342,8 @@ def main() -> int:
                 page.on("pageerror", lambda exc: errors.append(str(exc)))
                 try:
                     page.goto(origin + "/", wait_until="domcontentloaded", timeout=25000)
+                    if not page.locator(".pg-story-advanced").evaluate("el => el.open"):
+                        page.locator(".pg-story-advanced > summary").click()
                     page.locator("#world-campus-scale").click()
                     dialog = page.get_by_role("dialog", name="Campus-scale robotics laboratory")
                     lab = dialog.locator("[data-campus-lab]")
@@ -506,8 +510,12 @@ def main() -> int:
                 controls.get_by_role("heading",name="Panagiota Grosdouli",exact=True).wait_for(state="visible")
                 if not controls.get_by_role("link",name="Download CV (PDF)",exact=False).first.is_visible():
                     failures.append("professional mode: CV unavailable after skip/reload")
+                if not controls.locator(".pg-story-advanced").evaluate("el => el.open"):
+                    controls.locator(".pg-story-advanced > summary").click()
                 controls.locator("#world-replay").wait_for(state="visible", timeout=5000)
                 for replay in range(2):
+                    if not controls.locator(".pg-story-advanced").evaluate("el => el.open"):
+                        controls.locator(".pg-story-advanced > summary").click()
                     controls.locator("#world-replay").click(timeout=20000)
                     controls.locator(".pg-campus-flight .pg-flight-skip").wait_for(state="visible", timeout=25000)
                     controls.wait_for_function("() => document.querySelector('.pg-campus-flight .pg-campus-render canvas')?.isConnected && document.querySelector('.pg-campus-render')?.dataset.simulationTimeScale === '1.5'", timeout=30000)
@@ -759,6 +767,8 @@ def main() -> int:
                 if not response or response.status != 200:
                     failures.append("cinematic [desktop] homepage did not return HTTP 200")
                 # Preserve the full-mission continuity audit at the original 1× scale.
+                if not cinematic.locator(".pg-story-advanced").evaluate("el => el.open"):
+                    cinematic.locator(".pg-story-advanced > summary").click()
                 cinematic.locator("#world-research").click(timeout=20000)
                 cinematic.locator(".pg-campus-flight .pg-flight-skip").wait_for(state="visible", timeout=25000)
                 cinematic.locator(".pg-campus-flight .pg-campus-caption p").wait_for(state="visible", timeout=30000)
@@ -1228,6 +1238,8 @@ def main() -> int:
                 preview_page.goto(origin + "/?view=portfolio", wait_until="domcontentloaded", timeout=25000)
                 preview_page.wait_for_function("() => document.documentElement.dataset.cinematicIntroReady === 'true'", timeout=15000)
                 # Full numerical mission remains a mandatory independent test without the first-visit time budget.
+                if not preview_page.locator(".pg-story-advanced").evaluate("el => el.open"):
+                    preview_page.locator(".pg-story-advanced > summary").click()
                 preview_page.locator("#world-replay").click(timeout=20000)
                 sensor_panel = preview_page.get_by_role("complementary", name="Live simulated aerial sensors")
                 sensor_panel.wait_for(state="visible", timeout=25000)
@@ -1298,6 +1310,8 @@ def main() -> int:
             try:
                 cooperative_page.goto(origin + "/?view=portfolio",wait_until="domcontentloaded",timeout=25000)
                 cooperative_page.wait_for_function("() => document.documentElement.dataset.cinematicIntroReady === 'true'",timeout=15000)
+                if not cooperative_page.locator(".pg-story-advanced").evaluate("el => el.open"):
+                    cooperative_page.locator(".pg-story-advanced > summary").click()
                 cooperative_page.locator("#world-cooperative").click(timeout=20000)
                 cooperative_page.wait_for_function("() => window.__cooperativeExplorationAudit.completed > 0",timeout=180000)
                 evidence=cooperative_page.evaluate("window.__cooperativeExplorationAudit")
@@ -1445,6 +1459,8 @@ def main() -> int:
                     dismiss_initial_intro(page)
                     # Explicit replay is not subject to the automatic time/load
                     # budget. Require real WebGL raster evidence on every device.
+                    if not page.locator(".pg-story-advanced").evaluate("el => el.open"):
+                        page.locator(".pg-story-advanced > summary").click()
                     page.locator("#world-replay").click(timeout=20000)
                     page.locator(".pg-campus-flight .pg-flight-skip").wait_for(state="visible",timeout=25000)
                     if not page.locator("link[data-mission-styles]").evaluate("el=>!!el.sheet"):
@@ -1519,6 +1535,8 @@ def main() -> int:
                 reduced.wait_for_function("() => document.documentElement.dataset.cinematicIntroReady === 'true'", timeout=10000)
                 if reduced.locator(".pg-campus-flight,.pg-reduced-summary").count():
                     failures.append("professional mode: reduced-motion homepage opened an unsolicited modal")
+                if not reduced.locator(".pg-story-advanced").evaluate("el => el.open"):
+                    reduced.locator(".pg-story-advanced > summary").click()
                 reduced.locator("#world-replay").click()
                 reduced.get_by_role("dialog", name="A journey through robotics").wait_for(state="visible", timeout=8000)
                 if reduced.locator(".pg-campus-render, .pg-campus-flight").count():
@@ -1551,6 +1569,8 @@ def main() -> int:
                 reduced.screenshot(path=str(TARGET / "06-reduced-motion-introduction.png"), full_page=False)
                 reduced.get_by_role("button", name="Continue to portfolio").click()
                 reduced.get_by_role("dialog", name="A journey through robotics").wait_for(state="hidden")
+                if not reduced.locator(".pg-story-advanced").evaluate("el => el.open"):
+                    reduced.locator(".pg-story-advanced > summary").click()
                 reduced.locator("#world-replay").click()
                 reduced.get_by_role("dialog", name="A journey through robotics").wait_for(state="visible")
             except Exception as exc:
