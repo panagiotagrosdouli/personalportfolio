@@ -6,7 +6,7 @@ import {landingPhase} from "./landingAssessment";
 import {advanceAerialEstimator,bodyToWorld,createAerialEstimator,createAerialSensors,estimatedReturn,sampleAerialSensors} from "./aerialLocalization";
 import {advancePose,createGroundDrive,createWheelEncoder,mapToScene,measureWheelEncoder,safeVelocity,sceneToMap,SCENE_SCALE,stepGroundDrive,type Beam,type Pose} from "./portfolioSlam";
 import {createPoseFilter,predictPose,simulateGyro,uncertaintyEllipse,updatePose} from "./slamFusion";
-import {refinePointToLine} from "./slamRegistration";
+import {CampusMapArchive,type CampusMapReplay} from "./campusMapRefinement";
 import {sampleHumanoidRoute,validLeg,type HumanoidRoutePlan} from "./humanoidRoute";
 import {planCampusGait} from "./campusGaitPlanner";
 import {chooseCampusFrontier,planKnownCampusRoute,withinCampusRegion} from "./campusRoutePlanner";
@@ -64,7 +64,13 @@ export class CampusScaleMission{
  readonly scenario:Scenario;
  readonly pedestrian:ReturnType<typeof createGroundPedestrian>;
  private groundStart=0;
- readonly map=new MetricOccupancy(.25);
+ map=new MetricOccupancy(.25);
+ readonly mapArchive=new CampusMapArchive();
+ private mapReplay?:CampusMapReplay;
+ private returnSettledTicks=0;
+ mapRefinementStatus:"not-attempted"|"unverified"|"replaying"|"accepted"|"rejected"="not-attempted";
+ mapRefinementResiduals:{beforeM:number;afterM:number}|null=null;
+ mapRefinementScans=0;
  readonly flightRoute:FlightVector[];
  readonly drone:ReturnType<typeof createQuadrotorDynamicsState>;
  readonly flightGuide=createSurveyGuidance();
@@ -103,7 +109,7 @@ export class CampusScaleMission{
  scanMatches=0;
  keyframeMatches=0;
  readonly scanReferences=new CampusScanReferences();
- groundPhase:"perimeter"|"explore"|"return"="perimeter";
+ groundPhase:"perimeter"|"explore"|"return"|"refine"="perimeter";
  explorationEnd:string|null=null;
  explorationGoals=0;
  returnReserveM:number|null=null;
@@ -111,6 +117,7 @@ export class CampusScaleMission{
  private explorationTargets:MetricPoint[]=[];
  private activeExplorationTarget?:MetricPoint;
  private navigationPlanAt=-Infinity;
+ private returnCheckAt=-Infinity;
  private navigationPath:MetricPoint[]=[];
  homeMatches=0;
  groundTravelM=0;
@@ -289,6 +296,7 @@ export class CampusScaleMission{
   this.groundScans++;this.beams=beams;this.lastScan={pose:{...this.groundEstimate},beams:staticBeams};
   this.homeScan??=this.lastScan;
   this.scanReferences.add({...this.lastScan,scan:this.groundScans});
+  this.mapArchive.add({...this.lastScan,scan:this.groundScans});
   this.groundTrack.push({...p});if(this.groundTrack.length>8000)this.groundTrack.shift();
   this.groundErrorSquared+=distance(p,truth)**2;this.groundErrorSamples++;
  }
@@ -298,7 +306,16 @@ export class CampusScaleMission{
   if(this.groundPhase==="perimeter"){this.groundPhase="explore";this.navigationPath=[];this.lastProgress=this.stageSeconds;this.lastProgressPose={...p};}
   if(this.groundPhase==="return")return this.groundHome;
   if(this.activeExplorationTarget&&distance(p,this.activeExplorationTarget)<.45){this.explorationTargets.push(this.activeExplorationTarget);this.explorationGoals++;this.activeExplorationTarget=undefined;this.navigationPath=[];}
-  if(this.activeExplorationTarget)return this.activeExplorationTarget;
+  if(this.activeExplorationTarget){
+   if(this.stageSeconds-this.returnCheckAt>=8){
+    this.returnCheckAt=this.stageSeconds;
+    const budget=Math.max(0,(1500-this.stageSeconds-45)*.55),home=planKnownCampusRoute(this.map,p,this.groundHome,radius,this.world.limits,650,160000);
+    if(!home){this.hold("Known return corridor invalidated during exploration");return;}
+    this.returnReserveM=home.distanceM+3;
+    if(this.returnReserveM+10>budget){this.groundPhase="return";this.explorationEnd="remaining-return-reserve";this.navigationPath=home.path;this.groundPlan=home.path;this.activeExplorationTarget=undefined;return this.groundHome;}
+   }
+   return this.activeExplorationTarget;
+  }
   // A deliberately conservative remaining path budget in metres, based on
   // the remaining simulation time and an explicit planning speed. Actual
   // motion/return checks may still stop the mission.
@@ -307,9 +324,10 @@ export class CampusScaleMission{
   if(decision.kind==="hold"){this.hold(decision.reason);return;}
   this.returnReserveM=decision.returnReserveM;this.groundPlan=decision.path;this.navigationPath=decision.path;this.navigationPlanAt=this.stageSeconds;
   if(decision.kind==="return"||this.explorationGoals>=40){this.groundPhase="return";this.explorationEnd=decision.kind==="return"?decision.reason:"exploration-goal-budget";this.navigationPath=[];return this.groundHome;}
-  this.activeExplorationTarget=decision.goal;return decision.goal;
+  this.activeExplorationTarget=decision.goal;this.returnCheckAt=this.stageSeconds;return decision.goal;
  }
  private groundTick(){
+  if(this.mapReplay){this.advanceMapRefinement();return;}
   if(this.stageSeconds>1500){this.hold("Ground time budget exhausted");return;}
   if(this.groundScans===0||this.tickCount%12===0){
    this.scanGround();if(this.terminal)return;
@@ -319,7 +337,7 @@ export class CampusScaleMission{
    else if(distance(p,goal)<.45){
     if(this.groundPhase==="perimeter")this.groundIndex++;
     if(this.groundPhase==="explore"&&this.activeExplorationTarget){this.explorationTargets.push(this.activeExplorationTarget);this.explorationGoals++;this.activeExplorationTarget=undefined;}
-    this.lastProgress=this.stageSeconds;this.lastProgressPose={...p};this.frontierGoal=undefined;this.navigationPath=[];
+    this.lastProgress=this.stageSeconds;this.lastProgressPose={...p};this.frontierGoal=undefined;this.navigationPath=[];this.navigationPlanAt=-Infinity;
     this.groundCommand={speed:0,turn:0};
    }else{
     if(distance(p,this.lastProgressPose)>.3){this.lastProgress=this.stageSeconds;this.lastProgressPose={...p};}
@@ -330,7 +348,7 @@ export class CampusScaleMission{
     const radius=.32+sigma;
     let aim:MetricPoint|undefined=Number.isFinite(radius)&&radius<=.8&&observedSegment(this.map,p,goal,radius)?goal:undefined;
     if(!aim&&radius<=.8){
-     if(this.stageSeconds-this.navigationPlanAt>=2||!this.navigationPath.length){
+     if(this.stageSeconds-this.navigationPlanAt>=2){
       this.navigationPlanAt=this.stageSeconds;const plan=planKnownCampusRoute(this.map,p,goal,radius,this.world.limits,650,90000);
       this.navigationPath=plan?.path??[];this.groundPlan=this.navigationPath;
      }
@@ -379,17 +397,37 @@ export class CampusScaleMission{
   const enc=measureWheelEncoder(this.wheelEncoder,motion.encoderDistance,motion.encoderTurn),gyro=simulateGyro(this.groundFilter,turn,CAMPUS_DT);
   this.groundMeasuredSpeed=enc.distance*SCENE_SCALE/CAMPUS_DT;this.groundMeasuredTurn=gyro/CAMPUS_DT;
   this.groundEstimate=predictPose(this.groundFilter,this.groundEstimate,enc.distance,enc.turn,gyro,CAMPUS_DT,undefined,true);
-  if(this.groundPhase==="return"&&distance(this.groundPosition,this.groundHome)<.45&&Math.abs(this.groundMeasuredSpeed)<.035&&Math.abs(this.groundMeasuredTurn)<.08){
-   const home=this.homeScan;
-   if(home){const match=refinePointToLine(this.groundEstimate,this.lastScan?.beams??[],home.pose,home.beams);
-    if(match&&match.overlap>=.65&&match.observability>=.08){this.groundEstimate=updatePose(this.groundFilter,this.groundEstimate,match.pose,match.overlap,match.observability,true,true);this.homeMatches++;}
+  const stopped=this.groundPhase==="return"&&distance(this.groundPosition,this.groundHome)<.45&&Math.abs(this.groundMeasuredSpeed)<.035&&Math.abs(this.groundMeasuredTurn)<.08;
+  this.returnSettledTicks=stopped?this.returnSettledTicks+1:0;
+  if(this.returnSettledTicks>=24){
+   const home=this.homeScan,last=this.lastScan;
+   if(home&&last){const match=registerCampusScan(last.pose,last.beams,{...home,scan:1});
+    if(match&&match.overlap>=.75&&match.observability>=.08)this.homeMatches++;
    }
    this.groundReturnErrorM=distance(metric(this.groundTruth),this.groundHome);
    this.groundReturned=distance(this.groundPosition,this.groundHome)<.6&&this.uncertaintyM<=.25&&this.groundScans>=12;
    if(!this.groundReturned){this.hold("Estimated return or uncertainty not accepted");return;}
-   if(this.mode==="ground"){this.transition("reference-complete","Bounded exterior exploration and estimated return completed");return;}
-   this.prepareHumanoid();
+   const replay=this.mapArchive.begin(this.map);
+   if(replay){this.mapReplay=replay;this.groundPhase="refine";this.mapRefinementStatus="replaying";this.reason="Rebuilding sparse map from retained measured scans";this.groundCommand={speed:0,turn:0};return;}
+   this.mapRefinementStatus="unverified";this.finishGround();
   }
+ }
+ private advanceMapRefinement(){
+  const replay=this.mapReplay;if(!replay)return;
+  replay.advance(3);this.mapRefinementScans=replay.processed;
+  if(!replay.done)return;
+  const corrected=replay.correctedPose(this.groundEstimate),p=metric(corrected),c=replay.result.cell(p);
+  // Preserve the old posterior unless the complete replacement still
+  // supports a measured-free, settled home. No simulator truth enters this gate.
+  if(!replay.failed&&this.map.revision===replay.sourceMapRevision&&distance(p,this.groundHome)<.6&&c&&replay.result.clear(c,.32+this.uncertaintyM)){
+   this.map=replay.result;this.groundEstimate=corrected;this.groundTrack.splice(0,this.groundTrack.length,...replay.correctedTrack.slice(-8000));this.mapRefinementStatus="accepted";this.mapRefinementResiduals={beforeM:replay.residualBeforeM,afterM:replay.residualAfterM};
+  }else this.mapRefinementStatus="rejected";
+  this.mapReplay=undefined;this.finishGround();
+ }
+ private finishGround(){
+  this.groundPhase="return";
+  if(this.mode==="ground"){this.transition("reference-complete","Bounded exterior exploration and estimated return completed");return;}
+  this.prepareHumanoid();
  }
  private prepareHumanoid(){
   if(!this.aerialVerified||!this.groundReturned){this.hold("Cooperative authorization missing");return;}
@@ -413,6 +451,6 @@ export class CampusScaleMission{
  }
  summary(){
   const {free,occupied}=this.map.counts;
-  return {schema:"pg-campus-exterior/1",scope:"OSM outline, synthetic solid extrusion, configurable GNSS-assisted or denied ground mapping, reduced-order humanoid; no hardware validation",seed:this.seed,scenario:this.scenarioId,mode:this.mode,stage:this.stage,reason:this.reason,seconds:this.seconds,flightWaypointsReached:Math.min(this.flightGuide.index-1,this.flightRoute.length-1),flightWaypointsTotal:this.flightRoute.length-1,aerialVerified:this.aerialVerified,flightContacts:this.flightContacts,energyWh:this.drone.energyUsedWh,pointVoxels:this.points.size,aerialScans:this.aerialScans,aerialRevisits:this.aerialRevisits.length,aerialRevisitReason:this.aerialRevisitReason,facadeEdgesObserved:this.observedWalls.size,facadeEdgesTotal:this.world.outline.length,roofObservedCells:this.roofCells.size,groundCheckpointsReached:Math.min(this.groundIndex-1,this.perimeterTotal-1)+Number(this.groundReturned),groundCheckpointsTotal:this.perimeterTotal,groundPhase:this.groundPhase,explorationGoals:this.explorationGoals,explorationEnd:this.explorationEnd,returnReserveM:this.returnReserveM,groundFixes:this.groundFixes,keyframeMatches:this.keyframeMatches,keyframes:this.scanReferences.count,groundScans:this.groundScans,groundTravelM:this.groundTravelM,groundContacts:this.groundContacts,actorContacts:this.actorContacts,actorLimitedTicks:this.actorLimitedTicks,groundRmseM:this.groundErrorSamples?Math.sqrt(this.groundErrorSquared/this.groundErrorSamples):null,groundUncertaintyM:this.uncertaintyM,scanMatches:this.scanMatches,homeMatches:this.homeMatches,groundReturned:this.groundReturned,groundReturnErrorM:this.groundReturnErrorM,groundFreeCells:free,groundOccupiedCells:occupied,mapRevision:this.map.revision,humanoidDistanceM:this.routePlan?.distanceM??0,humanoidSamples:this.humanoidSamples,humanoidRigSamples:this.humanoidRigSamples,humanoidMaxFootErrorM:this.humanoidRigSamples?this.humanoidMaxFootErrorM:null,handoffs:this.handoffs.map(h=>({...h})),stages:this.stages.map(s=>({...s}))};
+  return {schema:"pg-campus-exterior/1",scope:"OSM outline, synthetic solid extrusion, configurable GNSS-assisted or denied ground mapping, reduced-order humanoid; no hardware validation",seed:this.seed,scenario:this.scenarioId,mode:this.mode,stage:this.stage,reason:this.reason,seconds:this.seconds,flightWaypointsReached:Math.min(this.flightGuide.index-1,this.flightRoute.length-1),flightWaypointsTotal:this.flightRoute.length-1,aerialVerified:this.aerialVerified,flightContacts:this.flightContacts,energyWh:this.drone.energyUsedWh,pointVoxels:this.points.size,aerialScans:this.aerialScans,aerialRevisits:this.aerialRevisits.length,aerialRevisitReason:this.aerialRevisitReason,facadeEdgesObserved:this.observedWalls.size,facadeEdgesTotal:this.world.outline.length,roofObservedCells:this.roofCells.size,groundCheckpointsReached:Math.min(this.groundIndex-1,this.perimeterTotal-1)+Number(this.groundReturned),groundCheckpointsTotal:this.perimeterTotal,groundPhase:this.groundPhase,explorationGoals:this.explorationGoals,explorationEnd:this.explorationEnd,returnReserveM:this.returnReserveM,groundFixes:this.groundFixes,keyframeMatches:this.keyframeMatches,keyframes:this.scanReferences.count,mapRefinementStatus:this.mapRefinementStatus,mapRefinementScans:this.mapRefinementScans,mapRefinementResiduals:this.mapRefinementResiduals,groundScans:this.groundScans,groundTravelM:this.groundTravelM,groundContacts:this.groundContacts,actorContacts:this.actorContacts,actorLimitedTicks:this.actorLimitedTicks,groundRmseM:this.groundErrorSamples?Math.sqrt(this.groundErrorSquared/this.groundErrorSamples):null,groundUncertaintyM:this.uncertaintyM,scanMatches:this.scanMatches,homeMatches:this.homeMatches,groundReturned:this.groundReturned,groundReturnErrorM:this.groundReturnErrorM,groundFreeCells:free,groundOccupiedCells:occupied,mapRevision:this.map.revision,humanoidDistanceM:this.routePlan?.distanceM??0,humanoidSamples:this.humanoidSamples,humanoidRigSamples:this.humanoidRigSamples,humanoidMaxFootErrorM:this.humanoidRigSamples?this.humanoidMaxFootErrorM:null,handoffs:this.handoffs.map(h=>({...h})),stages:this.stages.map(s=>({...s}))};
  }
 }
