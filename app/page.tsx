@@ -6,7 +6,8 @@ import { SiteNav } from "@/components/portfolio/SiteNav";
 import { Footer } from "@/components/portfolio/Footer";
 import { ExperienceController } from "@/components/portfolio/ExperienceController";
 import { canonical } from "@/lib/siteMetadata";
-import { PortfolioJourney } from "@/components/portfolio/PortfolioJourney";
+import { flightNarrative, missionIdentity, missionExplanation } from "@/data/flightNarrative";
+import story from "@/components/portfolio/PersonalStory.module.css";
 import { WorldLaunch } from "@/components/portfolio/WorldLaunch";
 import { RobotMissionStages } from "@/components/portfolio/RobotMissionStages";
 import { publicThesisSummary } from "@/data/publicThesisSummary";
@@ -27,7 +28,7 @@ const portraitSizes = "(max-width: 350px) 78px, (max-width: 600px) 104px, (max-w
 
 export default function Home() {
   return (
-    <main className="folio clean-portfolio pg-signature-home">
+    <main className={`folio clean-portfolio pg-signature-home ${story.home}`}>
       <link rel="preload" as="image" type="image/webp" imageSrcSet={portraitSrcSet} imageSizes={portraitSizes} fetchPriority="high" />
       <SiteNav />
       <div id="main-content" tabIndex={-1} className="clean-wrap">
@@ -37,14 +38,14 @@ export default function Home() {
             <h1>{publicProfile.name}</h1>
             <p className="clean-lead">{publicProfile.role}</p>
             <p className="pg-hero-degree">{publicProfile.degree} · {publicProfile.university} · {publicProfile.graduation}</p>
-            <p className="pg-personal-thesis">Perceive. Predict. Create.</p>
+            <div className={story.opening} data-personal-chapter="01"><p className={story.chapterTitle}>{flightNarrative[0].title}</p><p>{flightNarrative[0].text}</p></div>
             <div className="clean-actions pg-professional-actions" aria-label="Professional links">
               {base?<a className="clean-primary print-hide" href={base+pdfPath} download>Download CV (PDF) ↗</a>:<Link prefetch={false} className="clean-primary" href="/cv">View CV ↗</Link>}
               {base&&<Link prefetch={false} className="clean-link" href="/cv">View CV ↗</Link>}
               <Link prefetch={false} className="clean-link" href="/projects/diploma-thesis">Diploma thesis ↗</Link>
               <Link prefetch={false} className="clean-link" href="/research">Research ↗</Link>
             </div>
-            <p className="pg-identity-summary">My work connects robotic vision with human-motion forecasting. My next questions concern intelligent systems that act under uncertainty. <Link prefetch={false} href="/about" className="pg-inline-link">My journey ↗</Link></p><a className="pg-mission-anchor" href="#mission-feature-title">Explore the optional robotics experience <span aria-hidden="true">↓</span></a>
+            <a className={story.storyLink} href="#engineering-focus-heading">Read my story <span aria-hidden="true">↓</span></a>
             <div className="pg-hero-social" aria-label="Professional contact">
               <a href={publicProfile.contact.linkedin} target="_blank" rel="noopener noreferrer">LinkedIn ↗</a>
               <a href={publicProfile.contact.github} target="_blank" rel="noopener noreferrer">GitHub ↗</a>
@@ -55,18 +56,31 @@ export default function Home() {
           
           <figure className="clean-portrait pg-profile-portrait">
             <picture><source type="image/webp" srcSet={portraitSrcSet} sizes={portraitSizes}/><Image src={base + "/profile-640.webp"} alt="Portrait of Panagiota Grosdouli" width={640} height={480} loading="eager" fetchPriority="high" /></picture>
-            <figcaption className="pg-portrait-credit"><span>PG / 01</span><span>Panagiota Grosdouli</span></figcaption>
+            <figcaption className={story.portraitCaption}>Panagiota Grosdouli</figcaption>
           </figure>
           </div>
           
         </section>
-        <section className="pg-mission-feature" aria-labelledby="mission-feature-title">
-          <div className="pg-mission-feature-story"><p className="pg-mission-eyebrow">01 / INTERACTIVE ROBOTICS</p><h2 id="mission-feature-title">A world to perceive.<br/>A path to decide.</h2><p>Three robots, three distinct roles. Follow the flow of simulated observations from aerial survey to ground mapping and, when supported by the evidence, humanoid motion.</p><RobotMissionStages /><ol className="pg-mission-acts"><li><span>01</span> Perceive</li><li><span>02</span> Understand</li><li><span>03</span> Predict</li><li><span>04</span> Act</li></ol><p className="pg-mission-scope">AI-assisted educational simulation · schematic campus reconstruction, not a measured digital twin or hardware validation. <a className="pg-campus-source-link" href="https://commons.wikimedia.org/wiki/File:Democritus_University_of_Thrace_buildings_in_Xanthi.jpg" target="_blank" rel="noopener noreferrer">Real campus photograph ↗</a></p><a className="pg-mission-story-link" href="#engineering-focus-heading">Discover the work behind the ideas <span aria-hidden="true">↓</span></a></div>
-          <div className="pg-experience-choice"><WorldLaunch /></div>
+        <section className={`clean-section ${story.journey}`} aria-labelledby="engineering-focus-heading">
+          <header className={story.sectionHeader}><p className="clean-label">MY STORY</p><h2 id="engineering-focus-heading">Learning, discovering, creating.</h2></header>
+          <div className={story.chapters}>
+            {flightNarrative.slice(1,4).map((chapter,index)=><article key={chapter.label} data-personal-chapter={chapter.label.slice(0,2)} className={story.chapter}>
+              <p className={story.chapterLabel}>{chapter.label.replace(/^\d+ \/ /,"")}</p>
+              <h3>{chapter.title}</h3>
+              <p className={story.chapterText}>{chapter.text}</p>
+              {index===0&&<Link prefetch={false} className="clean-link" href="/about">My university journey ↗</Link>}
+              {index===1&&<><p className={story.detail}>{publicProfile.internship.role} · {publicProfile.internship.period}<br/>YOLO-based semantic segmentation for autonomous delivery robots.</p><Link prefetch={false} className="clean-link" href="/about#industry-heading">See my industry experience ↗</Link></>}
+              {index===2&&<Link prefetch={false} className="clean-link" href="/projects/diploma-thesis">Explore my diploma thesis ↗</Link>}
+            </article>)}
+          </div>
+          <div className={story.nextChapter} data-personal-chapter="05">
+            <h3>{flightNarrative[4].title}</h3>
+            <div><p>{missionIdentity.mapping}</p><p>{missionIdentity.motion}</p><p>{missionExplanation.direction}</p><Link prefetch={false} className="clean-link" href="/research">My research interests ↗</Link></div>
+          </div>
+          <div className={story.creative}><h3>Beyond engineering</h3><div><p>EYLO AI, writing and music are independent creative expressions of my curiosity.</p><Link prefetch={false} className="clean-link" href="/creative">Discover my creative work ↗</Link></div></div>
         </section>
-        <PortfolioJourney />
         <section className="clean-section" aria-labelledby="thesis-heading">
-          <div className="clean-section-title"><div><p className="clean-label">03 / COMPLETED RESEARCH</p><h2 id="thesis-heading">Diploma thesis</h2></div></div>
+          <div className="clean-section-title"><div><p className="clean-label">COMPLETED RESEARCH</p><h2 id="thesis-heading">Diploma thesis</h2></div></div>
           <Link prefetch={false} className="clean-thesis" href="/projects/diploma-thesis">
             <div className="clean-thesis-image"><Image src={base + "/datasets/imptc/sample_01_overview.jpg"} alt="Smart-intersection dataset sample used in the diploma thesis" fill sizes="(max-width: 760px) 90vw, 460px" /></div>
             <div className="clean-thesis-copy">
@@ -77,7 +91,11 @@ export default function Home() {
           </Link>
         </section>
 
-        <section className="clean-section clean-experience pg-experience-record"><div><h2 className="font-serif text-3xl font-semibold">Experience</h2></div><div><h3 className="text-base font-semibold">{publicProfile.internship.organization}</h3><p className="mt-1 text-sm text-[var(--clean-muted)]">{publicProfile.internship.role} · {publicProfile.internship.period}</p><p className="mt-3 text-sm leading-7 text-[var(--clean-muted)]">YOLO-based semantic segmentation for autonomous delivery robots.</p><Link prefetch={false} href="/about#industry-heading" className="clean-link mt-4 inline-block">Explore my industry experience ↗</Link></div></section>
+        <section className={`clean-section ${story.lab}`} aria-labelledby="mission-feature-title">
+          <header className={story.sectionHeader}><p className="clean-label">OPTIONAL INTERACTIVE EXPERIENCE</p><h2 id="mission-feature-title">My ideas in motion.</h2><p>An illustrated robotics world connects aerial perception, ground mapping and motion decisions. Explore it at your own pace.</p></header>
+          <div className={`pg-experience-choice ${story.launch}`}><WorldLaunch /></div>
+          <details className={story.techDetails}><summary>How the simulation works</summary><RobotMissionStages /><p className="pg-mission-scope">{flightNarrative[4].text} AI-assisted educational simulation · schematic campus reconstruction, not a measured digital twin or hardware validation. <a className="pg-campus-source-link" href="https://commons.wikimedia.org/wiki/File:Democritus_University_of_Thrace_buildings_in_Xanthi.jpg" target="_blank" rel="noopener noreferrer">Real campus photograph ↗</a></p></details>
+        </section>
 
       </div>
       <Footer />
