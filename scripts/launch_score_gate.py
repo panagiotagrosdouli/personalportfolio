@@ -1,7 +1,7 @@
 """Fail closed on missing, duplicate, or imperfect Lighthouse evidence."""
 from math import isfinite
 
-SURFACES = {(surface, preset) for surface in ("entry", "professional")
+SURFACES = {(surface, preset) for surface in ("entry", "professional", "guided-preview")
             for preset in ("mobile", "desktop")}
 CATEGORIES = ("performance", "accessibility", "best-practices", "seo")
 BUDGETS = {"largest-contentful-paint": 2500,

@@ -1,5 +1,20 @@
 import {describe,it,expect,vi} from "vitest";
-import {AUTO_PREVIEW_STARTUP_GRACE_MS,schedulePreviewAfterPaint} from "../lib/previewStartup";
+import {AUTO_PREVIEW_STARTUP_GRACE_MS,schedulePreviewAfterPaint,shouldStartGuidedPreview} from "../lib/previewStartup";
+
+describe("guided preview entry policy",()=>{
+ const ordinary={search:"",hash:"",reducedMotion:false,saveData:false};
+ it("never starts rendering for an ordinary, tracking, or professional URL",()=>{
+  for(const search of ["","?utm_source=linkedin","?view=portfolio","?view=unknown"])
+   expect(shouldStartGuidedPreview({...ordinary,search})).toBe(false);
+ });
+ it("requires a deliberate guided URL and respects visitor preferences",()=>{
+  const guided={...ordinary,search:"?view=experience"};
+  expect(shouldStartGuidedPreview(guided)).toBe(true);
+  expect(shouldStartGuidedPreview({...guided,hash:"#professional-profile"})).toBe(false);
+  expect(shouldStartGuidedPreview({...guided,reducedMotion:true})).toBe(false);
+  expect(shouldStartGuidedPreview({...guided,saveData:true})).toBe(false);
+ });
+});
 function harness(){
  let id=0;
  const frames=new Map<number,()=>void>(),timers=new Map<number,()=>void>();

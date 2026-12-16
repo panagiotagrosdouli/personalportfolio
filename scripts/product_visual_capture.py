@@ -45,7 +45,7 @@ def main() -> int:
                         page.on("response", lambda r: missing.append(f"{r.status} {r.url}") if r.status >= 400 and r.url.startswith(origin) else None)
                         key = f"{name}-{device}-{theme}"
                         try:
-                            url = origin + route + ("?view=portfolio" if route == "/" else "")
+                            url = origin + route
                             response = page.goto(url, wait_until="load", timeout=25000)
                             if response is None or response.status != 200:
                                 raise RuntimeError(f"Navigation failed: {response}")
@@ -150,13 +150,13 @@ def main() -> int:
                 failures.append({"capture":"mobile-portrait-resource","error":str(exc)})
             finally:
                 page.close()
-            # Capture real automatic entry, distinct from the professional route.
+            # Capture the real opted-in guided entry, distinct from the default profile.
             context = browser.new_context(viewport={"width":1440,"height":900},
                                           color_scheme="dark", reduced_motion="no-preference",
                                           record_video_dir=str(TARGET / "entry-recording"))
             page = context.new_page()
             try:
-                page.goto(origin+"/", wait_until="domcontentloaded", timeout=25000)
+                page.goto(origin+"/?view=experience", wait_until="domcontentloaded", timeout=25000)
                 page.wait_for_function("() => document.documentElement.dataset.cinematicIntroReady === 'true'", timeout=15000)
                 page.screenshot(path=str(TARGET/"automatic-entry.png"), animations="disabled")
                 if page.locator(".pg-opening-cover,.pg-mission-opening").count():

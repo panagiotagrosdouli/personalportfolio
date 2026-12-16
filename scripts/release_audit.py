@@ -193,7 +193,7 @@ def main() -> int:
             # it does not measure real-user INP, nor certify WCAG compliance.
             env=dict(os.environ,CHROME_PATH=os.environ.get("CHROMIUM_EXECUTABLE_PATH") or pw.chromium.executable_path)
             for repeat in range(1,repeats+1):
-                for surface, path in (("entry", "/"), ("professional", "/?view=portfolio")):
+                for surface, path in (("entry", "/"), ("professional", "/?view=portfolio"), ("guided-preview", "/?view=experience")):
                     for preset in ("mobile","desktop"):
                         target=TARGET/f"lighthouse-{surface}-{preset}-run{repeat}.json"
                         args=["npx","--yes","lighthouse@12.8.2",origin+path,"--quiet","--chrome-flags=--headless --no-sandbox --disable-dev-shm-usage","--only-categories=performance,accessibility,best-practices,seo","--output=json",f"--output-path={target}"]
@@ -265,7 +265,7 @@ def main() -> int:
         server.server_close()
     launch_score_target_met=perfect_lighthouse_target(lighthouse, repeats)
     if os.environ.get("REQUIRE_PERFECT_LIGHTHOUSE")=="1" and not launch_score_target_met:
-        failures.append(f"Perfect Lighthouse launch target not met on all four audited surfaces in all {repeats} repeats")
+        failures.append(f"Perfect Lighthouse launch target not met on all six audited surface/preset combinations in all {repeats} repeats")
     record={"lighthouse_repeats":repeats,"launch_score_target_met":launch_score_target_met,"tested_commit":os.environ.get("TESTED_COMMIT","local-unverified"),"cross_browser":records,"lighthouse":lighthouse,"contact_http":links,"hero_images":hero_images,"pdf_bytes":CV.stat().st_size if CV.exists() else 0,"failures":failures,"scope":"Local static export; automated engine checks and Lighthouse lab metrics only."}
     (TARGET/"release-audit.json").write_text(json.dumps(record,indent=2))
     print(json.dumps({"lighthouse_repeats":repeats,"launch_score_target_met":launch_score_target_met,"tested_commit":record["tested_commit"],"cross_browser_pages":len(records),"lighthouse":lighthouse,"contact_http":links,"hero_images":hero_images,"pdf_bytes":record["pdf_bytes"],"failures":failures},indent=2))

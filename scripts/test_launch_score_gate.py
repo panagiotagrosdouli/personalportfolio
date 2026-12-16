@@ -24,6 +24,10 @@ class LaunchScoreGateTests(unittest.TestCase):
         rows[1] = rows[0]
         self.assertFalse(perfect_lighthouse_target(rows))
 
+    def test_guided_preview_cannot_be_omitted(self):
+        rows = [row for row in reports() if row["surface"] != "guided-preview"]
+        self.assertFalse(perfect_lighthouse_target(rows))
+
     def test_missing_category(self):
         rows = reports()
         del rows[0]["scores"]["seo"]

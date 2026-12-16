@@ -8,7 +8,7 @@ import {VisitorConnection} from "./VisitorConnection";
 import {createJournal,recordStage,closeJournal,MISSION_STAGE_EVENT,type MissionJournal,type StageEvidence} from "@/lib/missionJournal";
 import {MissionJournalPanel} from "./MissionJournalPanel";
 import {AUTO_PREVIEW_BUDGET_MS} from "@/lib/experienceTiming";
-import {schedulePreviewAfterPaint} from "@/lib/previewStartup";
+import {schedulePreviewAfterPaint,shouldStartGuidedPreview} from "@/lib/previewStartup";
 import {previewObservation} from "@/lib/previewObservation";
 import {AutomaticPreviewLoadGuard} from "@/lib/automaticPreviewLoadGuard";
 const RobotIntro=lazy(()=>import("./RobotIntro").then(m=>({default:m.RobotIntro})));
@@ -20,15 +20,18 @@ type Mode="flight"|"slam"|"research"|"engineering"|"cooperative";
 const SESSION_KEY="pg-auto-preview-v11";
 let openedInMemory=false;
 function claimAutomaticPreview(){
- if(window.matchMedia("(prefers-reduced-motion: reduce)").matches||openedInMemory)return false;
- if(new URLSearchParams(window.location.search).get("view")==="portfolio"||window.location.hash)return false;
+ if(openedInMemory)return false;
  const connection=(navigator as Navigator & {connection?:{saveData?:boolean}}).connection;
- if(connection?.saveData)return false;
+ if(!shouldStartGuidedPreview({
+  search:window.location.search,hash:window.location.hash,
+  reducedMotion:window.matchMedia("(prefers-reduced-motion: reduce)").matches,
+  saveData:connection?.saveData===true,
+ }))return false;
  try{if(sessionStorage.getItem(SESSION_KEY)==="started")return false;sessionStorage.setItem(SESSION_KEY,"started");}catch{/* In-memory fallback. */}
  openedInMemory=true;return true;
 }
-/** First homepage visit per tab session, including mobile. Respect reduced motion,
- * data saving, deep links and the explicit ?view=portfolio bypass. */
+/** Only a visitor-selected guided URL may trigger the guarded preview once per
+ * tab session. The ordinary homepage never starts WebGL automatically. */
 export function ExperienceController({autoStart=false}:{autoStart?:boolean}){
  const [request,setRequest]=useState<Mode|null>(null);
  const [visitorIntent,setVisitorIntent]=useState<VisitorIntent|undefined>(undefined);
@@ -89,7 +92,7 @@ export function ExperienceController({autoStart=false}:{autoStart?:boolean}){
   };
  },[autoStart,append,archive,begin]);
  // Leave the actual portfolio visible and provide a short cancellation window
- // before requesting the heavy simulation chunk on an automatic first visit.
+ // before requesting the heavy simulation chunk on an opted-in guided visit.
  // Explicit mode launches bypass this gate. A skipped intro cancels all work.
  useEffect(()=>{
   if(!request||!automatic.current)return;
