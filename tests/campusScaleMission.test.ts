@@ -83,7 +83,8 @@ describe("shared campus exterior engine",()=>{
  });
  it("declares perimeter and limited-frontier scopes independently without altering sensor or clearance configuration",()=>{
   const base=new CampusScaleMission(world(),"ground",6107),perimeter=new CampusScaleMission(world(),"ground",6107,"nominalPerimeter"),limited=new CampusScaleMission(world(),"ground",6107,"nominalLimitedFrontiers");
-  expect(campusFrontierLimit("nominal")).toBe(40);
+  expect(campusFrontierLimit("nominal")).toBe(40);expect(campusFrontierLimit("nominalSorties")).toBe(36);
+  const sorties=new CampusScaleMission(world(),"ground",6107,"nominalSorties");expect(sorties.summary().sortieMode).toBe(true);expect(sorties.summary().sortieReturns).toEqual([]);expect(sorties.scenario).toEqual(base.scenario);
   expect(perimeter.summary().explorationGoalLimit).toBe(0);
   expect(limited.summary().explorationGoalLimit).toBe(12);
   expect(perimeter.summary().perimeterObservedRevision).toBeNull();
