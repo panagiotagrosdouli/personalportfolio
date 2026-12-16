@@ -6,7 +6,7 @@ import {inflateSync} from "node:zlib";
 const require=createRequire(import.meta.url);
 const [compiled,out,revision,scenario,priorFile]=process.argv.slice(2);
 if(!compiled||!out||!revision||!["nominal","noisy-lidar","low-traction"].includes(scenario))throw Error("Usage: node scripts/ground-mission-study.mjs COMPILED_DIR OUTPUT_DIR TESTED_COMMIT SCENARIO [PRIOR_JSON]");
-const {runGroundMissionTrial,GROUND_MISSION_BATCHES,GROUND_FUSION_VARIANTS}=require(resolve(compiled,"groundMissionStudy.js"));
+const {runGroundMissionTrial,GROUND_MISSION_BATCHES,GROUND_FUSION_VARIANTS,GROUND_FUSION_HOLDOUT_SEEDS}=require(resolve(compiled,"groundMissionStudy.js"));
 let prior,priorSource=null;
 if(priorFile){
  const input=JSON.parse(readFileSync(priorFile,"utf8"));
@@ -26,6 +26,26 @@ if(priorFile){
   if(input.schema!=="pg-aerial-prior-evidence/1"||input.cols!==180||input.rows!==100||input.cellSizeUnits!==5||input.metersPerUnit!==.012||input.priorCells!==count||count<=0||input.sha256Float32LE!==digest||typeof input.testedCommit!=="string"||!/^[a-f0-9]{40}$/.test(input.testedCommit))throw Error("Invalid captured prior provenance or digest");
   priorSource={testedCommit:input.testedCommit,sha256Float32LE:digest,priorCells:count,sourceRun:input.sourceRun??null,sourceArtifact:input.sourceArtifact??null};
  }else priorSource={testedCommit:null,sha256Float32LE:digest,priorCells:count};
+}
+if(process.env.PG_GROUND_HOLDOUT==="1"){
+ const rows=GROUND_FUSION_HOLDOUT_SEEDS.flatMap(seed=>GROUND_MISSION_BATCHES.flatMap(batch=>GROUND_FUSION_VARIANTS.map(variant=>runGroundMissionTrial(scenario,batch,"candidate-bidirectional-route",prior,variant,seed))));
+ const mean=values=>values.length?values.reduce((sum,v)=>sum+v,0)/values.length:null;
+ const summarize=(group,key)=>{const values=group.map(key).filter(v=>typeof v==="number"&&Number.isFinite(v));return {mean:mean(values),available:values.length,total:group.length};};
+ const summary=GROUND_FUSION_VARIANTS.map(variant=>{
+  const group=rows.filter(r=>r.fusionVariant===variant),returned=group.filter(r=>r.truthReturnVerified);
+  const pairs=group.map(row=>({row,baseline:rows.find(r=>r.fusionVariant==="baseline"&&r.seed===row.seed&&r.batch===row.batch)}));
+  if(pairs.some(p=>!p.baseline))throw Error("Missing holdout baseline pair");
+  return {variant,trials:group.length,verifiedReturns:returned.length,zeroBlockedTrials:group.filter(r=>r.metrics.blockedTicks===0).length,
+   outcomes:Object.fromEntries([...new Set(group.map(r=>r.evidence.returnOutcome))].map(outcome=>[outcome,group.filter(r=>r.evidence.returnOutcome===outcome).length])),
+   endpointErrorAllM:summarize(group,r=>r.truthHomeErrorM),endpointErrorReturnedM:summarize(returned,r=>r.truthHomeErrorM),
+   positionRmseM:summarize(group,r=>r.positionRmseM),trialMeanNees:summarize(group,r=>r.metrics.meanNees),trialMeanNis:summarize(group,r=>r.metrics.meanNis),
+   pairedReturnWins:pairs.filter(({row,baseline})=>row.truthReturnVerified&&!baseline.truthReturnVerified).length,
+   pairedReturnLosses:pairs.filter(({row,baseline})=>!row.truthReturnVerified&&baseline.truthReturnVerified).length};
+ });
+ mkdirSync(out,{recursive:true});
+ writeFileSync(join(out,"ground-fusion-holdout.json"),JSON.stringify({schema:"pg-ground-fusion-holdout/1",testedCommit:revision,scenario,priorSource,seeds:GROUND_FUSION_HOLDOUT_SEEDS,scope:"Additional deterministic simulation seeds, paired by seed and batch. Descriptive trial means; no independent-sample confidence interval, physical validation or production authorization.",summary,rows},null,2)+"\n");
+ console.log(JSON.stringify({scenario,priorSource,seeds:GROUND_FUSION_HOLDOUT_SEEDS,summary},null,2));
+ process.exit(0);
 }
 const rows=GROUND_MISSION_BATCHES.flatMap(batch=>["uncertainty-cv","unprotected","experimental-reverse","experimental-arc","experimental-recent-arc","experimental-stopping-window","experimental-braking-relative","experimental-goal-relative","experimental-goal-relative-turn","experimental-first-return","experimental-first-return-turn","experimental-first-return-turn-range","candidate-receding-clearance","candidate-observation-aware-route","candidate-bidirectional-route"].map(policy=>runGroundMissionTrial(scenario,batch,policy,prior)));
 mkdirSync(out,{recursive:true});
