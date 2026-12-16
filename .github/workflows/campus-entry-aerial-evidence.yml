@@ -1,0 +1,40 @@
+name: Campus aerial entry gate evidence
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'lib/campusIndoor*.ts'
+      - 'lib/dronePhysics.ts'
+      - 'components/portfolio/CampusConnectedPlantScene.tsx'
+      - 'scripts/campus-entry-aerial-study.mjs'
+      - '.github/workflows/campus-entry-aerial-evidence.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  aerial-gate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci --legacy-peer-deps
+      - run: node node_modules/typescript/bin/tsc --strict --skipLibCheck --target es2022 --module commonjs --outDir /tmp/pg-aerial lib/campusIndoorConnected.ts
+      - name: Run isolated aerial gate cases
+        env:
+          TESTED_COMMIT: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          test "$(git rev-parse HEAD)" = "$TESTED_COMMIT"
+          node scripts/campus-entry-aerial-study.mjs /tmp/pg-aerial aerial-gate-evidence "$TESTED_COMMIT"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: aerial-gate-reference
+          path: aerial-gate-evidence/
+          if-no-files-found: error
+          retention-days: 14

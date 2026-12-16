@@ -28,6 +28,7 @@ export class CampusIndoorPortal{
  }
  get terminal(){return this.stage==="reference-complete"||this.stage==="hold";}
  get actualPosition(){return {...this.truth};}
+ get actualHeading(){return this.heading;}
  /** Move ownership once, after accepted entry; no synthetic map copy or
   * estimator reinitialization. The entry controller remains terminal. */
  takeContinuation():IndoorContinuation|undefined{

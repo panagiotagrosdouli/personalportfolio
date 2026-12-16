@@ -1,6 +1,6 @@
 import {CampusIndoorPortal} from "./campusIndoorPortal";
 import {CampusIndoorMultifloor} from "./campusIndoorMultifloor";
-import {indoorWalkingReference,type IndoorWalkingReceipt} from "./campusIndoorHumanoid";
+import {prepareIndoorWalking,type IndoorWalkingReceipt,type IndoorWalkingPlayback} from "./campusIndoorHumanoid";
 import {CampusIndoorAerialSurvey} from "./campusIndoorAerialSurvey";
 export class CampusIndoorConnected{
  readonly portal:CampusIndoorPortal;
@@ -11,6 +11,7 @@ export class CampusIndoorConnected{
  stage:"aerial"|"entry"|"mapping"|"walking"|"reference-complete"|"hold"="entry";
  reason="Exterior apron approach";steps=0;
  walking:IndoorWalkingReceipt[]=[];
+ playbacks:IndoorWalkingPlayback[]=[];
  constructor(readonly seed=6109,readonly door:"open"|"closed"="open",readonly aerialFirst=false){this.portal=new CampusIndoorPortal("estimated",door,seed,true);if(aerialFirst){this.aerial=new CampusIndoorAerialSurvey(this.portal.world,seed);this.stage="aerial";this.reason="Aerial candidate opening observation";}}
  get terminal(){return this.stage==="reference-complete"||this.stage==="hold";}
  private hold(reason:string){this.stage="hold";this.reason=reason;}
@@ -43,7 +44,8 @@ export class CampusIndoorConnected{
    if(this.indoor.stage==="reference-complete"){this.stage="walking";this.reason="Validate measured-map walking references";}
    return;
   }
-  this.walking=([0,1] as const).map(floor=>indoorWalkingReference(this.indoor!,floor,true));
+  const results=([0,1] as const).map(floor=>prepareIndoorWalking(this.indoor!,floor,true));
+  this.walking=results.map(r=>r.receipt);this.playbacks=results.flatMap(r=>r.playback?[r.playback]:[]);
   if(this.walking.some(r=>r.status!=="reference-ready")){this.hold("Walking reference not accepted on both floors");return;}
   this.stage="reference-complete";this.reason="Continuous entry, two floor returns and walking references accepted";
  }
