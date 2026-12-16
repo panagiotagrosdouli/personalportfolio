@@ -4,7 +4,9 @@ import {chooseCampusFrontier,findKnownCampusRoute,withinCampusRegion} from "./ca
 import {IndoorLocalization} from "./campusIndoorLocalization";
 import {indoorClearanceReport,indoorSweptClear} from "./campusIndoorClearance";
 import {IndoorReplanBudget} from "./campusIndoorReplan";
-export type IndoorScenario="ideal"|"ideal-buffered"|"estimated"|"estimated-buffered"|"estimated-conservative"|"estimated-guarded"|"estimated-fine-guarded"|"estimated-fine-replan";
+import {CampusMapArchive,type CampusMapReplay} from "./campusMapRefinement";
+import {mapToScene} from "./portfolioSlam";
+export type IndoorScenario="ideal"|"ideal-buffered"|"estimated"|"estimated-buffered"|"estimated-conservative"|"estimated-guarded"|"estimated-fine-guarded"|"estimated-fine-replan"|"estimated-fine-loop";
 const radius=.48,MAX_DISTANCE=220,MAX_STEPS=1500,MAX_GOALS=30;
 const d=(a:MetricPoint,b:MetricPoint)=>Math.hypot(a.x-b.x,a.z-b.z);
 /** Reference experiment with ideal or estimated pose and stop-turn-translate
@@ -23,18 +25,25 @@ export class CampusIndoorMission{
  path:MetricPoint[]=[];
  private targets:MetricPoint[]=[];
  private goal?:MetricPoint;
- stage:"explore"|"return"|"reference-complete"|"hold"="explore";
+ stage:"explore"|"return"|"refine"|"reference-complete"|"hold"="explore";
  reason="Ready · unknown map";
  scans=0;distanceM=0;goals=0;contacts=0;steps=0;
  returnRescans=0;guardedEarlyReturns=0;guardedPathRejects=0;
  private consecutiveReturnRescans=0;
  readonly replanBudget=new IndoorReplanBudget();
  explorationStopReason:string|null=null;
+ private readonly archive?:CampusMapArchive;
+ private replay?:CampusMapReplay;
+ refinementStatus:"disabled"|"collecting"|"unavailable"|"replaying"|"accepted"|"rejected"="disabled";
+ refinementTicks=0;
+ refinedMap?:MetricOccupancy;
+ refinedTrack:MetricPoint[]=[];
+ refinedEndpoint:MetricPoint|null=null;
  lastReturnFailure:{reason:string;revision:number;start:ReturnType<typeof indoorClearanceReport>;home:ReturnType<typeof indoorClearanceReport>}|null=null;
- constructor(floor:IndoorFloor=0,scenario:IndoorScenario="ideal",readonly seed=6109){this.world=new CampusIndoorWorld(floor);this.scenario=scenario;this.map=new MetricOccupancy((scenario==="estimated-fine-guarded"||scenario==="estimated-fine-replan")?.125:.25,{x:0,z:0},128,"cell-disk");this.position={...this.world.spawn};this.truth={...this.world.spawn};this.track.push({...this.truth});this.estimatedTrack.push({...this.position});if(scenario==="estimated"||scenario==="estimated-buffered"||scenario==="estimated-conservative"||scenario==="estimated-guarded"||scenario==="estimated-fine-guarded"||scenario==="estimated-fine-replan")this.localization=new IndoorLocalization(this.position,seed,scenario==="estimated-conservative"||scenario==="estimated-guarded"||scenario==="estimated-fine-guarded"||scenario==="estimated-fine-replan");}
+ constructor(floor:IndoorFloor=0,scenario:IndoorScenario="ideal",readonly seed=6109){this.world=new CampusIndoorWorld(floor);this.scenario=scenario;this.map=new MetricOccupancy((scenario==="estimated-fine-guarded"||scenario==="estimated-fine-replan"||scenario==="estimated-fine-loop")?.125:.25,{x:0,z:0},128,"cell-disk");this.position={...this.world.spawn};this.truth={...this.world.spawn};this.track.push({...this.truth});this.estimatedTrack.push({...this.position});if(scenario==="estimated"||scenario==="estimated-buffered"||scenario==="estimated-conservative"||scenario==="estimated-guarded"||scenario==="estimated-fine-guarded"||scenario==="estimated-fine-replan"||scenario==="estimated-fine-loop")this.localization=new IndoorLocalization(this.position,seed,scenario==="estimated-conservative"||scenario==="estimated-guarded"||scenario==="estimated-fine-guarded"||scenario==="estimated-fine-replan"||scenario==="estimated-fine-loop");if(scenario==="estimated-fine-loop"){this.archive=new CampusMapArchive();this.refinementStatus="collecting";}}
  get planningRadius(){return this.scenario==="ideal"?radius:this.scenario==="ideal-buffered"?.68:Math.max(this.scenario==="estimated"?.58:.68,.38+.1+(this.localization?.uncertaintyM??0));}
- get guarded(){return this.scenario==="estimated-guarded"||this.scenario==="estimated-fine-guarded"||this.scenario==="estimated-fine-replan";}
- get replanning(){return this.scenario==="estimated-fine-replan";}
+ get guarded(){return this.scenario==="estimated-guarded"||this.scenario==="estimated-fine-guarded"||this.scenario==="estimated-fine-replan"||this.scenario==="estimated-fine-loop";}
+ get replanning(){return this.scenario==="estimated-fine-replan"||this.scenario==="estimated-fine-loop";}
  get searchLimit(){return this.map.resolution===.125?64000:16000;}
  get stepLimit(){return this.map.resolution===.125?3000:MAX_STEPS;}
  get actualHeading(){return this.truthHeading;}
@@ -57,13 +66,36 @@ export class CampusIndoorMission{
   this.consecutiveReturnRescans=0;
   this.path=r.path.slice(1).filter((p,i,a)=>i===0?d(p,this.position)>1e-8:d(p,a[i-1])>1e-8);
  }
+ private finishReturn(){
+  if(this.archive){
+   this.replay=this.archive.begin(this.map);
+   if(this.replay){this.stage="refine";this.refinementStatus="replaying";this.reason="Stationary retrospective map reconstruction";return;}
+   this.refinementStatus="unavailable";
+  }
+  this.stage="reference-complete";this.reason="Measured-map return reference completed";
+ }
+ private refine(){
+  const r=this.replay;
+  if(!r||!this.localization){this.refinementStatus="rejected";this.stage="reference-complete";this.reason="Return completed; reconstruction unavailable";return;}
+  this.refinementTicks++;r.advance(8);
+  if(!r.done)return;
+  // Preserve the live navigation map and online estimate. Publish a
+  // separate reconstructed layer only if its revision and endpoint pass.
+  const pose=r.correctedPose(this.localization.estimate),p=mapToScene(pose.x,pose.y),cell=r.result.cell(p);
+  if(!r.failed&&r.sourceMapRevision===this.map.revision&&r.result.revision>this.map.revision&&cell&&d(p,this.world.spawn)<.06&&r.result.clear(cell,this.planningRadius)&&withinCampusRegion(p,this.world.bounds,this.planningRadius)){
+   this.refinedMap=r.result;this.refinedTrack=r.correctedTrack.map(q=>({...q}));this.refinedEndpoint=p;this.refinementStatus="accepted";
+  }else this.refinementStatus="rejected";
+  this.stage="reference-complete";this.reason="Return completed; retrospective map "+this.refinementStatus;
+ }
  step(){
   if(this.terminal)return;
+  if(this.stage==="refine"){this.refine();return;}
   if(++this.steps>this.stepLimit||this.distanceM>MAX_DISTANCE){this.hold("Reference travel/step budget");return;}
   const rays=this.localization?this.localization.scan(this.world,this.truth,this.truthHeading,this.scans+1):this.world.scan(this.position);
   if(this.localization){this.position=this.localization.position;if(!Number.isFinite(this.localization.uncertaintyM)||this.localization.uncertaintyM>.30){this.hold("Indoor localization uncertainty limit");return;}}
   if(!this.map.integrateScan(this.position,rays,this.scans+1)){this.hold("Invalid simulated scan");return;}
   this.scans++;
+  if(this.archive){const frame=this.localization?.acceptedFrame();if(frame)this.archive.add(frame);}
   const tolerance=this.localization?.06:1e-8;
   if(this.localization)while(this.path.length&&d(this.position,this.path[0])<tolerance)this.path.shift();
   if(this.guarded&&this.stage==="explore"){
@@ -75,7 +107,7 @@ export class CampusIndoorMission{
   if(this.goal&&this.path.length===0&&d(this.position,this.goal)<tolerance){
    if(this.stage==="return"){
     if(this.guarded){const cell=this.map.cell(this.position);if(!cell||!this.map.clear(cell,this.planningRadius)||!withinCampusRegion(this.position,this.world.bounds,this.planningRadius)){this.returnHome("Final return clearance revalidation");return;}}
-    this.stage="reference-complete";this.reason="Measured-map return reference completed";return;
+    this.finishReturn();return;
    }
    this.targets.push({...this.goal});this.goals++;this.goal=undefined;this.replanBudget.completeFrontier();
   }
@@ -128,17 +160,17 @@ export class CampusIndoorMission{
   else{this.position={...next};this.path.shift();}
   this.distanceM+=distance;this.track.push({...this.truth});this.estimatedTrack.push({...this.position});
  }
- summary(){return {schema:"pg-indoor-reference/1",scope:this.localization?"Invented floor, noisy incremental odometry/gyro/LiDAR scan matching, stop-turn-translate kinematic experiment; no calibrated covariance, global graph optimization, vertical traversal or hardware validation":"Invented floor, ideal known pose, stop-at-cell kinematic reference; no SLAM, vertical traversal or hardware validation",scenario:this.scenario,seed:this.seed,mapResolutionM:this.map.resolution,stepLimit:this.stepLimit,planningRadius:this.planningRadius,explorationRadius:this.explorationRadius,returnRescans:this.returnRescans,guardedEarlyReturns:this.guardedEarlyReturns,guardedPathRejects:this.guardedPathRejects,alternateFrontierReplans:this.replanBudget.total,explorationStopReason:this.explorationStopReason,lastReturnFailure:this.lastReturnFailure,localization:this.localization?.summary()??null,floor:this.world.floor,stage:this.stage,reason:this.reason,scans:this.scans,revision:this.map.revision,position:{...this.position},distanceM:this.distanceM,goals:this.goals,contacts:this.contacts,steps:this.steps,counts:this.map.counts,returned:this.stage==="reference-complete"&&d(this.position,this.world.spawn)<(this.localization?.06:1e-8),trueReturnErrorM:this.stage==="reference-complete"?d(this.truth,this.world.spawn):null};}
+ summary(){return {schema:"pg-indoor-reference/1",scope:this.localization?"Invented floor, noisy incremental odometry/gyro/LiDAR scan matching, stop-turn-translate kinematic experiment; no calibrated covariance, global graph optimization, vertical traversal or hardware validation":"Invented floor, ideal known pose, stop-at-cell kinematic reference; no SLAM, vertical traversal or hardware validation",scenario:this.scenario,seed:this.seed,refinementStatus:this.refinementStatus,refinementTicks:this.refinementTicks,archivedScans:this.archive?.count??0,refinementProcessed:this.replay?.processed??0,refinementTotal:this.replay?.total??0,refinedRevision:this.refinedMap?.revision??null,refinedEndpoint:this.refinedEndpoint,refinementResidualBeforeM:this.replay?.residualBeforeM??null,refinementResidualAfterM:this.replay?.residualAfterM??null,mapResolutionM:this.map.resolution,stepLimit:this.stepLimit,planningRadius:this.planningRadius,explorationRadius:this.explorationRadius,returnRescans:this.returnRescans,guardedEarlyReturns:this.guardedEarlyReturns,guardedPathRejects:this.guardedPathRejects,alternateFrontierReplans:this.replanBudget.total,explorationStopReason:this.explorationStopReason,lastReturnFailure:this.lastReturnFailure,localization:this.localization?.summary()??null,floor:this.world.floor,stage:this.stage,reason:this.reason,scans:this.scans,revision:this.map.revision,position:{...this.position},distanceM:this.distanceM,goals:this.goals,contacts:this.contacts,steps:this.steps,counts:this.map.counts,returned:this.stage==="reference-complete"&&d(this.position,this.world.spawn)<(this.localization?.06:1e-8),trueReturnErrorM:this.stage==="reference-complete"?d(this.truth,this.world.spawn):null};}
 }
 /** Independent half-metre reachable lattice. Does not authorize motion. */
-export function evaluateIndoorCoverage(m:CampusIndoorMission){
+export function evaluateIndoorCoverage(m:CampusIndoorMission,map=m.map){
  const w=m.world,step=.5,nx=48,nz=36,seen=new Set<number>(),queue:number[]=[];
  const point=(k:number)=>({x:(k%nx+.5)*step,z:(Math.floor(k/nx)+.5)*step});
  const start=Math.floor(w.spawn.z/step)*nx+Math.floor(w.spawn.x/step);
  if(w.clear(point(start))){queue.push(start);seen.add(start);}
  let free=0,occupied=0,unknown=0;
  for(let q=0;q<queue.length;q++){
-  const k=queue[q],p=point(k),c=m.map.cell(p),state=c?m.map.state(c.i,c.j):"unknown";
+  const k=queue[q],p=point(k),c=map.cell(p),state=c?map.state(c.i,c.j):"unknown";
   if(state==="free")free++;else if(state==="occupied")occupied++;else unknown++;
   for(const [dx,dz] of [[1,0],[-1,0],[0,1],[0,-1]]){
    const i=k%nx+dx,j=Math.floor(k/nx)+dz,t=j*nx+i;if(i<0||i>=nx||j<0||j>=nz||seen.has(t))continue;
@@ -149,7 +181,7 @@ export function evaluateIndoorCoverage(m:CampusIndoorMission){
  // Separate geometric occupancy labels from reachable-body coverage.
  let trueFree=0,falseFree=0,trueOccupied=0,falseOccupied=0,unclassified=0;
  for(let k=0;k<nx*nz;k++){
-  const p=point(k),c=m.map.cell(p),state=c?m.map.state(c.i,c.j):"unknown",solid=w.contains(p);
+  const p=point(k),c=map.cell(p),state=c?map.state(c.i,c.j):"unknown",solid=w.contains(p);
   if(state==="unknown")unclassified++;
   else if(state==="free"){if(solid)falseFree++;else trueFree++;}
   else if(solid)trueOccupied++;else falseOccupied++;

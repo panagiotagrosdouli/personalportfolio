@@ -31,6 +31,8 @@ export class IndoorLocalization{
  private uniform(){this.rng=(Math.imul(this.rng,1664525)+1013904223)>>>0;return (this.rng+.5)/4294967296;}
  private normal(){return Math.sqrt(-2*Math.log(this.uniform()))*Math.cos(2*Math.PI*this.uniform());}
  get position(){return mapToScene(this.estimate.x,this.estimate.y);}
+ /** Detached sensor frame after registration; no ground truth. */
+ acceptedFrame(){return this.last?{pose:{...this.last.pose},scan:this.last.scan,beams:this.last.beams.map(b=>({...b}))}:undefined;}
  get uncertaintyM(){return uncertaintyEllipse(this.filter).major*SCENE_SCALE;}
  /** The plant supplies executed increments only to this measurement model,
   * not its absolute pose. The two prediction phases model a stopped turn
