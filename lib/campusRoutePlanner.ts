@@ -123,3 +123,23 @@ export function chooseCampusFrontier(map:MetricOccupancy,start:MetricPoint,home:
  const goal=map.center(s.nodes[best].cell);
  return {kind:"explore",goal,path:[start,...s.path(best).slice(1)],revision:map.revision,returnReserveM,unknownNeighbors:bestGain,reason:"observed-frontier-with-known-return"};
 }
+
+/** Find a measured-free observation position near a home that is not
+ * currently certified. This never authorizes driving into the home cell.
+ * A subsequent scan must establish the home corridor independently. */
+export function planHomeObservation(map:MetricOccupancy,start:MetricPoint,home:MetricPoint,radius:number,bounds:CampusBounds,maxTravel=600){
+ if(![start.x,start.z,home.x,home.z,radius,maxTravel].every(Number.isFinite)||radius<0||radius>1.5||maxTravel<=0)return;
+ const root=map.cell(start);if(!root||!map.clear(root,radius))return;
+ const candidates:{goal:MetricPoint;score:number}[]=[];
+ for(const dist of [2,3.5,5.5])for(let i=0;i<8;i++){
+  const angle=i*Math.PI/4,p={x:home.x+dist*Math.cos(angle),z:home.z+dist*Math.sin(angle)},c=map.cell(p);
+  if(!c||!map.clear(c,radius)||!withinCampusRegion(p,bounds,radius)||distance(start,p)<.65)continue;
+  // Prefer a nearby, clear place from which the home can be observed.
+  candidates.push({goal:p,score:distance(start,p)+2*dist});
+ }
+ candidates.sort((a,b)=>a.score-b.score);
+ for(const {goal} of candidates.slice(0,8)){
+  const route=planKnownCampusRoute(map,start,goal,radius,bounds,maxTravel,120000);
+  if(route)return {goal,...route};
+ }
+}

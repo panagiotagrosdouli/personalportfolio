@@ -1,6 +1,6 @@
 import {describe,it,expect} from "vitest";
 import {MetricOccupancy} from "../lib/metricOccupancy";
-import {chooseCampusFrontier,findKnownCampusRoute,planKnownCampusRoute} from "../lib/campusRoutePlanner";
+import {chooseCampusFrontier,findKnownCampusRoute,planHomeObservation,planKnownCampusRoute} from "../lib/campusRoutePlanner";
 import {planCampusGait} from "../lib/campusGaitPlanner";
 import {CampusScanReferences} from "../lib/campusScanMatching";
 const bounds={west:0,east:20,north:0,south:20};
@@ -22,6 +22,19 @@ describe("return-aware campus planning",()=>{
   const bounded=findKnownCampusRoute(g,a,b,.5,region,150,100);
   expect(bounded).toMatchObject({kind:"unavailable",reason:"search-limit"});
   expect(findKnownCampusRoute(g,a,b,.5,region,50,2000)).toMatchObject({kind:"unavailable",reason:"distance-limit"});
+ });
+ it("approaches a blocked home only from a separately measured-free observation position",()=>{
+  const g=new MetricOccupancy(.25),w=80,h=80,values=new Float32Array(w*h).fill(-1);
+  // A persistent occupied endpoint must not be overridden by return logic.
+  const home={x:10.125,z:10.125},start={x:2.125,z:10.125},cell=g.cell(home)!;
+  values[cell.j*w+cell.i]=1;expect(g.replaceRaster(values,w,h,1)).toBe(true);
+  expect(findKnownCampusRoute(g,start,home,.5,bounds,50,10000)).toMatchObject({kind:"unavailable",reason:"endpoint-not-clear"});
+  const observation=planHomeObservation(g,start,home,.5,bounds,50);
+  expect(observation).toBeDefined();if(observation){
+   expect(observation.goal).not.toEqual(home);expect(observation.path.every(p=>g.clear(g.cell(p)!, .5))).toBe(true);
+   expect(g.state(cell.i,cell.j)).toBe("occupied");
+  }
+  expect(planHomeObservation(new MetricOccupancy(.25),start,home,.5,bounds,50)).toBeUndefined();
  });
  it("does not mistake unreachable or unknown space for a route",()=>{
   const g=observedRoom(),p={x:3.125,z:5.125};
