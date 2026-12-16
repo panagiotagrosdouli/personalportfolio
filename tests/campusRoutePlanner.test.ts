@@ -3,6 +3,7 @@ import {MetricOccupancy} from "../lib/metricOccupancy";
 import {chooseCampusFrontier,findKnownCampusRoute,findCampusDockRoute,estimateFrontierGain,planHomeObservation,planKnownCampusRoute} from "../lib/campusRoutePlanner";
 import {planCampusGait} from "../lib/campusGaitPlanner";
 import {CampusScanReferences} from "../lib/campusScanMatching";
+import {campusPlanningRadius} from "../lib/campusStoppingEnvelope";
 const bounds={west:0,east:20,north:0,south:20};
 function observedRoom(){const g=new MetricOccupancy(.25),w=40,h=40;const cells=new Float32Array(w*h).fill(-1);for(let z=0;z<h;z++)for(let x=0;x<w;x++)if(x===0||z===0||z===h-1)cells[z*w+x]=1;g.replaceRaster(cells,w,h,1);return g;}
 describe("return-aware campus planning",()=>{
@@ -63,6 +64,16 @@ describe("return-aware campus planning",()=>{
   values[20*w+25]=0;expect(g.replaceRaster(values,w,h,2)).toBe(true);
   expect(estimateFrontierGain(g,{x:5.125,z:5.125},bounds)).toBeGreaterThan(0);
   expect(estimateFrontierGain(g,{x:5.125,z:5.125},{west:4.5,east:5.5,north:4.5,south:5.5})).toBe(0);
+ });
+ it("rejects a corridor that fits the body but not the crawl stopping envelope",()=>{
+  const g=new MetricOccupancy(.25),w=80,h=80,values=new Float32Array(w*h);
+  // A five-cell-wide, measured-free passage can fit a 2-cell square
+  // inflation but not the 3-cell crawl envelope.
+  for(let j=38;j<=42;j++)for(let i=0;i<w;i++)values[j*w+i]=-1;
+  expect(g.replaceRaster(values,w,h,1)).toBe(true);
+  const start={x:2.125,z:10.125},goal={x:17.125,z:10.125};
+  expect(findKnownCampusRoute(g,start,goal,.4,bounds,30,10000).kind).toBe("route");
+  expect(findKnownCampusRoute(g,start,goal,campusPlanningRadius(.4),bounds,30,10000)).toMatchObject({kind:"unavailable",reason:"endpoint-not-clear"});
  });
  it("does not mistake unreachable or unknown space for a route",()=>{
   const g=observedRoom(),p={x:3.125,z:5.125};
