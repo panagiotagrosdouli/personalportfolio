@@ -18,6 +18,7 @@ import missionStyles from "./MissionSensorPanel.module.css";
 import { flightNarrative, flightNarrativeIndex, missionExplanation } from "@/data/flightNarrative";
 import {flightConnections,type VisitorIntent} from "@/data/visitorJourney";
 import {VisitorConnection} from "./VisitorConnection";
+import {StoryActRail} from "./StoryActRail";
 import Image from "next/image";
 import MappedEceView from "./MappedEceView";
 import { campusFrameDistance, findClearCameraAltitude } from "@/lib/campusFraming";
@@ -3146,10 +3147,12 @@ export function CampusFlight({
         // Keep the entire figure in view through the final greeting. A restrained
         // dolly preserves the projected click target and space for the bottom caption.
         const framing=Math.max(1,.70/Math.max(.40,camera.aspect));
-        const radius=3.15*framing;
+        const radius=(storyMode?3.45:3.15)*framing;
         const portraitOrigin=humanoidRouteRef.current?humanoid.root.position:androidApproachOrigin??humanoid.root.position;
         const facing=humanoid.root.rotation.y;
-        cameraGoal.set(portraitOrigin.x+Math.sin(facing)*radius,1.48,portraitOrigin.z+Math.cos(facing)*radius);
+        // A modest three-quarter portrait, still subject to all existing camera clearance checks.
+        const portraitAngle=facing+(storyMode&&camera.aspect>1.1?.18:0);
+        cameraGoal.set(portraitOrigin.x+Math.sin(portraitAngle)*radius,1.48,portraitOrigin.z+Math.cos(portraitAngle)*radius);
         // Choose a clear eye around the actual map-command start; never move the robot to fit the camera.
         if(!cameraClear(cameraGoal)){
           const fallbackRadius=4.2*Math.max(1,1.0/Math.max(.5,camera.aspect));
@@ -3476,11 +3479,11 @@ export function CampusFlight({
       const subject=element.dataset.cameraSubject;
       if(subject==="drone"&&drone.visible)lastPresentedSubject="drone";
       if(subject==="turtlebot3"&&mobileRig&&robot.visible&&lastPresentedSubject!=="turtlebot3"){
-        if(lastPresentedSubject==="drone")element.dataset.handoffShot="air-to-ground";
+        if(lastPresentedSubject==="drone"){element.dataset.handoffShot="air-to-ground";if(storyMode&&motionAllowed)renderer.domElement.animate([{opacity:.42},{opacity:1}],{duration:480,easing:"ease-out"});}
         lastPresentedSubject="turtlebot3";
       }
       if(subject==="humanoid"&&humanoid&&humanoid.root.visible&&lastPresentedSubject!=="humanoid"){
-        if(lastPresentedSubject==="turtlebot3")element.dataset.handoffShot="map-to-motion";
+        if(lastPresentedSubject==="turtlebot3"){element.dataset.handoffShot="map-to-motion";if(storyMode&&motionAllowed)renderer.domElement.animate([{opacity:.38},{opacity:1}],{duration:560,easing:"ease-out"});}
         lastPresentedSubject="humanoid";
       }
       element.dispatchEvent(new CustomEvent('pg-rendered-frame',{bubbles:true}));
@@ -3657,7 +3660,7 @@ export function CampusFlight({
       </aside>}
       {intro && (
         <div className="pg-flight-timescale" aria-label={pilot?"Manual flight at real-time simulation speed":"Autonomous flight simulation speed"}>
-          <span className="pg-chapter-kicker pg-mission-owner" aria-label="Portfolio owner">{publicProfile.name}</span><MissionActRail act={0}/><span ref={livePace}>{pilot?"Manual flight · 1× simulation":timeScale>1?`Cinematic preview · up to ${timeScale}×`:"Research simulation · 1× simulation"}</span>
+          <span className="pg-chapter-kicker pg-mission-owner" aria-label="Portfolio owner">{publicProfile.name}</span><MissionActRail act={0}/>{storyMode&&<StoryActRail act={0}/>}<span ref={livePace}>{pilot?"Manual flight · 1× simulation":timeScale>1?`Cinematic preview · up to ${timeScale}×`:"Research simulation · 1× simulation"}</span>
         </div>
       )}
       {intro && (

@@ -345,6 +345,8 @@ def main() -> int:
                 page.wait_for_function("() => document.querySelector('.pg-campus-flight .pg-campus-render')?.dataset.firstFrameReady === 'true'", timeout=45000)
                 flight.get_by_role("button", name="Technical view", exact=True).wait_for(state="visible", timeout=30000)
                 sensor = page.get_by_role("complementary", name="Live simulated aerial sensors", include_hidden=True)
+                if flight.locator(".pg-story-act-rail [aria-current=step]").inner_text().strip().split()[-1] != "Perceive":
+                    failures.append("story experience: aerial chapter indicator incorrect")
                 if sensor.is_visible() or not flight.locator(".pg-campus-caption > p").is_visible():
                     failures.append("story experience: personal captions or quiet sensor presentation incorrect")
                 page.screenshot(path=str(TARGET / "blue-story-flight.png"))
