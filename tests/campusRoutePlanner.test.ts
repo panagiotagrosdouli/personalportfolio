@@ -1,6 +1,6 @@
 import {describe,it,expect} from "vitest";
 import {MetricOccupancy} from "../lib/metricOccupancy";
-import {chooseCampusFrontier,planKnownCampusRoute} from "../lib/campusRoutePlanner";
+import {chooseCampusFrontier,findKnownCampusRoute,planKnownCampusRoute} from "../lib/campusRoutePlanner";
 import {planCampusGait} from "../lib/campusGaitPlanner";
 import {CampusScanReferences} from "../lib/campusScanMatching";
 const bounds={west:0,east:20,north:0,south:20};
@@ -12,6 +12,16 @@ describe("return-aware campus planning",()=>{
   expect(r.kind).toBe("explore");
   if(r.kind==="explore"){expect(r.returnReserveM).toBeGreaterThan(2);expect(r.path.every(q=>g.clear(g.cell(q)!, .25))).toBe(true);}
   expect(chooseCampusFrontier(g,p,home,.25,bounds,1).kind).toBe("hold");
+ });
+ it("finds a distant return on a large known map without exhausting a breadth-first budget",()=>{
+  const g=new MetricOccupancy(.25),w=600,h=400;
+  expect(g.replaceRaster(new Float32Array(w*h).fill(-1),w,h,1)).toBe(true);
+  const a={x:2.125,z:50.125},b={x:142.125,z:50.125},region={west:0,east:150,north:0,south:100};
+  const r=findKnownCampusRoute(g,a,b,.5,region,150,2000);
+  expect(r.kind).toBe("route");if(r.kind==="route"){expect(r.distanceM).toBeCloseTo(140);expect(r.expanded).toBeLessThan(600);expect(r.path.every(q=>g.clear(g.cell(q)!, .5))).toBe(true);}
+  const bounded=findKnownCampusRoute(g,a,b,.5,region,150,100);
+  expect(bounded).toMatchObject({kind:"unavailable",reason:"search-limit"});
+  expect(findKnownCampusRoute(g,a,b,.5,region,50,2000)).toMatchObject({kind:"unavailable",reason:"distance-limit"});
  });
  it("does not mistake unreachable or unknown space for a route",()=>{
   const g=observedRoom(),p={x:3.125,z:5.125};

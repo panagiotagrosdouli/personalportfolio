@@ -9,7 +9,7 @@ import {createPoseFilter,predictPose,simulateGyro,uncertaintyEllipse,updatePose}
 import {CampusMapArchive,type CampusMapReplay} from "./campusMapRefinement";
 import {sampleHumanoidRoute,validLeg,type HumanoidRoutePlan} from "./humanoidRoute";
 import {planCampusGait} from "./campusGaitPlanner";
-import {chooseCampusFrontier,planKnownCampusRoute,withinCampusRegion} from "./campusRoutePlanner";
+import {chooseCampusFrontier,findKnownCampusRoute,planKnownCampusRoute,withinCampusRegion} from "./campusRoutePlanner";
 import {CampusScanReferences,registerCampusScan} from "./campusScanMatching";
 import {planAerialRevisit} from "./campusAerialRevisit";
 import {createGroundPedestrian,limitForPedestrian} from "./groundPedestrian";
@@ -309,8 +309,8 @@ export class CampusScaleMission{
   if(this.activeExplorationTarget){
    if(this.stageSeconds-this.returnCheckAt>=8){
     this.returnCheckAt=this.stageSeconds;
-    const budget=Math.max(0,(1500-this.stageSeconds-45)*.55),home=planKnownCampusRoute(this.map,p,this.groundHome,radius,this.world.limits,650,160000);
-    if(!home){this.hold("Known return corridor invalidated during exploration");return;}
+    const budget=Math.max(0,(1500-this.stageSeconds-45)*.55),home=findKnownCampusRoute(this.map,p,this.groundHome,radius,this.world.limits,650,200000);
+    if(home.kind!=="route"){this.hold("Return route unavailable: "+home.reason);return;}
     this.returnReserveM=home.distanceM+3;
     if(this.returnReserveM+10>budget){this.groundPhase="return";this.explorationEnd="remaining-return-reserve";this.navigationPath=home.path;this.groundPlan=home.path;this.activeExplorationTarget=undefined;return this.groundHome;}
    }
@@ -323,7 +323,8 @@ export class CampusScaleMission{
   const decision=chooseCampusFrontier(this.map,p,this.groundHome,radius,this.world.limits,budget,this.explorationTargets,90000);
   if(decision.kind==="hold"){this.hold(decision.reason);return;}
   this.returnReserveM=decision.returnReserveM;this.groundPlan=decision.path;this.navigationPath=decision.path;this.navigationPlanAt=this.stageSeconds;
-  if(decision.kind==="return"||this.explorationGoals>=40){this.groundPhase="return";this.explorationEnd=decision.kind==="return"?decision.reason:"exploration-goal-budget";this.navigationPath=[];return this.groundHome;}
+  if(decision.kind==="return"||this.explorationGoals>=40){this.groundPhase="return";this.explorationEnd=decision.kind==="return"?decision.reason:"exploration-goal-budget";
+   if(decision.kind!=="return"){this.navigationPath=[];this.navigationPlanAt=-Infinity;}return this.groundHome;}
   this.activeExplorationTarget=decision.goal;this.returnCheckAt=this.stageSeconds;return decision.goal;
  }
  private groundTick(){

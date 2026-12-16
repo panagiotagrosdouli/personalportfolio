@@ -31,14 +31,60 @@ function search(map:MetricOccupancy,start:MetricPoint,radius:number,bounds:Campu
   const path:MetricPoint[]=[];for(let k=n;k>=0;k=nodes[k].parent)path.push(map.center(nodes[k].cell));return path.reverse();
  }};
 }
+type RouteNode={cell:GridCell;depth:number;h:number;parent?:RouteNode};
+const priority=(a:RouteNode,b:RouteNode)=>a.depth+a.h-b.depth-b.h||a.h-b.h;
+class RouteHeap{
+ private items:RouteNode[]=[];
+ get length(){return this.items.length;}
+ push(n:RouteNode){const a=this.items;let i=a.length;a.push(n);while(i>0){const p=(i-1)>>1;if(priority(a[p],n)<=0)break;a[i]=a[p];i=p;}a[i]=n;}
+ pop(){const a=this.items,first=a[0],last=a.pop();if(!last||!a.length)return first;let i=0;
+  while(2*i+1<a.length){let c=2*i+1;if(c+1<a.length&&priority(a[c+1],a[c])<0)c++;if(priority(last,a[c])<=0)break;a[i]=a[c];i=c;}a[i]=last;return first;
+ }
+}
+export type KnownRouteResult={kind:"route";revision:number;path:MetricPoint[];distanceM:number;expanded:number}|{kind:"unavailable";reason:"invalid-input"|"endpoint-not-clear"|"search-limit"|"distance-limit"|"disconnected";expanded:number};
+/** Goal-directed A* with an admissible Manhattan heuristic. The original
+ * exhaustive frontier search can consume its budget before discovering a
+ * perfectly valid home path. This independent search distinguishes limited
+ * computation from a genuinely disconnected measured-free component. */
+export function findKnownCampusRoute(map:MetricOccupancy,start:MetricPoint,goal:MetricPoint,radius:number,bounds:CampusBounds,maxTravel=600,maxVisited=160000):KnownRouteResult{
+ const root=map.cell(start),target=map.cell(goal);
+ const fail=(reason:Extract<KnownRouteResult,{kind:"unavailable"}>["reason"],expanded=0):KnownRouteResult=>({kind:"unavailable",reason,expanded});
+ if(!root||!target||!Number.isFinite(radius)||radius<0||radius>1.5||!Number.isFinite(maxTravel)||maxTravel<0||!Number.isSafeInteger(maxVisited)||maxVisited<1||maxVisited>250000)return fail("invalid-input");
+ const valid=(c:GridCell)=>withinCampusRegion(map.center(c),bounds,radius)&&map.clear(c,radius);
+ if(!withinCampusRegion(start,bounds,radius)||!withinCampusRegion(goal,bounds,radius)||!valid(root)||!valid(target))return fail("endpoint-not-clear");
+ const h=(c:GridCell)=>Math.abs(c.i-target.i)+Math.abs(c.j-target.j);
+ const limit=Math.floor(maxTravel/map.resolution);
+ if(h(root)>limit)return fail("distance-limit");
+ const heap=new RouteHeap(),initial={cell:root,depth:0,h:h(root)},best=new Map([[id(root),0]]),blocked=new Set<string>();
+ heap.push(initial);let expanded=0,limited=false;
+ while(heap.length){
+  const n=heap.pop();if(best.get(id(n.cell))!==n.depth)continue;
+  if(expanded>=maxVisited)return fail("search-limit",expanded);
+  expanded++;
+  if(n.h===0){
+   const path:MetricPoint[]=[];let q:RouteNode|undefined=n;
+   while(q){path.push(map.center(q.cell));q=q.parent;}
+   path.reverse();
+   // Follow cell centres with cardinal steps; exact start/end add at
+   // most sqrt(2)*resolution of travel within validated endpoint cells.
+   const route=[{...start},...path,{...goal}];
+   const distanceM=route.slice(1).reduce((sum,p,i)=>sum+distance(route[i],p),0);
+   if(distanceM>maxTravel+1e-8)return fail("distance-limit",expanded);
+   return {kind:"route",revision:map.revision,path:route,distanceM,expanded};
+  }
+  for(const [x,z] of neighbors){
+   const c={i:n.cell.i+x,j:n.cell.j+z},k=id(c),depth=n.depth+1,heuristic=h(c);
+   if(depth+heuristic>limit){limited=true;continue;}
+   if((best.get(k)??Infinity)<=depth||blocked.has(k))continue;
+   if(!valid(c)){blocked.add(k);continue;}
+   best.set(k,depth);heap.push({cell:c,depth,h:heuristic,parent:n});
+  }
+ }
+ return fail(limited?"distance-limit":"disconnected",expanded);
+}
 export function planKnownCampusRoute(map:MetricOccupancy,start:MetricPoint,goal:MetricPoint,radius:number,bounds:CampusBounds,maxTravel=600,maxVisited=160000){
- const target=map.cell(goal),s=target?search(map,start,radius,bounds,maxTravel,maxVisited,target):undefined;
- if(!target||!s)return;
- const i=s.seen.get(id(target));if(i===undefined)return;
- const path=s.path(i);
- // The exact endpoint lies in the same validated cell; the caller checks
- // the swept segment before following it.
- return {revision:map.revision,path:[start,...path.slice(1),goal],distanceM:s.nodes[i].depth*map.resolution+map.resolution};
+ const result=findKnownCampusRoute(map,start,goal,radius,bounds,maxTravel,maxVisited);
+ return result.kind==="route"?result:undefined;
 }
 export type CampusFrontierDecision={kind:"explore"|"return";goal:MetricPoint;path:MetricPoint[];revision:number;returnReserveM:number;unknownNeighbors:number;reason:string}|{kind:"hold";reason:string};
 /** A frontier must have an observed-free path AND a known path back home.
@@ -46,18 +92,21 @@ export type CampusFrontierDecision={kind:"explore"|"return";goal:MetricPoint;pat
  * fixed margin. Search limits or exclusions do not prove full coverage. */
 export function chooseCampusFrontier(map:MetricOccupancy,start:MetricPoint,home:MetricPoint,radius:number,bounds:CampusBounds,travelBudgetM:number,excluded:readonly MetricPoint[]=[],maxVisited=160000):CampusFrontierDecision{
  if(!Number.isFinite(travelBudgetM)||travelBudgetM<0)return {kind:"hold",reason:"invalid-travel-budget"};
- const s=search(map,start,radius,bounds,Math.min(700,Math.max(1,travelBudgetM)),maxVisited),h=map.cell(home);
- if(!s||!h)return {kind:"hold",reason:"no-observed-start-or-home"};
- const homeIndex=s.seen.get(id(h));
- if(homeIndex===undefined)return {kind:"hold",reason:"no-known-return-path"};
- const returnReserveM=s.nodes[homeIndex].depth*map.resolution+3;
+ const back=findKnownCampusRoute(map,start,home,radius,bounds,Math.min(700,travelBudgetM),Math.max(maxVisited,160000));
+ if(back.kind!=="route")return {kind:"hold",reason:"return-"+back.reason};
+ const returnReserveM=back.distanceM+3;
  if(returnReserveM>travelBudgetM)return {kind:"hold",reason:"insufficient-known-return-budget"};
- const returnDecision=(reason:string):CampusFrontierDecision=>({kind:"return",goal:{...home},path:[start,...s.path(homeIndex).slice(1),home],revision:map.revision,returnReserveM,unknownNeighbors:0,reason});
+ const returnDecision=(reason:string):CampusFrontierDecision=>({kind:"return",goal:{...home},path:back.path,revision:map.revision,returnReserveM,unknownNeighbors:0,reason});
+ // Spend the exploration search budget near the current pose first.
+ // The independent home route is never subject to this local horizon.
+ const outwardBudget=Math.max(0,(travelBudgetM-returnReserveM)/2);
+ const s=search(map,start,radius,bounds,Math.min(45,outwardBudget),maxVisited);
+ if(!s)return returnDecision("no-observed-exploration-start");
  let best=-1,bestScore=-Infinity,bestGain=0;
  const reach=Math.ceil(radius/map.resolution)+1,probe=reach+Math.max(1,Math.floor(1/map.resolution));
  for(let k=1;k<s.nodes.length;k++){
   const n=s.nodes[k],d=n.depth*map.resolution,p=map.center(n.cell);
-  if(d<1||2*d+returnReserveM>travelBudgetM||excluded.some(q=>distance(p,q)<1.5))continue;
+  if(d<1||2*(d+map.resolution)+returnReserveM>travelBudgetM||excluded.some(q=>distance(p,q)<1.5))continue;
   // Probe a ring outside the already validated footprint. Unknown beyond
   // the geofence cannot create an exploration objective.
   let gain=0;
