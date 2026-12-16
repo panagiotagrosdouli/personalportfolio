@@ -859,3 +859,7 @@ body:has(.pg-intro-overlay) .pg-skip-link{visibility:hidden}
 /* Keep the final greeting panel to one side of the robot on wide screens.
    All evidence remains readable via scrolling; do not truncate the content. */
 @media(min-width:1000px){}
+
+/* Background belongs behind the separate live WebGL viewport, never above it. */
+.clean-portfolio:has(.pg-intro-overlay[data-story-view="true"]:not([data-stage="3"])) .pg-campus-flight--story{background:radial-gradient(ellipse at 45% 28%,#173b60,#071629 76%);opacity:1}
+.clean-portfolio:has(.pg-intro-overlay[data-story-view="true"]) .pg-campus-flight--story .pg-campus-render{overflow:hidden;border-radius:12px}

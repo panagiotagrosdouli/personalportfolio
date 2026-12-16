@@ -222,6 +222,42 @@ def main() -> int:
             finally:
                 context.close()
                 browser.close()
+        # Explicit cinematic launch, distinct from automatic-preview performance.
+        # Record real screenshots and diagnostics, including incomplete runs.
+        with sync_playwright() as pw:
+            browser = pw.chromium.launch(headless=True)
+            for device, (width, height) in (("desktop", VIEWPORTS["desktop"]), ("mobile", VIEWPORTS["mobile"])):
+                page = browser.new_page(viewport={"width": width, "height": height}, device_scale_factor=1, color_scheme="dark", reduced_motion="no-preference")
+                report = {"capture":"visitor-story-"+device,"status":"incomplete","testedCommit":tested}
+                errors = []
+                page.on("pageerror", lambda exc: errors.append(str(exc)))
+                try:
+                    page.goto(origin+"/", wait_until="domcontentloaded", timeout=25000)
+                    page.locator("#world-story-hero").click(timeout=20000)
+                    page.wait_for_function("""() => {
+                      const d=document.querySelector('.pg-campus-render')?.dataset;
+                      return d?.firstFrameReady==='true' && d?.storyDisplay==='clean' && Number(d?.flightProgress)>.015;
+                    }""", timeout=90000)
+                    page.screenshot(path=str(TARGET/("visitor-story-"+device+".png")))
+                    report.update(page.evaluate("""() => {
+                      const host=document.querySelector('.pg-campus-render'), panel=document.querySelector('.pg-campus-caption'), sensor=document.querySelector('[aria-label="Live simulated aerial sensors"]');
+                      const r=panel?.getBoundingClientRect();
+                      return {renderer:{...host?.dataset},caption:panel?.innerText,captionInViewport:!!r&&r.top>=-1&&r.bottom<=innerHeight+1,technicalPanelHidden:!!sensor&&getComputedStyle(sensor).display==='none'};
+                    }"""))
+                    if errors or not report.get("captionInViewport") or not report.get("technicalPanelHidden"):
+                        failures.append({"capture":report["capture"],"errors":errors,"captionInViewport":report.get("captionInViewport"),"technicalPanelHidden":report.get("technicalPanelHidden")})
+                    else:
+                        report["status"]="captured"
+                    page.locator(".pg-campus-flight .pg-flight-skip").click(timeout=10000)
+                except Exception as exc:
+                    report["error"]=str(exc)
+                finally:
+                    report["pageErrors"]=errors
+                    (TARGET/(report["capture"]+".json")).write_text(json.dumps(report,indent=2)+"\n")
+                    records.append(report)
+                    print(json.dumps({"capture":report["capture"],"status":report["status"],"error":report.get("error")}),flush=True)
+                    page.close()
+            browser.close()
         # Same-build paired comparison, separate fresh Chromium processes.
         # Fixed control-first order, not a randomized performance experiment.
         # Both incomplete and slow arms remain visible; no release gate changes.
