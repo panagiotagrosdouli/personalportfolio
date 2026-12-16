@@ -1,6 +1,6 @@
 import {describe,it,expect} from "vitest";
 import {MetricOccupancy} from "../lib/metricOccupancy";
-import {chooseCampusFrontier,findKnownCampusRoute,planHomeObservation,planKnownCampusRoute} from "../lib/campusRoutePlanner";
+import {chooseCampusFrontier,findKnownCampusRoute,findCampusDockRoute,planHomeObservation,planKnownCampusRoute} from "../lib/campusRoutePlanner";
 import {planCampusGait} from "../lib/campusGaitPlanner";
 import {CampusScanReferences} from "../lib/campusScanMatching";
 const bounds={west:0,east:20,north:0,south:20};
@@ -35,6 +35,23 @@ describe("return-aware campus planning",()=>{
    expect(g.state(cell.i,cell.j)).toBe("occupied");
   }
   expect(planHomeObservation(new MetricOccupancy(.25),start,home,.5,bounds,50)).toBeUndefined();
+ });
+ it("selects only a measured-free alternate dock within the existing home radius",()=>{
+  const g=new MetricOccupancy(.25),w=80,h=80,values=new Float32Array(w*h).fill(-1);
+  const home={x:10.125,z:10.125},start={x:6.125,z:10.125},c=g.cell(home)!;
+  // Unknown cell on one edge of nominal footprint, not at the nominal point.
+  values[c.j*w+c.i+2]=0;expect(g.replaceRaster(values,w,h,1)).toBe(true);
+  expect(findKnownCampusRoute(g,start,home,.5,bounds,30,10000).kind).toBe("unavailable");
+  const dock=findCampusDockRoute(g,start,home,.5,bounds,30,10000);
+  expect(dock.kind).toBe("route");
+  if(dock.kind==="route"){
+   expect(dock.alternative).toBe(true);expect(dock.nominalClear).toBe(false);expect(dock.startClear).toBe(true);
+   expect(Math.hypot(dock.goal.x-home.x,dock.goal.z-home.z)).toBeLessThanOrEqual(.30);
+   expect(dock.path.every(p=>g.clear(g.cell(p)!, .5))).toBe(true);
+  }
+  values[c.j*w+c.i]=1;expect(g.replaceRaster(values,w,h,2)).toBe(true);
+  expect(findCampusDockRoute(g,start,home,.5,bounds,30,10000).kind).toBe("unavailable");
+  expect(findCampusDockRoute(g,home,start,.5,bounds,30,10000)).toMatchObject({kind:"unavailable",startClear:false});
  });
  it("does not mistake unreachable or unknown space for a route",()=>{
   const g=observedRoom(),p={x:3.125,z:5.125};
