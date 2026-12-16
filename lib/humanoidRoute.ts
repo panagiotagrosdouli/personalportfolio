@@ -68,8 +68,8 @@ function solve(zmp:Float64Array,start:number,end:number){
  for(let i=n-1;i>=1;i--)x[i]=d[i]-c[i]*(i===n-1?0:x[i+1]);
  return x;
 }
-export function buildHumanoidRoute(points:Point[]):HumanoidRoutePlan|undefined{
- if(points.length<2||points.length>5||points.some(p=>!Number.isFinite(p.x+p.y)))return;
+export function buildHumanoidRoute(points:Point[],maxPoints=5):HumanoidRoutePlan|undefined{
+ if(!Number.isInteger(maxPoints)||maxPoints<2||maxPoints>21||points.length<2||points.length>maxPoints||points.some(p=>!Number.isFinite(p.x+p.y)))return;
  if(points.slice(1).some((p,i)=>Math.abs(Math.hypot(p.x-points[i].x,p.y-points[i].y)-STRIDE)>1e-6))return;
  let center=mapToScene(points[0].x,points[0].y),yaw=heading(points[0],points[1]);
  const initial:[Foot,Foot]=[foot(center,yaw,0),foot(center,yaw,1)];

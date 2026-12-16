@@ -46,6 +46,24 @@ describe("shared campus exterior engine",()=>{
   expect(new CampusScaleMission(world(),"ground",14).actorPosition()).toBeUndefined();
   for(let i=0;i<60;i++){a.step();b.step();}expect(a.summary()).toEqual(b.summary());
  });
+ it("keeps the GNSS-denied extra-speed ablation deterministic and never injects a position fix",()=>{
+  const a=new CampusScaleMission(world(),"ground",6108,"gnssDeniedSpeed"),b=new CampusScaleMission(world(),"ground",6108,"gnssDeniedSpeed"),base=new CampusScaleMission(world(),"ground",6108,"gnssDenied");
+  for(let i=0;i<120;i++){a.step();b.step();base.step();}
+  expect(a.summary()).toEqual(b.summary());expect(a.groundFixes).toBe(0);expect(base.groundFixes).toBe(0);
+  expect(a.groundSpeedObservationCount).toBeGreaterThan(0);expect(base.groundSpeedObservationCount).toBe(0);
+  expect(a.summary().groundNeesSamples).toBeGreaterThan(0);
+ });
+ it("separates observed coverage from incorrect free or occupied labels",()=>{
+  const m=new CampusScaleMission(world(),"ground",12),g=m.map;
+  // Artificially inject one false free cell inside the shell and one
+  // correctly free cell outside it, using evaluation lattice centers.
+  const inside=g.cell({x:.5,z:.5})!,outside=g.cell({x:25.5,z:.5})!;
+  const width=outside.i-inside.i+1,raster=new Float32Array(width);raster[0]=-1;raster[width-1]=-1;
+  expect(g.replaceRaster(raster,width,1,1,inside)).toBe(true);
+  const c=evaluateCampusCoverage(m);
+  expect(c.falseFreeSamples).toBe(1);expect(c.trueFreeSamples).toBe(1);
+  expect(c.freeLabelPrecision).toBe(.5);expect(c.labeledGroundAccuracy).toBe(.5);
+ });
  it("starts the cooperative robots in distinct positions and retains the simulated clock",()=>{
   const m=new CampusScaleMission(world());
   expect(m.stage).toBe("uav");expect(m.groundHome).not.toEqual(m.humanoidHome);expect(m.drone.position.z).not.toBe(m.groundHome.z);

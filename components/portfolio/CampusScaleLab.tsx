@@ -7,8 +7,11 @@ import {mapToScene} from "../../lib/portfolioSlam";
 import {createAndroid,applyHumanoidRoute,sampleAndroidSoleError} from "../../lib/androidModel";
 import {sampleHumanoidRoute} from "../../lib/humanoidRoute";
 import type {MetricPoint} from "../../lib/metricOccupancy";
+import {createSurfaceData} from "../../lib/campusSurfaceData";
+import {evaluateCampusCoverage} from "../../lib/campusCoverage";
 type Summary=ReturnType<CampusScaleMission["summary"]>;
-type CameraMode="overview"|"follow";
+type CameraMode="overview"|"follow"|"uav"|"ugv"|"humanoid";
+type Coverage=ReturnType<typeof evaluateCampusCoverage>;
 const colors={uav:"#65c9f2",ugv:"#79dda4",humanoid:"#f7b76b"};
 const panel={border:"1px solid #364b59",borderRadius:10,padding:12,minWidth:0};
 const control={background:"#263e4d",color:"#f0f7fa",border:"1px solid #78909c",borderRadius:6,padding:"7px 12px"};
@@ -25,9 +28,11 @@ function drawMap(canvas:HTMLCanvasElement,m:CampusScaleMission){
  for(const c of m.map.observed()){const [x,y]=xy(c.position),i=Math.floor(x),j=Math.floor(y);if(i<0||j<0||i>=w||j>=h)continue;const k=j*w+i;cells.set(k,Boolean(cells.get(k)||c.state==="occupied"));}
  for(const [k,occupied] of cells){ctx.fillStyle=occupied?"#fff0c1":"#4d9d73";ctx.fillRect(k%w,Math.floor(k/w),1,1);}
  const trace=(ps:readonly MetricPoint[],color:string,dash:number[]=[],close=false)=>{if(!ps.length)return;ctx.beginPath();ps.forEach((p,i)=>{const [x,y]=xy(p);if(i)ctx.lineTo(x,y);else ctx.moveTo(x,y);});if(close)ctx.closePath();ctx.strokeStyle=color;ctx.lineWidth=1.5;ctx.setLineDash(dash);ctx.stroke();ctx.setLineDash([]);};
- trace(m.world.outline,"#b4bac2",[4,4],true);trace(m.groundRoute,"#648b75",[3,5]);trace(m.aerialTrack,colors.uav);trace(m.groundTrack,colors.ugv);
+ trace(m.world.outline,"#b4bac2",[4,4],true);trace(m.groundRoute,"#648b75",[3,5]);trace(m.groundPlan,"#d1eac2",[3,3]);trace(m.aerialTrack,colors.uav);trace(m.groundTrack,colors.ugv);
  const marker=(p:MetricPoint,color:string,label:string)=>{const [x,y]=xy(p);ctx.beginPath();ctx.arc(x,y,4.5,0,Math.PI*2);ctx.fillStyle=color;ctx.fill();ctx.font="11px sans-serif";ctx.fillText(label,x+7,y-5);};
  marker(m.aerialEstimate.position,colors.uav,"UAV");marker(m.groundPosition,colors.ugv,"UGV");
+ for(const q of m.aerialRevisits)marker(q,"#b4a1f2","Revisit");
+ if(m.groundPlan.length)marker(m.groundPlan.at(-1)!,"#d1eac2",m.groundPhase==="return"?"Home":"Target");
  const actor=m.actorPosition();if(actor)marker(actor,"#ee9289","Synthetic actor");
  const plan=m.routePlan;const hp=plan?sampleHumanoidRoute(plan,m.humanoidTime).center:m.humanoidHome;
  if(plan)trace(plan.points.map(p=>mapToScene(p.x,p.y)),colors.humanoid);
@@ -35,17 +40,23 @@ function drawMap(canvas:HTMLCanvasElement,m:CampusScaleMission){
  ctx.fillStyle="#b6c8cf";ctx.font="12px sans-serif";ctx.fillText("N ↑",12,16);ctx.fillRect(12,h-14,10*s,2);ctx.fillText("10 m",12,h-19);
 }
 function makeScene(host:HTMLDivElement,world:CampusMetricWorld){
- const renderer=new THREE.WebGLRenderer({antialias:true,alpha:false,powerPreference:"high-performance"});renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,1.5));renderer.setClearColor(0xadc2ca);renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;
+ const renderer=new THREE.WebGLRenderer({antialias:true,alpha:false,powerPreference:"high-performance"});renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,1.5));renderer.setClearColor(0xadc2ca);renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.12;
  host.appendChild(renderer.domElement);
  const scene=new THREE.Scene();scene.background=new THREE.Color(0xadc2ca);
  const camera=new THREE.PerspectiveCamera(42,1,.05,900);
  scene.add(new THREE.HemisphereLight(0xe4f0ff,0x73766d,2.1));
  const sunlight=new THREE.DirectionalLight(0xfff0d7,2.7);sunlight.position.set(-80,120,70);sunlight.castShadow=true;sunlight.shadow.mapSize.set(1024,1024);Object.assign(sunlight.shadow.camera,{left:-150,right:150,top:150,bottom:-150,near:1,far:400});scene.add(sunlight);
  const material=(color:number,roughness=.7,metalness=0)=>new THREE.MeshStandardMaterial({color,roughness,metalness});
- const floor=new THREE.Mesh(new THREE.PlaneGeometry(500,500),material(0xaaa99c,.95));floor.rotation.x=-Math.PI/2;floor.receiveShadow=true;scene.add(floor);
+ const surface=createSurfaceData("concrete",2026);
+ const texture=(data:Uint8Array,color=false)=>{const t=new THREE.DataTexture(data,surface.size,surface.size,THREE.RGBAFormat);t.wrapS=t.wrapT=THREE.RepeatWrapping;t.magFilter=THREE.LinearFilter;t.minFilter=THREE.LinearMipmapLinearFilter;t.generateMipmaps=true;t.anisotropy=Math.min(8,renderer.capabilities.getMaxAnisotropy());if(color)t.colorSpace=THREE.SRGBColorSpace;t.needsUpdate=true;return t;};
+ const floorColor=texture(surface.color,true),floorBump=texture(surface.height);floorColor.repeat.set(125,125);floorBump.repeat.set(125,125);
+ const floorMat=material(0xaaa99c,.95);floorMat.map=floorColor;floorMat.bumpMap=floorBump;floorMat.bumpScale=.035;
+ const floor=new THREE.Mesh(new THREE.PlaneGeometry(500,500),floorMat);floor.rotation.x=-Math.PI/2;floor.receiveShadow=true;scene.add(floor);
  const shape=new THREE.Shape(world.outline.map(p=>new THREE.Vector2(p.x,-p.z)));
  const geometry=new THREE.ExtrudeGeometry(shape,{depth:world.height,bevelEnabled:false});geometry.rotateX(-Math.PI/2);
- const building=new THREE.Mesh(geometry,[material(0xc9cbc5,.9),material(0xe1e0d8,.83)]);building.castShadow=true;building.receiveShadow=true;scene.add(building);
+ const shellColor=texture(surface.color,true),shellBump=texture(surface.height);shellColor.repeat.set(.25,.25);shellBump.repeat.set(.25,.25);
+ const roof=material(0xb9c0bb,.92),facade=material(0xe1e0d8,.83);roof.map=facade.map=shellColor;roof.bumpMap=facade.bumpMap=shellBump;roof.bumpScale=facade.bumpScale=.018;
+ const building=new THREE.Mesh(geometry,[roof,facade]);building.castShadow=true;building.receiveShadow=true;scene.add(building);
  // Thin decorative facade glazing does not add a collision volume. The
  // exact source outline remains the common geometry for all sensors.
  const windows: {x:number;z:number;y:number;yaw:number}[]=[];
@@ -88,7 +99,12 @@ function makeScene(host:HTMLDivElement,world:CampusMetricWorld){
   if(m.routePlan){const sample=applyHumanoidRoute(rig,m.routePlan,m.humanoidTime);if(lastRigMission!==m||lastRigTime!==m.humanoidTime){lastRigMission=m;lastRigTime=m.humanoidTime;m.humanoidRigSamples++;rig.root.updateMatrixWorld(true);for(let i=0;i<2;i++)m.humanoidMaxFootErrorM=Math.max(m.humanoidMaxFootErrorM,sampleAndroidSoleError(rig,sample,i,scratch));}}
   else{rig.root.position.set(m.humanoidHome.x,0,m.humanoidHome.z);rig.root.rotation.y=Math.PI/2;}
   if(updateCloud){let n=0;for(const p of m.points.values()){if(n>=40000)break;pointPositions.set([p.x,p.y,p.z],n++*3);}pointGeometry.setDrawRange(0,n);pointGeometry.attributes.position.needsUpdate=true;}
-  if(mode==="follow"){const target=m.stage==="uav"?drone.position:m.stage==="humanoid"?rig.root.position:ugv.position;look.copy(target).add(new THREE.Vector3(0,1,0));desired.copy(target).add(m.stage==="uav"?new THREE.Vector3(14,12,17):new THREE.Vector3(5,4,7));}
+  if(mode!=="overview"){
+   const selected=mode==="follow"?(m.stage==="uav"?"uav":m.stage==="humanoid"?"humanoid":"ugv"):mode;
+   const target=selected==="uav"?drone.position:selected==="humanoid"?rig.root.position:ugv.position;
+   look.copy(target).add(new THREE.Vector3(0,selected==="humanoid"?1.1:.4,0));
+   desired.copy(target).add(selected==="uav"?new THREE.Vector3(10,8,12):selected==="humanoid"?new THREE.Vector3(3.2,2.4,4.4):new THREE.Vector3(3,2.5,4));
+  }
   else{look.copy(center);desired.copy(center).add(new THREE.Vector3(extent*.72,extent*.85,extent*.93));}
   camera.position.copy(desired);camera.lookAt(look);renderer.render(scene,camera);
  }
@@ -98,7 +114,7 @@ function makeScene(host:HTMLDivElement,world:CampusMetricWorld){
 export function CampusScaleLab(){
  const host=useRef<HTMLDivElement>(null),map=useRef<HTMLCanvasElement>(null),mission=useRef<CampusScaleMission|undefined>(undefined),world=useRef<CampusMetricWorld|undefined>(undefined);
  const running=useRef(false),speed=useRef(4),camera=useRef<CameraMode>("overview");
- const [status,setStatus]=useState("Loading verified outline…"),[summary,setSummary]=useState<Summary>(),[playing,setPlaying]=useState(false),[rate,setRate]=useState(4),[view,setView]=useState<CameraMode>("overview"),[mode,setMode]=useState<CampusMode>("cooperative"),[scenario,setScenario]=useState<CampusScenario>("nominal");
+ const [coverage,setCoverage]=useState<Coverage>(),[status,setStatus]=useState("Loading verified outline…"),[summary,setSummary]=useState<Summary>(),[playing,setPlaying]=useState(false),[rate,setRate]=useState(4),[view,setView]=useState<CameraMode>("overview"),[mode,setMode]=useState<CampusMode>("cooperative"),[scenario,setScenario]=useState<CampusScenario>("nominal");
  useEffect(()=>{
   const controller=new AbortController();let disposed=false,frame=0,last=0,acc=0,lastHud=-Infinity,scene:ReturnType<typeof makeScene>|undefined;
   let renderedMission:CampusScaleMission|undefined,renderedTick=-1,renderedCamera:CameraMode|undefined,renderedWidth=-1,renderedHeight=-1,hudMission:CampusScaleMission|undefined,hudTick=-1;
@@ -125,11 +141,11 @@ export function CampusScaleLab(){
   }).catch((error:unknown)=>{if(!disposed)setStatus(error instanceof Error?error.message:"Failed to load source geometry");});
   return()=>{disposed=true;controller.abort();cancelAnimationFrame(frame);scene?.dispose();running.current=false;mission.current=undefined;world.current=undefined;};
  },[]);
- function restart(nextMode:CampusMode=mode,nextScenario:CampusScenario=scenario){if(!world.current)return;running.current=false;setPlaying(false);mission.current=new CampusScaleMission(world.current,nextMode,2026,nextScenario);setSummary(mission.current.summary());}
+ function restart(nextMode:CampusMode=mode,nextScenario:CampusScenario=scenario){if(!world.current)return;running.current=false;setPlaying(false);mission.current=new CampusScaleMission(world.current,nextMode,2026,nextScenario);setCoverage(undefined);setSummary(mission.current.summary());}
  function toggle(){if(!mission.current||mission.current.terminal)return;running.current=!running.current;setPlaying(running.current);}
- function exportEvidence(){const m=mission.current;if(!m)return;const blob=new Blob([JSON.stringify(m.summary(),null,2)],{type:"application/json"}),url=URL.createObjectURL(blob),a=document.createElement("a");a.href=url;a.download="campus-exterior-evidence.json";a.click();URL.revokeObjectURL(url);}
+ function exportEvidence(){const m=mission.current;if(!m)return;const blob=new Blob([JSON.stringify({...m.summary(),coverage:evaluateCampusCoverage(m)},null,2)],{type:"application/json"}),url=URL.createObjectURL(blob),a=document.createElement("a");a.href=url;a.download="campus-exterior-evidence.json";a.click();URL.revokeObjectURL(url);}
  return <div data-campus-lab="true" data-campus-stage={summary?.stage??"loading"} data-campus-seconds={summary?.seconds??0} data-campus-map-revision={summary?.mapRevision??0} style={{display:"grid",gap:12,fontSize:13}}>
-  <p style={{margin:0,color:"#b9ced8"}}>Experimental shared exterior world. OSM way 468190902 is a public mission prior. Solid 9 m shell and flat ground are illustrative, not a measured digital twin. Ground mapping is GNSS-assisted; humanoid locomotion is reduced-order.</p>
+  <p style={{margin:0,color:"#b9ced8"}}>Experimental shared exterior world. OSM way 468190902 is a public mission prior. Solid 9 m shell and flat ground are illustrative, not a measured digital twin. Ground mapping has assisted and GNSS-denied scenarios; humanoid locomotion is reduced-order.</p>
   <div role="status" style={{color:"#a6d9e8"}}>{status}</div>
   <div style={{display:"flex",flexWrap:"wrap",gap:8,alignItems:"center"}}>
    <label>Mode <select aria-label="Campus mission mode" style={control} value={mode} disabled={!summary} onChange={e=>{const value=e.target.value as CampusMode;setMode(value);restart(value);}}><option value="cooperative">Cooperative</option><option value="aerial">UAV only</option><option value="ground">UGV only</option></select></label>
@@ -137,8 +153,9 @@ export function CampusScaleLab(){
    <button style={control} type="button" disabled={!summary||summary.stage==="hold"||summary.stage==="reference-complete"} onClick={toggle}>{playing?"Pause":"Run mission"}</button>
    <button style={control} type="button" disabled={!summary} onClick={()=>restart()}>Restart</button>
    <label>Speed <select aria-label="Simulation speed" style={control} value={rate} onChange={e=>{const n=Number(e.target.value);speed.current=n;setRate(n);}}>{[1,2,4,8].map(n=><option key={n} value={n}>{n}× requested</option>)}</select></label>
-   <label>Camera <select aria-label="Campus camera" style={control} value={view} onChange={e=>{const v=e.target.value as CameraMode;camera.current=v;setView(v);}}><option value="overview">Overview</option><option value="follow">Follow active robot</option></select></label>
+   <label>Camera <select aria-label="Campus camera" style={control} value={view} onChange={e=>{const v=e.target.value as CameraMode;camera.current=v;setView(v);}}><option value="overview">Overview</option><option value="follow">Follow active robot</option><option value="uav">UAV chase</option><option value="ugv">UGV close view</option><option value="humanoid">Humanoid close view</option></select></label>
    <button style={control} type="button" disabled={!summary} onClick={exportEvidence}>Export evidence JSON</button>
+   <button style={control} type="button" disabled={!summary} onClick={()=>{if(mission.current)setCoverage(evaluateCampusCoverage(mission.current));}}>Evaluate coverage</button>
   </div>
   <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(min(100%,340px),1fr))",gap:10}}>
    <section style={panel}><h3 style={{margin:"0 0 8px"}}>Shared 3D world · plant view</h3><div ref={host} aria-label="3D campus geometry and robot motion" style={{height:340,width:"100%",overflow:"hidden",background:"#182b36"}}/></section>
@@ -149,14 +166,15 @@ export function CampusScaleLab(){
    <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(150px,1fr))",gap:10}}>
     {[
      ["Simulated time",summary.seconds.toFixed(1)+" s"],["UAV route",summary.flightWaypointsReached+" / "+summary.flightWaypointsTotal],["UAV contact",summary.aerialVerified?"Verified model contact":"Not verified"],["Energy",summary.energyWh.toFixed(2)+" Wh"],
-     ["Observed point voxels",String(summary.pointVoxels)],["Facade edges with a return",summary.facadeEdgesObserved+" / "+summary.facadeEdgesTotal],["Roof observed cells",String(summary.roofObservedCells)],["Ground checkpoints",summary.groundCheckpointsReached+" / "+summary.groundCheckpointsTotal],
-     ["Ground travel",summary.groundTravelM.toFixed(2)+" m"],["Ground RMSE (truth evaluation)",summary.groundRmseM===null?"—":summary.groundRmseM.toFixed(3)+" m"],["Ground uncertainty (modeled)",summary.groundUncertaintyM.toFixed(3)+" m"],["Map revision / scans",String(summary.mapRevision)],["Accepted handoffs",String(summary.handoffs.length)],
+     ["Observed point voxels",String(summary.pointVoxels)],["Adaptive aerial revisits",String(summary.aerialRevisits)],["Facade edges with a return",summary.facadeEdgesObserved+" / "+summary.facadeEdgesTotal],["Roof observed cells",String(summary.roofObservedCells)],["Ground checkpoints",summary.groundCheckpointsReached+" / "+summary.groundCheckpointsTotal],
+     ["Ground travel",summary.groundTravelM.toFixed(2)+" m"],["Ground phase / frontiers",summary.groundPhase+" / "+summary.explorationGoals],["Known return reserve",summary.returnReserveM===null?"—":summary.returnReserveM.toFixed(1)+" m"],["Perimeter home observed",summary.perimeterHomeObserved?"Yes":"Not yet"],["Return recovery attempts",String(summary.homeRecoveryAttempts)],["Ground fixes / keyframe matches",summary.groundFixes+" / "+summary.keyframeMatches],["Independent speed samples",String(summary.groundSpeedObservationCount)],["Mean NEES (evaluation)",summary.groundMeanNees===null?"—":summary.groundMeanNees.toFixed(2)],["Heading RMSE",summary.groundHeadingRmseRad===null?"—":(summary.groundHeadingRmseRad*180/Math.PI).toFixed(2)+"°"],["Map loop refinement",summary.mapRefinementStatus],["Replayed scans",String(summary.mapRefinementScans)],["Ground RMSE (truth evaluation)",summary.groundRmseM===null?"—":summary.groundRmseM.toFixed(3)+" m"],["Ground uncertainty (modeled)",summary.groundUncertaintyM.toFixed(3)+" m"],["Map revision / scans",String(summary.mapRevision)],["Accepted handoffs",String(summary.handoffs.length)],
      ["Observed free / occupied",summary.groundFreeCells+" / "+summary.groundOccupiedCells],["Scan matches / home matches",summary.scanMatches+" / "+summary.homeMatches],["Ground return",summary.groundReturned?"Estimate accepted":"Not accepted"],["Ground return error (truth)",summary.groundReturnErrorM===null?"—":summary.groundReturnErrorM.toFixed(3)+" m"],
      ["Contacts (UAV / UGV)",summary.flightContacts+" / "+summary.groundContacts],["Actor limits / contacts",summary.actorLimitedTicks+" / "+summary.actorContacts],["Humanoid plan",summary.humanoidDistanceM.toFixed(2)+" m"],["Gait reference samples",String(summary.humanoidSamples)],["Rendered sole error",summary.humanoidMaxFootErrorM===null?"—":summary.humanoidMaxFootErrorM.toFixed(5)+" m"]
     ].map(([label,value])=><div key={label}><div style={{color:"#a7bdc8",fontSize:11}}>{label}</div><strong>{value}</strong></div>)}
    </div>
    <p style={{marginBottom:0,color:"#b9ced8"}}>Perimeter checkpoint and observed-edge counts are not full-area coverage. A hold is an explicit incomplete outcome. A rendered gait reference is not proof of contact dynamics.</p>
   </section>}
+  {coverage&&<section style={panel} aria-label="Independent coverage snapshot"><h3>Coverage evaluation snapshot</h3><div style={{display:"flex",flexWrap:"wrap",gap:18}}>{[["Reachable ground",coverage.reachableObservedFraction],["Facade",coverage.facadeFraction],["Roof",coverage.roofFraction],["Labeled-cell accuracy",coverage.labeledGroundAccuracy],["Free-label precision",coverage.freeLabelPrecision]].map(([label,fraction])=><div key={String(label)}><span>{label}</span> <strong>{typeof fraction==="number"?(100*fraction).toFixed(1)+"%":"—"}</strong></div>)}</div><p>{coverage.unknownGroundSamples} unknown reachable samples. Evaluation uses the synthetic world at a 1 m resolution; refresh explicitly to sample the latest state.</p></section>}
   <p style={{margin:0,fontSize:11}}>Map data © <a href="https://www.openstreetmap.org/way/468190902" target="_blank" rel="noreferrer">OpenStreetMap contributors</a> · <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">ODbL</a>. All sensor data are simulated.</p>
  </div>;
 }
