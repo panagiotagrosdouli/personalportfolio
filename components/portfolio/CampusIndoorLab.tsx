@@ -1,6 +1,6 @@
 "use client";
 import {useEffect,useRef,useState} from "react";
-import {CampusIndoorMission,evaluateIndoorCoverage} from "../../lib/campusIndoorMission";
+import {CampusIndoorMission,evaluateIndoorCoverage,type IndoorScenario} from "../../lib/campusIndoorMission";
 import type {IndoorFloor} from "../../lib/campusIndoorWorld";
 const button={background:"#263e4d",color:"#f0f7fa",border:"1px solid #78909c",borderRadius:6,padding:"7px 12px"};
 export function CampusIndoorLab(){
@@ -22,17 +22,18 @@ export function CampusIndoorLab(){
   for(const c of mission.map.observed()){ctx.fillStyle=c.state==="free"?"#4d9d73":"#fff0c1";ctx.fillRect((c.position.x-.125)*scale,(c.position.z-.125)*scale,.25*scale,.25*scale);}
   ctx.strokeStyle="#a5b8c5";ctx.setLineDash([3,3]);for(const w of mission.world.walls)ctx.strokeRect(w.west*scale,w.north*scale,(w.east-w.west)*scale,(w.south-w.north)*scale);ctx.setLineDash([]);
   const trace=(ps:readonly {x:number;z:number}[],color:string)=>{if(!ps.length)return;ctx.beginPath();ps.forEach((p,i)=>{if(i)ctx.lineTo(p.x*scale,p.z*scale);else ctx.moveTo(p.x*scale,p.z*scale);});ctx.strokeStyle=color;ctx.lineWidth=2;ctx.stroke();};
-  trace(mission.track,"#7ee2c0");trace([mission.position,...mission.path],"#8ab5ef");
-  ctx.beginPath();ctx.arc(mission.position.x*scale,mission.position.z*scale,.38*scale,0,Math.PI*2);ctx.fillStyle="#e9b46d";ctx.fill();
+  trace(mission.track,"#7ee2c0");if(mission.localization)trace(mission.estimatedTrack,"#d1a6f2");trace([mission.position,...mission.path],"#8ab5ef");
+  ctx.beginPath();ctx.arc(mission.actualPosition.x*scale,mission.actualPosition.z*scale,.38*scale,0,Math.PI*2);ctx.fillStyle="#e9b46d";ctx.fill();
  },[mission,revision]);
  const summary=mission.summary(),coverage=evaluateIndoorCoverage(mission);
- function restart(floor:IndoorFloor){setPlaying(false);setMission(new CampusIndoorMission(floor));setRevision(0);}
+ function restart(floor:IndoorFloor,scenario:IndoorScenario=mission.scenario){setPlaying(false);setMission(new CampusIndoorMission(floor,scenario));setRevision(0);}
  function exportEvidence(){const url=URL.createObjectURL(new Blob([JSON.stringify({summary,coverage},null,2)],{type:"application/json"})),a=document.createElement("a");a.href=url;a.download="synthetic-indoor-floor-"+summary.floor+".json";a.click();URL.revokeObjectURL(url);}
  return <section aria-label="Synthetic indoor mapping reference" style={{border:"1px solid #364b59",borderRadius:10,padding:12,display:"grid",gap:10}}>
   <h3 style={{margin:0}}>Synthetic indoor mapping · two independent floors</h3>
-  <p style={{margin:0,color:"#b9ced8"}}>Invented 24 × 18 m floor plans, not DUTH interiors. Ideal known pose, 180-ray scans, observed-free frontier planning and kinematic return reference. No stair traversal or indoor SLAM claim.</p>
+  <p style={{margin:0,color:"#b9ced8"}}>Invented 24 × 18 m floor plans, not DUTH interiors. Ideal-pose and noisy scan-matching experiments, observed-free frontier planning and kinematic return. No stair traversal or physical validation.</p>
   <div style={{display:"flex",flexWrap:"wrap",gap:8}}>
    <label>Floor <select aria-label="Synthetic indoor floor" style={button} value={summary.floor} onChange={e=>restart(Number(e.target.value) as IndoorFloor)}><option value={0}>Ground</option><option value={1}>Upper</option></select></label>
+   <label>Experiment <select aria-label="Indoor localization experiment" style={button} value={summary.scenario} onChange={e=>restart(summary.floor,e.target.value as IndoorScenario)}><option value="ideal">Ideal baseline</option><option value="ideal-buffered">Ideal + clearance margin</option><option value="estimated">Noisy estimated pose</option></select></label>
    <button type="button" style={button} disabled={mission.terminal} onClick={()=>setPlaying(v=>!v)}>{playing?"Pause indoor":"Run indoor"}</button>
    <button type="button" style={button} disabled={playing||mission.terminal} onClick={()=>{mission.step();setRevision(mission.scans);}}>Scan / advance</button>
    <button type="button" style={button} onClick={()=>restart(summary.floor)}>Reset floor</button>
@@ -41,6 +42,7 @@ export function CampusIndoorLab(){
   <canvas ref={mapRef} width={600} height={450} aria-label="Synthetic floor walls and measured occupancy" style={{width:"100%",maxWidth:720,height:"auto",background:"#101e28"}}/>
   <p role="status" style={{margin:0}}><strong>{summary.stage.toUpperCase()}</strong> · {summary.reason}</p>
   <div style={{display:"flex",flexWrap:"wrap",gap:14}}><span>Scans: <strong>{summary.scans}</strong></span><span>Travel: <strong>{summary.distanceM.toFixed(1)} m</strong></span><span>Frontiers: <strong>{summary.goals}</strong></span><span>Reachable observed: <strong>{(coverage.observedFraction*100).toFixed(1)}%</strong></span><span>Contacts: <strong>{summary.contacts}</strong></span></div>
+  {summary.localization&&<p style={{margin:0}}>Pose RMSE (truth evaluation): {summary.localization.rmseM?.toFixed(3)??"—"} m · Modeled uncertainty: {summary.localization.uncertaintyM.toFixed(3)} m · Accepted scan matches: {summary.localization.scanAccepted} · Purple: estimated track.</p>}
   <p style={{margin:0,color:"#b9ced8"}}>Dashed: synthetic plant walls (display only). Green: measured free. Cream: occupied. Dark: unknown. Blue: planned path. The planner uses no floor-plan occupancy prior.</p>
  </section>;
 }
