@@ -16,7 +16,17 @@ describe("mission journal",()=>{
   j=recordStage(j,{robot:"ugv",transition:"ground-exploration",simulationSeconds:29,outcome:"accepted"},now);
   j=recordStage(j,{robot:"ugv",transition:"ground-return",simulationSeconds:30,outcome:"accepted"},now);
   expect(closeJournal(j,"presentation-complete",now).outcome).toBe("partial");
-  j=recordStage(j,{robot:"humanoid",transition:"route-execution",simulationSeconds:10,outcome:"accepted"},now);
+  const execution={robot:"humanoid",transition:"route-execution",simulationSeconds:10,outcome:"accepted"} as const;
+  expect(closeJournal(recordStage(j,execution,now),"presentation-complete",now).outcome).toBe("partial");
+  j=recordStage(j,{robot:"humanoid",transition:"route-plan",simulationSeconds:null,outcome:"accepted"},now);
+  j=recordStage(j,execution,now);
   expect(closeJournal(j,"presentation-complete",now).outcome).toBe("completed");
+  const invalidated=recordStage(j,{robot:"humanoid",transition:"route-plan",simulationSeconds:null,outcome:"hold"},now);
+  expect(closeJournal(invalidated,"presentation-complete",now).outcome).toBe("partial");
  });
+});
+
+it("normalizes non-finite evidence to missing while preserving real zero",()=>{
+ const now="2026-12-16T00:00:00Z",j=recordStage(createJournal("1","flight",now),{robot:"uav",transition:"sample",simulationSeconds:NaN,outcome:"unverified",evidence:{missing:NaN,unbounded:Infinity,zero:0}},now);
+ expect(j.events.at(-1)).toMatchObject({simulationSeconds:null,evidence:{missing:null,unbounded:null,zero:0}});
 });

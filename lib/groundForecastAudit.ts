@@ -6,8 +6,8 @@ const TIMES=Array.from({length:9},(_,i)=>i*.25);
 const HORIZONS=[.25,.5,1,1.5,2] as const;
 const MODELS=["uncertainty-cv","acceleration","recent-cv","recent-guarded"] as const;
 type Model=typeof MODELS[number];
-type Row={horizonSeconds:number;samples:number;sumErrorM:number;sumRadiusM:number;covered:number;radiusSamples:number};
-function row(horizonSeconds:number):Row{return {horizonSeconds,samples:0,sumErrorM:0,sumRadiusM:0,covered:0,radiusSamples:0};}
+type Row={horizonSeconds:number;samples:number;sumErrorM:number;sumSquaredErrorM2:number;sumRadiusM:number;covered:number;radiusSamples:number};
+function row(horizonSeconds:number):Row{return {horizonSeconds,samples:0,sumErrorM:0,sumSquaredErrorM2:0,sumRadiusM:0,covered:0,radiusSamples:0};}
 
 /** Evaluation only. Actual future simulator positions are accepted only by
  * this diagnostic, never by the live predictor or control policy. Accuracy
@@ -39,12 +39,12 @@ export class GroundForecastAudit {
    const rows=this.rows.get(model)!;
    HORIZONS.forEach((h,j)=>{
     const i=Math.round(h/.25),p=predictions[k].points[i],q=truth[j],r=rows[j],e=Math.hypot(p.x-q.x,p.y-q.y);
-    r.samples++;r.sumErrorM+=e;
+    r.samples++;r.sumErrorM+=e;r.sumSquaredErrorM2+=e*e;
     if(model==="uncertainty-cv"||model==="recent-guarded"){const radius=predictions[k].radii[i];r.radiusSamples++;r.sumRadiusM+=radius;r.covered+=Number(e<=radius);}
    });
   });
  }
  result(){
-  return {scope:"Paired observation-only forecasts; synthetic future truth for evaluation only; no calibration or controller authorization.",eligible:this.eligible,compared:this.compared,models:MODELS.map(model=>({model,horizons:this.rows.get(model)!.map(r=>({seconds:r.horizonSeconds,samples:r.samples,meanErrorM:r.samples?r.sumErrorM/r.samples:null,meanRadiusM:r.radiusSamples?r.sumRadiusM/r.radiusSamples:null,empiricalCoverage:r.radiusSamples?r.covered/r.radiusSamples:null}))}))};
+  return {scope:"Paired observation-only forecasts; synthetic future truth for evaluation only; no calibration or controller authorization.",eligible:this.eligible,compared:this.compared,excluded:this.eligible-this.compared,models:MODELS.map(model=>({model,horizons:this.rows.get(model)!.map(r=>({seconds:r.horizonSeconds,samples:r.samples,meanErrorM:r.samples?r.sumErrorM/r.samples:null,rmseM:r.samples?Math.sqrt(r.sumSquaredErrorM2/r.samples):null,meanRadiusM:r.radiusSamples?r.sumRadiusM/r.radiusSamples:null,empiricalCoverage:r.radiusSamples?r.covered/r.radiusSamples:null}))}))};
  }
 }

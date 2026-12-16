@@ -291,3 +291,18 @@
  .clean-portfolio.pg-signature-home .pg-mission-feature .pg-visitor-links button:disabled{opacity:1;color:#c6dad0;cursor:default}
  .clean-portfolio.pg-signature-home .pg-mission-feature :is(a,button):focus-visible{outline:2px solid #f5dfaa;outline-offset:3px}
 }
+
+/* Optional guided entry: no automatic animation on the professional surface. */
+@media screen {
+ .clean-portfolio.pg-signature-home .pg-mission-feature .pg-guided-entry{
+  display:inline-flex;align-items:center;gap:8px;min-height:44px;
+  color:#d6e8d8;font-size:13px;font-weight:650;line-height:1.45;
+  text-decoration:underline;text-underline-offset:4px;overflow-wrap:anywhere;
+ }
+ .clean-portfolio.pg-signature-home .pg-mission-feature .pg-guided-entry:focus-visible{
+  outline:2px solid #f5dfaa;outline-offset:3px;
+ }
+ .clean-portfolio.pg-signature-home .pg-mission-feature .pg-signature-launch[data-featured="true"]{
+  border-color:#a6d9c4;background:#284944;
+ }
+}

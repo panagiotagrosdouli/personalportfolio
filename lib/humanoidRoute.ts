@@ -92,6 +92,7 @@ export function buildHumanoidRoute(points:Point[]):HumanoidRoutePlan|undefined{
 export type LegAngles={yaw:number;roll:number;hip:number;knee:number;ankle:number;ankleRoll:number};
 const THIGH=ANDROID_THIGH,SHIN=ANDROID_SHIN,REACH=THIGH+SHIN-1e-6;
 export function sampleHumanoidRoute(plan:HumanoidRoutePlan,time:number){
+ if(!Number.isFinite(time))throw new RangeError("Humanoid route sample requires a finite time");
  const t=Math.max(0,Math.min(plan.duration,time)),r=reference(plan,t),index=t/BALANCE_DT,i=Math.min(plan.comX.length-2,Math.floor(index)),u=Math.min(1,index-i);
  const center={x:mix(plan.comX[i],plan.comX[i+1],u),z:mix(plan.comZ[i],plan.comZ[i+1],u)};
  const relative=r.feet.map((p,k)=>{
