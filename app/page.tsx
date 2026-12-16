@@ -8,7 +8,7 @@ import { ExperienceController } from "@/components/portfolio/ExperienceControlle
 import { canonical } from "@/lib/siteMetadata";
 import { flightNarrative, missionIdentity, missionExplanation } from "@/data/flightNarrative";
 import story from "@/components/portfolio/PersonalStory.module.css";
-import { WorldLaunch } from "@/components/portfolio/WorldLaunch";
+import { StoryLaunchButton, WorldLaunch } from "@/components/portfolio/WorldLaunch";
 import { RobotMissionStages } from "@/components/portfolio/RobotMissionStages";
 import { publicThesisSummary } from "@/data/publicThesisSummary";
 
@@ -45,7 +45,7 @@ export default function Home() {
               <Link prefetch={false} className="clean-link" href="/projects/diploma-thesis">Diploma thesis ↗</Link>
               <Link prefetch={false} className="clean-link" href="/research">Research ↗</Link>
             </div>
-            <a className={story.storyLink} href="#engineering-focus-heading">Read my story <span aria-hidden="true">↓</span></a>
+            <a className={story.storyLink} href="#engineering-focus-heading">Read my story <span aria-hidden="true">↓</span></a><div style={{marginTop:16}}><StoryLaunchButton id="world-story-hero" label="Experience my journey in 3D"/></div>
             <div className="pg-hero-social" aria-label="Professional contact">
               <a href={publicProfile.contact.linkedin} target="_blank" rel="noopener noreferrer">LinkedIn ↗</a>
               <a href={publicProfile.contact.github} target="_blank" rel="noopener noreferrer">GitHub ↗</a>
@@ -92,7 +92,7 @@ export default function Home() {
         </section>
 
         <section className={`clean-section ${story.lab}`} aria-labelledby="mission-feature-title">
-          <header className={story.sectionHeader}><p className="clean-label">OPTIONAL INTERACTIVE EXPERIENCE</p><h2 id="mission-feature-title">My ideas in motion.</h2><p>An illustrated robotics world connects aerial perception, ground mapping and motion decisions. Explore it at your own pace.</p></header>
+          <header className={story.sectionHeader}><p className="clean-label">MY JOURNEY IN MOTION</p><h2 id="mission-feature-title">See the world through a different lens.</h2><p>From flight to perception, from perception to motion. Follow my story through an interactive robotics experience.</p></header>
           <div className={`pg-experience-choice ${story.launch}`}><WorldLaunch /></div>
           <details className={story.techDetails}><summary>How the simulation works</summary><RobotMissionStages /><p className="pg-mission-scope">{flightNarrative[4].text} AI-assisted educational simulation · schematic campus reconstruction, not a measured digital twin or hardware validation. <a className="pg-campus-source-link" href="https://commons.wikimedia.org/wiki/File:Democritus_University_of_Thrace_buildings_in_Xanthi.jpg" target="_blank" rel="noopener noreferrer">Real campus photograph ↗</a></p></details>
         </section>

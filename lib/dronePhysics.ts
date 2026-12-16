@@ -85,6 +85,20 @@ export function createQuadrotorDynamicsState(position={x:0,y:1.8,z:0},yaw=0):Qua
   };
 }
 
+/** Initialize an already airborne, level aircraft at its modeled hover equilibrium.
+ * Ground-start missions continue using the original motor spin-up state. */
+export function createAirborneQuadrotorDynamicsState(position:FlightVector,yaw=0,groundHeight=0):QuadrotorDynamicsState{
+ const state=createQuadrotorDynamicsState(position,yaw);
+ if(![position.x,position.y,position.z,yaw,groundHeight].every(Number.isFinite)||position.y<=groundHeight)throw new RangeError("Invalid airborne initial pose");
+ const groundEffect=1+.07*Math.exp(-(position.y-groundHeight)/.45);
+ state.throttle=Math.sqrt(GRAVITY/(MAX_THRUST_ACCELERATION*groundEffect));
+ state.motor.angularVelocity=state.throttle*ROTOR_MAX_ANGULAR_SPEED;
+ for(const motor of state.motors)motor.angularVelocity=state.motor.angularVelocity;
+ state.motorsInitialized=true;state.contactTelemetry.clearedGround=true;
+ state.thrustForce=AIRFRAME_MASS*GRAVITY;state.electricalPowerW=modeledRotorPower(state.motors);
+ return state;
+}
+
 /**
  * Fixed-step rigid-body approximation shared by autonomous and manual piloting. Collective thrust
  * follows motor speed squared; attitude uses a damped rate controller, with

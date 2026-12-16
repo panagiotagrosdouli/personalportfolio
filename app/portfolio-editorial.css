@@ -3,15 +3,15 @@
    scientific plots and printed CV outside the public-page layout overrides. */
 @media screen {
 .clean-portfolio{
- --pg-editorial-surface:#f5f3ed;--pg-editorial-ink:#172a2c;--pg-editorial-accent:#285e56;
- --pg-editorial-muted:#4f6262;--pg-editorial-line:#c9d1c9;
+ --pg-editorial-surface:#fbfcfe;--pg-editorial-ink:#132546;--pg-editorial-accent:#087e99;
+ --pg-editorial-muted:#435b78;--pg-editorial-line:#dae5ef;
  background:var(--pg-editorial-surface);color:var(--pg-editorial-ink);
  --paper:var(--pg-editorial-surface);--ink:var(--pg-editorial-ink);--clean-muted:var(--pg-editorial-muted);
  --teal:var(--pg-editorial-accent);--world-border:var(--pg-editorial-line);
 }
 [data-theme="dark"] .clean-portfolio{
- --pg-editorial-surface:#111c20;--pg-editorial-ink:#edf0e8;--pg-editorial-accent:#a3d8c6;
- --pg-editorial-muted:#bdcdc7;--pg-editorial-line:#41524e;
+ --pg-editorial-surface:#08152b;--pg-editorial-ink:#f2f6ff;--pg-editorial-accent:#91d8f8;
+ --pg-editorial-muted:#b8c8dd;--pg-editorial-line:#314965;
 }
 .clean-portfolio .folio-nav-wrap{background:var(--pg-editorial-surface);backdrop-filter:none;box-shadow:none;border-color:var(--pg-editorial-line)}
 .clean-portfolio .clean-wrap{max-width:1220px}
@@ -327,4 +327,26 @@
   .pg-mission-feature .pg-robot-sequence li>strong,.pg-mission-feature .pg-robot-sequence .pg-robot-question,.pg-mission-feature .pg-robot-sequence small,.pg-mission-feature .pg-robot-sequence .pg-robot-evidence {grid-column:2}
   .pg-mission-feature .pg-robot-sequence li>strong {grid-row:1}
  }
+}
+
+/* Restored navy / cyan identity, derived from the earlier blue portfolio. */
+@media screen {
+ .clean-portfolio{--soft-ink:var(--pg-editorial-muted);--quiet:var(--pg-editorial-muted);--rule:var(--pg-editorial-line);--clean-accent:var(--pg-editorial-accent);--clean-rule:var(--pg-editorial-line);--world-glass:#e9f2fa;--world-shadow:#153a6c12;--mode-button:#174b78;--mode-button-ink:#fff}
+ [data-theme="dark"] .clean-portfolio{--world-glass:#142843;--world-shadow:#0004;--mode-button:#9ad9f8;--mode-button-ink:#10223d}
+ .clean-portfolio.pg-signature-home .pg-narrative-hero{position:relative;isolation:isolate}
+ .clean-portfolio.pg-signature-home .pg-narrative-hero::before{display:block;content:"";position:absolute;inset:0 -6vw;z-index:-1;background:radial-gradient(ellipse at 86% 28%,#dceefa 0,transparent 58%);pointer-events:none}
+ [data-theme="dark"] .clean-portfolio.pg-signature-home .pg-narrative-hero::before{background:radial-gradient(ellipse at 86% 28%,#15365a 0,transparent 58%)}
+ .clean-portfolio.pg-signature-home .pg-hero-media .pg-profile-portrait img{border-radius:8px;box-shadow:0 20px 60px var(--world-shadow)}
+ .clean-portfolio .pg-story-cta{display:inline-flex;align-items:center;justify-content:center;gap:12px;padding:12px 20px;min-height:48px;color:var(--mode-button-ink);background:var(--mode-button);border:1px solid var(--mode-button);border-radius:6px;font-weight:650;font-size:15px;text-align:left;cursor:pointer;text-decoration:none}
+ .clean-portfolio .pg-story-cta:disabled{opacity:.6;cursor:wait}
+ .clean-portfolio .pg-story-cta:focus-visible{outline:2px solid var(--teal);outline-offset:4px}
+ .clean-portfolio .pg-story-hero-link{display:inline-flex;margin:14px 0 0;color:var(--teal);font-weight:650;text-decoration:underline;text-underline-offset:4px}
+ .clean-portfolio .pg-story-launch{display:grid;grid-template-columns:1fr;gap:14px;max-width:680px}
+ .clean-portfolio .pg-story-launch>.pg-story-cta{justify-self:start}
+ .clean-portfolio .pg-story-advanced{min-width:0;border-top:1px solid var(--rule);padding-top:12px}
+ .clean-portfolio .pg-story-advanced>summary{cursor:pointer;color:var(--clean-muted);font-size:13px;font-weight:600;min-height:44px;display:list-item;padding-block:10px}
+ .clean-portfolio .pg-story-advanced .pg-preview-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;min-width:0}
+ .clean-portfolio .pg-story-advanced .pg-visitor-picker,.clean-portfolio .pg-story-advanced .pg-mode-note,.clean-portfolio .pg-story-advanced .pg-guided-entry{grid-column:1/-1}
+ .clean-portfolio .pg-story-note{font-size:13px;line-height:1.55;color:var(--clean-muted);max-width:65ch}
+ @media(max-width:600px){.clean-portfolio .pg-story-advanced .pg-preview-actions{grid-template-columns:1fr}.clean-portfolio .pg-story-launch>.pg-story-cta{justify-self:stretch}}
 }

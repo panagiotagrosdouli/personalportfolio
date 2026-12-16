@@ -808,3 +808,53 @@
 @media screen{
 .pg-campus-flight .pg-visitor-switch>span{display:none}
 }
+
+/* Visitor-first cinematic layer. The same renderer, estimator, sensors,
+   map canvas and gait solver remain mounted. This is presentation only. */
+.pg-campus-flight[data-story-view="true"] [aria-label="Live simulated aerial sensors"],
+.pg-campus-flight[data-story-view="true"] .pg-visitor-connection,
+.pg-campus-flight[data-story-view="true"] .pg-flight-hud,
+.pg-campus-flight[data-story-view="true"] .pg-flight-story-status,
+.pg-campus-flight[data-story-view="true"] .pg-flight-scope,
+.pg-campus-flight[data-story-view="true"] .pg-flight-timescale .pg-act-rail,
+.pg-campus-flight[data-story-view="true"] .pg-flight-timescale>span:last-child{display:none!important}
+.pg-campus-flight[data-story-view="true"] .pg-campus-caption{width:min(100%,760px);max-width:100%;padding:clamp(20px,4vw,48px);background:linear-gradient(90deg,#08172af0,#08172ac7 62%,transparent);gap:10px}
+.pg-campus-flight[data-story-view="true"] .pg-campus-caption>strong{font-size:clamp(28px,4.4vw,56px);line-height:1.09;color:#f5f9ff}
+.pg-campus-flight[data-story-view="true"] .pg-campus-caption>p{font-size:clamp(15px,1.5vw,19px);line-height:1.6;max-width:48ch;color:#e3efff}
+.pg-campus-flight[data-story-view="true"] .pg-campus-caption>span{color:#9edbff}
+.pg-campus-flight[data-story-view="true"] .pg-flight-progress{max-width:260px}
+.clean-portfolio .pg-intro-overlay[data-story-view="true"] .pg-scientific-bridge,
+.clean-portfolio .pg-intro-overlay[data-story-view="true"] .pg-mapping-stack>figure,
+.clean-portfolio .pg-intro-overlay[data-story-view="true"] .pg-slam-view-legend,
+.clean-portfolio .pg-intro-overlay[data-story-view="true"] .pg-slam-status,
+.clean-portfolio .pg-intro-overlay[data-story-view="true"] .pg-camera-panel,
+.clean-portfolio .pg-intro-overlay[data-story-view="true"] .pg-drive-controls,
+.clean-portfolio .pg-intro-overlay[data-story-view="true"] .pg-sim-legend,
+.clean-portfolio .pg-intro-overlay[data-story-view="true"] .pg-intro-scan-label,
+.clean-portfolio .pg-intro-overlay[data-story-view="true"] .pg-act-rail,
+.clean-portfolio .pg-intro-overlay[data-story-view="true"] .pg-intro-bottom>div>button:not(:first-child),
+.clean-portfolio .pg-intro-overlay[data-story-view="true"] .pg-finale-map,
+.clean-portfolio .pg-intro-overlay[data-story-view="true"] .pg-finale-caption .pg-handoff-line,
+.clean-portfolio .pg-intro-overlay[data-story-view="true"] .pg-finale-caption .pg-finale-direction,
+.clean-portfolio .pg-intro-overlay[data-story-view="true"] .pg-finale-caption .pg-finale-decision,
+.clean-portfolio .pg-intro-overlay[data-story-view="true"] .pg-finale-caption .pg-visitor-connection,
+.clean-portfolio .pg-intro-overlay[data-story-view="true"] .pg-finale-caption>div:not(.pg-handoff-line){display:none!important}
+.clean-portfolio .pg-intro-overlay[data-story-view="true"]:not([data-stage="3"]) .pg-intro-top{background:#0b1c31dc;border-radius:8px;padding:12px 18px}
+.clean-portfolio .pg-intro-overlay[data-story-view="true"]:not([data-stage="3"]) .pg-intro-scene{grid-template-columns:minmax(0,1.7fr) minmax(0,1fr);grid-template-rows:minmax(0,1fr) auto;height:clamp(280px,62dvh,700px);width:min(1440px,100%);gap:14px}
+.clean-portfolio .pg-intro-overlay[data-story-view="true"] .pg-mapping-stack{grid-template-columns:1fr;align-self:stretch;min-height:0}
+.clean-portfolio .pg-intro-overlay[data-story-view="true"] .pg-live-map{border:1px solid #507aa4;background:#09182bdb;border-radius:10px}
+.clean-portfolio .pg-intro-overlay[data-story-view="true"] .pg-live-map .pg-map-label{color:#b4d7f4;font-size:10px;letter-spacing:.08em}
+.pg-story-ground-caption,.pg-story-motion-status{display:none}
+.clean-portfolio .pg-intro-overlay[data-story-view="true"] .pg-story-ground-caption{display:block;grid-column:1/-1;background:#0a1a2de8;border-radius:6px;color:#e6f0ff;max-width:76ch;padding:14px 20px;font-size:clamp(15px,1.5vw,19px);line-height:1.55;justify-self:start}
+.clean-portfolio .pg-intro-overlay[data-story-view="true"] .pg-intro-bottom{justify-content:flex-end}
+.clean-portfolio .pg-intro-overlay[data-story-view="true"] .pg-finale-caption{background:#08172aeb;border-color:#41668d;max-height:46dvh}
+.clean-portfolio .pg-intro-overlay[data-story-view="true"] .pg-finale-vision{font-size:clamp(15px,1.45vw,18px);line-height:1.6;color:#edf5ff}
+.clean-portfolio .pg-intro-overlay[data-story-view="true"] .pg-story-motion-status{display:block;color:#a8cee9;font-size:12px;line-height:1.5}
+@media(max-width:760px){
+ .pg-campus-flight[data-story-view="true"] .pg-campus-caption{padding:24px 16px max(16px,env(safe-area-inset-bottom));background:linear-gradient(0deg,#08172af7,#08172ad9 75%,transparent)}
+ .pg-campus-flight[data-story-view="true"] .pg-campus-caption>strong{font-size:clamp(25px,6.6vw,36px)}
+ .pg-campus-flight[data-story-view="true"] .pg-campus-caption>p{font-size:15px;line-height:1.45}
+ .clean-portfolio .pg-intro-overlay[data-story-view="true"]:not([data-stage="3"]) .pg-intro-scene{grid-template-columns:1fr;grid-template-rows:clamp(170px,33dvh,310px) auto auto;height:auto;gap:8px}
+ .clean-portfolio .pg-intro-overlay[data-story-view="true"] .pg-live-map{max-height:29dvh;min-height:130px}
+ .clean-portfolio .pg-intro-overlay[data-story-view="true"] .pg-story-ground-caption{padding:10px 12px;font-size:14px}
+}
