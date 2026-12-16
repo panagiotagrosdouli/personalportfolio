@@ -1,0 +1,41 @@
+name: Campus chained reference evidence
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'lib/campusMissionBridge.ts'
+      - 'lib/campusScaleMission.ts'
+      - 'lib/campusIndoor*.ts'
+      - 'scripts/campus-chained-study.mjs'
+      - '.github/workflows/campus-chained-evidence.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  chain:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci --legacy-peer-deps
+      - run: python3 scripts/fetch-campus-footprint.py
+      - run: node node_modules/typescript/bin/tsc --strict --skipLibCheck --target es2022 --module commonjs --outDir /tmp/pg-chain lib/campusMissionBridge.ts lib/campusScaleMission.ts lib/campusIndoorMultifloor.ts lib/campusIndoorHumanoid.ts
+      - name: Run chained reference cases
+        env:
+          TESTED_COMMIT: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          test "$(git rev-parse HEAD)" = "$TESTED_COMMIT"
+          node scripts/campus-chained-study.mjs /tmp/pg-chain campus-chain-evidence "$TESTED_COMMIT" public/media/duth-ece-footprint.geojson
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: campus-chain-evidence
+          path: campus-chain-evidence/
+          if-no-files-found: error
+          retention-days: 14
