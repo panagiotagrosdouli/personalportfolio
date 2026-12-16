@@ -1,8 +1,10 @@
 "use client";
 import {useEffect,useRef,useState} from "react";
 import {CampusIndoorMultifloor} from "../../lib/campusIndoorMultifloor";
+import {sharedIndoorMap,indoorLayer} from "../../lib/campusIndoorSharedMap";
+import {CampusIndoorSharedScene} from "./CampusIndoorSharedScene";
 export function CampusIndoorMultifloorLab(){
- const [run,setRun]=useState(()=>new CampusIndoorMultifloor()),[playing,setPlaying]=useState(false),[revision,setRevision]=useState(0);
+ const [run,setRun]=useState(()=>new CampusIndoorMultifloor()),[playing,setPlaying]=useState(false),[revision,setRevision]=useState(0),[preferRefined,setPreferRefined]=useState(false);
  const canvas=useRef<HTMLCanvasElement>(null);
  useEffect(()=>{if(!playing)return;const id=window.setInterval(()=>{if(document.hidden)return;for(let i=0;i<4&&!run.terminal;i++)run.step();setRevision(run.steps);if(run.terminal)setPlaying(false);},140);return()=>window.clearInterval(id);},[run,playing]);
  useEffect(()=>{
@@ -13,7 +15,8 @@ export function CampusIndoorMultifloorLab(){
    ctx.fillStyle="#dbe8ed";ctx.font="14px sans-serif";ctx.fillText(floor===0?"Ground floor":"Upper floor",16,offset-8);
    ctx.strokeStyle="#768a96";ctx.strokeRect(16,offset,300,225);
    if(!m)continue;
-   for(const c of m.map.observed()){ctx.fillStyle=c.state==="free"?"#4d9d73":"#fff0c1";const r=m.map.resolution;ctx.fillRect(16+(c.position.x-r/2)*scale,offset+(c.position.z-r/2)*scale,r*scale,r*scale);}
+   const {map}=indoorLayer(m,preferRefined);
+   for(const c of map.observed()){ctx.fillStyle=c.state==="free"?"#4d9d73":"#fff0c1";const r=map.resolution;ctx.fillRect(16+(c.position.x-r/2)*scale,offset+(c.position.z-r/2)*scale,r*scale,r*scale);}
    ctx.strokeStyle="#a5b8c5";ctx.setLineDash([3,3]);for(const w of m.world.walls)ctx.strokeRect(16+w.west*scale,offset+w.north*scale,(w.east-w.west)*scale,(w.south-w.north)*scale);ctx.setLineDash([]);
   }
   // Separate vertical service schematic; maps remain independent layers.
@@ -21,16 +24,19 @@ export function CampusIndoorMultifloorLab(){
   for(const y of [110,390]){ctx.beginPath();ctx.moveTo(408,y);ctx.lineTo(452,y);ctx.stroke();}
   const p=run.position;ctx.fillStyle="#e9b46d";ctx.fillRect(414,380-p.y/3.2*280,32,20);
   ctx.fillStyle="#dbe8ed";ctx.fillText("Lift service",380,80);ctx.fillText(p.y.toFixed(2)+" m",466,385-p.y/3.2*280);
- },[run,revision]);
+ },[run,revision,preferRefined]);
  const s=run.summary();
  function reset(seed:number){setPlaying(false);setRun(new CampusIndoorMultifloor(seed));setRevision(0);}
- function save(){const url=URL.createObjectURL(new Blob([JSON.stringify(s,null,2)],{type:"application/json"})),a=document.createElement("a");a.href=url;a.download="synthetic-multifloor-"+s.seed+".json";a.click();URL.revokeObjectURL(url);}
+ function save(){const url=URL.createObjectURL(new Blob([JSON.stringify({summary:s,sharedMap:sharedIndoorMap(run,preferRefined)},null,2)],{type:"application/json"})),a=document.createElement("a");a.href=url;a.download="synthetic-multifloor-"+s.seed+".json";a.click();URL.revokeObjectURL(url);}
  return <section aria-label="Synthetic multi-floor mission" style={{display:"grid",gap:8}}>
   <h4 style={{margin:0}}>Multi-floor mission · abstract lift service</h4>
   <p style={{margin:0}}>Aligned invented floors, 3.2 m apart. Transport preserves horizontal pose and covariance, with no LiDAR scans during transit. Not a real lift or stair-climbing model.</p>
   <div style={{display:"flex",gap:8,flexWrap:"wrap"}}><label>Seed <select value={s.seed} onChange={e=>reset(Number(e.target.value))}>{[6109,6110,6111].map(n=><option key={n}>{n}</option>)}</select></label><button type="button" disabled={run.terminal} onClick={()=>setPlaying(v=>!v)}>{playing?"Pause":"Run both floors"}</button><button type="button" disabled={playing||run.terminal} onClick={()=>{run.step();setRevision(run.steps);}}>Advance</button><button type="button" onClick={()=>reset(s.seed)}>Reset</button><button type="button" onClick={save}>Export multi-floor evidence</button></div>
+  <label><input type="checkbox" checked={preferRefined} onChange={e=>setPreferRefined(e.target.checked)}/> Prefer accepted reconstructed layers (otherwise original online map)</label>
+  <CampusIndoorSharedScene run={run} revision={revision} preferRefined={preferRefined}/>
   <canvas ref={canvas} width={600} height={520} style={{width:"100%",maxWidth:720,height:"auto"}} aria-label="Separate observed floor maps and lift elevation"/>
   <p role="status" style={{margin:0}}>{s.stage} · {s.reason}</p>
   <p style={{margin:0}}>Ground observed: {(s.ground.coverage.observedFraction*100).toFixed(1)}% · Upper observed: {s.upper?(s.upper.coverage.observedFraction*100).toFixed(1)+"%":"—"} · Accepted transfers: {s.transfers.length} · Contacts: {s.contacts}</p>
+  <p style={{margin:0,fontSize:12}}>Displayed map versions: ground {indoorLayer(run.ground,preferRefined).meta.kind} r{indoorLayer(run.ground,preferRefined).meta.revision}{run.upper&&<> · upper {indoorLayer(run.upper,preferRefined).meta.kind} r{indoorLayer(run.upper,preferRefined).meta.revision}</>}. Coverage above always refers to online evidence.</p>
  </section>;
 }
