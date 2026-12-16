@@ -53,6 +53,13 @@ describe("shared campus exterior engine",()=>{
   expect(a.groundSpeedObservationCount).toBeGreaterThan(0);expect(base.groundSpeedObservationCount).toBe(0);
   expect(a.summary().groundNeesSamples).toBeGreaterThan(0);expect(a.summary().groundFixAttempts).toBe(0);expect(a.summary().groundFixRejected).toBe(0);
  });
+ it("isolates independent heading fusion in the GNSS-denied paired experiment",()=>{
+  const a=new CampusScaleMission(world(),"ground",6108,"gnssDeniedSpeedHeading"),b=new CampusScaleMission(world(),"ground",6108,"gnssDeniedSpeedHeading"),base=new CampusScaleMission(world(),"ground",6108,"gnssDeniedSpeed");
+  for(let i=0;i<240;i++){a.step();b.step();base.step();}
+  expect(a.summary()).toEqual(b.summary());expect(a.summary().groundFixAttempts).toBe(0);
+  expect(a.groundHeadingAccepted).toBeGreaterThan(0);expect(a.groundSpeedObservationCount).toBeGreaterThan(0);
+  expect(base.groundHeadingAccepted).toBe(0);expect(base.groundHeadingFusion).toBe(false);
+ });
  it("separates observed coverage from incorrect free or occupied labels",()=>{
   const m=new CampusScaleMission(world(),"ground",12),g=m.map;
   // Artificially inject one false free cell inside the shell and one
