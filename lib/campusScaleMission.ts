@@ -9,8 +9,19 @@ import {createPoseFilter,predictPose,simulateGyro,uncertaintyEllipse,updatePose}
 import {refinePointToLine} from "./slamRegistration";
 import {buildHumanoidRoute,sampleHumanoidRoute,validLeg,type HumanoidRoutePlan} from "./humanoidRoute";
 import {BALANCE_DT} from "./humanoidBalance";
+import {createGroundPedestrian,limitForPedestrian} from "./groundPedestrian";
+import {segmentClearance} from "./predictionStudy";
 export const CAMPUS_DT=1/60;
 export type CampusMode="cooperative"|"aerial"|"ground";
+export const CAMPUS_EXTERIOR_SCENARIOS={
+ nominal:{windScale:1,lidarDropout:.015,groundFixDropout:0,friction:.95,actor:false},
+ gust:{windScale:2,lidarDropout:.015,groundFixDropout:0,friction:.95,actor:false},
+ lowTraction:{windScale:1,lidarDropout:.015,groundFixDropout:0,friction:.35,actor:false},
+ dropout:{windScale:1,lidarDropout:.18,groundFixDropout:.45,friction:.95,actor:false},
+ crossing:{windScale:1,lidarDropout:.015,groundFixDropout:0,friction:.95,actor:true},
+} as const;
+export type CampusScenario=keyof typeof CAMPUS_EXTERIOR_SCENARIOS;
+type Scenario=typeof CAMPUS_EXTERIOR_SCENARIOS[CampusScenario];
 export type CampusStage="uav"|"ugv"|"humanoid"|"reference-complete"|"hold";
 const distance=(a:MetricPoint,b:MetricPoint)=>Math.hypot(a.x-b.x,a.z-b.z);
 const wrap=(a:number)=>Math.atan2(Math.sin(a),Math.cos(a));
@@ -45,6 +56,10 @@ export class CampusScaleMission{
  readonly world:CampusMetricWorld;
  readonly mode:CampusMode;
  readonly seed:number;
+ readonly scenarioId:CampusScenario;
+ readonly scenario:Scenario;
+ readonly pedestrian:ReturnType<typeof createGroundPedestrian>;
+ private groundStart=0;
  readonly map=new MetricOccupancy(.25);
  readonly flightRoute:FlightVector[];
  readonly drone:ReturnType<typeof createQuadrotorDynamicsState>;
@@ -53,6 +68,8 @@ export class CampusScaleMission{
  readonly aerialEstimate:ReturnType<typeof createAerialEstimator>;
  readonly points=new Map<string,FlightVector>();
  readonly observedWalls=new Set<number>();
+ readonly facadeBins=new Set<string>();
+ readonly roofEvaluationBins=new Set<string>();
  readonly roofCells=new Set<string>();
  readonly aerialTrack:MetricPoint[]=[];
  readonly groundTrack:MetricPoint[]=[];
@@ -62,10 +79,11 @@ export class CampusScaleMission{
  groundEstimate:Pose;
  readonly groundHome:MetricPoint;
  readonly humanoidHome:MetricPoint;
- readonly drive=createGroundDrive();
+ readonly drive:ReturnType<typeof createGroundDrive>;
  readonly wheelEncoder=createWheelEncoder();
  readonly groundFilter:ReturnType<typeof createPoseFilter>;
  readonly stages:{stage:CampusStage;seconds:number;reason:string}[]=[];
+ readonly handoffs:{schema:"pg-campus-handoff/1";frame:"ece-local-metric-xz";from:"uav"|"ugv";to:"ugv"|"humanoid";seconds:number;revision:number;observations:number;uncertaintyM:number}[]=[];
  stage:CampusStage;
  reason="Ready";
  seconds=0;
@@ -79,6 +97,10 @@ export class CampusScaleMission{
  groundErrorSamples=0;
  groundSpeed=0;
  groundTurn=0;
+ groundMeasuredSpeed=0;
+ groundMeasuredTurn=0;
+ actorLimitedTicks=0;
+ actorContacts=0;
  wheelAngles=[0,0];
  aerialVerified=false;
  groundReturned=false;
@@ -90,6 +112,7 @@ export class CampusScaleMission{
  humanoidTime=0;
  humanoidSamples=0;
  humanoidMaxFootErrorM=0;
+ humanoidRigSamples=0;
  private rng:number;
  private lastScan?:KeyScan;
  private homeScan?:KeyScan;
@@ -100,8 +123,9 @@ export class CampusScaleMission{
  private frontierGoal?:MetricPoint;
  private frontierExclusions:{i:number;j:number}[]=[];
  private frontierPlanAt=-Infinity;
- constructor(world:CampusMetricWorld,mode:CampusMode="cooperative",seed=2026){
+ constructor(world:CampusMetricWorld,mode:CampusMode="cooperative",seed=2026,scenarioId:CampusScenario="nominal"){
   this.world=world;this.mode=mode;this.seed=seed;this.rng=seed>>>0;
+  this.scenarioId=scenarioId;this.scenario=CAMPUS_EXTERIOR_SCENARIOS[scenarioId];this.drive=createGroundDrive(this.scenario.friction);this.pedestrian=createGroundPedestrian(seed);
   this.flightRoute=campusFlightPlan(world);this.drone=createQuadrotorDynamicsState(this.flightRoute[0]);
   this.aerialSensors=createAerialSensors(this.drone,seed);this.aerialEstimate=createAerialEstimator(this.drone);
   this.groundRoute=perimeterCheckpoints(world.bounds);
@@ -113,10 +137,16 @@ export class CampusScaleMission{
  get terminal(){return this.stage==="hold"||this.stage==="reference-complete";}
  get groundPosition(){return metric(this.groundEstimate);}
  get uncertaintyM(){return uncertaintyEllipse(this.groundFilter).major*SCENE_SCALE;}
+ /** Actor truth is for sensor generation, collision enforcement and rendering only. */
+ actorPosition(time=this.seconds):MetricPoint|undefined{
+  if(!this.scenario.actor)return;
+  const t=this.stage==="uav"?0:Math.max(0,time-this.groundStart);
+  return {x:this.groundHome.x+5,z:this.groundHome.z+2.7*Math.cos(t*.55)};
+ }
  private random(){this.rng=(Math.imul(this.rng,1664525)+1013904223)>>>0;return (this.rng+.5)/4294967296;}
  private noise(){return Math.sqrt(-2*Math.log(this.random()))*Math.cos(2*Math.PI*this.random());}
  private transition(stage:CampusStage,reason:string){
-  this.stage=stage;this.reason=reason;this.stageSeconds=0;this.stages.push({stage,seconds:this.seconds,reason});
+  this.stage=stage;this.reason=reason;this.stageSeconds=0;if(stage==="ugv")this.groundStart=this.seconds;this.stages.push({stage,seconds:this.seconds,reason});
  }
  private hold(reason:string){this.transition("hold",reason);}
  private aerialScan(){
@@ -135,8 +165,16 @@ export class CampusScaleMission{
     const key=[p.x,p.y,p.z].map(v=>Math.floor(v/.5)).join(",");
     if(this.points.size<40000||this.points.has(key))this.points.set(key,p);
     // Simulator surface IDs are evaluation-only, not occupied/free evidence.
-    if(h.surface==="facade"&&h.edge!==undefined)this.observedWalls.add(h.edge);
-    if(h.surface==="roof")this.roofCells.add(Math.floor(p.x)+","+Math.floor(p.z));
+    if(h.surface==="facade"&&h.edge!==undefined){
+     this.observedWalls.add(h.edge);
+     const a=this.world.outline[h.edge],b=this.world.outline[(h.edge+1)%this.world.outline.length],length=distance(a,b);
+     const along=clamp(((h.point.x-a.x)*(b.x-a.x)+(h.point.z-a.z)*(b.z-a.z))/length,0,length);
+     this.facadeBins.add(h.edge+","+Math.min(Math.ceil(length)-1,Math.floor(along))+","+Math.min(this.world.height-1,Math.floor(h.point.y)));
+    }
+    if(h.surface==="roof"){this.roofCells.add(Math.floor(p.x)+","+Math.floor(p.z));
+     const i=Math.floor(h.point.x),j=Math.floor(h.point.z);
+     if(this.world.contains({x:i+.5,z:j+.5}))this.roofEvaluationBins.add(i+","+j);
+    }
    }
   }
   this.aerialTrack.push({...this.aerialEstimate.position});if(this.aerialTrack.length>6000)this.aerialTrack.shift();
@@ -160,37 +198,59 @@ export class CampusScaleMission{
    let east=0,west=0;const cx=(this.world.bounds.east+this.world.bounds.west)/2;
    for(const p of this.points.values())if(p.y>.5&&p.y<9.5){if(p.x>cx)east++;else west++;}
    this.groundRoute=perimeterCheckpoints(this.world.bounds,8,3,west<east);
+   this.handoffs.push({schema:"pg-campus-handoff/1",frame:"ece-local-metric-xz",from:"uav",to:"ugv",seconds:this.seconds,revision:this.flightGuide.index-1,observations:this.points.size,uncertaintyM:2*Math.sqrt(Math.max(...this.aerialEstimate.covariance.map(p=>p[0])))});
    this.transition("ugv","Contact-verified UAV; ground route still requires independent LiDAR");return;
   }
-  const old={...this.drone.position};
-  stepQuadrotorDynamics(this.drone,{forward:0,right:0,climb:0,yaw:0,...control,unloadGear:phase==="unloading"||phase==="settled",environment:{wind:campusWind(this.drone.position,this.drone.simulationTime),groundHeight:.18,distributedGear:true}},dt);
+  const old={...this.drone.position},wind=campusWind(this.drone.position,this.drone.simulationTime),windScale=this.scenario.windScale;
+  stepQuadrotorDynamics(this.drone,{forward:0,right:0,climb:0,yaw:0,...control,unloadGear:phase==="unloading"||phase==="settled",environment:{wind:{x:wind.x*windScale,y:wind.y*windScale,z:wind.z*windScale},groundHeight:.18,distributedGear:true}},dt);
   const p=this.drone.position;
   if(!this.world.flightClear(p)||!this.world.flightClear({x:(p.x+old.x)/2,y:(p.y+old.y)/2,z:(p.z+old.z)/2})){this.drone.position=old;this.flightContacts++;this.hold("Aerial collision/boundary enforcement");return;}
   advanceAerialEstimator(this.aerialEstimate,sampleAerialSensors(this.aerialSensors,this.drone,dt),dt);
   if(this.tickCount%15===0)this.aerialScan();
  }
  private scanGround(){
-  const truth=metric(this.groundTruth),beams:Beam[]=[];
+  const truth=metric(this.groundTruth),beams:Beam[]=[],staticBeams:Beam[]=[],actor=this.actorPosition();
   for(let j=0;j<180;j++){
-   if(this.random()<.015)continue;
-   const a=j*Math.PI/90,angle=this.groundTruth.a+a,hit=this.world.ray({x:truth.x,y:.35,z:truth.z},{x:Math.cos(angle),y:0,z:Math.sin(angle)},12);
-   const r=hit?clamp(hit.range+.025*this.noise(),.05,12):12;
-   beams.push({a,r:r/SCENE_SCALE,hit:!!hit&&r<12});
+   if(this.random()<this.scenario.lidarDropout)continue;
+   const a=j*Math.PI/90,angle=this.groundTruth.a+a,dx=Math.cos(angle),dz=Math.sin(angle),hit=this.world.ray({x:truth.x,y:.35,z:truth.z},{x:dx,y:0,z:dz},12);
+   let dynamicRange=Infinity;
+   if(actor){const x=actor.x-truth.x,z=actor.z-truth.z,along=x*dx+z*dz,lateral=x*x+z*z-along*along;
+    if(along>0&&lateral<=.25**2)dynamicRange=Math.max(.05,along-Math.sqrt(Math.max(0,.25**2-lateral)));
+   }
+   if(dynamicRange<Math.min(12,hit?.range??Infinity)){
+    const r=clamp(dynamicRange+.025*this.noise(),.05,12);
+    beams.push({a,r:r/SCENE_SCALE,hit:true});
+    // Dynamic return is excluded from static registration and occupancy.
+    // The truncated free ray stops before the uncertain actor footprint.
+    if(r>.5)staticBeams.push({a,r:(r-.4)/SCENE_SCALE,hit:false});
+    continue;
+   }
+   const r=hit?clamp(hit.range+.025*this.noise(),.05,12):12,b={a,r:r/SCENE_SCALE,hit:!!hit&&r<12};
+   beams.push(b);staticBeams.push(b);
   }
   const last=this.lastScan;
-  if(last){const fix=refinePointToLine(this.groundEstimate,beams,last.pose,last.beams);
+  if(last){const fix=refinePointToLine(this.groundEstimate,staticBeams,last.pose,last.beams);
    if(fix&&fix.overlap>=.6){this.groundEstimate=updatePose(this.groundFilter,this.groundEstimate,fix.pose,fix.overlap,fix.observability,true,true);this.scanMatches++;}
   }
   // An explicitly simulated independent GNSS/heading fix supports this
   // outdoor prototype; this is GNSS-assisted mapping, not LiDAR-only SLAM.
-  if(this.groundScans%3===0){
+  if(this.groundScans%3===0&&this.random()>=this.scenario.groundFixDropout){
    const fix=poseAt({x:truth.x+.035*this.noise(),z:truth.z+.035*this.noise()},this.groundTruth.a+.008*this.noise());
    this.groundEstimate=updatePose(this.groundFilter,this.groundEstimate,fix,.5,.5,true);
   }
   const p=this.groundPosition;
-  const rays:MetricRay[]=beams.map(b=>({end:{x:p.x+b.r*SCENE_SCALE*Math.cos(this.groundEstimate.a+b.a),z:p.z+b.r*SCENE_SCALE*Math.sin(this.groundEstimate.a+b.a)},hit:b.hit}));
+  if(actor){
+   const dx=actor.x-truth.x,dz=actor.z-truth.z,r=Math.hypot(dx,dz),bearing=Math.atan2(dz,dx)-this.groundTruth.a;
+   const wall=this.world.ray({x:truth.x,y:.5,z:truth.z},{x:dx,y:0,z:dz},Math.max(.05,r));
+   if(r>.12&&r<4&&(!wall||wall.range>=r-.05)&&this.random()>.08){
+    const measured=Math.max(.05,r+.035*this.noise()),a=this.groundEstimate.a+bearing+.014*this.noise();
+    this.pedestrian.history.push({t:this.stageSeconds,x:this.groundEstimate.x*SCENE_SCALE+measured*Math.cos(a),y:this.groundEstimate.y*SCENE_SCALE+measured*Math.sin(a)});this.pedestrian.observations++;
+   }else this.pedestrian.missed++;
+   while(this.pedestrian.history.length>1&&(this.pedestrian.history.length>12||this.stageSeconds-this.pedestrian.history[0].t>2.5))this.pedestrian.history.shift();
+  }
+  const rays:MetricRay[]=staticBeams.map(b=>({end:{x:p.x+b.r*SCENE_SCALE*Math.cos(this.groundEstimate.a+b.a),z:p.z+b.r*SCENE_SCALE*Math.sin(this.groundEstimate.a+b.a)},hit:b.hit}));
   if(!this.map.integrateScan(p,rays,this.groundScans+1)){this.hold("Invalid ground scan or map capacity");return;}
-  this.groundScans++;this.beams=beams;this.lastScan={pose:{...this.groundEstimate},beams};
+  this.groundScans++;this.beams=beams;this.lastScan={pose:{...this.groundEstimate},beams:staticBeams};
   this.homeScan??=this.lastScan;
   this.groundTrack.push({...p});if(this.groundTrack.length>8000)this.groundTrack.shift();
   this.groundErrorSquared+=distance(p,truth)**2;this.groundErrorSamples++;
@@ -230,18 +290,27 @@ export class CampusScaleMission{
     }
    }
   }
-  const cmd=this.groundCommand;
-  const limited=safeVelocity(this.beams,cmd.speed,80,.125,Math.max(19,(.32+this.uncertaintyM)/SCENE_SCALE));
+  let cmd={...this.groundCommand};
+  const p=this.groundPosition,sigma=this.uncertaintyM,radius=.32+sigma,requested=cmd.speed*SCENE_SCALE,stopM=.125*Math.abs(requested)+requested*requested/(2*.96)+.08;
+  const sign=Math.sign(requested),target={x:p.x+sign*stopM*Math.cos(this.groundEstimate.a),z:p.z+sign*stopM*Math.sin(this.groundEstimate.a)};
+  const root=this.map.cell(p);
+  if(!root||!Number.isFinite(radius)||radius>.8||!this.map.clear(root,radius))cmd={speed:0,turn:0};
+  else if(cmd.speed!==0&&!observedSegment(this.map,p,target,radius))cmd.speed=0;
+  if(this.scenario.actor){const before=cmd;cmd=limitForPedestrian(this.pedestrian,this.stageSeconds,this.groundEstimate,this.groundMeasuredSpeed/SCENE_SCALE,cmd,sigma,SCENE_SCALE,"uncertainty-cv");if(Math.abs(cmd.speed)<Math.abs(before.speed)-1||Math.abs(cmd.turn)<Math.abs(before.turn)-.01)this.actorLimitedTicks++;}
+  const limited=safeVelocity(this.beams,cmd.speed,80,.125,Math.max(19,radius/SCENE_SCALE));
   const motion=stepGroundDrive(this.drive,limited,cmd.turn,CAMPUS_DT);
   const d=motion.linear*CAMPUS_DT,turn=motion.angular*CAMPUS_DT,next=advancePose(this.groundTruth,d,turn),mid=advancePose(this.groundTruth,d/2,turn/2);
-  if(!this.world.groundClear(metric(next),.38)||!this.world.groundClear(metric(mid),.38)){this.groundContacts++;this.hold("Ground collision/boundary enforcement");return;}
+  const actor=this.actorPosition(this.seconds),previousActor=this.actorPosition(this.seconds-CAMPUS_DT),before=metric(this.groundTruth),after=metric(next);
+  if(actor&&previousActor&&segmentClearance({x:before.x,y:before.z},{x:after.x,y:after.z},{x:previousActor.x,y:previousActor.z},{x:actor.x,y:actor.z})<.63){this.actorContacts++;this.hold("Dynamic actor collision enforcement");return;}
+  if(!this.world.groundClear(after,.38)||!this.world.groundClear(metric(mid),.38)){this.groundContacts++;this.hold("Ground collision/boundary enforcement");return;}
   this.groundTruth=next;this.groundTravelM+=Math.abs(d)*SCENE_SCALE;this.groundSpeed=motion.linear*SCENE_SCALE;this.groundTurn=motion.angular;
   this.wheelAngles[0]+=this.drive.left*CAMPUS_DT*SCENE_SCALE/.17;this.wheelAngles[1]+=this.drive.right*CAMPUS_DT*SCENE_SCALE/.17;
   const enc=measureWheelEncoder(this.wheelEncoder,motion.encoderDistance,motion.encoderTurn),gyro=simulateGyro(this.groundFilter,turn,CAMPUS_DT);
+  this.groundMeasuredSpeed=enc.distance*SCENE_SCALE/CAMPUS_DT;this.groundMeasuredTurn=gyro/CAMPUS_DT;
   this.groundEstimate=predictPose(this.groundFilter,this.groundEstimate,enc.distance,enc.turn,gyro,CAMPUS_DT,undefined,true);
-  if(this.groundIndex>=this.groundRoute.length&&Math.abs(this.groundSpeed)<.035&&Math.abs(this.groundTurn)<.04){
+  if(this.groundIndex>=this.groundRoute.length&&Math.abs(this.groundMeasuredSpeed)<.035&&Math.abs(this.groundMeasuredTurn)<.08){
    const home=this.homeScan;
-   if(home){const match=refinePointToLine(this.groundEstimate,this.beams,home.pose,home.beams);
+   if(home){const match=refinePointToLine(this.groundEstimate,this.lastScan?.beams??[],home.pose,home.beams);
     if(match&&match.overlap>=.65&&match.observability>=.08){this.groundEstimate=updatePose(this.groundFilter,this.groundEstimate,match.pose,match.overlap,match.observability,true,true);this.homeMatches++;}
    }
    this.groundReturnErrorM=distance(metric(this.groundTruth),this.groundHome);
@@ -266,7 +335,7 @@ export class CampusScaleMission{
     if(!c||!this.map.clear(c,radius)||p.hipHeight<.68||!p.legs.every(validLeg)){valid=false;break;}
     if(p.feet.some(f=>{const cell=this.map.cell(f);return !cell||!this.map.clear(cell,.15+this.uncertaintyM);})){valid=false;break;}
    }
-   if(valid){this.routePlan=plan;this.routeRevision=this.map.revision;this.transition("humanoid","Ground-validated local walking reference");return;}
+   if(valid){this.routePlan=plan;this.routeRevision=this.map.revision;this.handoffs.push({schema:"pg-campus-handoff/1",frame:"ece-local-metric-xz",from:"ugv",to:"humanoid",seconds:this.seconds,revision:this.routeRevision,observations:this.groundScans,uncertaintyM:this.uncertaintyM});this.transition("humanoid","Ground-validated local walking reference");return;}
   }
   this.hold("No observed-free humanoid route from the initialized spawn");
  }
@@ -274,7 +343,8 @@ export class CampusScaleMission{
   if(!this.routePlan||this.routeRevision!==this.map.revision){this.hold("Humanoid route invalidated by map revision");return;}
   this.humanoidTime=Math.min(this.routePlan.duration,this.humanoidTime+CAMPUS_DT);
   const p=sampleHumanoidRoute(this.routePlan,this.humanoidTime);
-  if(!p.legs.every(validLeg)||!this.world.groundClear(p.center,.42)||p.feet.some(f=>!this.world.groundClear(f,.12))){this.hold("Humanoid geometry/IK enforcement");return;}
+  const actor=this.actorPosition();
+  if(!p.legs.every(validLeg)||!this.world.groundClear(p.center,.42)||p.feet.some(f=>!this.world.groundClear(f,.12))||actor&&distance(p.center,actor)<.8){this.hold("Humanoid geometry/IK enforcement");return;}
   this.humanoidSamples++;
   if(this.humanoidTime>=this.routePlan.duration)this.transition("reference-complete","Modeled humanoid reference ended; physical execution not certified");
  }
@@ -285,6 +355,6 @@ export class CampusScaleMission{
  }
  summary(){
   let free=0,occupied=0;for(const c of this.map.observed())if(c.state==="free")free++;else occupied++;
-  return {schema:"pg-campus-exterior/1",scope:"OSM outline, synthetic solid extrusion, GNSS-assisted ground mapping, reduced-order humanoid; no hardware validation",seed:this.seed,mode:this.mode,stage:this.stage,reason:this.reason,seconds:this.seconds,flightWaypointsReached:Math.min(this.flightGuide.index-1,this.flightRoute.length-1),flightWaypointsTotal:this.flightRoute.length-1,aerialVerified:this.aerialVerified,flightContacts:this.flightContacts,energyWh:this.drone.energyUsedWh,pointVoxels:this.points.size,facadeEdgesObserved:this.observedWalls.size,facadeEdgesTotal:this.world.outline.length,roofObservedCells:this.roofCells.size,groundCheckpointsReached:this.groundIndex-1,groundCheckpointsTotal:this.groundRoute.length-1,groundScans:this.groundScans,groundTravelM:this.groundTravelM,groundContacts:this.groundContacts,groundRmseM:this.groundErrorSamples?Math.sqrt(this.groundErrorSquared/this.groundErrorSamples):null,groundUncertaintyM:this.uncertaintyM,scanMatches:this.scanMatches,homeMatches:this.homeMatches,groundReturned:this.groundReturned,groundReturnErrorM:this.groundReturnErrorM,groundFreeCells:free,groundOccupiedCells:occupied,mapRevision:this.map.revision,humanoidDistanceM:this.routePlan?.distanceM??0,humanoidSamples:this.humanoidSamples,humanoidMaxFootErrorM:this.humanoidMaxFootErrorM,stages:this.stages.map(s=>({...s}))};
+  return {schema:"pg-campus-exterior/1",scope:"OSM outline, synthetic solid extrusion, GNSS-assisted ground mapping, reduced-order humanoid; no hardware validation",seed:this.seed,scenario:this.scenarioId,mode:this.mode,stage:this.stage,reason:this.reason,seconds:this.seconds,flightWaypointsReached:Math.min(this.flightGuide.index-1,this.flightRoute.length-1),flightWaypointsTotal:this.flightRoute.length-1,aerialVerified:this.aerialVerified,flightContacts:this.flightContacts,energyWh:this.drone.energyUsedWh,pointVoxels:this.points.size,facadeEdgesObserved:this.observedWalls.size,facadeEdgesTotal:this.world.outline.length,roofObservedCells:this.roofCells.size,groundCheckpointsReached:this.groundIndex-1,groundCheckpointsTotal:this.groundRoute.length-1,groundScans:this.groundScans,groundTravelM:this.groundTravelM,groundContacts:this.groundContacts,actorContacts:this.actorContacts,actorLimitedTicks:this.actorLimitedTicks,groundRmseM:this.groundErrorSamples?Math.sqrt(this.groundErrorSquared/this.groundErrorSamples):null,groundUncertaintyM:this.uncertaintyM,scanMatches:this.scanMatches,homeMatches:this.homeMatches,groundReturned:this.groundReturned,groundReturnErrorM:this.groundReturnErrorM,groundFreeCells:free,groundOccupiedCells:occupied,mapRevision:this.map.revision,humanoidDistanceM:this.routePlan?.distanceM??0,humanoidSamples:this.humanoidSamples,humanoidRigSamples:this.humanoidRigSamples,humanoidMaxFootErrorM:this.humanoidRigSamples?this.humanoidMaxFootErrorM:null,handoffs:this.handoffs.map(h=>({...h})),stages:this.stages.map(s=>({...s}))};
  }
 }

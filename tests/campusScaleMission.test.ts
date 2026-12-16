@@ -2,6 +2,7 @@ import {describe,expect,it} from "vitest";
 import {CampusMetricWorld,perimeterCheckpoints,campusWorldFromGeoJSON} from "../lib/campusMetricWorld";
 import {CampusScaleMission,campusFlightPlan,observedSegment} from "../lib/campusScaleMission";
 import {MetricOccupancy} from "../lib/metricOccupancy";
+import {evaluateCampusCoverage} from "../lib/campusCoverage";
 const world=()=>new CampusMetricWorld([{x:-20,z:-30},{x:20,z:-30},{x:20,z:30},{x:-20,z:30}]);
 describe("shared campus exterior engine",()=>{
  it("uses the same outline for facade, roof and ground rays and collisions",()=>{
@@ -34,6 +35,16 @@ describe("shared campus exterior engine",()=>{
   expect(a.summary()).toEqual(b.summary());expect(a.groundScans).toBeGreaterThan(0);
   expect(a.summary().groundFreeCells).toBeGreaterThan(0);const c=a.map.cell({x:0,z:0})!;expect(a.map.state(c.i,c.j)).toBe("unknown");
   expect(a.routePlan).toBeUndefined();expect(a.aerialVerified).toBe(false);
+ });
+ it("does not confuse a planned route or aerial geometry with observed coverage",()=>{
+  const m=new CampusScaleMission(world(),"ground",12),c=evaluateCampusCoverage(m);
+  expect(c.reachableGroundSamples).toBeGreaterThan(0);expect(c.reachableObservedFraction).toBe(0);expect(c.facadeFraction).toBe(0);expect(c.roofFraction).toBe(0);expect(m.summary().humanoidMaxFootErrorM).toBeNull();
+ });
+ it("uses a deterministic independently simulated actor scenario",()=>{
+  const a=new CampusScaleMission(world(),"ground",14,"crossing"),b=new CampusScaleMission(world(),"ground",14,"crossing");
+  expect(a.actorPosition()).toEqual(b.actorPosition());expect(a.actorPosition(3)).not.toEqual(a.actorPosition(0));
+  expect(new CampusScaleMission(world(),"ground",14).actorPosition()).toBeUndefined();
+  for(let i=0;i<60;i++){a.step();b.step();}expect(a.summary()).toEqual(b.summary());
  });
  it("starts the cooperative robots in distinct positions and retains the simulated clock",()=>{
   const m=new CampusScaleMission(world());

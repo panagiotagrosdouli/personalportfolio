@@ -2,9 +2,10 @@
 import {useEffect,useRef,useState} from "react";
 import * as THREE from "three";
 import {campusWorldFromGeoJSON,type CampusMetricWorld} from "../../lib/campusMetricWorld";
-import {CampusScaleMission,CAMPUS_DT,type CampusMode} from "../../lib/campusScaleMission";
+import {CampusScaleMission,CAMPUS_DT,CAMPUS_EXTERIOR_SCENARIOS,type CampusMode,type CampusScenario} from "../../lib/campusScaleMission";
 import {mapToScene} from "../../lib/portfolioSlam";
 import {createAndroid,applyHumanoidRoute,sampleAndroidSoleError} from "../../lib/androidModel";
+import {sampleHumanoidRoute} from "../../lib/humanoidRoute";
 import type {MetricPoint} from "../../lib/metricOccupancy";
 type Summary=ReturnType<CampusScaleMission["summary"]>;
 type CameraMode="overview"|"follow";
@@ -27,9 +28,10 @@ function drawMap(canvas:HTMLCanvasElement,m:CampusScaleMission){
  trace(m.world.outline,"#b4bac2",[4,4],true);trace(m.groundRoute,"#648b75",[3,5]);trace(m.aerialTrack,colors.uav);trace(m.groundTrack,colors.ugv);
  const marker=(p:MetricPoint,color:string,label:string)=>{const [x,y]=xy(p);ctx.beginPath();ctx.arc(x,y,4.5,0,Math.PI*2);ctx.fillStyle=color;ctx.fill();ctx.font="11px sans-serif";ctx.fillText(label,x+7,y-5);};
  marker(m.aerialEstimate.position,colors.uav,"UAV");marker(m.groundPosition,colors.ugv,"UGV");
- const plan=m.routePlan;const hp=plan?mapToScene(plan.points[0].x,plan.points[0].y):m.humanoidHome;
+ const actor=m.actorPosition();if(actor)marker(actor,"#ee9289","Synthetic actor");
+ const plan=m.routePlan;const hp=plan?sampleHumanoidRoute(plan,m.humanoidTime).center:m.humanoidHome;
  if(plan)trace(plan.points.map(p=>mapToScene(p.x,p.y)),colors.humanoid);
- marker(hp,colors.humanoid,"Gait start");
+ marker(hp,colors.humanoid,"Humanoid");
  ctx.fillStyle="#b6c8cf";ctx.font="12px sans-serif";ctx.fillText("N ↑",12,16);ctx.fillRect(12,h-14,10*s,2);ctx.fillText("10 m",12,h-19);
 }
 function makeScene(host:HTMLDivElement,world:CampusMetricWorld){
@@ -71,9 +73,10 @@ function makeScene(host:HTMLDivElement,world:CampusMetricWorld){
  for(const x of [-.36,.36]){const wheel=new THREE.Group();wheel.position.set(x,.17,0);const cylinder=new THREE.Mesh(new THREE.CylinderGeometry(.17,.17,.10,24),rubber);cylinder.rotation.z=Math.PI/2;wheel.add(cylinder);box(wheel,.115,.025,.25,0,0,0,white);ugv.add(wheel);wheels.push(wheel);}
  scene.add(ugv);
  const rig=createAndroid();scene.add(rig.root);
+ const actorMesh=new THREE.Mesh(new THREE.CapsuleGeometry(.25,1.2,5,12),material(0xc87863,.9));actorMesh.castShadow=true;scene.add(actorMesh);
  const pointPositions=new Float32Array(40000*3),pointGeometry=new THREE.BufferGeometry();pointGeometry.setAttribute("position",new THREE.BufferAttribute(pointPositions,3));pointGeometry.setDrawRange(0,0);
  const points=new THREE.Points(pointGeometry,new THREE.PointsMaterial({color:0x50c9e6,size:.14,sizeAttenuation:true,transparent:true,opacity:.75}));points.frustumCulled=false;scene.add(points);
- let width=0,height=0;
+ let width=0,height=0,lastRigMission:CampusScaleMission|undefined,lastRigTime=-1;
  function resize(){const w=Math.max(1,host.clientWidth),h=Math.max(1,host.clientHeight);if(w!==width||h!==height){width=w;height=h;renderer.setSize(w,h,false);camera.aspect=w/h;camera.updateProjectionMatrix();}}
  const b=world.bounds,center=new THREE.Vector3((b.west+b.east)/2,0,(b.north+b.south)/2),extent=Math.max(b.east-b.west,b.south-b.north)+40;
  const look=new THREE.Vector3(),desired=new THREE.Vector3(),scratch=new THREE.Vector3();
@@ -81,7 +84,8 @@ function makeScene(host:HTMLDivElement,world:CampusMetricWorld){
   resize();const d=m.drone;drone.position.set(d.position.x,d.position.y,d.position.z);drone.rotation.set(d.pitch,d.yaw,-d.roll);
   rotors.forEach((r,i)=>{r.rotation.y=d.motors[i]?.phase??0;});
   const p=mapToScene(m.groundTruth.x,m.groundTruth.y);ugv.position.set(p.x,0,p.z);ugv.rotation.y=Math.PI/2-m.groundTruth.a;wheels.forEach((w,i)=>{w.rotation.x=m.wheelAngles[i];});
-  if(m.routePlan){const sample=applyHumanoidRoute(rig,m.routePlan,m.humanoidTime);rig.root.updateMatrixWorld(true);for(let i=0;i<2;i++)m.humanoidMaxFootErrorM=Math.max(m.humanoidMaxFootErrorM,sampleAndroidSoleError(rig,sample,i,scratch));}
+  const actor=m.actorPosition();actorMesh.visible=!!actor;if(actor)actorMesh.position.set(actor.x,.85,actor.z);
+  if(m.routePlan){const sample=applyHumanoidRoute(rig,m.routePlan,m.humanoidTime);if(lastRigMission!==m||lastRigTime!==m.humanoidTime){lastRigMission=m;lastRigTime=m.humanoidTime;m.humanoidRigSamples++;rig.root.updateMatrixWorld(true);for(let i=0;i<2;i++)m.humanoidMaxFootErrorM=Math.max(m.humanoidMaxFootErrorM,sampleAndroidSoleError(rig,sample,i,scratch));}}
   else{rig.root.position.set(m.humanoidHome.x,0,m.humanoidHome.z);rig.root.rotation.y=Math.PI/2;}
   if(updateCloud){let n=0;for(const p of m.points.values()){if(n>=40000)break;pointPositions.set([p.x,p.y,p.z],n++*3);}pointGeometry.setDrawRange(0,n);pointGeometry.attributes.position.needsUpdate=true;}
   if(mode==="follow"){const target=m.stage==="uav"?drone.position:m.stage==="humanoid"?rig.root.position:ugv.position;look.copy(target).add(new THREE.Vector3(0,1,0));desired.copy(target).add(m.stage==="uav"?new THREE.Vector3(14,12,17):new THREE.Vector3(5,4,7));}
@@ -94,9 +98,10 @@ function makeScene(host:HTMLDivElement,world:CampusMetricWorld){
 export function CampusScaleLab(){
  const host=useRef<HTMLDivElement>(null),map=useRef<HTMLCanvasElement>(null),mission=useRef<CampusScaleMission|undefined>(undefined),world=useRef<CampusMetricWorld|undefined>(undefined);
  const running=useRef(false),speed=useRef(4),camera=useRef<CameraMode>("overview");
- const [status,setStatus]=useState("Loading verified outline…"),[summary,setSummary]=useState<Summary>(),[playing,setPlaying]=useState(false),[rate,setRate]=useState(4),[view,setView]=useState<CameraMode>("overview"),[mode,setMode]=useState<CampusMode>("cooperative");
+ const [status,setStatus]=useState("Loading verified outline…"),[summary,setSummary]=useState<Summary>(),[playing,setPlaying]=useState(false),[rate,setRate]=useState(4),[view,setView]=useState<CameraMode>("overview"),[mode,setMode]=useState<CampusMode>("cooperative"),[scenario,setScenario]=useState<CampusScenario>("nominal");
  useEffect(()=>{
   const controller=new AbortController();let disposed=false,frame=0,last=0,acc=0,lastHud=-Infinity,scene:ReturnType<typeof makeScene>|undefined;
+  let renderedMission:CampusScaleMission|undefined,renderedTick=-1,renderedCamera:CameraMode|undefined,renderedWidth=-1,renderedHeight=-1,hudMission:CampusScaleMission|undefined,hudTick=-1;
   const loop=(now:number)=>{
    if(disposed)return;const m=mission.current;
    if(!m){frame=requestAnimationFrame(loop);return;}
@@ -105,9 +110,12 @@ export function CampusScaleLab(){
     acc=Math.min(.35,acc+elapsed*speed.current);let n=0;
     while(acc>=CAMPUS_DT&&n++<24&&!m.terminal){m.step();acc-=CAMPUS_DT;}
    }else acc=0;
-   const hud=now-lastHud>=350;
-   if(scene)try{scene.update(m,camera.current,hud);}catch{scene.dispose();scene=undefined;setStatus("3D renderer unavailable · 2D evidence remains active");}
-   if(hud){lastHud=now;if(map.current)drawMap(map.current,m);setSummary(m.summary());if(m.terminal&&running.current){running.current=false;setPlaying(false);}}
+   const hud=hudMission!==m||hudTick!==m.tickCount&&(now-lastHud>=350||m.terminal);
+   const w=host.current?.clientWidth??0,h=host.current?.clientHeight??0;
+   const render=renderedMission!==m||renderedTick!==m.tickCount||renderedCamera!==camera.current||renderedWidth!==w||renderedHeight!==h||hud;
+   if(scene&&render)try{scene.update(m,camera.current,hud||renderedMission!==m);}catch{scene.dispose();scene=undefined;setStatus("3D renderer unavailable · 2D evidence remains active");}
+   if(render){renderedMission=m;renderedTick=m.tickCount;renderedCamera=camera.current;renderedWidth=w;renderedHeight=h;}
+   if(hud){lastHud=now;hudMission=m;hudTick=m.tickCount;if(map.current)drawMap(map.current,m);setSummary(m.summary());if(m.terminal&&running.current){running.current=false;setPlaying(false);}}
    frame=requestAnimationFrame(loop);
   };
   fetch((process.env.NEXT_PUBLIC_PORTFOLIO_BASE_PATH??"")+"/media/duth-ece-footprint.geojson",{signal:controller.signal}).then(r=>{if(!r.ok)throw Error("Source footprint unavailable");return r.json();}).then(data=>{
@@ -117,14 +125,15 @@ export function CampusScaleLab(){
   }).catch((error:unknown)=>{if(!disposed)setStatus(error instanceof Error?error.message:"Failed to load source geometry");});
   return()=>{disposed=true;controller.abort();cancelAnimationFrame(frame);scene?.dispose();running.current=false;mission.current=undefined;world.current=undefined;};
  },[]);
- function restart(nextMode:CampusMode=mode){if(!world.current)return;running.current=false;setPlaying(false);mission.current=new CampusScaleMission(world.current,nextMode);setSummary(mission.current.summary());}
+ function restart(nextMode:CampusMode=mode,nextScenario:CampusScenario=scenario){if(!world.current)return;running.current=false;setPlaying(false);mission.current=new CampusScaleMission(world.current,nextMode,2026,nextScenario);setSummary(mission.current.summary());}
  function toggle(){if(!mission.current||mission.current.terminal)return;running.current=!running.current;setPlaying(running.current);}
  function exportEvidence(){const m=mission.current;if(!m)return;const blob=new Blob([JSON.stringify(m.summary(),null,2)],{type:"application/json"}),url=URL.createObjectURL(blob),a=document.createElement("a");a.href=url;a.download="campus-exterior-evidence.json";a.click();URL.revokeObjectURL(url);}
- return <div style={{display:"grid",gap:12,fontSize:13}}>
+ return <div data-campus-lab="true" data-campus-stage={summary?.stage??"loading"} data-campus-seconds={summary?.seconds??0} data-campus-map-revision={summary?.mapRevision??0} style={{display:"grid",gap:12,fontSize:13}}>
   <p style={{margin:0,color:"#b9ced8"}}>Experimental shared exterior world. OSM way 468190902 is a public mission prior. Solid 9 m shell and flat ground are illustrative, not a measured digital twin. Ground mapping is GNSS-assisted; humanoid locomotion is reduced-order.</p>
   <div role="status" style={{color:"#a6d9e8"}}>{status}</div>
   <div style={{display:"flex",flexWrap:"wrap",gap:8,alignItems:"center"}}>
-   <label>Mode <select aria-label="Campus mission mode" style={control} value={mode} onChange={e=>{const value=e.target.value as CampusMode;setMode(value);restart(value);}}><option value="cooperative">Cooperative</option><option value="aerial">UAV only</option><option value="ground">UGV only</option></select></label>
+   <label>Mode <select aria-label="Campus mission mode" style={control} value={mode} disabled={!summary} onChange={e=>{const value=e.target.value as CampusMode;setMode(value);restart(value);}}><option value="cooperative">Cooperative</option><option value="aerial">UAV only</option><option value="ground">UGV only</option></select></label>
+   <label>Scenario <select aria-label="Campus scenario" style={control} value={scenario} disabled={!summary} onChange={e=>{const value=e.target.value as CampusScenario;setScenario(value);restart(mode,value);}}>{Object.keys(CAMPUS_EXTERIOR_SCENARIOS).map(s=><option key={s} value={s}>{s}</option>)}</select></label>
    <button style={control} type="button" disabled={!summary||summary.stage==="hold"||summary.stage==="reference-complete"} onClick={toggle}>{playing?"Pause":"Run mission"}</button>
    <button style={control} type="button" disabled={!summary} onClick={()=>restart()}>Restart</button>
    <label>Speed <select aria-label="Simulation speed" style={control} value={rate} onChange={e=>{const n=Number(e.target.value);speed.current=n;setRate(n);}}>{[1,2,4,8].map(n=><option key={n} value={n}>{n}× requested</option>)}</select></label>
@@ -141,9 +150,9 @@ export function CampusScaleLab(){
     {[
      ["Simulated time",summary.seconds.toFixed(1)+" s"],["UAV route",summary.flightWaypointsReached+" / "+summary.flightWaypointsTotal],["UAV contact",summary.aerialVerified?"Verified model contact":"Not verified"],["Energy",summary.energyWh.toFixed(2)+" Wh"],
      ["Observed point voxels",String(summary.pointVoxels)],["Facade edges with a return",summary.facadeEdgesObserved+" / "+summary.facadeEdgesTotal],["Roof observed cells",String(summary.roofObservedCells)],["Ground checkpoints",summary.groundCheckpointsReached+" / "+summary.groundCheckpointsTotal],
-     ["Ground travel",summary.groundTravelM.toFixed(2)+" m"],["Ground RMSE (truth evaluation)",summary.groundRmseM===null?"—":summary.groundRmseM.toFixed(3)+" m"],["Ground uncertainty (modeled)",summary.groundUncertaintyM.toFixed(3)+" m"],["Map revision / scans",String(summary.mapRevision)],
+     ["Ground travel",summary.groundTravelM.toFixed(2)+" m"],["Ground RMSE (truth evaluation)",summary.groundRmseM===null?"—":summary.groundRmseM.toFixed(3)+" m"],["Ground uncertainty (modeled)",summary.groundUncertaintyM.toFixed(3)+" m"],["Map revision / scans",String(summary.mapRevision)],["Accepted handoffs",String(summary.handoffs.length)],
      ["Observed free / occupied",summary.groundFreeCells+" / "+summary.groundOccupiedCells],["Scan matches / home matches",summary.scanMatches+" / "+summary.homeMatches],["Ground return",summary.groundReturned?"Estimate accepted":"Not accepted"],["Ground return error (truth)",summary.groundReturnErrorM===null?"—":summary.groundReturnErrorM.toFixed(3)+" m"],
-     ["Contacts (UAV / UGV)",summary.flightContacts+" / "+summary.groundContacts],["Humanoid plan",summary.humanoidDistanceM.toFixed(2)+" m"],["Gait reference samples",String(summary.humanoidSamples)],["Rendered sole error",summary.humanoidSamples?summary.humanoidMaxFootErrorM.toFixed(5)+" m":"—"]
+     ["Contacts (UAV / UGV)",summary.flightContacts+" / "+summary.groundContacts],["Actor limits / contacts",summary.actorLimitedTicks+" / "+summary.actorContacts],["Humanoid plan",summary.humanoidDistanceM.toFixed(2)+" m"],["Gait reference samples",String(summary.humanoidSamples)],["Rendered sole error",summary.humanoidMaxFootErrorM===null?"—":summary.humanoidMaxFootErrorM.toFixed(5)+" m"]
     ].map(([label,value])=><div key={label}><div style={{color:"#a7bdc8",fontSize:11}}>{label}</div><strong>{value}</strong></div>)}
    </div>
    <p style={{marginBottom:0,color:"#b9ced8"}}>Perimeter checkpoint and observed-edge counts are not full-area coverage. A hold is an explicit incomplete outcome. A rendered gait reference is not proof of contact dynamics.</p>
