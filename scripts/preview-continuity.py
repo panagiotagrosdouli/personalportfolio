@@ -1,9 +1,10 @@
-"""Verify automatic flight continues past the real sensor milestone without a modal."""
+"""Measure continuous live flight via the visitor story or guided preview entry."""
 import json
 import math
 import statistics
 import os
 import sys
+from urllib.parse import urlsplit, urlunsplit, parse_qsl, urlencode
 from playwright.sync_api import sync_playwright
 
 with sync_playwright() as pw:
@@ -45,9 +46,11 @@ with sync_playwright() as pw:
         return ctx;
       };
     })();""".replace("FORCE_AA", "true" if force_aa else "false"))
+    story = os.getenv("PG_PREVIEW_ENTRY") == "story"
+    expected_scale = 1 if story else 1.5
     errors = []
     page.on("pageerror", lambda exc: errors.append(str(exc)))
-    page.add_init_script("""window.samples = [];
+    page.add_init_script("""window.storyBenchmark = STORY; window.samples = [];
         document.addEventListener('pg-rendered-frame', ({target})=>{
           const d=target.dataset;
           const sample={wall:performance.now(),time:+d.flightPhysicsSeconds,
@@ -59,23 +62,35 @@ with sync_playwright() as pw:
             mainRenderCpuMs:+d.mainRenderCpuMs,lidarCpuMs:+d.lidarCpuMs,aerialSensorCpuMs:+d.aerialSensorCpuMs,
             rgb:+d.downwardRgbSeconds,range:+d.lastRangeReturnSeconds,
             voxels:+d.pointCloudSamples,scans:+d.lidarScanCount,visualUpdates:+d.visualUpdates,
-            paused:!!document.querySelector('.pg-flight-pause[open]') || d.flightPaused==='true'};
+            storyDisplay:d.storyDisplay, paused:!!document.querySelector('.pg-flight-pause[open]') || d.flightPaused==='true'};
           samples.push(sample);
           queueMicrotask(()=>{
             sample.paused=sample.paused||!!document.querySelector('.pg-flight-pause[open]')||d.flightPaused==='true';
-            if(document.documentElement.dataset.previewBudgetOutcome==='sensor-observed'&&!window.milestone){
+            const fresh=sample.time>=10 && sample.voxels>0 && sample.scans>=2 && sample.time-sample.rgb>=0 && sample.time-sample.rgb<=1.35 && sample.time-sample.range>=0 && sample.time-sample.range<=.24;
+            const eligible=window.storyBenchmark?(fresh&&sample.storyDisplay==='clean'&&!sample.paused):document.documentElement.dataset.previewBudgetOutcome==='sensor-observed';
+            if(eligible&&!window.milestone){
               window.milestone=sample;window.originalView=target.querySelector('canvas');
             }
           });
-        });""")
+        });""".replace("STORY", "true" if story else "false"))
     stage = "navigation"
     try:
         stage = "navigation"
-        page.goto(sys.argv[1])
+        url = sys.argv[1]
+        if not story:
+            parts = urlsplit(url)
+            query = dict(parse_qsl(parts.query))
+            query["view"] = "experience"
+            url = urlunsplit((parts.scheme, parts.netloc, parts.path, urlencode(query), ""))
+        page.goto(url, wait_until="domcontentloaded", timeout=25000)
+        if story:
+            stage = "explicit-story-launch"
+            page.locator("#world-story-hero").click(timeout=20000)
         stage = "sensor-milestone"
-        page.wait_for_function("document.documentElement.dataset.previewBudgetOutcome", timeout=65000)
-        assert page.evaluate("document.documentElement.dataset.previewBudgetOutcome") == "sensor-observed", page.evaluate("[document.documentElement.dataset.previewBudgetOutcome,samples.at(-1)]")
-        page.wait_for_function("!!window.milestone")
+        if not story:
+            page.wait_for_function("document.documentElement.dataset.previewBudgetOutcome", timeout=65000)
+            assert page.evaluate("document.documentElement.dataset.previewBudgetOutcome") == "sensor-observed", page.evaluate("[document.documentElement.dataset.previewBudgetOutcome,samples.at(-1)]")
+        page.wait_for_function("!!window.milestone", timeout=90000 if story else 10000)
         before = page.evaluate("window.milestone")
         assert before['time'] >= 10 and before['voxels'] > 0 and before['scans'] >= 2
         assert 0 <= before['time'] - before['rgb'] <= 1.35
@@ -90,8 +105,11 @@ with sync_playwright() as pw:
         stage = "cadence-window"
         page.wait_for_function("samples.at(-1).wall >= window.milestone.wall+5000 || samples.at(-1).time >= window.milestone.time+12", timeout=25000)
         frames = page.evaluate("samples.filter(s => s.wall >= window.milestone.wall && Number.isFinite(s.time) && Number.isFinite(s.frameMs))")
-        assert len(frames) >= 2 and all(s["scale"] == 3 for s in frames), frames[-1] if frames else "No valid rendered frames"
+        assert len(frames) >= 2 and all(s["scale"] == expected_scale for s in frames), frames[-1] if frames else "No valid rendered frames"
         assert not any(s["paused"] for s in frames)
+        if story:
+            assert all(s["storyDisplay"] == "clean" for s in frames)
+            assert frames[-1]["scans"] > before["scans"], "Sensor scan counter did not advance in quiet display"
         stage = "context-validation"
         if expected_aa is not None:
             assert all(s.get("antialias") == expected_aa for s in frames), "Actual context AA does not match arm"
@@ -110,7 +128,7 @@ with sync_playwright() as pw:
             values = sorted(v for v in values if isinstance(v,(int,float)) and math.isfinite(v))
             return values[math.ceil(.95*len(values))-1] if values else None
         motion = [s for s in frames if s["cameraBounded"]]
-        evidence = dict(contextAntialias=frames[-1].get("antialias"),controlOverrides=overrides,flightCanvasOverridden=canvas_overridden,contextRequests=context_requests,renderedFrames=len(frames),wallSeconds=wall,simulatedSeconds=sim,
+        evidence = dict(entry="story" if story else "guided-preview",requestedScale=expected_scale,contextAntialias=frames[-1].get("antialias"),controlOverrides=overrides,flightCanvasOverridden=canvas_overridden,contextRequests=context_requests,renderedFrames=len(frames),wallSeconds=wall,simulatedSeconds=sim,
                         achievedScale=sim/wall if wall>0 else None,
                         averageFps=len(intervals)/wall if wall>0 else None,
                         medianFrameMs=statistics.median(intervals) if intervals else None,
@@ -138,7 +156,7 @@ with sync_playwright() as pw:
         # Keep the original assertion/exit status. Partial telemetry is not
         # a measured arm and must never enter a matched comparison.
         diagnostic = {"stage":stage,"exceptionType":type(exc).__name__,"message":str(exc)[:1500],
-                      "expectedAA":expected_aa,"forcedAA":force_aa,"pageErrors":errors[-10:]}
+                      "entry":"story" if story else "guided-preview","expectedAA":expected_aa,"forcedAA":force_aa,"pageErrors":errors[-10:]}
         try:
             diagnostic.update(page.evaluate("""() => ({
               previewBudgetOutcome:document.documentElement.dataset.previewBudgetOutcome??null,

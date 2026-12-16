@@ -894,3 +894,14 @@
  .clean-portfolio .pg-intro-overlay[data-story-view="true"][data-stage="3"] .pg-finale-caption{left:12px;bottom:max(12px,env(safe-area-inset-bottom));width:min(94vw,420px);max-height:42dvh;padding:14px 16px}
 }
 @media(prefers-reduced-motion:reduce){.pg-campus-render>canvas{animation:none!important}}
+
+/* Small landscape and portrait viewports: keep the caption readable without
+   letting it consume the complete image. Scroll text, not the WebGL scene. */
+.pg-campus-flight[data-story-view="true"] .pg-campus-caption{max-height:min(46dvh,420px);overflow-y:auto;overscroll-behavior:contain}
+.pg-campus-flight[data-story-view="true"] .pg-campus-caption>p{margin:0}
+@media(max-width:760px){.pg-campus-flight[data-story-view="true"] .pg-campus-caption{max-height:42dvh}}
+@media(max-height:520px) and (orientation:landscape){
+ .pg-campus-flight[data-story-view="true"] .pg-campus-caption{max-width:62vw;max-height:51dvh;padding:12px 18px}
+ .pg-campus-flight[data-story-view="true"] .pg-campus-caption>strong{font-size:clamp(22px,3vw,30px)}
+ .pg-campus-flight[data-story-view="true"] .pg-campus-caption>p{font-size:13px;line-height:1.4}
+}
