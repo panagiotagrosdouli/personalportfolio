@@ -11,6 +11,12 @@ export function campusStoppingRadius(footprintM:number,measuredMps:number,reques
  const speed=Math.max(Math.abs(measuredMps)+SPEED_MARGIN,Math.abs(requestedMps));
  return footprintM+RESERVE+LATENCY*speed+speed*speed/(2*BRAKE);
 }
+/** Align geometric routes with the same envelope used by the controller.
+ * At a modest 0.25 m/s crawl the route must still contain the stop disk.
+ * This is a planning requirement, not an instruction to drive at that speed. */
+export function campusPlanningRadius(footprintM:number){
+ return campusStoppingRadius(footprintM,0,.25);
+}
 export function limitCampusStoppingSpeed(map:MetricOccupancy,position:MetricPoint,footprintM:number,measuredMps:number,requestedMps:number,bounds:CampusBounds){
  const cell=map.cell(position);
  const clear=(speed:number)=>{
