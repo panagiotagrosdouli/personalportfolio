@@ -50,7 +50,7 @@ function makeIndoorScene(host:HTMLDivElement,mission:CampusIndoorMission){
  const estimate=mark(0xa34ccb,.38);estimate.position.y=.023;
  function update(m:CampusIndoorMission,view:View){
   const w=Math.max(1,host.clientWidth),h=Math.max(1,host.clientHeight);renderer.setSize(w,h,false);camera.aspect=w/h;camera.updateProjectionMatrix();
-  const p=m.actualPosition;robot.position.set(p.x,0,p.z);robot.rotation.y=Math.PI/2-m.actualHeading;
+  const p=m.actualPosition;robot.position.set(p.x,0,p.z);robot.rotation.y=-Math.PI/2-m.actualHeading;
   estimate.visible=!!m.localization;estimate.position.x=m.position.x;estimate.position.z=m.position.z;
   const setTrace=(target:ReturnType<typeof trace>,points:readonly {x:number;z:number}[],y:number)=>{const n=Math.min(points.length,capacity);for(let i=0;i<n;i++){const p=points[points.length-n+i];target.array.set([p.x,y,p.z],i*3);}target.attribute.needsUpdate=true;target.geometry.setDrawRange(0,n);};
   setTrace(actual,m.track,.025);setTrace(estimated,m.localization?m.estimatedTrack:[],.03);setTrace(planned,[m.position,...m.path],.035);
@@ -69,13 +69,17 @@ export function CampusIndoorScene({mission,revision}:{mission:CampusIndoorMissio
  useEffect(()=>{
   if(!enabled||!host.current)return;
   let instance:ReturnType<typeof makeIndoorScene>|undefined;
-  try{instance=makeIndoorScene(host.current,mission);scene.current=instance;}catch{setFailed(true);}
-  return()=>{instance?.dispose();scene.current=null;};
+  let failureFrame=0;
+  try{instance=makeIndoorScene(host.current,mission);scene.current=instance;}catch{
+   // Defer external renderer failure notification; cancel on cleanup.
+   failureFrame=requestAnimationFrame(()=>setFailed(true));
+  }
+  return()=>{cancelAnimationFrame(failureFrame);instance?.dispose();scene.current=null;};
  },[mission,enabled]);
  useEffect(()=>{
   if(!enabled||!scene.current||!host.current)return;
   const render=()=>{try{scene.current?.update(mission,view);}catch{setFailed(true);}};
-  render();const observer=new ResizeObserver(render);observer.observe(host.current);return()=>observer.disconnect();
+  const frame=requestAnimationFrame(render);const observer=new ResizeObserver(render);observer.observe(host.current);return()=>{cancelAnimationFrame(frame);observer.disconnect();};
  },[mission,revision,view,enabled]);
  return <section aria-label="Synthetic indoor 3D plant view" style={{display:"grid",gap:6}}>
   <div style={{display:"flex",gap:8,flexWrap:"wrap",alignItems:"center"}}>

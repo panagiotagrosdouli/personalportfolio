@@ -3,7 +3,8 @@ import {MetricOccupancy,type MetricPoint} from "./metricOccupancy";
 import {chooseCampusFrontier,findKnownCampusRoute,withinCampusRegion} from "./campusRoutePlanner";
 import {IndoorLocalization} from "./campusIndoorLocalization";
 import {indoorClearanceReport,indoorSweptClear} from "./campusIndoorClearance";
-export type IndoorScenario="ideal"|"ideal-buffered"|"estimated"|"estimated-buffered"|"estimated-conservative"|"estimated-guarded"|"estimated-fine-guarded";
+import {IndoorReplanBudget} from "./campusIndoorReplan";
+export type IndoorScenario="ideal"|"ideal-buffered"|"estimated"|"estimated-buffered"|"estimated-conservative"|"estimated-guarded"|"estimated-fine-guarded"|"estimated-fine-replan";
 const radius=.48,MAX_DISTANCE=220,MAX_STEPS=1500,MAX_GOALS=30;
 const d=(a:MetricPoint,b:MetricPoint)=>Math.hypot(a.x-b.x,a.z-b.z);
 /** Reference experiment with ideal or estimated pose and stop-turn-translate
@@ -27,18 +28,22 @@ export class CampusIndoorMission{
  scans=0;distanceM=0;goals=0;contacts=0;steps=0;
  returnRescans=0;guardedEarlyReturns=0;guardedPathRejects=0;
  private consecutiveReturnRescans=0;
+ readonly replanBudget=new IndoorReplanBudget();
+ explorationStopReason:string|null=null;
  lastReturnFailure:{reason:string;revision:number;start:ReturnType<typeof indoorClearanceReport>;home:ReturnType<typeof indoorClearanceReport>}|null=null;
- constructor(floor:IndoorFloor=0,scenario:IndoorScenario="ideal",readonly seed=6109){this.world=new CampusIndoorWorld(floor);this.scenario=scenario;this.map=new MetricOccupancy(scenario==="estimated-fine-guarded"?.125:.25,{x:0,z:0},128,"cell-disk");this.position={...this.world.spawn};this.truth={...this.world.spawn};this.track.push({...this.truth});this.estimatedTrack.push({...this.position});if(scenario==="estimated"||scenario==="estimated-buffered"||scenario==="estimated-conservative"||scenario==="estimated-guarded"||scenario==="estimated-fine-guarded")this.localization=new IndoorLocalization(this.position,seed,scenario==="estimated-conservative"||scenario==="estimated-guarded"||scenario==="estimated-fine-guarded");}
+ constructor(floor:IndoorFloor=0,scenario:IndoorScenario="ideal",readonly seed=6109){this.world=new CampusIndoorWorld(floor);this.scenario=scenario;this.map=new MetricOccupancy((scenario==="estimated-fine-guarded"||scenario==="estimated-fine-replan")?.125:.25,{x:0,z:0},128,"cell-disk");this.position={...this.world.spawn};this.truth={...this.world.spawn};this.track.push({...this.truth});this.estimatedTrack.push({...this.position});if(scenario==="estimated"||scenario==="estimated-buffered"||scenario==="estimated-conservative"||scenario==="estimated-guarded"||scenario==="estimated-fine-guarded"||scenario==="estimated-fine-replan")this.localization=new IndoorLocalization(this.position,seed,scenario==="estimated-conservative"||scenario==="estimated-guarded"||scenario==="estimated-fine-guarded"||scenario==="estimated-fine-replan");}
  get planningRadius(){return this.scenario==="ideal"?radius:this.scenario==="ideal-buffered"?.68:Math.max(this.scenario==="estimated"?.58:.68,.38+.1+(this.localization?.uncertaintyM??0));}
- get guarded(){return this.scenario==="estimated-guarded"||this.scenario==="estimated-fine-guarded";}
- get searchLimit(){return this.scenario==="estimated-fine-guarded"?64000:16000;}
- get stepLimit(){return this.scenario==="estimated-fine-guarded"?3000:MAX_STEPS;}
+ get guarded(){return this.scenario==="estimated-guarded"||this.scenario==="estimated-fine-guarded"||this.scenario==="estimated-fine-replan";}
+ get replanning(){return this.scenario==="estimated-fine-replan";}
+ get searchLimit(){return this.map.resolution===.125?64000:16000;}
+ get stepLimit(){return this.map.resolution===.125?3000:MAX_STEPS;}
  get actualHeading(){return this.truthHeading;}
  get explorationRadius(){return this.planningRadius+(this.guarded?.18:0);}
  get actualPosition(){return {...this.truth};}
  get terminal(){return this.stage==="reference-complete"||this.stage==="hold";}
  private hold(reason:string){this.stage="hold";this.reason=reason;this.path=[];}
  private returnHome(reason:string){
+  if(this.stage==="explore")this.explorationStopReason=reason;
   this.stage="return";this.reason=reason;this.goal={...this.world.spawn};
   const r=findKnownCampusRoute(this.map,this.position,this.goal,this.planningRadius,this.world.bounds,MAX_DISTANCE-this.distanceM,this.searchLimit);
   if(r.kind!=="route"){
@@ -72,14 +77,20 @@ export class CampusIndoorMission{
     if(this.guarded){const cell=this.map.cell(this.position);if(!cell||!this.map.clear(cell,this.planningRadius)||!withinCampusRegion(this.position,this.world.bounds,this.planningRadius)){this.returnHome("Final return clearance revalidation");return;}}
     this.stage="reference-complete";this.reason="Measured-map return reference completed";return;
    }
-   this.targets.push({...this.goal});this.goals++;this.goal=undefined;
+   this.targets.push({...this.goal});this.goals++;this.goal=undefined;this.replanBudget.completeFrontier();
   }
   if(!this.path.length){
    if(this.stage==="return"||this.goals>=MAX_GOALS)this.returnHome("Bounded exploration ended");
    else{
     const plan=chooseCampusFrontier(this.map,this.position,this.world.spawn,this.explorationRadius,this.world.bounds,MAX_DISTANCE-this.distanceM,this.targets,this.searchLimit);
     if(plan.kind!=="explore")this.returnHome(plan.reason);
-    else{this.goal=plan.goal;this.path=plan.path.slice(1);this.reason="Observed-free indoor frontier";}
+    else{
+     this.goal=plan.goal;this.path=plan.path.slice(1);
+     // A* uses cardinal cell-centre edges. Retain the initial centre
+     // before the first edge instead of cutting directly across a corner.
+     if(this.replanning){const root=this.map.cell(this.position);if(root){const center=this.map.center(root);if(d(center,this.position)>1e-8)this.path.unshift(center);}}
+     this.reason="Observed-free indoor frontier";
+    }
    }
   }
   if(this.terminal||!this.path.length)return;
@@ -87,7 +98,14 @@ export class CampusIndoorMission{
   const next=length>0?{x:this.position.x+(target.x-this.position.x)*distance/length,z:this.position.z+(target.z-this.position.z)*distance/length}:target;
   if(distance>this.map.resolution+1e-8||this.distanceM+distance>MAX_DISTANCE){this.hold("Reference step exceeds travel limit");return;}
   if(this.guarded&&!indoorSweptClear(this.map,this.position,next,this.stage==="explore"?this.explorationRadius:this.planningRadius,this.world.bounds)){
-   this.guardedPathRejects++;this.path=[];this.returnHome("Guarded segment revalidation");return;
+   this.guardedPathRejects++;this.path=[];
+   if(this.replanning&&this.stage==="explore"){
+    const c=this.map.cell(this.position),clear=!!c&&this.map.clear(c,this.explorationRadius)&&withinCampusRegion(this.position,this.world.bounds,this.explorationRadius);
+    if(this.replanBudget.request(clear,!!this.goal)){
+     if(this.goal)this.targets.push({...this.goal});this.goal=undefined;this.reason="Rejected frontier; stationary alternate planning";return;
+    }
+   }
+   this.returnHome("Guarded segment revalidation");return;
   }
   // Validate continuous traversal in the source/target cells against the
   // current observed map, not the known architectural wall geometry.
@@ -110,7 +128,7 @@ export class CampusIndoorMission{
   else{this.position={...next};this.path.shift();}
   this.distanceM+=distance;this.track.push({...this.truth});this.estimatedTrack.push({...this.position});
  }
- summary(){return {schema:"pg-indoor-reference/1",scope:this.localization?"Invented floor, noisy incremental odometry/gyro/LiDAR scan matching, stop-turn-translate kinematic experiment; no calibrated covariance, global graph optimization, vertical traversal or hardware validation":"Invented floor, ideal known pose, stop-at-cell kinematic reference; no SLAM, vertical traversal or hardware validation",scenario:this.scenario,seed:this.seed,mapResolutionM:this.map.resolution,stepLimit:this.stepLimit,planningRadius:this.planningRadius,explorationRadius:this.explorationRadius,returnRescans:this.returnRescans,guardedEarlyReturns:this.guardedEarlyReturns,guardedPathRejects:this.guardedPathRejects,lastReturnFailure:this.lastReturnFailure,localization:this.localization?.summary()??null,floor:this.world.floor,stage:this.stage,reason:this.reason,scans:this.scans,revision:this.map.revision,position:{...this.position},distanceM:this.distanceM,goals:this.goals,contacts:this.contacts,steps:this.steps,counts:this.map.counts,returned:this.stage==="reference-complete"&&d(this.position,this.world.spawn)<(this.localization?.06:1e-8),trueReturnErrorM:this.stage==="reference-complete"?d(this.truth,this.world.spawn):null};}
+ summary(){return {schema:"pg-indoor-reference/1",scope:this.localization?"Invented floor, noisy incremental odometry/gyro/LiDAR scan matching, stop-turn-translate kinematic experiment; no calibrated covariance, global graph optimization, vertical traversal or hardware validation":"Invented floor, ideal known pose, stop-at-cell kinematic reference; no SLAM, vertical traversal or hardware validation",scenario:this.scenario,seed:this.seed,mapResolutionM:this.map.resolution,stepLimit:this.stepLimit,planningRadius:this.planningRadius,explorationRadius:this.explorationRadius,returnRescans:this.returnRescans,guardedEarlyReturns:this.guardedEarlyReturns,guardedPathRejects:this.guardedPathRejects,alternateFrontierReplans:this.replanBudget.total,explorationStopReason:this.explorationStopReason,lastReturnFailure:this.lastReturnFailure,localization:this.localization?.summary()??null,floor:this.world.floor,stage:this.stage,reason:this.reason,scans:this.scans,revision:this.map.revision,position:{...this.position},distanceM:this.distanceM,goals:this.goals,contacts:this.contacts,steps:this.steps,counts:this.map.counts,returned:this.stage==="reference-complete"&&d(this.position,this.world.spawn)<(this.localization?.06:1e-8),trueReturnErrorM:this.stage==="reference-complete"?d(this.truth,this.world.spawn):null};}
 }
 /** Independent half-metre reachable lattice. Does not authorize motion. */
 export function evaluateIndoorCoverage(m:CampusIndoorMission){
