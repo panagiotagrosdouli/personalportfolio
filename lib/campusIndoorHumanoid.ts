@@ -2,7 +2,7 @@ import type {CampusIndoorMultifloor} from "./campusIndoorMultifloor";
 import {indoorLayer} from "./campusIndoorSharedMap";
 import {planCampusGait} from "./campusGaitPlanner";
 import {CampusGaitEvidence,gaitLipmResidual} from "./campusGaitEvidence";
-import {sampleHumanoidRoute,validLeg} from "./humanoidRoute";
+import {sampleHumanoidRoute,validLeg,type HumanoidRoutePlan} from "./humanoidRoute";
 import {BALANCE_DT} from "./humanoidBalance";
 import {mapToScene} from "./portfolioSlam";
 import type {MetricPoint} from "./metricOccupancy";
@@ -20,7 +20,7 @@ export type IndoorWalkingReceipt={
 /** Sequential handoff: only observed floor cells and a fixed schematic
  * humanoid start are used for planning. No actual humanoid localization,
  * force/contact simulation or floor-transfer capability is implied. */
-export function indoorWalkingReference(run:CampusIndoorMultifloor,floor:IndoorFloor,preferRefined=false):IndoorWalkingReceipt{
+export function indoorWalkingReference(run:CampusIndoorMultifloor,floor:IndoorFloor,preferRefined=false,onAccepted?:(plan:HumanoidRoutePlan)=>void):IndoorWalkingReceipt{
  const receipt:IndoorWalkingReceipt={schema:"pg-indoor-walking-reference/1",floor,status:"hold",reason:"Multi-floor return not authorized",map:null,start:{...START},uncertaintyM:null,route:[],distanceM:0,durationS:0,evidence:null,lipmResidual:null,plantInvalidSamples:null};
  const mission=floor===0?run.ground:run.upper;
  if(run.stage!=="reference-complete"||run.transfers.length!==2||!mission||mission.stage!=="reference-complete"||!mission.localization||mission.contacts!==0)return receipt;
@@ -50,5 +50,15 @@ export function indoorWalkingReference(run:CampusIndoorMultifloor,floor:IndoorFl
  if(mapInvalid||!Number.isFinite(receipt.lipmResidual)||receipt.lipmResidual>1e-5||receipt.evidence.observedStepIndices!==plan.steps.length+1||(receipt.evidence.endpointErrorM??Infinity)>.025){receipt.reason="Reference clearance or numerical validation rejected";return receipt;}
  receipt.status=plantInvalid?"evaluation-rejected":"reference-ready";
  receipt.reason=plantInvalid?"Independent synthetic geometry evaluation rejected":"Measured-map walking reference validated; no physical execution";
+ if(receipt.status==="reference-ready")onAccepted?.(plan);
  return receipt;
+}
+
+export type IndoorWalkingPlayback={receipt:IndoorWalkingReceipt;plan:HumanoidRoutePlan};
+/** Keep rejected references out of the renderer. The original receipt API
+ * remains unchanged; accepted plans are retained only for visual playback. */
+export function prepareIndoorWalking(run:CampusIndoorMultifloor,floor:IndoorFloor,preferRefined=false){
+ let plan:HumanoidRoutePlan|undefined;
+ const receipt=indoorWalkingReference(run,floor,preferRefined,p=>{plan=p;});
+ return {receipt,playback:plan?{receipt,plan} as IndoorWalkingPlayback:null};
 }
