@@ -13,5 +13,6 @@ for(const floor of [0,1])for(const scenario of ["ideal","ideal-buffered","estima
  writeFileSync(join(out,"indoor-reference.json"),JSON.stringify({tested_commit:revision,rows},null,2)+"\n");
 }
 const {CampusIndoorMultifloor}=require(resolve(compiled,"campusIndoorMultifloor.js"));
-const multi=[];for(const seed of [6109,6110,6111]){const m=new CampusIndoorMultifloor(seed);let exception=null;try{while(!m.terminal&&m.steps<7002)m.step();}catch(e){exception=String(e);}const row={...m.summary(),exception};multi.push(row);console.log(JSON.stringify(row));writeFileSync(join(out,"multifloor-reference.json"),JSON.stringify({tested_commit:revision,rows:multi},null,2)+"\n");}
+const {sharedIndoorMap}=require(resolve(compiled,"campusIndoorSharedMap.js"));
+const multi=[];for(const seed of [6109,6110,6111]){const m=new CampusIndoorMultifloor(seed);let exception=null;try{while(!m.terminal&&m.steps<7002)m.step();}catch(e){exception=String(e);}const row={...m.summary(),exception};if(!exception){writeFileSync(join(out,"layered-map-"+seed+".json"),JSON.stringify({online:sharedIndoorMap(m),preferred:sharedIndoorMap(m,true)})+"\n");}multi.push(row);console.log(JSON.stringify(row));writeFileSync(join(out,"multifloor-reference.json"),JSON.stringify({tested_commit:revision,rows:multi},null,2)+"\n");}
 if([...rows,...multi].some(r=>r.exception))process.exitCode=1;

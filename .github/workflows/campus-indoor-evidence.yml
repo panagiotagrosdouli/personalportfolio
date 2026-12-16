@@ -26,7 +26,7 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci --legacy-peer-deps
-      - run: node node_modules/typescript/bin/tsc --strict --skipLibCheck --target es2022 --module commonjs --outDir /tmp/pg-indoor lib/campusIndoorMission.ts lib/campusIndoorMultifloor.ts
+      - run: node node_modules/typescript/bin/tsc --strict --skipLibCheck --target es2022 --module commonjs --outDir /tmp/pg-indoor lib/campusIndoorMission.ts lib/campusIndoorMultifloor.ts lib/campusIndoorSharedMap.ts
       - name: Run both synthetic floors, retain holds
         env:
           TESTED_COMMIT: ${{ github.event.pull_request.head.sha || github.sha }}
