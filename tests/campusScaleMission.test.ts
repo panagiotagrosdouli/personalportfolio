@@ -1,6 +1,6 @@
 import {describe,expect,it} from "vitest";
 import {CampusMetricWorld,perimeterCheckpoints,campusWorldFromGeoJSON} from "../lib/campusMetricWorld";
-import {CampusScaleMission,campusFlightPlan,observedSegment} from "../lib/campusScaleMission";
+import {CampusScaleMission,campusFlightPlan,campusFrontierLimit,observedSegment} from "../lib/campusScaleMission";
 import {MetricOccupancy} from "../lib/metricOccupancy";
 import {evaluateCampusCoverage} from "../lib/campusCoverage";
 const world=()=>new CampusMetricWorld([{x:-20,z:-30},{x:20,z:-30},{x:20,z:30},{x:-20,z:30}]);
@@ -80,6 +80,18 @@ describe("shared campus exterior engine",()=>{
   const c=evaluateCampusCoverage(m);
   expect(c.falseFreeSamples).toBe(1);expect(c.trueFreeSamples).toBe(1);
   expect(c.freeLabelPrecision).toBe(.5);expect(c.labeledGroundAccuracy).toBe(.5);
+ });
+ it("declares perimeter and limited-frontier scopes independently without altering sensor or clearance configuration",()=>{
+  const base=new CampusScaleMission(world(),"ground",6107),perimeter=new CampusScaleMission(world(),"ground",6107,"nominalPerimeter"),limited=new CampusScaleMission(world(),"ground",6107,"nominalLimitedFrontiers");
+  expect(campusFrontierLimit("nominal")).toBe(40);
+  expect(perimeter.summary().explorationGoalLimit).toBe(0);
+  expect(limited.summary().explorationGoalLimit).toBe(12);
+  expect(perimeter.summary().perimeterObservedRevision).toBeNull();
+  expect(perimeter.scenario).toEqual(base.scenario);expect(limited.scenario).toEqual(base.scenario);
+  expect(perimeter.map.clearanceGeometry).toBe(base.map.clearanceGeometry);
+  for(let i=0;i<120;i++){base.step();perimeter.step();limited.step();}
+  expect(perimeter.groundEstimate).toEqual(base.groundEstimate);expect(limited.groundEstimate).toEqual(base.groundEstimate);
+  expect(perimeter.groundReturned).toBe(false);expect(perimeter.explorationGoals).toBe(0);
  });
  it("starts the cooperative robots in distinct positions and retains the simulated clock",()=>{
   const m=new CampusScaleMission(world());

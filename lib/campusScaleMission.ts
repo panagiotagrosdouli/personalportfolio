@@ -27,6 +27,8 @@ export type CampusMode="cooperative"|"aerial"|"ground";
 export const CAMPUS_EXTERIOR_SCENARIOS={
  nominal:{windScale:1,lidarDropout:.015,groundFixDropout:0,friction:.95,actor:false},
  nominalCellDisk:{windScale:1,lidarDropout:.015,groundFixDropout:0,friction:.95,actor:false},
+ nominalPerimeter:{windScale:1,lidarDropout:.015,groundFixDropout:0,friction:.95,actor:false},
+ nominalLimitedFrontiers:{windScale:1,lidarDropout:.015,groundFixDropout:0,friction:.95,actor:false},
  gust:{windScale:2,lidarDropout:.015,groundFixDropout:0,friction:.95,actor:false},
  lowTraction:{windScale:1,lidarDropout:.015,groundFixDropout:0,friction:.35,actor:false},
  dropout:{windScale:1,lidarDropout:.18,groundFixDropout:.45,friction:.95,actor:false},
@@ -36,6 +38,7 @@ export const CAMPUS_EXTERIOR_SCENARIOS={
  gnssDeniedSpeedHeading:{windScale:1,lidarDropout:.015,groundFixDropout:1,friction:.95,actor:false},
 } as const;
 export type CampusScenario=keyof typeof CAMPUS_EXTERIOR_SCENARIOS;
+export function campusFrontierLimit(scenario:CampusScenario){return scenario==="nominalPerimeter"?0:scenario==="nominalLimitedFrontiers"?12:40;}
 type Scenario=typeof CAMPUS_EXTERIOR_SCENARIOS[CampusScenario];
 export type CampusStage="uav"|"ugv"|"humanoid"|"reference-complete"|"hold";
 const distance=(a:MetricPoint,b:MetricPoint)=>Math.hypot(a.x-b.x,a.z-b.z);
@@ -165,6 +168,9 @@ export class CampusScaleMission{
  groundPhase:"perimeter"|"explore"|"return"|"refine"="perimeter";
  explorationEnd:string|null=null;
  explorationGoals=0;
+ readonly explorationGoalLimit:number;
+ perimeterObservedRevision:number|null=null;
+ perimeterObservedSeconds:number|null=null;
  returnReserveM:number|null=null;
  groundPlan:MetricPoint[]=[];
  private explorationTargets:MetricPoint[]=[];
@@ -225,7 +231,7 @@ export class CampusScaleMission{
  private frontierPlanAt=-Infinity;
  constructor(world:CampusMetricWorld,mode:CampusMode="cooperative",seed=2026,scenarioId:CampusScenario="nominal"){
   this.world=world;this.mode=mode;this.seed=seed;this.rng=seed>>>0;
-  this.scenarioId=scenarioId;this.scenario=CAMPUS_EXTERIOR_SCENARIOS[scenarioId];this.map=new MetricOccupancy(.25,{x:0,z:0},4096,scenarioId==="nominalCellDisk"?"cell-disk":"square");this.drive=createGroundDrive(this.scenario.friction);this.pedestrian=createGroundPedestrian(seed);
+  this.scenarioId=scenarioId;this.scenario=CAMPUS_EXTERIOR_SCENARIOS[scenarioId];this.explorationGoalLimit=campusFrontierLimit(scenarioId);this.map=new MetricOccupancy(.25,{x:0,z:0},4096,scenarioId==="nominalCellDisk"?"cell-disk":"square");this.drive=createGroundDrive(this.scenario.friction);this.pedestrian=createGroundPedestrian(seed);
   this.flightRoute=campusFlightPlan(world);this.drone=createQuadrotorDynamicsState(this.flightRoute[0]);
   this.aerialSensors=createAerialSensors(this.drone,seed);this.aerialEstimate=createAerialEstimator(this.drone);
   this.groundRoute=perimeterCheckpoints(world.bounds);this.perimeterTotal=this.groundRoute.length-1;
@@ -443,7 +449,13 @@ export class CampusScaleMission{
    // leaving on further exploration. This is not the final settled return.
    const cell=this.map.cell(p);
    if(distance(p,this.groundHome)>=.6||!cell||!this.map.clear(cell,radius)){this.requestReturn("perimeter-home-not-clear",true);return this.recoverHome();}
-   this.perimeterHomeObserved=true;this.groundPhase="explore";this.missionBudget.reset(this.stageSeconds,p);radius=this.navigationClearanceM();this.navigationPath=[];this.lastProgress=this.stageSeconds;this.lastProgressPose={...p};
+   this.perimeterHomeObserved=true;this.perimeterObservedRevision=this.map.revision;this.perimeterObservedSeconds=this.stageSeconds;
+   if(this.explorationGoalLimit===0){
+    // A separate scope, not a fallback that disguises an incomplete
+    // extended mission. All original return, uncertainty and gait gates apply.
+    this.requestReturn("perimeter-reference-scope");return undefined;
+   }
+   this.groundPhase="explore";this.missionBudget.reset(this.stageSeconds,p);radius=this.navigationClearanceM();this.navigationPath=[];this.lastProgress=this.stageSeconds;this.lastProgressPose={...p};
   }
   this.missionBudget.observe(this.stageSeconds,p);
   if(this.groundPhase==="return"){
@@ -485,6 +497,9 @@ export class CampusScaleMission{
    }
    return this.activeExplorationTarget;
   }
+  // Stop before launching another optional frontier when the selected
+  // scope is met, without computing and then discarding a new target.
+  if(this.explorationGoals>=this.explorationGoalLimit){this.requestReturn("exploration-goal-budget");return undefined;}
   // Recent estimated progress includes braking and stationary time.
   // Preserve the 1500 s deadline.
   const budget=this.missionBudget.remainingTravelM(1500-this.stageSeconds);
@@ -496,9 +511,7 @@ export class CampusScaleMission{
    this.lastHomeFailure=decision.reason;this.requestReturn(decision.reason,true);return this.recoverHome();
   }
   this.returnReserveM=decision.returnReserveM;this.lastEstimatedReturnSeconds=this.missionBudget.estimatedReturnSeconds(this.returnReserveM);this.groundPlan=decision.path;this.navigationPath=decision.path;this.navigationPlanAt=this.stageSeconds;
-  if(decision.kind==="return"||this.explorationGoals>=40){this.groundPhase="return";this.explorationEnd=decision.kind==="return"?decision.reason:"exploration-goal-budget";
-   if(decision.kind==="return"){this.acceptDock(decision.goal,decision.path);return decision.goal;}
-   this.returnGoalCheckAt=-Infinity;this.navigationPath=[];this.navigationPlanAt=-Infinity;return undefined;}
+  if(decision.kind==="return"){this.groundPhase="return";this.explorationEnd=decision.reason;this.acceptDock(decision.goal,decision.path);return decision.goal;}
   this.activeExplorationTarget=decision.goal;this.frontierArrival.reset();this.returnCheckAt=this.stageSeconds;return decision.goal;
  }
  private groundTick(){
@@ -666,6 +679,6 @@ export class CampusScaleMission{
  }
  summary(){
   const {free,occupied}=this.map.counts;
-  return {schema:"pg-campus-exterior/1",scope:"OSM outline, synthetic solid extrusion, configurable GNSS-assisted or denied ground mapping, reduced-order humanoid; no hardware validation",seed:this.seed,scenario:this.scenarioId,clearanceGeometry:this.map.clearanceGeometry,groundFootprintM:this.groundFootprintM,mode:this.mode,stage:this.stage,reason:this.reason,seconds:this.seconds,flightWaypointsReached:Math.min(this.flightGuide.index-1,this.flightRoute.length-1),flightWaypointsTotal:this.flightRoute.length-1,aerialVerified:this.aerialVerified,flightContacts:this.flightContacts,energyWh:this.drone.energyUsedWh,flightEvidence:summarizeFlight(this.flightDiagnostics,this.drone.energyUsedWh,this.aerialVerified,this.drone.contactTelemetry),gaitEvidence:{...this.gaitEvidence.summary(this.routePlan),lipmResidualMps2:this.gaitLipmResidualMps2},pointVoxels:this.points.size,aerialScans:this.aerialScans,aerialRevisits:this.aerialRevisits.length,aerialRevisitReason:this.aerialRevisitReason,facadeEdgesObserved:this.observedWalls.size,facadeEdgesTotal:this.world.outline.length,roofObservedCells:this.roofCells.size,groundCheckpointsReached:Math.min(this.groundIndex-1,this.perimeterTotal),perimeterHomeObserved:this.perimeterHomeObserved,homeRecoveryAttempts:this.homeRecoveryAttempts,dockAlternative:this.dockAlternative,returnStartClear:this.returnStartClear,returnNominalClear:this.returnNominalClear,returnRescanTicks:this.returnRescanTicks,groundCheckpointsTotal:this.perimeterTotal,groundPhase:this.groundPhase,explorationGoals:this.explorationGoals,explorationEnd:this.explorationEnd,returnReserveM:this.returnReserveM,planningProgressMps:this.missionBudget.rateMps,lastEstimatedReturnSeconds:this.lastEstimatedReturnSeconds,groundFixes:this.groundFixes,groundFixAttempts:this.independentFixWatchdog.attempts,groundFixRejected:this.independentFixWatchdog.rejected,groundFixConsecutiveRejected:this.independentFixWatchdog.consecutiveRejected,rejectedScanMatches:this.rejectedScanMatches,rejectedKeyframeMatches:this.rejectedKeyframeMatches,lidarObservability:this.lidarObservability.summary(),groundSpeedFusion:this.groundSpeedFusion,groundHeadingFusion:this.groundHeadingFusion,groundHeadingAccepted:this.groundHeadingAccepted,groundHeadingRejected:this.groundHeadingRejected,groundHeadingMissing:this.groundHeadingMissing,groundSpeedObservationCount:this.groundSpeedObservationCount,groundSpeedMissingCount:this.groundSpeedMissingCount,groundHeadingRmseRad:this.groundErrorSamples?Math.sqrt(this.groundHeadingErrorSquared/this.groundErrorSamples):null,groundMeanNees:this.groundNeesSamples?this.groundNeesSum/this.groundNeesSamples:null,groundNeesOutside95Fraction:this.groundNeesSamples?this.groundNeesOutside95/this.groundNeesSamples:null,groundNeesSamples:this.groundNeesSamples,keyframeMatches:this.keyframeMatches,keyframes:this.scanReferences.count,mapRefinementStatus:this.mapRefinementStatus,mapRefinementScans:this.mapRefinementScans,mapRefinementResiduals:this.mapRefinementResiduals,groundScans:this.groundScans,groundTravelM:this.groundTravelM,stoppingLimitedTicks:this.stoppingLimitedTicks,stoppingBrakeTicks:this.stoppingBrakeTicks,planningClearanceRejects:this.planningClearanceRejects,frontierClearanceAbandons:this.frontierClearanceAbandons,frontierSettlingScans:this.frontierSettlingScans,frontierSettlementTimeouts:this.frontierSettlementTimeouts,frontierApproachLimits:this.frontierApproachLimits,groundContacts:this.groundContacts,actorContacts:this.actorContacts,actorLimitedTicks:this.actorLimitedTicks,groundRmseM:this.groundErrorSamples?Math.sqrt(this.groundErrorSquared/this.groundErrorSamples):null,groundUncertaintyM:this.uncertaintyM,scanMatches:this.scanMatches,homeMatches:this.homeMatches,groundReturned:this.groundReturned,groundReturnErrorM:this.groundReturnErrorM,groundFreeCells:free,groundOccupiedCells:occupied,mapRevision:this.map.revision,humanoidDistanceM:this.routePlan?.distanceM??0,humanoidSamples:this.humanoidSamples,humanoidRigSamples:this.humanoidRigSamples,humanoidMaxFootErrorM:this.humanoidRigSamples?this.humanoidMaxFootErrorM:null,handoffs:this.handoffs.map(h=>({...h})),stages:this.stages.map(s=>({...s}))};
+  return {schema:"pg-campus-exterior/1",scope:"OSM outline, synthetic solid extrusion, configurable GNSS-assisted or denied ground mapping, reduced-order humanoid; no hardware validation",seed:this.seed,scenario:this.scenarioId,clearanceGeometry:this.map.clearanceGeometry,groundFootprintM:this.groundFootprintM,mode:this.mode,stage:this.stage,reason:this.reason,seconds:this.seconds,flightWaypointsReached:Math.min(this.flightGuide.index-1,this.flightRoute.length-1),flightWaypointsTotal:this.flightRoute.length-1,aerialVerified:this.aerialVerified,flightContacts:this.flightContacts,energyWh:this.drone.energyUsedWh,flightEvidence:summarizeFlight(this.flightDiagnostics,this.drone.energyUsedWh,this.aerialVerified,this.drone.contactTelemetry),gaitEvidence:{...this.gaitEvidence.summary(this.routePlan),lipmResidualMps2:this.gaitLipmResidualMps2},pointVoxels:this.points.size,aerialScans:this.aerialScans,aerialRevisits:this.aerialRevisits.length,aerialRevisitReason:this.aerialRevisitReason,facadeEdgesObserved:this.observedWalls.size,facadeEdgesTotal:this.world.outline.length,roofObservedCells:this.roofCells.size,groundCheckpointsReached:Math.min(this.groundIndex-1,this.perimeterTotal),perimeterHomeObserved:this.perimeterHomeObserved,perimeterObservedRevision:this.perimeterObservedRevision,perimeterObservedSeconds:this.perimeterObservedSeconds,homeRecoveryAttempts:this.homeRecoveryAttempts,dockAlternative:this.dockAlternative,returnStartClear:this.returnStartClear,returnNominalClear:this.returnNominalClear,returnRescanTicks:this.returnRescanTicks,groundCheckpointsTotal:this.perimeterTotal,groundPhase:this.groundPhase,explorationGoals:this.explorationGoals,explorationGoalLimit:this.explorationGoalLimit,explorationEnd:this.explorationEnd,returnReserveM:this.returnReserveM,planningProgressMps:this.missionBudget.rateMps,lastEstimatedReturnSeconds:this.lastEstimatedReturnSeconds,groundFixes:this.groundFixes,groundFixAttempts:this.independentFixWatchdog.attempts,groundFixRejected:this.independentFixWatchdog.rejected,groundFixConsecutiveRejected:this.independentFixWatchdog.consecutiveRejected,rejectedScanMatches:this.rejectedScanMatches,rejectedKeyframeMatches:this.rejectedKeyframeMatches,lidarObservability:this.lidarObservability.summary(),groundSpeedFusion:this.groundSpeedFusion,groundHeadingFusion:this.groundHeadingFusion,groundHeadingAccepted:this.groundHeadingAccepted,groundHeadingRejected:this.groundHeadingRejected,groundHeadingMissing:this.groundHeadingMissing,groundSpeedObservationCount:this.groundSpeedObservationCount,groundSpeedMissingCount:this.groundSpeedMissingCount,groundHeadingRmseRad:this.groundErrorSamples?Math.sqrt(this.groundHeadingErrorSquared/this.groundErrorSamples):null,groundMeanNees:this.groundNeesSamples?this.groundNeesSum/this.groundNeesSamples:null,groundNeesOutside95Fraction:this.groundNeesSamples?this.groundNeesOutside95/this.groundNeesSamples:null,groundNeesSamples:this.groundNeesSamples,keyframeMatches:this.keyframeMatches,keyframes:this.scanReferences.count,mapRefinementStatus:this.mapRefinementStatus,mapRefinementScans:this.mapRefinementScans,mapRefinementResiduals:this.mapRefinementResiduals,groundScans:this.groundScans,groundTravelM:this.groundTravelM,stoppingLimitedTicks:this.stoppingLimitedTicks,stoppingBrakeTicks:this.stoppingBrakeTicks,planningClearanceRejects:this.planningClearanceRejects,frontierClearanceAbandons:this.frontierClearanceAbandons,frontierSettlingScans:this.frontierSettlingScans,frontierSettlementTimeouts:this.frontierSettlementTimeouts,frontierApproachLimits:this.frontierApproachLimits,groundContacts:this.groundContacts,actorContacts:this.actorContacts,actorLimitedTicks:this.actorLimitedTicks,groundRmseM:this.groundErrorSamples?Math.sqrt(this.groundErrorSquared/this.groundErrorSamples):null,groundUncertaintyM:this.uncertaintyM,scanMatches:this.scanMatches,homeMatches:this.homeMatches,groundReturned:this.groundReturned,groundReturnErrorM:this.groundReturnErrorM,groundFreeCells:free,groundOccupiedCells:occupied,mapRevision:this.map.revision,humanoidDistanceM:this.routePlan?.distanceM??0,humanoidSamples:this.humanoidSamples,humanoidRigSamples:this.humanoidRigSamples,humanoidMaxFootErrorM:this.humanoidRigSamples?this.humanoidMaxFootErrorM:null,handoffs:this.handoffs.map(h=>({...h})),stages:this.stages.map(s=>({...s}))};
  }
 }
