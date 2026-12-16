@@ -2,13 +2,12 @@ import {CampusIndoorWorld,INDOOR_BODY_RADIUS,type IndoorFloor} from "./campusInd
 import {MetricOccupancy,type MetricPoint} from "./metricOccupancy";
 import {chooseCampusFrontier,findKnownCampusRoute,withinCampusRegion} from "./campusRoutePlanner";
 import {IndoorLocalization} from "./campusIndoorLocalization";
-export type IndoorScenario="ideal"|"ideal-buffered"|"estimated";
+export type IndoorScenario="ideal"|"ideal-buffered"|"estimated"|"estimated-buffered"|"estimated-conservative";
 const radius=.48,MAX_DISTANCE=220,MAX_STEPS=1500,MAX_GOALS=30;
 const d=(a:MetricPoint,b:MetricPoint)=>Math.hypot(a.x-b.x,a.z-b.z);
-/** Reference experiment with ideal pose and stop-at-cell kinematics.
- * Not SLAM, not GNSS-denied localization evidence, no acceleration or
- * vertical motion model. World geometry is accessible only at the sensor,
- * contact-evaluation boundary and coverage evaluator, never to the planner. */
+/** Reference experiment with ideal or estimated pose and stop-turn-translate
+ * kinematics. No acceleration or vertical motion model. World geometry
+ * is accessible only at the sensor, contact-evaluation and coverage boundary. */
 export class CampusIndoorMission{
  readonly world:CampusIndoorWorld;
  readonly map=new MetricOccupancy(.25,{x:0,z:0},128,"cell-disk");
@@ -25,8 +24,8 @@ export class CampusIndoorMission{
  stage:"explore"|"return"|"reference-complete"|"hold"="explore";
  reason="Ready · unknown map";
  scans=0;distanceM=0;goals=0;contacts=0;steps=0;
- constructor(floor:IndoorFloor=0,scenario:IndoorScenario="ideal",seed=6109){this.world=new CampusIndoorWorld(floor);this.scenario=scenario;this.position={...this.world.spawn};this.truth={...this.world.spawn};this.track.push({...this.truth});this.estimatedTrack.push({...this.position});if(scenario==="estimated")this.localization=new IndoorLocalization(this.position,seed);}
- get planningRadius(){return this.scenario==="ideal"?radius:this.scenario==="ideal-buffered"?.68:Math.max(.58,.38+.1+(this.localization?.uncertaintyM??0));}
+ constructor(floor:IndoorFloor=0,scenario:IndoorScenario="ideal",readonly seed=6109){this.world=new CampusIndoorWorld(floor);this.scenario=scenario;this.position={...this.world.spawn};this.truth={...this.world.spawn};this.track.push({...this.truth});this.estimatedTrack.push({...this.position});if(scenario==="estimated"||scenario==="estimated-buffered"||scenario==="estimated-conservative")this.localization=new IndoorLocalization(this.position,seed,scenario==="estimated-conservative");}
+ get planningRadius(){return this.scenario==="ideal"?radius:this.scenario==="ideal-buffered"?.68:Math.max(this.scenario==="estimated"?.58:.68,.38+.1+(this.localization?.uncertaintyM??0));}
  get actualPosition(){return {...this.truth};}
  get terminal(){return this.stage==="reference-complete"||this.stage==="hold";}
  private hold(reason:string){this.stage="hold";this.reason=reason;this.path=[];}
@@ -82,7 +81,7 @@ export class CampusIndoorMission{
   else{this.position={...next};this.path.shift();}
   this.distanceM+=distance;this.track.push({...this.truth});this.estimatedTrack.push({...this.position});
  }
- summary(){return {schema:"pg-indoor-reference/1",scope:this.localization?"Invented floor, noisy incremental odometry/gyro/LiDAR scan matching, stop-turn-translate kinematic experiment; no calibrated covariance, global graph optimization, vertical traversal or hardware validation":"Invented floor, ideal known pose, stop-at-cell kinematic reference; no SLAM, vertical traversal or hardware validation",scenario:this.scenario,planningRadius:this.planningRadius,localization:this.localization?.summary()??null,floor:this.world.floor,stage:this.stage,reason:this.reason,scans:this.scans,revision:this.map.revision,position:{...this.position},distanceM:this.distanceM,goals:this.goals,contacts:this.contacts,steps:this.steps,counts:this.map.counts,returned:this.stage==="reference-complete"&&d(this.position,this.world.spawn)<(this.localization?.06:1e-8),trueReturnErrorM:this.stage==="reference-complete"?d(this.truth,this.world.spawn):null};}
+ summary(){return {schema:"pg-indoor-reference/1",scope:this.localization?"Invented floor, noisy incremental odometry/gyro/LiDAR scan matching, stop-turn-translate kinematic experiment; no calibrated covariance, global graph optimization, vertical traversal or hardware validation":"Invented floor, ideal known pose, stop-at-cell kinematic reference; no SLAM, vertical traversal or hardware validation",scenario:this.scenario,seed:this.seed,planningRadius:this.planningRadius,localization:this.localization?.summary()??null,floor:this.world.floor,stage:this.stage,reason:this.reason,scans:this.scans,revision:this.map.revision,position:{...this.position},distanceM:this.distanceM,goals:this.goals,contacts:this.contacts,steps:this.steps,counts:this.map.counts,returned:this.stage==="reference-complete"&&d(this.position,this.world.spawn)<(this.localization?.06:1e-8),trueReturnErrorM:this.stage==="reference-complete"?d(this.truth,this.world.spawn):null};}
 }
 /** Independent half-metre reachable lattice. Does not authorize motion. */
 export function evaluateIndoorCoverage(m:CampusIndoorMission){
@@ -100,5 +99,14 @@ export function evaluateIndoorCoverage(m:CampusIndoorMission){
    seen.add(t);queue.push(t);
   }
  }
- return {reachable:queue.length,free,occupied,unknown,observedFraction:queue.length?(free+occupied)/queue.length:0,freeFraction:queue.length?free/queue.length:0};
+ // Separate geometric occupancy labels from reachable-body coverage.
+ let trueFree=0,falseFree=0,trueOccupied=0,falseOccupied=0,unclassified=0;
+ for(let k=0;k<nx*nz;k++){
+  const p=point(k),c=m.map.cell(p),state=c?m.map.state(c.i,c.j):"unknown",solid=w.contains(p);
+  if(state==="unknown")unclassified++;
+  else if(state==="free"){if(solid)falseFree++;else trueFree++;}
+  else if(solid)trueOccupied++;else falseOccupied++;
+ }
+ const labeled=trueFree+falseFree+trueOccupied+falseOccupied;
+ return {reachable:queue.length,free,occupied,unknown,observedFraction:queue.length?(free+occupied)/queue.length:0,freeFraction:queue.length?free/queue.length:0,trueFree,falseFree,trueOccupied,falseOccupied,unclassified,labeledAccuracy:labeled?(trueFree+trueOccupied)/labeled:null,freePrecision:trueFree+falseFree?trueFree/(trueFree+falseFree):null};
 }
