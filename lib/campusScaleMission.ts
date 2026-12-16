@@ -647,7 +647,7 @@ export class CampusScaleMission{
      if(this.sortieWaitUntil===null){this.sortieWaitUntil=this.stageSeconds+SORTIE_SETTLE_SECONDS;this.sortieWaitRevision=this.map.revision;}
      // Continue measured stationary scans before any new departure. Do
      // not restart the mission clock, reset the map or inject a pose fix.
-     if(this.stageSeconds<this.sortieWaitUntil||this.map.revision<=this.sortieWaitRevision){this.groundCommand={speed:0,turn:0};return;}
+     if(this.stageSeconds<this.sortieWaitUntil||this.map.revision<=this.sortieWaitRevision){this.groundReturned=false;this.groundReturnErrorM=null;this.groundCommand={speed:0,turn:0};return;}
      this.sortieWaitUntil=null;this.groundReturned=false;this.groundReturnErrorM=null;this.returnSettledTicks=0;
      this.groundPhase="explore";this.explorationEnd=null;this.returnGoal=undefined;this.dockAlternative=false;this.recoveryStarted=null;this.homeRecoveryAttempts=0;this.homeRecoveryTarget=undefined;this.lastHomeFailure=null;
      this.navigationPath=[];this.navigationPlanAt=-Infinity;this.returnCheckAt=-Infinity;this.frontierArrival.reset();this.missionBudget.reset(this.stageSeconds,this.groundPosition);
