@@ -435,7 +435,7 @@ def main() -> int:
             controls = browser.new_page(viewport={"width": 1280, "height": 800}, reduced_motion="no-preference")
             controls.add_init_script('try{if(!sessionStorage.getItem("pg-intro-audit-reset")){localStorage.removeItem("pg-cinematic-intro-v2");sessionStorage.setItem("pg-intro-audit-reset","1")}}catch{}')
             try:
-                controls.goto(origin + "/", wait_until="domcontentloaded", timeout=25000)
+                controls.goto(origin + "/?view=experience", wait_until="domcontentloaded", timeout=25000)
                 controls.wait_for_function("() => document.documentElement.dataset.cinematicIntroReady === 'true'", timeout=10000)
                 if controls.locator("html[data-cinematic-auto-started=true]").count()!=1:
                     failures.append("first visit: automatic simulation did not start")
@@ -1313,7 +1313,7 @@ def main() -> int:
               window.setTimeout=(fn,ms,...args)=>timeout(fn,ms===450?4000:ms,...args);
             })();""")
             try:
-                opening.goto(origin + "/",wait_until="domcontentloaded",timeout=25000)
+                opening.goto(origin + "/?view=experience",wait_until="domcontentloaded",timeout=25000)
                 loading=opening.locator("[data-experience-loading=pending]")
                 loading.wait_for(state="visible",timeout=10000)
                 if opening.locator(".pg-opening-cover,.pg-mission-opening").count() or not opening.get_by_role("heading",name="Panagiota Grosdouli",exact=True).is_visible() or not opening.get_by_role("img",name="Portrait of Panagiota Grosdouli").is_visible() or opening.locator("#main-content").evaluate("el=>el.inert") or not opening.get_by_role("link",name="Download CV (PDF)",exact=False).first.is_visible():
@@ -1342,7 +1342,7 @@ def main() -> int:
               };
             })();""")
             try:
-                pending_scene.goto(origin + "/",wait_until="domcontentloaded",timeout=25000)
+                pending_scene.goto(origin + "/?view=experience",wait_until="domcontentloaded",timeout=25000)
                 pending_scene.locator(".pg-campus-flight[data-first-visit] .pg-campus-render").wait_for(state="attached",timeout=25000)
                 pending_scene.wait_for_function("""() => {
                   const flight=document.querySelector('.pg-campus-flight[data-first-visit]');
@@ -1358,13 +1358,26 @@ def main() -> int:
             finally:
                 pending_scene.close()
 
-            # Both desktop and mobile launch first, then release all simulation resources on skip.
+            # Test the default profile and opted-in preview on desktop and mobile, then verify resource cleanup.
             for name, width in (("desktop", 1440), ("mobile", 390)):
                 page = browser.new_page(viewport={"width": width, "height": 860}, device_scale_factor=2 if name=="mobile" else 1, reduced_motion="no-preference")
                 page_errors = []
                 page.on("pageerror", lambda exc: page_errors.append(str(exc)))
                 try:
+                    # A fresh ordinary visit must remain interactive without 3D.
                     page.goto(origin + "/", wait_until="domcontentloaded", timeout=25000)
+                    page.wait_for_function("() => document.documentElement.dataset.cinematicIntroReady === 'true'", timeout=10000)
+                    page.wait_for_timeout(1500)
+                    if page.locator("html[data-cinematic-auto-started=true],.pg-experience-loading,.pg-campus-render,.pg-intro-overlay,.pg-reduced-summary").count() or page.locator("#main-content").evaluate("el=>el.inert"):
+                        failures.append(f"{name} default entry: unsolicited simulation or inert portfolio")
+                    if not page.get_by_role("link",name="Download CV (PDF)",exact=False).first.is_visible() or not page.locator("#world-replay").is_enabled():
+                        failures.append(f"{name} default entry: CV or simulation choice unavailable")
+                    premature_assets=page.evaluate("""() => performance.getEntriesByType('resource').filter(e=>/\\/(models|env)\\//.test(new URL(e.name).pathname)).map(e=>e.name)""")
+                    if premature_assets:
+                        failures.append(f"{name} default entry: unsolicited 3D assets {premature_assets}")
+                    page.screenshot(path=str(TARGET / f"default-entry-{name}.png"),full_page=False)
+                    # Preserve the independent first-visit preview acceptance.
+                    page.goto(origin + "/?view=experience", wait_until="domcontentloaded", timeout=25000)
                     page.wait_for_function("() => document.documentElement.dataset.cinematicIntroReady === 'true'", timeout=10000)
                     if page.locator("html[data-cinematic-auto-started=true]").count()!=1:
                         failures.append(f"{name} first visit: automatic simulation missing")
@@ -1411,7 +1424,7 @@ def main() -> int:
               window.setTimeout=(fn,ms,...args)=>timeout(fn,ms===60000?1000:ms,...args);
             })();""")
             try:
-                budget_page.goto(origin + "/",wait_until="domcontentloaded",timeout=25000)
+                budget_page.goto(origin + "/?view=experience",wait_until="domcontentloaded",timeout=25000)
                 budget_page.wait_for_function("() => document.documentElement.dataset.previewBudgetOutcome === 'partial-time-budget'",timeout=25000)
                 budget_page.get_by_role("dialog",name="A journey through robotics").wait_for(state="visible",timeout=10000)
                 if budget_page.locator(".pg-campus-render,.pg-campus-flight,.pg-intro-overlay").count():
@@ -1443,7 +1456,7 @@ def main() -> int:
             # being forced through moving 3D scenes. Replay can open the same summary.
             reduced = browser.new_page(viewport={"width": 390, "height": 844}, reduced_motion="reduce")
             try:
-                reduced.goto(origin + "/", wait_until="domcontentloaded", timeout=25000)
+                reduced.goto(origin + "/?view=experience", wait_until="domcontentloaded", timeout=25000)
                 reduced.wait_for_function("() => document.documentElement.dataset.cinematicIntroReady === 'true'", timeout=10000)
                 if reduced.locator(".pg-campus-flight,.pg-reduced-summary").count():
                     failures.append("professional mode: reduced-motion homepage opened an unsolicited modal")
@@ -1499,7 +1512,7 @@ def main() -> int:
                 })();
             """)
             try:
-                fallback.goto(origin + "/", wait_until="domcontentloaded", timeout=25000)
+                fallback.goto(origin + "/?view=experience", wait_until="domcontentloaded", timeout=25000)
                 fallback.wait_for_function("() => document.documentElement.dataset.cinematicIntroReady === 'true'", timeout=15000)
                 if fallback.locator("html[data-cinematic-auto-started=true]").count()!=1:
                     failures.append("WebGL fallback: first visit did not launch automatically")

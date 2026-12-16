@@ -8,7 +8,7 @@
 
 The portfolio presents a completed diploma thesis on **Trajectory Prediction of Vulnerable Road Users at Smart Intersections for Road Safety and Autonomous Driving Applications**, computer vision internship experience at OZZIE Robotics, and research interests in robotic perception, prediction and autonomous decision-making.
 
-The first-visit cinematic introduction connects the drone, ground robot and humanoid. It can be skipped, respects reduced motion and data saving, and has an honest partial fallback under sustained rendering load. Use `?view=portfolio` for direct access to the profile and CV.
+The homepage opens directly to the professional profile and CV, without automatically loading the 3D simulation. Choose a mission from the homepage to launch or replay the complete experience. The shareable `?view=experience` URL retains the original guarded cinematic introduction once per tab session; it can be skipped, respects reduced motion and data saving, and has an honest partial fallback under sustained rendering load. The existing `?view=portfolio` direct-profile URL remains supported.
 
 The optional campus experience connects synthetic aerial range observations, local LiDAR/odometry SLAM, occupancy-based motion assessment and a reduced-order humanoid gait. The mapped ECE footprint is a geographic reference; local geometry and registration are schematic. The browser mission is an illustrative computational simulation, not physical robot validation or a measured digital twin. It is distinct from the completed thesis.
 
