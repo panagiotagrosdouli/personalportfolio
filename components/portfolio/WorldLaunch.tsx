@@ -4,8 +4,17 @@ import Link from "next/link";
 import {visitorIntents,visitorJourneys,VISITOR_MISSION_EVENT,type VisitorIntent} from "@/data/visitorJourney";
 import {CINEMATIC_PREVIEW_TIME_SCALE} from "@/lib/experienceTiming";
 const CampusScaleLab=lazy(()=>import("./CampusScaleLab").then(m=>({default:m.CampusScaleLab})));
-export function WorldLaunch(){
+function useExperienceReady(){
  const [ready,setReady]=useState(false);
+ useEffect(()=>{const sync=()=>setReady(document.documentElement.dataset.cinematicIntroReady==="true");const observer=new MutationObserver(sync);observer.observe(document.documentElement,{attributes:true,attributeFilter:["data-cinematic-intro-ready"]});sync();return()=>observer.disconnect();},[]);
+ return ready;
+}
+export function StoryLaunchButton({id,label="Begin the experience"}:{id:string;label?:string}){
+ const ready=useExperienceReady();
+ return <button id={id} type="button" className="pg-story-cta" disabled={!ready} onClick={()=>window.dispatchEvent(new Event("pg-cinematic-story"))}>{label} <span aria-hidden="true">↗</span></button>;
+}
+export function WorldLaunch(){
+ const ready=useExperienceReady();
  const [campusOpen,setCampusOpen]=useState(false);
  const campusDialog=useRef<HTMLDialogElement>(null);
  const campusButton=useRef<HTMLButtonElement>(null);
@@ -15,12 +24,6 @@ export function WorldLaunch(){
  const closeCampus=()=>{campusDialog.current?.close();setCampusOpen(false);campusButton.current?.focus();};
  const [intent,setIntent]=useState<VisitorIntent>("research");
  const journey=visitorJourneys[intent];
- useEffect(()=>{
-  const sync=()=>setReady(document.documentElement.dataset.cinematicIntroReady==="true");
-  const observer=new MutationObserver(sync);
-  observer.observe(document.documentElement,{attributes:true,attributeFilter:["data-cinematic-intro-ready"]});
-  sync();return()=>observer.disconnect();
- },[]);
  const modes=[
   {id:"world-research",event:"pg-research-simulation",title:"Cinematic experience",detail:"UAV survey → UGV mapping → humanoid finale",speed:1},
   {id:"world-replay",event:"pg-replay-intro",title:"Quick preview",detail:"The same three stages, accelerated",speed:CINEMATIC_PREVIEW_TIME_SCALE},
@@ -28,7 +31,7 @@ export function WorldLaunch(){
   {id:"world-cooperative",event:"pg-cooperative-mission",title:"Cooperative mission",detail:"Evidence-gated handoffs; motion may be withheld",speed:1},
  ];
  return <div className="pg-story-launch" role="group" aria-label="Robotics experience">
-  <button id="world-story" type="button" className="pg-story-cta" disabled={!ready} onClick={()=>window.dispatchEvent(new Event("pg-cinematic-story"))}>Begin the experience <span aria-hidden="true">↗</span></button>
+  <StoryLaunchButton id="world-story"/>
   <p className="pg-story-note">An interactive simulation inspired by my university journey. Based on simulated robot dynamics and sensor observations, not recorded hardware data.</p>
   <details className="pg-story-advanced"><summary>Engineering lab and other modes</summary><div className="pg-preview-actions pg-mode-picker" role="group" aria-labelledby="robotics-experience-label">
   <p id="robotics-experience-label" className="clean-label pg-mode-heading">Choose an experience</p>

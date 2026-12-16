@@ -8,7 +8,7 @@ import { ExperienceController } from "@/components/portfolio/ExperienceControlle
 import { canonical } from "@/lib/siteMetadata";
 import { flightNarrative, missionIdentity, missionExplanation } from "@/data/flightNarrative";
 import story from "@/components/portfolio/PersonalStory.module.css";
-import { WorldLaunch } from "@/components/portfolio/WorldLaunch";
+import { StoryLaunchButton, WorldLaunch } from "@/components/portfolio/WorldLaunch";
 import { RobotMissionStages } from "@/components/portfolio/RobotMissionStages";
 import { publicThesisSummary } from "@/data/publicThesisSummary";
 
@@ -45,7 +45,7 @@ export default function Home() {
               <Link prefetch={false} className="clean-link" href="/projects/diploma-thesis">Diploma thesis ↗</Link>
               <Link prefetch={false} className="clean-link" href="/research">Research ↗</Link>
             </div>
-            <a className={story.storyLink} href="#engineering-focus-heading">Read my story <span aria-hidden="true">↓</span></a><br/><a className="pg-story-hero-link" href="#mission-feature-title">Experience my journey in 3D <span aria-hidden="true">↓</span></a>
+            <a className={story.storyLink} href="#engineering-focus-heading">Read my story <span aria-hidden="true">↓</span></a><div style={{marginTop:16}}><StoryLaunchButton id="world-story-hero" label="Experience my journey in 3D"/></div>
             <div className="pg-hero-social" aria-label="Professional contact">
               <a href={publicProfile.contact.linkedin} target="_blank" rel="noopener noreferrer">LinkedIn ↗</a>
               <a href={publicProfile.contact.github} target="_blank" rel="noopener noreferrer">GitHub ↗</a>

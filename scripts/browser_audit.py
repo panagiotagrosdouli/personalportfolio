@@ -333,6 +333,31 @@ def main() -> int:
                         failures.append(f"{route} [{width}] browser exception: {exc}")
                     finally:
                         page.close()
+            # The visitor-first launch must use the live flight, not a decorative mock.
+            page = browser.new_page(viewport={"width": 1280, "height": 860}, device_scale_factor=1)
+            errors = []
+            page.on("pageerror", lambda exc: errors.append(str(exc)))
+            try:
+                page.goto(origin + "/", wait_until="domcontentloaded", timeout=25000)
+                page.locator("#world-story-hero").click(timeout=20000)
+                flight = page.locator('.pg-campus-flight[data-story-view="true"]')
+                flight.wait_for(state="visible", timeout=30000)
+                page.wait_for_function("() => document.querySelector('.pg-campus-flight .pg-campus-render')?.dataset.firstFrameReady === 'true'", timeout=45000)
+                flight.get_by_role("button", name="Technical view", exact=True).wait_for(state="visible", timeout=30000)
+                sensor = page.get_by_role("complementary", name="Live simulated aerial sensors", include_hidden=True)
+                if sensor.is_visible() or not flight.locator(".pg-campus-caption > p").is_visible():
+                    failures.append("story experience: personal captions or quiet sensor presentation incorrect")
+                page.screenshot(path=str(TARGET / "blue-story-flight.png"))
+                flight.get_by_role("button", name="Technical view", exact=True).click()
+                sensor.wait_for(state="visible", timeout=10000)
+                page.locator(".pg-campus-flight .pg-flight-skip").click()
+                page.locator(".pg-campus-flight").wait_for(state="hidden", timeout=10000)
+                if errors:
+                    failures.append(f"story experience: {errors}")
+            except Exception as exc:
+                failures.append(f"story experience: {exc}")
+            finally:
+                page.close()
             # Exercise the actual opt-in campus lab rather than a static mockup.
             # Use explicit ground-only mode so this is a bounded integration
             # smoke check, not an assertion of full cooperative completion.
