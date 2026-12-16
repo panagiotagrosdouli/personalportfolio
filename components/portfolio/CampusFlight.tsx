@@ -3425,7 +3425,10 @@ export function CampusFlight({
       // All sensor submissions are complete before this display-only cue is
       // made visible; restore even when display rendering throws.
       const originalGroundMaps:[THREE.MeshStandardMaterial,THREE.Texture|null][]=[];
+      const originalExposure=renderer.toneMappingExposure,originalEnvironmentIntensity=scene.environmentIntensity;
       try{
+      if(storyDisplay){renderer.toneMappingExposure=introMode.current?1.03:introScene===3?1.06:1.0;scene.environmentIntensity=originalEnvironmentIntensity*1.12;}
+      element.dataset.displayGrade=storyDisplay?"story-balanced":"original";
       if(storyDisplay)for(const o of displayOverlays)o.visible=false;
       if(displayGrassTexture){for(const m of displayGrassMaterials){originalGroundMaps.push([m,m.map]);m.map=displayGrassTexture;}}
       displayGpu?.begin();
@@ -3445,7 +3448,7 @@ export function CampusFlight({
         element.dataset.displayLighting=essentialResolution?"diffuse-adaptive":"original-pbr";
         element.dataset.cinematicEffects=cinematicRef.current?(cinematicFailed?"fallback":mappingOverlay?"mapping-safe":"adaptive-disabled"):"balanced";
       }
-      }finally{displayGpu?.end();for(const [m,map] of originalGroundMaps)m.map=map;displayOverlays.forEach((o,i)=>{o.visible=originalOverlayVisibility[i];});aerialContact.visible=false;}
+      }finally{displayGpu?.end();for(const [m,map] of originalGroundMaps)m.map=map;displayOverlays.forEach((o,i)=>{o.visible=originalOverlayVisibility[i];});renderer.toneMappingExposure=originalExposure;scene.environmentIntensity=originalEnvironmentIntensity;aerialContact.visible=false;}
       element.dataset.displayGrassTile=displayGrassTexture?"8m-authored-display-only":"original";
       element.dataset.aerialGroundCue=groundCue.opacity>0?"display-only":"disabled";
       element.dataset.cameraPosition=camera.position.toArray().map(v=>v.toFixed(4)).join(",");

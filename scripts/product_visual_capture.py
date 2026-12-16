@@ -262,11 +262,11 @@ def main() -> int:
         # Fixed control-first order, not a randomized performance experiment.
         # Both incomplete and slow arms remain visible; no release gate changes.
         def mobile_flight(arm, filename, expected, force):
-            env = dict(os.environ, PG_PREVIEW_EXPECT_AA=expected, PG_PREVIEW_CONTROL_AA="1" if force else "0")
+            env = dict(os.environ, PG_PREVIEW_ENTRY="story", PG_PREVIEW_EXPECT_AA=expected, PG_PREVIEW_CONTROL_AA="1" if force else "0")
             try:
                 run = subprocess.run([sys.executable, str(Path(__file__).with_name("preview-continuity.py")),
                                       origin+"/", str(TARGET/(filename+".png"))],
-                                     capture_output=True, text=True, timeout=150, env=env)
+                                     capture_output=True, text=True, timeout=205, env=env)
                 if run.returncode == 0:
                     flight = json.loads(run.stdout.strip().splitlines()[-1])
                     report = {"testedCommit": tested, "arm": arm, "status": "measured", **flight}
@@ -293,7 +293,7 @@ def main() -> int:
         control = mobile_flight("aa-control", "mobile-flight-aa-control", "true", True)
         report = mobile_flight("no-aa-candidate", "mobile-flight-cadence", "false", False)
         paired = {"testedCommit":tested,"order":["aa-control","no-aa-candidate"],
-                  "scope":"single paired software-rendered Chromium comparison; not hardware FPS or release acceptance",
+                  "scope":"explicit visitor story, 1× requested; single paired software-rendered Chromium comparison; not hardware FPS or release acceptance",
                   "controlStatus":control["status"],"candidateStatus":report["status"]}
         if control["status"] == report["status"] == "measured":
             a, b = control["flightPresentation"], report["flightPresentation"]
