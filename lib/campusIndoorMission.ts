@@ -6,6 +6,8 @@ import {indoorClearanceReport,indoorSweptClear} from "./campusIndoorClearance";
 import {IndoorReplanBudget} from "./campusIndoorReplan";
 import {CampusMapArchive,type CampusMapReplay} from "./campusMapRefinement";
 import {mapToScene,type Pose} from "./portfolioSlam";
+/** Single-owner continuation from the connected entry fixture. */
+export type IndoorContinuation={world:CampusIndoorWorld;map:MetricOccupancy;localization:IndoorLocalization;archive:CampusMapArchive;actual:MetricPoint;heading:number;track:readonly MetricPoint[];estimatedTrack:readonly MetricPoint[];scans:number;steps:number;distanceM:number};
 export type IndoorArrival={actual:MetricPoint;actualHeading:number;estimate:Pose;covariance:number[][]};
 export type IndoorScenario="ideal"|"ideal-buffered"|"estimated"|"estimated-buffered"|"estimated-conservative"|"estimated-guarded"|"estimated-fine-guarded"|"estimated-fine-replan"|"estimated-fine-loop"|"estimated-fine-multiloop";
 const radius=.48,MAX_DISTANCE=220,MAX_STEPS=1500,MAX_GOALS=30;
@@ -41,10 +43,18 @@ export class CampusIndoorMission{
  refinedTrack:MetricPoint[]=[];
  refinedEndpoint:MetricPoint|null=null;
  lastReturnFailure:{reason:string;revision:number;start:ReturnType<typeof indoorClearanceReport>;home:ReturnType<typeof indoorClearanceReport>}|null=null;
- constructor(floor:IndoorFloor=0,scenario:IndoorScenario="ideal",readonly seed=6109,arrival?:IndoorArrival){this.world=new CampusIndoorWorld(floor);this.scenario=scenario;this.map=new MetricOccupancy((scenario==="estimated-fine-guarded"||scenario==="estimated-fine-replan"||(scenario==="estimated-fine-loop"||scenario==="estimated-fine-multiloop"))?.125:.25,{x:0,z:0},128,"cell-disk");this.position={...this.world.spawn};this.truth={...this.world.spawn};this.track.push({...this.truth});this.estimatedTrack.push({...this.position});if(scenario==="estimated"||scenario==="estimated-buffered"||scenario==="estimated-conservative"||scenario==="estimated-guarded"||scenario==="estimated-fine-guarded"||scenario==="estimated-fine-replan"||(scenario==="estimated-fine-loop"||scenario==="estimated-fine-multiloop"))this.localization=new IndoorLocalization(this.position,seed,scenario==="estimated-conservative"||scenario==="estimated-guarded"||scenario==="estimated-fine-guarded"||scenario==="estimated-fine-replan"||(scenario==="estimated-fine-loop"||scenario==="estimated-fine-multiloop"));if((scenario==="estimated-fine-loop"||scenario==="estimated-fine-multiloop")){this.archive=new CampusMapArchive();this.refinementStatus="collecting";}if(arrival){
+ constructor(floor:IndoorFloor=0,scenario:IndoorScenario="ideal",readonly seed=6109,arrival?:IndoorArrival,continuation?:IndoorContinuation){this.world=continuation?.world??new CampusIndoorWorld(floor);this.scenario=scenario;this.map=continuation?.map??new MetricOccupancy((scenario==="estimated-fine-guarded"||scenario==="estimated-fine-replan"||(scenario==="estimated-fine-loop"||scenario==="estimated-fine-multiloop"))?.125:.25,{x:0,z:0},128,"cell-disk");this.position={...this.world.spawn};this.truth={...this.world.spawn};this.track.push({...this.truth});this.estimatedTrack.push({...this.position});if(scenario==="estimated"||scenario==="estimated-buffered"||scenario==="estimated-conservative"||scenario==="estimated-guarded"||scenario==="estimated-fine-guarded"||scenario==="estimated-fine-replan"||(scenario==="estimated-fine-loop"||scenario==="estimated-fine-multiloop"))this.localization=continuation?.localization??new IndoorLocalization(this.position,seed,scenario==="estimated-conservative"||scenario==="estimated-guarded"||scenario==="estimated-fine-guarded"||scenario==="estimated-fine-replan"||(scenario==="estimated-fine-loop"||scenario==="estimated-fine-multiloop"));if((scenario==="estimated-fine-loop"||scenario==="estimated-fine-multiloop")){this.archive=continuation?.archive??new CampusMapArchive();this.refinementStatus="collecting";}if(arrival){
   if(!this.localization||![arrival.actual.x,arrival.actual.z,arrival.actualHeading,...Object.values(arrival.estimate)].every(Number.isFinite)||!this.world.clear(arrival.actual)||arrival.covariance.length!==3||arrival.covariance.some(r=>r.length!==3||r.some(v=>!Number.isFinite(v))))throw new Error("Invalid floor arrival");
   this.truth={...arrival.actual};this.truthHeading=arrival.actualHeading;this.localization.estimate={...arrival.estimate};this.localization.filter.covariance=arrival.covariance.map(r=>[...r]);this.position=this.localization.position;this.track.splice(0,1,{...this.truth});this.estimatedTrack.splice(0,1,{...this.position});
- }}
+ }
+ if(continuation){
+  const c=continuation;
+  if(arrival||floor!==0||scenario!=="estimated-fine-multiloop"||c.world.floor!==0||c.world.layout!=="open-entry"||c.map.resolution!==.125||c.map.revision!==c.scans||c.archive.count!==c.scans||!c.archive.complete||c.localization!==this.localization||!c.world.clear(c.actual)||d(c.localization.position,c.world.spawn)>=.06)throw Error("Invalid continuous entry handoff");
+  this.truth={...c.actual};this.truthHeading=c.heading;this.position=c.localization.position;
+  this.track.splice(0,1,...c.track.map(q=>({...q})));this.estimatedTrack.splice(0,1,...c.estimatedTrack.map(q=>({...q})));
+  this.scans=c.scans;this.steps=c.steps;this.distanceM=c.distanceM;this.reason="Continued entry map and estimator";
+ }
+ }
  get planningRadius(){return this.scenario==="ideal"?radius:this.scenario==="ideal-buffered"?.68:Math.max(this.scenario==="estimated"?.58:.68,.38+.1+(this.localization?.uncertaintyM??0));}
  get guarded(){return this.scenario==="estimated-guarded"||this.scenario==="estimated-fine-guarded"||this.scenario==="estimated-fine-replan"||(this.scenario==="estimated-fine-loop"||this.scenario==="estimated-fine-multiloop");}
  get replanning(){return this.scenario==="estimated-fine-replan"||(this.scenario==="estimated-fine-loop"||this.scenario==="estimated-fine-multiloop");}

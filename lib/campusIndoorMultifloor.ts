@@ -1,4 +1,4 @@
-import {CampusIndoorMission,evaluateIndoorCoverage,type IndoorArrival} from "./campusIndoorMission";
+import {CampusIndoorMission,evaluateIndoorCoverage,type IndoorArrival,type IndoorContinuation} from "./campusIndoorMission";
 import {CampusIndoorWorld,INDOOR_FLOOR_HEIGHT,INDOOR_BODY_RADIUS,type IndoorFloor} from "./campusIndoorWorld";
 import {MetricOccupancy,type MetricPoint} from "./metricOccupancy";
 import {IndoorLocalization} from "./campusIndoorLocalization";
@@ -26,7 +26,7 @@ export class CampusIndoorMultifloor{
  private transfer?:Transfer;
  private finalEstimate:MetricPoint|null=null;
  private finalTruthErrorM:number|null=null;
- constructor(readonly seed=6109){this.ground=new CampusIndoorMission(0,"estimated-fine-multiloop",seed);}
+ constructor(readonly seed=6109,continuation?:IndoorContinuation){this.ground=new CampusIndoorMission(0,"estimated-fine-multiloop",seed,undefined,continuation);}
  get terminal(){return this.stage==="reference-complete"||this.stage==="hold";}
  get active(){return this.stage==="ground"||this.stage==="ascending"?this.ground:this.upper??this.ground;}
  get position(){const p=this.arrival&&(this.stage==="ascending"||this.stage==="descending"||this.stage==="verify-ground"||this.stage==="reference-complete")?this.arrival.actual:this.active.actualPosition;return {...p,y:this.y};}
