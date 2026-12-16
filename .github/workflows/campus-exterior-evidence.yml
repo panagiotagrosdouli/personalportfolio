@@ -1,0 +1,44 @@
+name: Campus exterior numerical evidence
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'lib/campusScaleMission.ts'
+      - 'lib/campusMetricWorld.ts'
+      - 'lib/campusCoverage.ts'
+      - 'lib/metricOccupancy.ts'
+      - 'scripts/campus-exterior-study.mjs'
+      - '.github/workflows/campus-exterior-evidence.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  exterior:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci --legacy-peer-deps
+      - name: Fetch source geometry
+        run: python3 scripts/fetch-campus-footprint.py
+      - name: Compile numerical engine
+        run: node node_modules/typescript/bin/tsc --strict --skipLibCheck --target es2022 --module commonjs --outDir /tmp/pg-campus lib/campusScaleMission.ts lib/campusCoverage.ts
+      - name: Run frozen study cases, including holds
+        env:
+          TESTED_COMMIT: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          test "$(git rev-parse HEAD)" = "$TESTED_COMMIT"
+          node scripts/campus-exterior-study.mjs /tmp/pg-campus campus-exterior-evidence "$TESTED_COMMIT" public/media/duth-ece-footprint.geojson
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: campus-exterior-evidence
+          path: campus-exterior-evidence/
+          if-no-files-found: error
+          retention-days: 14
