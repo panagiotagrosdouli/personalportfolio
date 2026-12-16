@@ -1,5 +1,5 @@
 import {describe,expect,it} from "vitest";
-import {createGroundPhaseDiagnostic,recordGroundPhaseTick} from "../lib/groundMissionStudy";
+import {createGroundPhaseDiagnostic,recordGroundPhaseTick,groundFusionOptions} from "../lib/groundMissionStudy";
 
 describe("offline ground phase diagnostics",()=>{
  it("partitions rotation requests by realized angular velocity and sums event deltas",()=>{
@@ -18,4 +18,12 @@ describe("offline ground phase diagnostics",()=>{
   expect(explore.ticks).toBe(0);
   expect(returning.rotationOnlyStationaryTicks).toBe(1);
  });
+});
+
+
+it("changes only the intended estimator switches for each paired offline ablation",()=>{
+ expect(groundFusionOptions("baseline")).toEqual({mappedProcessNoise:false,correlationAware:false});
+ expect(groundFusionOptions("mapped-process")).toEqual({mappedProcessNoise:true,correlationAware:false});
+ expect(groundFusionOptions("covariance-intersection")).toEqual({mappedProcessNoise:false,correlationAware:true});
+ expect(groundFusionOptions("combined")).toEqual({mappedProcessNoise:true,correlationAware:true});
 });
