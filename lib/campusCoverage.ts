@@ -21,7 +21,15 @@ export function evaluateCampusCoverage(m:CampusScaleMission){
    visited[t]=1;queue.push(t);
   }
  }
+ let trueFree=0,falseFree=0,trueOccupied=0,falseOccupied=0,unclassified=0;
+ for(let k=0;k<n;k++){
+  const p=point(k),cell=m.map.cell(p),state=cell?m.map.state(cell.i,cell.j):"unknown",solid=w.contains(p);
+  if(state==="unknown"){unclassified++;continue;}
+  if(state==="free"){if(solid)falseFree++;else trueFree++;}
+  else if(solid)trueOccupied++;else falseOccupied++;
+ }
+ const labeled=trueFree+falseFree+trueOccupied+falseOccupied;
  const facadeTotal=w.outline.reduce((sum,p,i)=>{const q=w.outline[(i+1)%w.outline.length];return sum+Math.ceil(Math.hypot(q.x-p.x,q.z-p.z))*Math.ceil(w.height);},0);
  let roofTotal=0;for(let x=Math.floor(w.bounds.west);x<w.bounds.east;x++)for(let z=Math.floor(w.bounds.north);z<w.bounds.south;z++)if(w.contains({x:x+.5,z:z+.5}))roofTotal++;
- return {scope:"evaluation-only approximate 1 m reachable lattice and synthetic surface bins; not a survey",reachableGroundSamples:queue.length,freeGroundSamples:free,occupiedGroundSamples:occupied,unknownGroundSamples:unknown,reachableObservedFraction:queue.length?(free+occupied)/queue.length:null,reachableFreeFraction:queue.length?free/queue.length:null,facadeBinsObserved:m.facadeBins.size,facadeBinsTotal:facadeTotal,facadeFraction:facadeTotal?m.facadeBins.size/facadeTotal:null,roofBinsObserved:m.roofEvaluationBins.size,roofBinsTotal:roofTotal,roofFraction:roofTotal?m.roofEvaluationBins.size/roofTotal:null};
+ return {scope:"evaluation-only approximate 1 m reachable lattice and synthetic surface bins; not a survey",reachableGroundSamples:queue.length,freeGroundSamples:free,occupiedGroundSamples:occupied,unknownGroundSamples:unknown,reachableObservedFraction:queue.length?(free+occupied)/queue.length:null,reachableFreeFraction:queue.length?free/queue.length:null,labeledGroundSamples:labeled,unclassifiedGroundSamples:unclassified,trueFreeSamples:trueFree,falseFreeSamples:falseFree,trueOccupiedSamples:trueOccupied,falseOccupiedSamples:falseOccupied,labeledGroundAccuracy:labeled?(trueFree+trueOccupied)/labeled:null,freeLabelPrecision:trueFree+falseFree?trueFree/(trueFree+falseFree):null,occupiedLabelPrecision:trueOccupied+falseOccupied?trueOccupied/(trueOccupied+falseOccupied):null,facadeBinsObserved:m.facadeBins.size,facadeBinsTotal:facadeTotal,facadeFraction:facadeTotal?m.facadeBins.size/facadeTotal:null,roofBinsObserved:m.roofEvaluationBins.size,roofBinsTotal:roofTotal,roofFraction:roofTotal?m.roofEvaluationBins.size/roofTotal:null};
 }

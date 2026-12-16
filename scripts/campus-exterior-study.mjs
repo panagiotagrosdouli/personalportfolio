@@ -18,6 +18,7 @@ const cases=[
  ["campus",campus,"aerial","gust",6105,900],
  ["campus",campus,"ground","nominal",6106,1500],
  ["compact",compact,"ground","gnssDenied",6108,1500],
+ ["compact",compact,"ground","gnssDeniedSpeed",6108,1500],
  ["campus",campus,"cooperative","nominal",6107,2400],
 ];
 const rows=[];mkdirSync(out,{recursive:true});
@@ -28,6 +29,6 @@ for(const [worldName,world,mode,scenario,seed,maxSeconds] of cases){
  try{while(!mission.terminal&&mission.seconds<maxSeconds)mission.step();}catch(error){exception=String(error);}
  const coverage=evaluateCampusCoverage(mission),row={world:worldName,mode,scenario,seed,studyLimitSeconds:maxSeconds,studyOutcome:exception?"exception":mission.terminal?mission.stage:"study-timeout",exception,computeMs:performance.now()-t,coverage,...mission.summary()};
  rows.push(row);writeFileSync(join(out,"campus-exterior-study.json"),JSON.stringify(result,null,2)+"\n");
- console.log(JSON.stringify({world:worldName,mode,scenario,outcome:row.studyOutcome,reason:row.reason,simSeconds:row.seconds,groundCheckpoints:row.groundCheckpointsReached,facadeFraction:coverage.facadeFraction,reachableObservedFraction:coverage.reachableObservedFraction}));
+ console.log(JSON.stringify({world:worldName,mode,scenario,outcome:row.studyOutcome,reason:row.reason,simSeconds:row.seconds,groundCheckpoints:row.groundCheckpointsReached,facadeFraction:coverage.facadeFraction,reachableObservedFraction:coverage.reachableObservedFraction,labeledGroundAccuracy:coverage.labeledGroundAccuracy,groundMeanNees:row.groundMeanNees,groundFixes:row.groundFixes,groundSpeedObservations:row.groundSpeedObservationCount,groundRmseM:row.groundRmseM,groundUncertaintyM:row.groundUncertaintyM}));
 }
 if(rows.some(r=>r.exception))process.exitCode=1;
