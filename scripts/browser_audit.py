@@ -1420,6 +1420,29 @@ def main() -> int:
                 finally:
                     page.close()
 
+            # A transient CSS failure must not permanently poison the lazy
+            # module. Use reduced motion to isolate this asset lifecycle.
+            style_retry = browser.new_page(viewport={"width":390,"height":844}, reduced_motion="reduce")
+            try:
+                style_retry.route("**/mission-scene-*.css", lambda route: route.abort())
+                style_retry.goto(origin + "/", wait_until="domcontentloaded", timeout=25000)
+                style_retry.wait_for_function("() => document.documentElement.dataset.cinematicIntroReady === 'true'", timeout=10000)
+                style_retry.locator("#world-replay").click()
+                style_retry.get_by_text("Simulation unavailable",exact=True).wait_for(state="visible",timeout=15000)
+                if style_retry.locator(".pg-campus-render,.pg-intro-overlay").count() or style_retry.locator("#main-content").evaluate("el=>el.inert"):
+                    failures.append("scene CSS failure: renderer mounted or portfolio inert")
+                style_retry.get_by_role("button",name="Dismiss",exact=False).first.click()
+                style_retry.unroute("**/mission-scene-*.css")
+                style_retry.locator("#world-replay").click()
+                style_retry.get_by_role("dialog",name="A journey through robotics").wait_for(state="visible",timeout=15000)
+                if not style_retry.locator("link[data-mission-styles]").evaluate("el=>!!el.sheet"):
+                    failures.append("scene CSS retry: stylesheet missing")
+                style_retry.get_by_role("button",name="Continue to portfolio").click()
+            except Exception as exc:
+                failures.append(f"scene CSS failure/retry: {exc}")
+            finally:
+                style_retry.close()
+
             # Accelerate only the onboarding deadline for a focused lifecycle regression.
             # The full mission and its physics are tested independently above.
             budget_page = browser.new_page(viewport={"width":1280,"height":800}, reduced_motion="no-preference")
