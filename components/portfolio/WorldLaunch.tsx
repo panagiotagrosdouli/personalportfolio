@@ -28,20 +28,19 @@ export function WorldLaunch(){
   {id:"world-cooperative",event:"pg-cooperative-mission",title:"Cooperative mission",detail:"Evidence-gated handoffs; motion may be withheld",speed:1},
  ];
  return <div className="pg-preview-actions pg-mode-picker" role="group" aria-labelledby="robotics-experience-label">
-  <p id="robotics-experience-label" className="clean-label pg-mode-heading">ENTER THE MISSION</p>
-  <div className="pg-visitor-picker">
-   <p className="pg-visitor-heading">What brings you here?</p>
-   <div role="group" aria-label="Choose your interests" className="pg-visitor-intents">{visitorIntents.map(value=><button key={value} type="button" aria-pressed={intent===value} onClick={()=>setIntent(value)}>{visitorJourneys[value].title}</button>)}</div>
-   <p>{journey.description}</p>
-   <div className="pg-visitor-links"><Link prefetch={false} href={journey.destination.href}>{journey.destination.label} ↗</Link><button type="button" disabled={!ready} onClick={()=>window.dispatchEvent(new CustomEvent(VISITOR_MISSION_EVENT,{detail:{intent}}))}>{journey.simulationLabel} ↗</button></div>
-  </div>
-  <p className="clean-label">Or choose a simulation mode</p>
+  <p id="robotics-experience-label" className="clean-label pg-mode-heading">Choose an experience</p>
   {modes.map(mode=><button key={mode.id} id={mode.id} type="button" disabled={!ready} className="pg-world-launch pg-signature-launch" data-featured={mode.id==="world-research"?"true":undefined} onClick={()=>window.dispatchEvent(new Event(mode.event))}>
    <span className="pg-mode-copy"><strong>{mode.title}</strong><small>{mode.detail} · {mode.speed>1?"up to ":""}{mode.speed}×</small></span><span aria-hidden="true">↗</span>
   </button>)}
   <button ref={campusButton} id="world-campus-scale" type="button" className="pg-world-launch" onClick={()=>setCampusOpen(true)}><span className="pg-mode-copy"><strong>Campus-scale mission · experimental</strong><small>Shared metric exterior world · aerial survey, ground perimeter mapping and map-conditioned gait</small></span><span aria-hidden="true">↗</span></button>
   {campusOpen&&<dialog ref={campusDialog} aria-labelledby="campus-scale-title" onCancel={event=>{event.preventDefault();closeCampus();}} style={{width:"min(1150px,96vw)",maxWidth:"96vw",maxHeight:"94dvh",overflow:"auto",border:"1px solid #637984",borderRadius:16,background:"#101d26",color:"#e5eff2",padding:16}}><div style={{display:"flex",justifyContent:"space-between",alignItems:"center",gap:12}}><h2 id="campus-scale-title" style={{fontSize:20}}>Campus-scale robotics laboratory</h2><button autoFocus type="button" onClick={closeCampus}>Close ×</button></div><Suspense fallback={<p role="status">Loading experimental campus engine…</p>}><CampusScaleLab/></Suspense></dialog>}
+  <div className="pg-visitor-picker">
+   <p className="pg-visitor-heading">Find a guided introduction</p>
+   <div role="group" aria-label="Choose your interests" className="pg-visitor-intents">{visitorIntents.map(value=><button key={value} type="button" aria-pressed={intent===value} onClick={()=>setIntent(value)}>{visitorJourneys[value].title}</button>)}</div>
+   <p>{journey.description}</p>
+   <div className="pg-visitor-links"><Link prefetch={false} href={journey.destination.href}>{journey.destination.label} ↗</Link><button type="button" disabled={!ready} onClick={()=>window.dispatchEvent(new CustomEvent(VISITOR_MISSION_EVENT,{detail:{intent}}))}>{journey.simulationLabel} ↗</button></div>
+  </div>
   <a className="pg-guided-entry" href="?view=experience">Open the guided first-visit introduction <span aria-hidden="true">↗</span></a>
-  <p className="pg-mode-note">Choose a mode to load the simulation. The portfolio is available without 3D rendering. Playback may slow under load. All modes use simulated sensors; the cooperative mission may stop or fail.</p>
+  <p className="pg-mode-note">All modes use simulated sensors. Motion may stop when evidence is insufficient; playback may slow under load.</p>
  </div>;
 }

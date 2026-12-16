@@ -312,6 +312,16 @@ def main() -> int:
                         page.keyboard.press("Escape")
                         dialog.wait_for(state="hidden")
                         if route == "/":
+                            chapters = page.locator("[data-personal-chapter]")
+                            if chapters.count() != 5 or any(not chapter.is_visible() for chapter in chapters.all()):
+                                failures.append(f"home [{width}]: personal story chapters not visible")
+                            story_titles = ["Every journey begins somewhere.", "Learning to understand the world.", "Taking engineering into industry.", "From university to engineering.", "The curiosity continues."]
+                            if chapters.count() == 5:
+                                for idx, title in enumerate(story_titles):
+                                    if title not in chapters.nth(idx).inner_text():
+                                        failures.append(f"home [{width}]: missing original story chapter {idx+1}")
+                                if not page.evaluate("Boolean(document.querySelector('[data-personal-chapter=\\\"05\\\"]')?.compareDocumentPosition(document.querySelector('#mission-feature-title')) & Node.DOCUMENT_POSITION_FOLLOWING)"):
+                                    failures.append(f"home [{width}]: robotics lab precedes personal story")
                             page.keyboard.press("Tab")
                             if not page.evaluate("Boolean(document.activeElement && (document.activeElement.matches('a,button,input')))"):
                                 failures.append(f"{route} [{width}] first keyboard focus is not interactive")
