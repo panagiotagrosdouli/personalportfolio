@@ -86,17 +86,45 @@ export function planKnownCampusRoute(map:MetricOccupancy,start:MetricPoint,goal:
  const result=findKnownCampusRoute(map,start,goal,radius,bounds,maxTravel,maxVisited);
  return result.kind==="route"?result:undefined;
 }
+export const HOME_SETTLE_RADIUS_M=.45;
+/** Select a measured-clear docking pose inside the existing return region.
+ * A blocked nominal point is not silently cleared. A blocked current
+ * footprint cannot authorize any movement. The alternative goal stays
+ * within 0.30 m; a 0.10 m tracking tolerance leaves margin to the original
+ * 0.45 m settle radius. No widening of the return acceptance region. */
+export function findCampusDockRoute(map:MetricOccupancy,start:MetricPoint,home:MetricPoint,radius:number,bounds:CampusBounds,maxTravel=600,maxVisited=160000){
+ const direct=findKnownCampusRoute(map,start,home,radius,bounds,maxTravel,maxVisited);
+ const root=map.cell(start),target=map.cell(home);
+ const diagnostics={startClear:!!root&&withinCampusRegion(start,bounds,radius)&&map.clear(root,radius),nominalClear:!!target&&withinCampusRegion(home,bounds,radius)&&map.clear(target,radius)};
+ if(direct.kind==="route")return {...direct,goal:{...home},alternative:false,...diagnostics};
+ if(!diagnostics.startClear||!target||direct.reason==="invalid-input"||direct.reason==="search-limit"||direct.reason==="distance-limit")return {...direct,...diagnostics};
+ // Do not dock near a positively occupied nominal home. Alternatives
+ // address discretization or unknown neighbouring cells, not obstacles.
+ if(map.state(target.i,target.j)==="occupied")return {...direct,...diagnostics};
+ const n=Math.ceil(.30/map.resolution)+1,candidates:MetricPoint[]=[];
+ for(let j=-n;j<=n;j++)for(let i=-n;i<=n;i++){
+  const c={i:target.i+i,j:target.j+j},p=map.center(c);
+  if(distance(p,home)>.30||!map.clear(c,radius)||!withinCampusRegion(p,bounds,radius))continue;
+  candidates.push(p);
+ }
+ candidates.sort((a,b)=>distance(a,home)-distance(b,home)||distance(a,start)-distance(b,start));
+ for(const goal of candidates.slice(0,8)){
+  const result=findKnownCampusRoute(map,start,goal,radius,bounds,maxTravel,maxVisited);
+  if(result.kind==="route")return {...result,goal,alternative:true,...diagnostics};
+ }
+ return {...direct,...diagnostics};
+}
 export type CampusFrontierDecision={kind:"explore"|"return";goal:MetricPoint;path:MetricPoint[];revision:number;returnReserveM:number;unknownNeighbors:number;reason:string}|{kind:"hold";reason:string};
 /** A frontier must have an observed-free path AND a known path back home.
  * Reserve conservatively by returning through the present position, plus a
  * fixed margin. Search limits or exclusions do not prove full coverage. */
 export function chooseCampusFrontier(map:MetricOccupancy,start:MetricPoint,home:MetricPoint,radius:number,bounds:CampusBounds,travelBudgetM:number,excluded:readonly MetricPoint[]=[],maxVisited=160000):CampusFrontierDecision{
  if(!Number.isFinite(travelBudgetM)||travelBudgetM<0)return {kind:"hold",reason:"invalid-travel-budget"};
- const back=findKnownCampusRoute(map,start,home,radius,bounds,Math.min(700,travelBudgetM),Math.max(maxVisited,160000));
+ const back=findCampusDockRoute(map,start,home,radius,bounds,Math.min(700,travelBudgetM),Math.max(maxVisited,160000));
  if(back.kind!=="route")return {kind:"hold",reason:"return-"+back.reason};
  const returnReserveM=back.distanceM+3;
  if(returnReserveM>travelBudgetM)return {kind:"hold",reason:"insufficient-known-return-budget"};
- const returnDecision=(reason:string):CampusFrontierDecision=>({kind:"return",goal:{...home},path:back.path,revision:map.revision,returnReserveM,unknownNeighbors:0,reason});
+ const returnDecision=(reason:string):CampusFrontierDecision=>({kind:"return",goal:back.goal,path:back.path,revision:map.revision,returnReserveM,unknownNeighbors:0,reason});
  // Spend the exploration search budget near the current pose first.
  // The independent home route is never subject to this local horizon.
  const outwardBudget=Math.max(0,(travelBudgetM-returnReserveM)/2);
