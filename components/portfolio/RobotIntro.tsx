@@ -15,6 +15,8 @@ import {uncertaintyEllipse} from "@/lib/slamFusion";
 import type {SimulationBatch,SlamWorkerRequest,SlamWorkerResponse} from "@/lib/slamWorkerProtocol";
 import {CINEMATIC_PREVIEW_TIME_SCALE,cinematicFlightScale,simulationElapsed,acceptSimulationDemand,completedMapHoldElapsed,SLAM_COMPLETION_HOLD_SECONDS} from "@/lib/experienceTiming";
 import {drawCampusSurvey,surveyReplayScan} from "@/lib/campusSurvey";
+import {createCampusGroundLayer} from "@/lib/campusGroundLayer";
+import type {MetricOccupancy} from "@/lib/metricOccupancy";
 import {selectHumanoidCorridor,drawHumanoidHandoff,type HumanoidHandoff} from "@/lib/humanoidHandoff";
 import {GROUND_SCENARIOS,type GroundScenarioId} from "@/lib/groundScenario";
 import {CooperativeGroundLoop} from "@/lib/cooperativeGroundLoop";
@@ -95,6 +97,7 @@ export function RobotIntro({initialMode="flight",firstVisit=false,visitorIntent}
   const aerialEvidenceRef=useRef<CampusEvidence|undefined>(undefined);
   const campusCanvas=useRef<HTMLCanvasElement>(null);
   const [groundPose,setGroundPose]=useState({x:0,z:0});
+  const [campusGroundLayer,setCampusGroundLayer]=useState<MetricOccupancy|undefined>(undefined);
   const [aerialPriorCells,setAerialPriorCells]=useState(0);
   const goalRef=useRef<Goal|null>(null);
   const [goalMode,setGoalMode]=useState(false);
@@ -106,8 +109,8 @@ export function RobotIntro({initialMode="flight",firstVisit=false,visitorIntent}
   const mappingExplanation=completing?missionExplanation.complete:mappingSource==="aerial-prior"?missionExplanation.transferred:mappingSource==="retained-only"?missionExplanation.retainedOnly:missionExplanation.independent;
   useEffect(()=>{
     const ctx=campusCanvas.current?.getContext("2d");if(!ctx||!campusEvidence?.footprint||stage===3)return;
-    drawCampusSurvey(ctx,campusEvidence,surveyReplayScan(campusEvidence.scanCount,stats.simTime,completing),groundPose);
-  },[campusEvidence,stats.simTime,groundPose,completing,stage]);
+    drawCampusSurvey(ctx,campusEvidence,surveyReplayScan(campusEvidence.scanCount,stats.simTime,completing),groundPose,campusGroundLayer);
+  },[campusEvidence,stats.simTime,groundPose,completing,stage,campusGroundLayer]);
   const playbackScale=automatic&&!engineering?CINEMATIC_PREVIEW_TIME_SCALE:1;
   const playbackScaleRef=useRef(playbackScale);
   const keys = useRef(new Set<string>());
@@ -128,7 +131,7 @@ export function RobotIntro({initialMode="flight",firstVisit=false,visitorIntent}
     explorationRef.current=false;setExploring(false);
     goalRef.current=null;setGoalMode(false);setGoalStatus("");
     flightPending.current = false;
-    aerialPriorRef.current=undefined;setAerialPriorCells(0);setCampusEvidence(undefined);aerialEvidenceRef.current=undefined;
+    aerialPriorRef.current=undefined;setAerialPriorCells(0);setCampusEvidence(undefined);setCampusGroundLayer(undefined);aerialEvidenceRef.current=undefined;
     markIntroductionSeen();
     setAutomatic(false);
     setManual(false);
@@ -150,7 +153,7 @@ export function RobotIntro({initialMode="flight",firstVisit=false,visitorIntent}
     const launchFlight = (preview:boolean) => {
       scenarioRef.current=GROUND_SCENARIOS.nominal;setScenarioId("nominal");
       explorationRef.current=false;setExploring(false);
-      aerialPriorRef.current=undefined;setAerialPriorCells(0);setCampusEvidence(undefined);aerialEvidenceRef.current=undefined;
+      aerialPriorRef.current=undefined;setAerialPriorCells(0);setCampusEvidence(undefined);setCampusGroundLayer(undefined);aerialEvidenceRef.current=undefined;
       goalRef.current=null;setGoalMode(false);setGoalStatus("");
       
       setAutomatic(preview);
@@ -177,7 +180,7 @@ export function RobotIntro({initialMode="flight",firstVisit=false,visitorIntent}
     const launchSlam = () => {
       scenarioRef.current=GROUND_SCENARIOS.nominal;setScenarioId("nominal");
       explorationRef.current=false;setExploring(false);
-      aerialPriorRef.current=undefined;setAerialPriorCells(0);setCampusEvidence(undefined);aerialEvidenceRef.current=undefined;
+      aerialPriorRef.current=undefined;setAerialPriorCells(0);setCampusEvidence(undefined);setCampusGroundLayer(undefined);aerialEvidenceRef.current=undefined;
       goalRef.current=null;setGoalMode(false);setGoalStatus("");
       
       setAutomatic(false);
@@ -330,6 +333,7 @@ export function RobotIntro({initialMode="flight",firstVisit=false,visitorIntent}
     document.addEventListener("visibilitychange",visibilityChanged);
 
     let paintedSteps=-1,paintedEngineering=false,paintedGoal:unknown=undefined,paintedStage=-1,paintedComplete=false,completionElapsed=0;
+    let lastCampusGroundScan=-1;
     const presentFinale=()=>{
       const frozen=map.slice(),priorCells=aerialPriorRef.current?.reduce((n,v)=>n+Number(v!==0),0)??0;
       const isCooperative=cooperativeRef.current&&Boolean(independent?.terminal);
@@ -453,6 +457,10 @@ export function RobotIntro({initialMode="flight",firstVisit=false,visitorIntent}
         const wallTime=Math.max(0,(performance.now()-wallStart)/1000);
         setRuntime({fps,uncertainty:uncertaintyEllipse(sim.filter).major*SCENE_SCALE,backend:workerReady?"web worker":"main thread",traction:Math.abs(sim.drive.leftTraction)+Math.abs(sim.drive.rightTraction),torque:Math.max(Math.abs(sim.drive.leftTorque),Math.abs(sim.drive.rightTorque)),slip:Math.max(Math.abs(sim.drive.left-sim.drive.contactLeft),Math.abs(sim.drive.right-sim.drive.contactRight))*SCENE_SCALE,wallTime,realTimeFactor:wallTime>0?sim.time/wallTime:0,debt:Math.max(0,accumulator)+(pending?.steps??0)*SLAM_DT});
         setGroundPose(mapToScene(sim.odometry.x,sim.odometry.y));
+        if(aerialEvidenceRef.current?.localRegistration&&sim.scans!==lastCampusGroundScan){
+          lastCampusGroundScan=sim.scans;
+          setCampusGroundLayer(createCampusGroundLayer(aerialEvidenceRef.current,map,sim.scans));
+        }
         const diagnostics=simulationDiagnostics(sim);
         setStats({scans:sim.scans,cells:observedCells,error:Math.hypot(estimate.x-sim.scanPose.x,estimate.y-sim.scanPose.y),drift:Math.hypot(rawOdometry.x-truth.x,rawOdometry.y-truth.y),edges:edgeCount,velocity:sim.linearVelocity,limited:sim.limited,rmse:diagnostics.positionRmse,baselineRmse:diagnostics.rawOdometryRmse,headingRmse:diagnostics.headingRmseDeg,loops:sim.loopClosures,rpe:diagnostics.rpeMeters,waypoint:Math.min(sim.waypoint-1,route.length-1),simTime:sim.time,blocked:sim.blockedSteps,support:sim.scanSupport,observability:sim.observability,recovery:sim.recoveryAttempts,recovering:sim.recoveryTicks>0,routeComplete:routeDone,missionComplete:complete,routeBenchmarkSeconds:autoExploration?.startTime??0,frontierSeconds:autoExploration?Math.max(0,(autoExploration.endTime??sim.time)-autoExploration.startTime):0,frontierEnd:autoExploration?.reason??"",frontierSettleSeconds:autoExploration?.endTime===undefined?0:Math.max(0,sim.time-autoExploration.endTime)});
       }
@@ -694,7 +702,7 @@ export function RobotIntro({initialMode="flight",firstVisit=false,visitorIntent}
         {stage!==3&&<div className="pg-slam-view-window" aria-label={graphicsUnavailable?"3D view unavailable":"Live 3D TurtleBot view"}>{graphicsUnavailable?<p role="status" style={{padding:16,color:"#e2e8f0",lineHeight:1.6}}>3D rendering is unavailable. The 2D SLAM map and navigation remain active.</p>:<span>LIVE 3D · TURTLEBOT / LiDAR</span>}</div>}
         <div className="pg-mapping-stack">
         {stage!==3&&<figure style={{margin:0,background:"#071421",color:"#e2e8f0",padding:6}}><figcaption style={{fontSize:11}}>Robot sensor view · synthetic RGB / Sobel edges / planar range</figcaption><canvas ref={liveSensorCanvas} width={480} height={80} aria-label="Live simulated robot camera, computed edge image and planar range strip" style={{display:"block",width:"100%",height:"auto"}}/></figure>}
-        {mappedSurvey&&stage!==3&&<figure className="pg-campus-survey-map"><figcaption><strong>DUTH · ECE buildings A &amp; B</strong><span>Retained aerial observations · scan-order replay</span></figcaption><canvas ref={campusCanvas} width={480} height={480} aria-label="Campus survey: retained simulated LiDAR returns over the mapped ECE footprint"/><div className="pg-campus-survey-key"><span>Dashed: OSM reference</span><span>Teal: ground returns</span><span>Amber: elevated returns</span><span>Cyan box: registered launch-area patch</span></div><small>© <a href="https://www.openstreetmap.org/way/468190902" target="_blank" rel="noreferrer">OpenStreetMap contributors</a> · <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">ODbL</a>. Real mapped outline; simulated range data. The local SLAM model is schematically registered to the launch area; the marker is not a surveyed position.</small></figure>}
+        {mappedSurvey&&stage!==3&&<figure className="pg-campus-survey-map"><figcaption><strong>DUTH · ECE buildings A &amp; B</strong><span>Aerial observations · scan-order replay + live local ground posterior</span></figcaption><canvas ref={campusCanvas} width={480} height={480} aria-label="Campus survey: retained simulated LiDAR returns over the mapped ECE footprint"/><div className="pg-campus-survey-key"><span>Dashed: OSM reference</span><span>Teal: ground returns</span><span>Amber: elevated returns</span><span>Cyan box: schematic launch-area patch</span><span>Green / cream: observed ground SLAM free / occupied (local patch only)</span></div><small>© <a href="https://www.openstreetmap.org/way/468190902" target="_blank" rel="noreferrer">OpenStreetMap contributors</a> · <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">ODbL</a>. Real mapped outline; simulated range data. The local SLAM model is schematically registered to the launch area; the marker is not a surveyed position.</small></figure>}
         <div className="pg-live-map"><span className="pg-map-label">{completing?"EXPLORATION COMPLETE · FINAL MAP":mappedSurvey?"LOCAL COURTYARD · LIVE SLAM":"ESTIMATED OCCUPANCY MAP"}</span><canvas ref={canvas} width={900} height={500} aria-label="SLAM occupancy map" style={{cursor:goalMode?"crosshair":undefined}} onClick={event=>{
           if(!goalMode)return;
           const rect=event.currentTarget.getBoundingClientRect();
