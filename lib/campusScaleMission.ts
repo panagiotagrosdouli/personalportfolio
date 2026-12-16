@@ -96,7 +96,7 @@ export class CampusScaleMission{
  private beams:Beam[]=[];
  private groundCommand={speed:0,turn:0};
  private lastProgress=0;
- private lastProgressDistance=0;
+ private lastProgressPose:MetricPoint;
  private frontierGoal?:MetricPoint;
  private frontierExclusions:{i:number;j:number}[]=[];
  private frontierPlanAt=-Infinity;
@@ -106,6 +106,7 @@ export class CampusScaleMission{
   this.aerialSensors=createAerialSensors(this.drone,seed);this.aerialEstimate=createAerialEstimator(this.drone);
   this.groundRoute=perimeterCheckpoints(world.bounds);
   this.groundHome={...this.groundRoute[0]};this.humanoidHome={x:this.groundHome.x,z:this.groundHome.z+2.5};
+  this.lastProgressPose={...this.groundHome};
   this.groundTruth=poseAt(this.groundHome,0);this.groundEstimate={...this.groundTruth};this.groundFilter=createPoseFilter(seed);
   this.stage=mode==="ground"?"ugv":"uav";this.stages.push({stage:this.stage,seconds:0,reason:"Initialized in shared metric frame"});
  }
@@ -201,10 +202,10 @@ export class CampusScaleMission{
    const p=this.groundPosition,goal=this.groundRoute[this.groundIndex],sigma=this.uncertaintyM;
    if(!goal){this.groundCommand={speed:0,turn:0};}
    else if(distance(p,goal)<.45){
-    this.groundIndex++;this.lastProgress=this.stageSeconds;this.lastProgressDistance=this.groundTravelM;this.frontierGoal=undefined;
+    this.groundIndex++;this.lastProgress=this.stageSeconds;this.lastProgressPose={...p};this.frontierGoal=undefined;
     this.groundCommand={speed:0,turn:0};
    }else{
-    if(this.groundTravelM-this.lastProgressDistance>.3){this.lastProgress=this.stageSeconds;this.lastProgressDistance=this.groundTravelM;}
+    if(distance(p,this.lastProgressPose)>.3){this.lastProgress=this.stageSeconds;this.lastProgressPose={...p};}
     if(this.stageSeconds-this.lastProgress>15){this.hold("No progress through observed-free ground corridor");return;}
     const radius=.32+sigma;
     let aim:MetricPoint|undefined=Number.isFinite(radius)&&radius<=.8&&observedSegment(this.map,p,goal,radius)?goal:undefined;
@@ -253,9 +254,9 @@ export class CampusScaleMission{
  private prepareHumanoid(){
   if(!this.aerialVerified||!this.groundReturned){this.hold("Cooperative authorization missing");return;}
   const radius=.5+this.uncertaintyM;
-  // Spawn is fixed at initialization, not chosen after mapping. Try four
-  // local directions from that exact pose. Ground map is frozen on return.
-  for(const [dx,dz] of [[1,0],[-1,0],[0,1],[0,-1]]){
+  // Spawn is fixed at initialization, not chosen after mapping. Use its fixed
+  // initial +X heading from that exact pose. Ground map is frozen on return.
+  for(const [dx,dz] of [[1,0]]){
    const points=Array.from({length:5},(_,i)=>({x:this.humanoidHome.x+dx*.54*i,z:this.humanoidHome.z+dz*.54*i}));
    if(points.slice(1).some((p,i)=>!observedSegment(this.map,points[i],p,radius)||distance(p,this.groundPosition)<1.1))continue;
    const plan=buildHumanoidRoute(points.map(p=>sceneToMap(p.x,p.z)));if(!plan)continue;

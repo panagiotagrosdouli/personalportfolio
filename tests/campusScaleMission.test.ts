@@ -1,0 +1,44 @@
+import {describe,expect,it} from "vitest";
+import {CampusMetricWorld,perimeterCheckpoints,campusWorldFromGeoJSON} from "../lib/campusMetricWorld";
+import {CampusScaleMission,campusFlightPlan,observedSegment} from "../lib/campusScaleMission";
+import {MetricOccupancy} from "../lib/metricOccupancy";
+const world=()=>new CampusMetricWorld([{x:-20,z:-30},{x:20,z:-30},{x:20,z:30},{x:-20,z:30}]);
+describe("shared campus exterior engine",()=>{
+ it("uses the same outline for facade, roof and ground rays and collisions",()=>{
+  const w=world();
+  expect(w.ray({x:30,y:2,z:0},{x:-1,y:0,z:0},30)).toMatchObject({range:10,surface:"facade",point:{x:20,y:2,z:0}});
+  expect(w.ray({x:0,y:15,z:0},{x:0,y:-1,z:0},30)).toMatchObject({range:6,surface:"roof"});
+  expect(w.ray({x:30,y:15,z:0},{x:0,y:-1,z:0},30)).toMatchObject({range:15,surface:"ground"});
+  expect(w.groundClear({x:0,z:0},.4)).toBe(false);expect(w.flightClear({x:0,y:15,z:0})).toBe(true);
+  expect(w.flightClear({x:0,y:5,z:0})).toBe(false);
+ });
+ it("rejects wrong or unclosed footprint data",()=>{
+  expect(()=>campusWorldFromGeoJSON({})).toThrow();
+  expect(()=>campusWorldFromGeoJSON({properties:{osm_way:468190902},geometry:{type:"Polygon",coordinates:[[[24.914,41.139],[24.915,41.139],[24.915,41.14],[24.914,41.14]]]}})).toThrow();
+ });
+ it("plans a closed full bounding perimeter and roof pass",()=>{
+  const w=world(),p=perimeterCheckpoints(w.bounds);
+  expect(p.length).toBeGreaterThan(60);expect(p.at(-1)).toEqual(p[0]);expect(p.every(q=>w.groundClear(q,.5))).toBe(true);
+  const route=campusFlightPlan(w);
+  expect(route.at(-1)).toEqual(route[0]);expect(route.some(q=>q.y===15)).toBe(true);expect(route.every(q=>w.flightClear(q))).toBe(true);
+ });
+ it("never authorizes unknown ground cells from a public outline",()=>{
+  const grid=new MetricOccupancy(.25);
+  expect(observedSegment(grid,{x:1,z:1},{x:2,z:1},.3)).toBe(false);
+  const raster=new Float32Array(20*20).fill(-1);expect(grid.replaceRaster(raster,20,20,1)).toBe(true);
+  expect(observedSegment(grid,{x:1,z:1},{x:2,z:1},.3)).toBe(true);
+ });
+ it("runs real deterministic ground scans without marking the interior as free",()=>{
+  const a=new CampusScaleMission(world(),"ground",12),b=new CampusScaleMission(world(),"ground",12);
+  for(let i=0;i<120;i++){a.step();b.step();}
+  expect(a.summary()).toEqual(b.summary());expect(a.groundScans).toBeGreaterThan(0);
+  expect(a.summary().groundFreeCells).toBeGreaterThan(0);const c=a.map.cell({x:0,z:0})!;expect(a.map.state(c.i,c.j)).toBe("unknown");
+  expect(a.routePlan).toBeUndefined();expect(a.aerialVerified).toBe(false);
+ });
+ it("starts the cooperative robots in distinct positions and retains the simulated clock",()=>{
+  const m=new CampusScaleMission(world());
+  expect(m.stage).toBe("uav");expect(m.groundHome).not.toEqual(m.humanoidHome);expect(m.drone.position.z).not.toBe(m.groundHome.z);
+  for(let i=0;i<60;i++)m.step();
+  expect(m.seconds).toBe(1);expect(m.aerialVerified).toBe(false);expect(m.routePlan).toBeUndefined();
+ });
+});
