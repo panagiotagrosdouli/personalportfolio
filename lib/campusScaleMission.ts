@@ -10,6 +10,7 @@ import {createMotionMonitor,observeGroundMotion,simulateGroundSpeed} from "./gro
 import {CampusMapArchive,type CampusMapReplay} from "./campusMapRefinement";
 import {sampleHumanoidRoute,validLeg,type HumanoidRoutePlan} from "./humanoidRoute";
 import {planCampusGait} from "./campusGaitPlanner";
+import {CampusMissionBudget,IndependentFixWatchdog} from "./campusMissionBudget";
 import {limitCampusStoppingSpeed} from "./campusStoppingEnvelope";
 import {CampusGaitEvidence,gaitLipmResidual} from "./campusGaitEvidence";
 import {createFlightDiagnostics,sampleFlight,summarizeFlight} from "./flightDiagnostics";
@@ -126,8 +127,13 @@ export class CampusScaleMission{
  tickCount=0;
  groundScans=0;
  groundFixes=0;
+ readonly independentFixWatchdog=new IndependentFixWatchdog();
  scanMatches=0;
+ rejectedScanMatches=0;
  keyframeMatches=0;
+ rejectedKeyframeMatches=0;
+ readonly missionBudget=new CampusMissionBudget();
+ lastEstimatedReturnSeconds:number|null=null;
  readonly scanReferences=new CampusScanReferences();
  groundPhase:"perimeter"|"explore"|"return"|"refine"="perimeter";
  explorationEnd:string|null=null;
@@ -304,16 +310,24 @@ export class CampusScaleMission{
   }
   const last=this.lastScan;
   if(last){const fix=registerCampusScan(this.groundEstimate,staticBeams,{...last,scan:this.groundScans});
-   if(fix){this.groundEstimate=updatePose(this.groundFilter,this.groundEstimate,fix.pose,fix.overlap,fix.observability,true,true);this.scanMatches++;}
+   if(fix){const previous=this.groundFilter.covariance;this.groundEstimate=updatePose(this.groundFilter,this.groundEstimate,fix.pose,fix.overlap,fix.observability,true,true);if(this.groundFilter.covariance!==previous)this.scanMatches++;else this.rejectedScanMatches++;}
   }
   if(this.groundScans%5===0){const fit=this.scanReferences.match(this.groundEstimate,staticBeams,this.groundScans+1);
-   if(fit){this.groundEstimate=updatePose(this.groundFilter,this.groundEstimate,fit.pose,fit.overlap,fit.observability,true,true);this.keyframeMatches++;}
+   if(fit){const previous=this.groundFilter.covariance;this.groundEstimate=updatePose(this.groundFilter,this.groundEstimate,fit.pose,fit.overlap,fit.observability,true,true);if(this.groundFilter.covariance!==previous)this.keyframeMatches++;else this.rejectedKeyframeMatches++;}
   }
   // An explicitly simulated independent GNSS/heading fix supports this
   // outdoor prototype; this is GNSS-assisted mapping, not LiDAR-only SLAM.
   if(this.groundScans%3===0&&this.random()>=this.scenario.groundFixDropout){
    const fix=poseAt({x:truth.x+.035*this.noise(),z:truth.z+.035*this.noise()},this.groundTruth.a+.008*this.noise());
-   this.groundEstimate=updatePose(this.groundFilter,this.groundEstimate,fix,.5,.5,true);this.groundFixes++;
+   const previous=this.groundFilter.covariance;
+   this.groundEstimate=updatePose(this.groundFilter,this.groundEstimate,fix,.5,.5,true);
+   const accepted=this.groundFilter.covariance!==previous;
+   const inconsistent=this.independentFixWatchdog.record(accepted);
+   this.groundFixes=this.independentFixWatchdog.accepted;
+   // Do not keep integrating scans after sustained disagreement with
+   // independent fixes. A terminal hold is not a relocalization or proof
+   // of a physically braked vehicle.
+   if(inconsistent){this.groundCommand={speed:0,turn:0};this.hold("Localization consistency hold: independent fixes repeatedly rejected");return;}
   }
   const p=this.groundPosition;
   if(actor){
@@ -385,8 +399,9 @@ export class CampusScaleMission{
    // leaving on further exploration. This is not the final settled return.
    const cell=this.map.cell(p);
    if(distance(p,this.groundHome)>=.6||!cell||!this.map.clear(cell,radius)){this.requestReturn("perimeter-home-not-clear",true);return this.recoverHome();}
-   this.perimeterHomeObserved=true;this.groundPhase="explore";this.navigationPath=[];this.lastProgress=this.stageSeconds;this.lastProgressPose={...p};
+   this.perimeterHomeObserved=true;this.groundPhase="explore";this.missionBudget.reset(this.stageSeconds,p);this.navigationPath=[];this.lastProgress=this.stageSeconds;this.lastProgressPose={...p};
   }
+  this.missionBudget.observe(this.stageSeconds,p);
   if(this.groundPhase==="return"){
    if(this.recoveryStarted!==null)return this.recoverHome();
    const goal=this.returnGoal??this.groundHome,cell=this.map.cell(goal);
@@ -401,20 +416,26 @@ export class CampusScaleMission{
   if(this.activeExplorationTarget){
    if(this.stageSeconds-this.returnCheckAt>=8){
     this.returnCheckAt=this.stageSeconds;
-    const budget=Math.max(0,(1500-this.stageSeconds-45)*.55),home=this.findDock();
+    const budget=this.missionBudget.remainingTravelM(1500-this.stageSeconds),home=this.findDock();
     if(home.kind!=="route"){this.lastHomeFailure=home.reason;this.requestReturn("return-route-"+home.reason,true);return this.recoverHome();}
-    this.returnReserveM=home.distanceM+3;
-    if(this.returnReserveM+10>budget){this.groundPhase="return";this.explorationEnd="remaining-return-reserve";this.acceptDock(home.goal,home.path);this.activeExplorationTarget=undefined;return home.goal;}
+    this.returnReserveM=home.distanceM+3;this.lastEstimatedReturnSeconds=this.missionBudget.estimatedReturnSeconds(this.returnReserveM);
+    if(this.returnReserveM+10>budget){this.groundPhase="return";this.explorationEnd="measured-progress-return-reserve";this.acceptDock(home.goal,home.path);this.activeExplorationTarget=undefined;return home.goal;}
    }
    return this.activeExplorationTarget;
   }
-  // A deliberately conservative remaining path budget in metres, based on
-  // the remaining simulation time and an explicit planning speed. Actual
-  // motion/return checks may still stop the mission.
-  const budget=Math.max(0,(1500-this.stageSeconds-45)*.55);
+  // Use recent measured progress (including braking and stationary time),
+  // not the old fixed 0.55 m/s assumption. Preserve the 1500 s deadline.
+  const budget=this.missionBudget.remainingTravelM(1500-this.stageSeconds);
   const decision=chooseCampusFrontier(this.map,p,this.groundHome,radius,this.world.limits,budget,this.explorationTargets,90000);
-  if(decision.kind==="hold"){this.lastHomeFailure=decision.reason;this.requestReturn(decision.reason,true);return this.recoverHome();}
-  this.returnReserveM=decision.returnReserveM;this.groundPlan=decision.path;this.navigationPath=decision.path;this.navigationPlanAt=this.stageSeconds;
+  if(decision.kind==="hold"){
+   // A planning budget deficit must never prevent attempting an already
+   // observed-clear route home. The independent dock search still enforces
+   // all geometric and uncertainty constraints.
+   const home=this.findDock();
+   if(home.kind==="route"){this.groundPhase="return";this.explorationEnd=decision.reason;this.returnReserveM=home.distanceM+3;this.lastEstimatedReturnSeconds=this.missionBudget.estimatedReturnSeconds(this.returnReserveM);this.acceptDock(home.goal,home.path);return home.goal;}
+   this.lastHomeFailure=decision.reason;this.requestReturn(decision.reason,true);return this.recoverHome();
+  }
+  this.returnReserveM=decision.returnReserveM;this.lastEstimatedReturnSeconds=this.missionBudget.estimatedReturnSeconds(this.returnReserveM);this.groundPlan=decision.path;this.navigationPath=decision.path;this.navigationPlanAt=this.stageSeconds;
   if(decision.kind==="return"||this.explorationGoals>=40){this.groundPhase="return";this.explorationEnd=decision.kind==="return"?decision.reason:"exploration-goal-budget";
    if(decision.kind==="return"){this.acceptDock(decision.goal,decision.path);return decision.goal;}
    this.returnGoalCheckAt=-Infinity;this.navigationPath=[];this.navigationPlanAt=-Infinity;return undefined;}
@@ -569,6 +590,6 @@ export class CampusScaleMission{
  }
  summary(){
   const {free,occupied}=this.map.counts;
-  return {schema:"pg-campus-exterior/1",scope:"OSM outline, synthetic solid extrusion, configurable GNSS-assisted or denied ground mapping, reduced-order humanoid; no hardware validation",seed:this.seed,scenario:this.scenarioId,mode:this.mode,stage:this.stage,reason:this.reason,seconds:this.seconds,flightWaypointsReached:Math.min(this.flightGuide.index-1,this.flightRoute.length-1),flightWaypointsTotal:this.flightRoute.length-1,aerialVerified:this.aerialVerified,flightContacts:this.flightContacts,energyWh:this.drone.energyUsedWh,flightEvidence:summarizeFlight(this.flightDiagnostics,this.drone.energyUsedWh,this.aerialVerified,this.drone.contactTelemetry),gaitEvidence:{...this.gaitEvidence.summary(this.routePlan),lipmResidualMps2:this.gaitLipmResidualMps2},pointVoxels:this.points.size,aerialScans:this.aerialScans,aerialRevisits:this.aerialRevisits.length,aerialRevisitReason:this.aerialRevisitReason,facadeEdgesObserved:this.observedWalls.size,facadeEdgesTotal:this.world.outline.length,roofObservedCells:this.roofCells.size,groundCheckpointsReached:Math.min(this.groundIndex-1,this.perimeterTotal),perimeterHomeObserved:this.perimeterHomeObserved,homeRecoveryAttempts:this.homeRecoveryAttempts,dockAlternative:this.dockAlternative,returnStartClear:this.returnStartClear,returnNominalClear:this.returnNominalClear,returnRescanTicks:this.returnRescanTicks,groundCheckpointsTotal:this.perimeterTotal,groundPhase:this.groundPhase,explorationGoals:this.explorationGoals,explorationEnd:this.explorationEnd,returnReserveM:this.returnReserveM,groundFixes:this.groundFixes,groundSpeedFusion:this.groundSpeedFusion,groundSpeedObservationCount:this.groundSpeedObservationCount,groundSpeedMissingCount:this.groundSpeedMissingCount,groundHeadingRmseRad:this.groundErrorSamples?Math.sqrt(this.groundHeadingErrorSquared/this.groundErrorSamples):null,groundMeanNees:this.groundNeesSamples?this.groundNeesSum/this.groundNeesSamples:null,groundNeesOutside95Fraction:this.groundNeesSamples?this.groundNeesOutside95/this.groundNeesSamples:null,groundNeesSamples:this.groundNeesSamples,keyframeMatches:this.keyframeMatches,keyframes:this.scanReferences.count,mapRefinementStatus:this.mapRefinementStatus,mapRefinementScans:this.mapRefinementScans,mapRefinementResiduals:this.mapRefinementResiduals,groundScans:this.groundScans,groundTravelM:this.groundTravelM,stoppingLimitedTicks:this.stoppingLimitedTicks,stoppingBrakeTicks:this.stoppingBrakeTicks,groundContacts:this.groundContacts,actorContacts:this.actorContacts,actorLimitedTicks:this.actorLimitedTicks,groundRmseM:this.groundErrorSamples?Math.sqrt(this.groundErrorSquared/this.groundErrorSamples):null,groundUncertaintyM:this.uncertaintyM,scanMatches:this.scanMatches,homeMatches:this.homeMatches,groundReturned:this.groundReturned,groundReturnErrorM:this.groundReturnErrorM,groundFreeCells:free,groundOccupiedCells:occupied,mapRevision:this.map.revision,humanoidDistanceM:this.routePlan?.distanceM??0,humanoidSamples:this.humanoidSamples,humanoidRigSamples:this.humanoidRigSamples,humanoidMaxFootErrorM:this.humanoidRigSamples?this.humanoidMaxFootErrorM:null,handoffs:this.handoffs.map(h=>({...h})),stages:this.stages.map(s=>({...s}))};
+  return {schema:"pg-campus-exterior/1",scope:"OSM outline, synthetic solid extrusion, configurable GNSS-assisted or denied ground mapping, reduced-order humanoid; no hardware validation",seed:this.seed,scenario:this.scenarioId,mode:this.mode,stage:this.stage,reason:this.reason,seconds:this.seconds,flightWaypointsReached:Math.min(this.flightGuide.index-1,this.flightRoute.length-1),flightWaypointsTotal:this.flightRoute.length-1,aerialVerified:this.aerialVerified,flightContacts:this.flightContacts,energyWh:this.drone.energyUsedWh,flightEvidence:summarizeFlight(this.flightDiagnostics,this.drone.energyUsedWh,this.aerialVerified,this.drone.contactTelemetry),gaitEvidence:{...this.gaitEvidence.summary(this.routePlan),lipmResidualMps2:this.gaitLipmResidualMps2},pointVoxels:this.points.size,aerialScans:this.aerialScans,aerialRevisits:this.aerialRevisits.length,aerialRevisitReason:this.aerialRevisitReason,facadeEdgesObserved:this.observedWalls.size,facadeEdgesTotal:this.world.outline.length,roofObservedCells:this.roofCells.size,groundCheckpointsReached:Math.min(this.groundIndex-1,this.perimeterTotal),perimeterHomeObserved:this.perimeterHomeObserved,homeRecoveryAttempts:this.homeRecoveryAttempts,dockAlternative:this.dockAlternative,returnStartClear:this.returnStartClear,returnNominalClear:this.returnNominalClear,returnRescanTicks:this.returnRescanTicks,groundCheckpointsTotal:this.perimeterTotal,groundPhase:this.groundPhase,explorationGoals:this.explorationGoals,explorationEnd:this.explorationEnd,returnReserveM:this.returnReserveM,planningProgressMps:this.missionBudget.rateMps,lastEstimatedReturnSeconds:this.lastEstimatedReturnSeconds,groundFixes:this.groundFixes,groundFixAttempts:this.independentFixWatchdog.attempts,groundFixRejected:this.independentFixWatchdog.rejected,groundFixConsecutiveRejected:this.independentFixWatchdog.consecutiveRejected,rejectedScanMatches:this.rejectedScanMatches,rejectedKeyframeMatches:this.rejectedKeyframeMatches,groundSpeedFusion:this.groundSpeedFusion,groundSpeedObservationCount:this.groundSpeedObservationCount,groundSpeedMissingCount:this.groundSpeedMissingCount,groundHeadingRmseRad:this.groundErrorSamples?Math.sqrt(this.groundHeadingErrorSquared/this.groundErrorSamples):null,groundMeanNees:this.groundNeesSamples?this.groundNeesSum/this.groundNeesSamples:null,groundNeesOutside95Fraction:this.groundNeesSamples?this.groundNeesOutside95/this.groundNeesSamples:null,groundNeesSamples:this.groundNeesSamples,keyframeMatches:this.keyframeMatches,keyframes:this.scanReferences.count,mapRefinementStatus:this.mapRefinementStatus,mapRefinementScans:this.mapRefinementScans,mapRefinementResiduals:this.mapRefinementResiduals,groundScans:this.groundScans,groundTravelM:this.groundTravelM,stoppingLimitedTicks:this.stoppingLimitedTicks,stoppingBrakeTicks:this.stoppingBrakeTicks,groundContacts:this.groundContacts,actorContacts:this.actorContacts,actorLimitedTicks:this.actorLimitedTicks,groundRmseM:this.groundErrorSamples?Math.sqrt(this.groundErrorSquared/this.groundErrorSamples):null,groundUncertaintyM:this.uncertaintyM,scanMatches:this.scanMatches,homeMatches:this.homeMatches,groundReturned:this.groundReturned,groundReturnErrorM:this.groundReturnErrorM,groundFreeCells:free,groundOccupiedCells:occupied,mapRevision:this.map.revision,humanoidDistanceM:this.routePlan?.distanceM??0,humanoidSamples:this.humanoidSamples,humanoidRigSamples:this.humanoidRigSamples,humanoidMaxFootErrorM:this.humanoidRigSamples?this.humanoidMaxFootErrorM:null,handoffs:this.handoffs.map(h=>({...h})),stages:this.stages.map(s=>({...s}))};
  }
 }

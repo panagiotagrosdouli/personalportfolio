@@ -51,7 +51,7 @@ describe("shared campus exterior engine",()=>{
   for(let i=0;i<120;i++){a.step();b.step();base.step();}
   expect(a.summary()).toEqual(b.summary());expect(a.groundFixes).toBe(0);expect(base.groundFixes).toBe(0);
   expect(a.groundSpeedObservationCount).toBeGreaterThan(0);expect(base.groundSpeedObservationCount).toBe(0);
-  expect(a.summary().groundNeesSamples).toBeGreaterThan(0);
+  expect(a.summary().groundNeesSamples).toBeGreaterThan(0);expect(a.summary().groundFixAttempts).toBe(0);expect(a.summary().groundFixRejected).toBe(0);
  });
  it("separates observed coverage from incorrect free or occupied labels",()=>{
   const m=new CampusScaleMission(world(),"ground",12),g=m.map;
