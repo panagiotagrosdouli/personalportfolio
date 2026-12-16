@@ -28,6 +28,8 @@ document.addEventListener('pg-rendered-frame', event => {
   const frame = {atMs: performance.now()};
   for (const key of ['frameMs','frameCpuMs','mainRenderCpuMs','aerialSensorCpuMs',
     'lidarCpuMs','flightPhysicsSeconds','renderQuality','rasterRatio','finalRenderCalls',
+    'frameIntervalSamples','measuredFps','frameMedianMs','frameP95Ms','within60FpsBudget',
+    'within30FpsBudget','gpuTimingStatus','gpuTimingSamples','displayGpuMs',
     'finalRenderTriangles','missionPhase','supportFeet','supportSeconds','rotorAngularVelocity',
     'flightProgress','surveyLengthM','surveyTargetSeconds','landingGear','peakContactSpeed','rotorSpeeds','landingHandoffReady','effectiveSurveyScale','programPreparationMs']) {
     frame[key] = event.target.dataset[key];
