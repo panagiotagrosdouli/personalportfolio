@@ -493,7 +493,7 @@ export class CampusScaleMission{
   if(this.stageSeconds>1500){this.hold("Ground time budget exhausted");return;}
   if(this.groundScans===0||this.tickCount%12===0){
    this.scanGround();if(this.terminal)return;
-   const p=this.groundPosition,goal=this.groundNavigationGoal(),sigma=this.uncertaintyM;
+   const p=this.groundPosition,goal=this.groundNavigationGoal();
    if(this.terminal)return;
    if(!goal){this.groundCommand={speed:0,turn:0};}
    else if(distance(p,goal)<(this.groundPhase==="return"&&this.dockAlternative&&this.recoveryStarted===null?.10:.45)){
