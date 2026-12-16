@@ -2,6 +2,7 @@ import {MetricOccupancy,type MetricRay,type MetricPoint} from "./metricOccupancy
 import {mapToScene,SCENE_SCALE,type Pose,type Beam} from "./portfolioSlam";
 import {optimizePoseGraph,relativePose,type PoseGraphEdge} from "./slamGraph";
 import {registerCampusScan,type CampusScanFrame} from "./campusScanMatching";
+import {indoorLoopCandidates,reciprocalIndoorLoop,indoorLoopEvidence} from "./campusLoopConstraints";
 const MAX_FRAMES=8000,MAX_NODES=64;
 const wrap=(a:number)=>Math.atan2(Math.sin(a),Math.cos(a));
 type PackedFrame={pose:Pose;data:Float32Array;scan:number};
@@ -19,6 +20,7 @@ export class CampusMapArchive{
  private overflow=false;
  get count(){return this.frames.length;}
  get complete(){return !this.overflow;}
+ multiLoopDiagnostics:{candidates:number;constraints:number;beforeM:number|null;afterM:number|null;accepted:boolean}|null=null;
  add(frame:CampusScanFrame){
   if(this.overflow)return false;
   if(this.frames.length>=MAX_FRAMES||!Number.isSafeInteger(frame.scan)||frame.scan!==(this.frames.at(-1)?.scan??0)+1||!Object.values(frame.pose).every(Number.isFinite)||!frame.beams.length||frame.beams.length>720||frame.beams.some(b=>!Number.isFinite(b.a)||!Number.isFinite(b.r)||b.r<=0||typeof b.hit!=="boolean")){this.overflow=true;return false;}
@@ -36,6 +38,31 @@ export class CampusMapArchive{
   const fit=registerCampusScan(last.pose,unpack(last),scanFrame(first));
   if(!fit||fit.overlap<.75||fit.observability<.08||fit.rmseM>.09)return;
   return this.refine(map,fit.pose);
+ }
+ /** Multi-constraint retrospective experiment. Keep the existing single
+  * home-closure path unchanged. Graph nodes and pair attempts are bounded. */
+ beginMulti(map:MetricOccupancy){
+  if(this.overflow||this.frames.length<60||map.revision!==this.frames.at(-1)?.scan)return;
+  const frames=this.frames,n=Math.min(MAX_NODES,frames.length),indices=Array.from({length:n},(_,i)=>Math.round(i*(frames.length-1)/(n-1)));
+  const nodes=indices.map(i=>scanFrame(frames[i])),initial=nodes.map(f=>({...f.pose}));
+  const candidates=indoorLoopCandidates(nodes),loops:PoseGraphEdge[]=[];
+  for(const p of candidates){const edge=reciprocalIndoorLoop(nodes,p.from,p.to);if(edge)loops.push(edge);}
+  this.multiLoopDiagnostics={candidates:candidates.length,constraints:loops.length,beforeM:null,afterM:null,accepted:false};
+  if(loops.length<2)return;
+  const edges:PoseGraphEdge[]=initial.slice(1).map((p,i)=>({from:i,to:i+1,measurement:relativePose(initial[i],p),weight:1}));
+  const optimized=optimizePoseGraph(initial,[...edges,...loops]),e=indoorLoopEvidence(initial,optimized,loops);
+  if(!e)return;
+  this.multiLoopDiagnostics={candidates:candidates.length,constraints:loops.length,beforeM:e.beforeM,afterM:e.afterM,accepted:false};
+  if(!e.accepted||optimized.some((p,i)=>!Object.values(p).every(Number.isFinite)||poseDistance(initial[i],p)>.35||Math.abs(wrap(p.a-initial[i].a))>.09))return;
+  this.multiLoopDiagnostics.accepted=true;
+  const corrected:Pose[]=[];let k=0;
+  for(let i=0;i<frames.length;i++){
+   while(k+1<indices.length-1&&i>indices[k+1])k++;
+   const t=(i-indices[k])/Math.max(1,indices[k+1]-indices[k]),a=initial[k],b=initial[k+1],u=optimized[k],v=optimized[k+1],p=frames[i].pose;
+   const da=wrap(u.a-a.a),db=wrap(v.a-b.a);
+   corrected.push({x:p.x+(1-t)*(u.x-a.x)+t*(v.x-b.x),y:p.y+(1-t)*(u.y-a.y)+t*(v.y-b.y),a:p.a+da+t*wrap(db-da)});
+  }
+  return new CampusMapReplay(map,frames,corrected,e.beforeM,e.afterM);
  }
  /** Deterministic optimization entry for an already independently accepted
   * terminal registration. Production calls this only from begin(). */
