@@ -1,4 +1,5 @@
 import {CAMPUS_GRID_SIZE,CAMPUS_GRID_RESOLUTION,type CampusEvidence} from "./portfolioSlam";
+import type {MetricOccupancy} from "./metricOccupancy";
 /** Reveal only actually retained observations, in their original scan order. */
 export function surveyReplayScan(total:number,simSeconds:number,completed=false){
  if(total<=0)return 0;
@@ -10,7 +11,7 @@ export function visibleSurveyCell(evidence:CampusEvidence,index:number,scan:numb
 }
 /** The OSM footprint has the exact same translation/projection as the flight.
  * Ground/elevated observations are not occupancy or traversability guarantees. */
-export function drawCampusSurvey(ctx:CanvasRenderingContext2D,evidence:CampusEvidence,scan:number,groundPose:{x:number;z:number}){
+export function drawCampusSurvey(ctx:CanvasRenderingContext2D,evidence:CampusEvidence,scan:number,groundPose:{x:number;z:number},groundLayer?:MetricOccupancy){
  const w=ctx.canvas.width,h=ctx.canvas.height,n=CAMPUS_GRID_SIZE,points=evidence.footprint?.points;
  const coords=points?.length?points:[[-n/2,-n/2],[n/2,n/2]];
  const minX=Math.min(...coords.map(p=>p[0]))-18,maxX=Math.max(...coords.map(p=>p[0]))+18;
@@ -30,6 +31,17 @@ export function drawCampusSurvey(ctx:CanvasRenderingContext2D,evidence:CampusEvi
   observed++;ctx.fillStyle=kind==="elevated"?"#efc68f":"#539eaa";ctx.fillRect(sx(x),sz(z),Math.max(1,scale),Math.max(1,scale));
  }
  if(points?.length){ctx.save();ctx.strokeStyle="#e1e9e9";ctx.lineWidth=1.5;ctx.setLineDash([5,4]);ctx.beginPath();points.forEach(([x,z],i)=>i?ctx.lineTo(sx(x),sz(z)):ctx.moveTo(sx(x),sz(z)));ctx.closePath();ctx.stroke();ctx.restore();}
+ // Keep the ground posterior visibly separate from coarse aerial returns.
+ // Aggregate subpixel ground cells with occupied precedence at display scale.
+ const groundPixels=new Map<number,boolean>();
+ if(groundLayer)for(const item of groundLayer.observed()){
+  const x=Math.floor(sx(item.position.x)),y=Math.floor(sz(item.position.z));
+  if(x<0||x>=w||y<0||y>=h)continue;
+  const id=y*w+x;groundPixels.set(id,Boolean(groundPixels.get(id)||item.state==="occupied"));
+ }
+ for(const [id,occupied] of groundPixels){ctx.fillStyle=occupied?"#fff1c8":"#80e3ae";ctx.fillRect(id%w,Math.floor(id/w),1,1);}
+ ctx.canvas.dataset.groundMapRevision=String(groundLayer?.revision??0);
+ ctx.canvas.dataset.groundMapScope=groundLayer?"schematic-launch-patch":"unavailable";
  const registration=evidence.localRegistration;
  if(registration){
   ctx.strokeStyle="#b9f1ee";ctx.lineWidth=2;ctx.strokeRect(sx(registration.x-5.4),sz(registration.z-3),10.8*scale,6*scale);

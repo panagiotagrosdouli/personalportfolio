@@ -1,5 +1,5 @@
 import Link from "next/link";
-import {portfolioJourney,journeyContinuation,type JourneyPage} from "@/data/portfolioJourney";
+import {portfolioJourney,journeyContinuation,type JourneyPage} from "../../data/portfolioJourney";
 
 export function PortfolioJourney(){
  return <section className="clean-section pg-connected-journey" aria-labelledby="engineering-focus-heading">
