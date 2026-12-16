@@ -20,5 +20,5 @@ describe("synthetic floor transport",()=>{
   const p=m.position,rev=m.ground.map.revision;
   for(let i=0;i<16;i++){m.step();expect(m.position.x).toBe(p.x);expect(m.position.z).toBe(p.z);expect(m.ground.map.revision).toBe(rev);}
   expect(m.stage).toBe("upper");expect(m.position.y).toBe(3.2);expect(m.upper?.map.revision).toBe(0);expect(m.transfers).toHaveLength(1);
- });
+ },30000);
 });

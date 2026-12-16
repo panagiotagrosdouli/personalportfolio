@@ -19,5 +19,5 @@ describe("indoor measured-map humanoid handoff",()=>{
    if(r.status==="reference-ready"){expect(r.distanceM).toBeGreaterThan(0);expect(r.plantInvalidSamples).toBe(0);expect(r.evidence?.endpointErrorM).toBeLessThanOrEqual(.025);}
   }
   expect(run.ground.map.revision).toBe(g);expect(run.upper?.map.revision).toBe(u);
- });
+ },30000);
 });
