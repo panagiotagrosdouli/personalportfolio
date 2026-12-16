@@ -1,10 +1,18 @@
 "use client";
-import {useEffect,useState} from "react";
+import {lazy,Suspense,useEffect,useRef,useState} from "react";
 import Link from "next/link";
 import {visitorIntents,visitorJourneys,VISITOR_MISSION_EVENT,type VisitorIntent} from "@/data/visitorJourney";
 import {CINEMATIC_PREVIEW_TIME_SCALE} from "@/lib/experienceTiming";
+const CampusScaleLab=lazy(()=>import("./CampusScaleLab").then(m=>({default:m.CampusScaleLab})));
 export function WorldLaunch(){
  const [ready,setReady]=useState(false);
+ const [campusOpen,setCampusOpen]=useState(false);
+ const campusDialog=useRef<HTMLDialogElement>(null);
+ const campusButton=useRef<HTMLButtonElement>(null);
+ useEffect(()=>{
+  const dialog=campusDialog.current;if(campusOpen&&dialog&&!dialog.open)dialog.showModal();
+ },[campusOpen]);
+ const closeCampus=()=>{campusDialog.current?.close();setCampusOpen(false);campusButton.current?.focus();};
  const [intent,setIntent]=useState<VisitorIntent>("research");
  const journey=visitorJourneys[intent];
  useEffect(()=>{
@@ -31,6 +39,8 @@ export function WorldLaunch(){
   {modes.map(mode=><button key={mode.id} id={mode.id} type="button" disabled={!ready} className="pg-world-launch pg-signature-launch" data-featured={mode.id==="world-research"?"true":undefined} onClick={()=>window.dispatchEvent(new Event(mode.event))}>
    <span className="pg-mode-copy"><strong>{mode.title}</strong><small>{mode.detail} · {mode.speed>1?"up to ":""}{mode.speed}×</small></span><span aria-hidden="true">↗</span>
   </button>)}
+  <button ref={campusButton} id="world-campus-scale" type="button" className="pg-world-launch" onClick={()=>setCampusOpen(true)}><span className="pg-mode-copy"><strong>Campus-scale mission · experimental</strong><small>Shared metric exterior world · aerial survey, ground perimeter mapping and map-conditioned gait</small></span><span aria-hidden="true">↗</span></button>
+  {campusOpen&&<dialog ref={campusDialog} aria-labelledby="campus-scale-title" onCancel={event=>{event.preventDefault();closeCampus();}} style={{width:"min(1150px,96vw)",maxWidth:"96vw",maxHeight:"94dvh",overflow:"auto",border:"1px solid #637984",borderRadius:16,background:"#101d26",color:"#e5eff2",padding:16}}><div style={{display:"flex",justifyContent:"space-between",alignItems:"center",gap:12}}><h2 id="campus-scale-title" style={{fontSize:20}}>Campus-scale robotics laboratory</h2><button autoFocus type="button" onClick={closeCampus}>Close ×</button></div><Suspense fallback={<p role="status">Loading experimental campus engine…</p>}><CampusScaleLab/></Suspense></dialog>}
   <a className="pg-guided-entry" href="?view=experience">Open the guided first-visit introduction <span aria-hidden="true">↗</span></a>
   <p className="pg-mode-note">Choose a mode to load the simulation. The portfolio is available without 3D rendering. Playback may slow under load. All modes use simulated sensors; the cooperative mission may stop or fail.</p>
  </div>;
