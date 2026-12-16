@@ -3,6 +3,7 @@ import {useEffect,useRef,useState} from "react";
 import {CampusIndoorConnected} from "../../lib/campusIndoorConnected";
 import {CampusIndoorSharedScene} from "./CampusIndoorSharedScene";
 import {sharedIndoorMap} from "../../lib/campusIndoorSharedMap";
+import {CampusConnectedPlantScene} from "./CampusConnectedPlantScene";
 export function CampusIndoorConnectedLab(){
  const [run,setRun]=useState(()=>new CampusIndoorConnected()),[playing,setPlaying]=useState(false),[revision,setRevision]=useState(0);
  const canvas=useRef<HTMLCanvasElement>(null);
@@ -33,6 +34,7 @@ export function CampusIndoorConnectedLab(){
   <p role="status" style={{margin:0}}>{s.stage} · {s.reason}</p>
   <p style={{margin:0}}>Entry revision: {s.handoff?.revision??"—"} · retained scans: {s.handoff?.archive??"—"} · live ground revision: {s.indoor?.ground.mission.revision??"—"} · transfers: {s.indoor?.transfers.length??0}</p>
   <canvas ref={canvas} width={660} height={770} style={{width:"100%",height:"auto",maxWidth:720}} aria-label="Continuous entry and floor maps with trajectories"/>
+  <CampusConnectedPlantScene key={run.seed+":"+run.door+":"+run.aerialFirst} run={run} revision={revision}/>
   {run.indoor&&<CampusIndoorSharedScene run={run.indoor} revision={revision} preferRefined={true}/>}
   {s.walking.map(r=><p key={r.floor} style={{margin:0}}>Walking floor {r.floor}: {r.status} · {r.distanceM.toFixed(2)} m</p>)}
  </section>;
