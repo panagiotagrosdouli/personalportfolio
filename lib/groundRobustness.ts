@@ -35,10 +35,19 @@ export function observeGroundMotion(m:MotionMonitor,wheelDistance:number,groundS
  * A long measurement outage yields a stop. The stopping envelope still
  * needs sufficient observed ranges and actual available friction. */
 export function boundedGroundCommand(m:MotionMonitor,speed:number,turn:number,dt:number){
+ if(![speed,turn,dt,m.slip,m.previousCommand,m.yawRate].every(Number.isFinite)||dt<=0){m.previousCommand=0;m.previousTurn=0;return {speed:0,turn:0};}
  const cap=140*(1-.5*m.slip),target=m.missing>=12?0:clamp(speed,-cap,cap);
  const previous=m.previousCommand;
- const limited=Math.abs(target)<Math.abs(previous)||target*previous<0?target:clamp(target,previous-80*dt,previous+80*dt);
+ // Braking requests are immediate; opposite-direction acceleration must
+ // begin from zero, not bypass the acceleration limit at a sign change.
+ const limited=target*previous<0?0:Math.abs(target)<Math.abs(previous)?target:clamp(target,previous-80*dt,previous+80*dt);
  m.previousCommand=limited;
  m.previousTurn=m.missing>=12?0:clamp(turn-.65*m.yawRate,-1.8,1.8);
  return {speed:limited,turn:m.previousTurn};
+}
+/** Commit the actual post-filter request, not the pre-filter target. A
+ * clearance hold must not leave the acceleration limiter wound up. */
+export function commitGroundCommand(m:MotionMonitor,speed:number,turn:number){
+ m.previousCommand=Number.isFinite(speed)?speed:0;
+ m.previousTurn=Number.isFinite(turn)?turn:0;
 }

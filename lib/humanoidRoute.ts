@@ -91,10 +91,26 @@ export function buildHumanoidRoute(points:Point[]):HumanoidRoutePlan|undefined{
 }
 export type LegAngles={yaw:number;roll:number;hip:number;knee:number;ankle:number;ankleRoll:number};
 const THIGH=ANDROID_THIGH,SHIN=ANDROID_SHIN,REACH=THIGH+SHIN-1e-6;
+/** Monotone cubic Hermite interpolation of the fixed-step COM reference.
+ * Shared tangents give continuous velocity without overshooting either
+ * neighboring sample. Fixed-step LIPM knots and terminal positions remain
+ * exact; this is interpolation, not a new dynamics solution. */
+export function interpolateRouteCom(samples:Float64Array,index:number){
+ const n=samples.length-1;
+ if(n<1||!Number.isFinite(index))throw new RangeError("Invalid COM interpolation input");
+ const x=Math.max(0,Math.min(n,index)),i=Math.min(n-1,Math.floor(x)),u=x-i;
+ const a=samples[i],b=samples[i+1],d=b-a;
+ const tangent=(k:number)=>{
+  if(k===0||k===n)return 0;
+  const left=samples[k]-samples[k-1],right=samples[k+1]-samples[k];
+  return left*right>0?2*left*right/(left+right):0;
+ };
+ return a+u*(tangent(i)+u*(3*d-2*tangent(i)-tangent(i+1)+u*(-2*d+tangent(i)+tangent(i+1))));
+}
 export function sampleHumanoidRoute(plan:HumanoidRoutePlan,time:number){
  if(!Number.isFinite(time))throw new RangeError("Humanoid route sample requires a finite time");
- const t=Math.max(0,Math.min(plan.duration,time)),r=reference(plan,t),index=t/BALANCE_DT,i=Math.min(plan.comX.length-2,Math.floor(index)),u=Math.min(1,index-i);
- const center={x:mix(plan.comX[i],plan.comX[i+1],u),z:mix(plan.comZ[i],plan.comZ[i+1],u)};
+ const t=Math.max(0,Math.min(plan.duration,time)),r=reference(plan,t),index=t/BALANCE_DT;
+ const center={x:interpolateRouteCom(plan.comX,index),z:interpolateRouteCom(plan.comZ,index)};
  const relative=r.feet.map((p,k)=>{
   const hip=foot(center,r.yaw,k),dx=p.x-hip.x,dz=p.z-hip.z,c=Math.cos(p.yaw),s=Math.sin(p.yaw);
   return {x:c*dx-s*dz,z:s*dx+c*dz,yaw:wrap(p.yaw-r.yaw),lift:r.lift[k]};
@@ -138,8 +154,9 @@ export function planHumanoidRoute(map:Float32Array,seed:HumanoidHandoff){
   const plan=buildHumanoidRoute(path);if(!plan)continue;
   let valid=true;
   const clearance=humanoidCorridorDistance(path);
-  for(let i=0;i<plan.comX.length;i++){
-   const p=sampleHumanoidRoute(plan,i*BALANCE_DT);
+  // Also check the inter-knot reference consumed by the actual renderer.
+  for(let i=0;i<=2*(plan.comX.length-1);i++){
+   const p=sampleHumanoidRoute(plan,i*BALANCE_DT/2);
    if(!Number.isFinite(p.hipHeight)||p.hipHeight<.68||!p.legs.every(validLeg)){valid=false;break;}
    if(clearance(p.center)>APPROACH_CLEARANCE_M-.30||p.feet.some(f=>clearance(f)>APPROACH_CLEARANCE_M-.20)){valid=false;break;}
   }

@@ -1,5 +1,5 @@
 import {relocalize,type ReferenceGrid} from "./relocalization";
-import {createMotionMonitor,simulateGroundSpeed,observeGroundMotion,boundedGroundCommand,SAFE_BRAKING_UNITS} from "./groundRobustness";
+import {createMotionMonitor,simulateGroundSpeed,observeGroundMotion,boundedGroundCommand,commitGroundCommand,SAFE_BRAKING_UNITS} from "./groundRobustness";
 import type {LandingAssessment} from "./landingAssessment";
 import {type GroundPedestrianPolicy,createGroundPedestrian,observeGroundPedestrian,limitForPedestrian,pedestrianClearance,pedestrianContact,recordPedestrianContact} from "./groundPedestrian";
 import type {FlightEvidence} from "./flightDiagnostics";
@@ -430,6 +430,7 @@ export function advanceCourtyardSimulation(sim:CourtyardSimulation,command?:Driv
     if(sim.recoveryTicks>0){speed=0;turn=sim.recoveryTurn*1.5;sim.recoveryTicks--;}
   }else{sim.stalledTicks=0;sim.recoveryTicks=0;}
   sim.limited=Math.abs(speed-requested)>1;
+  if(sim.monitor)commitGroundCommand(sim.monitor,speed,turn);
   const motion=stepGroundDrive(sim.drive,speed,turn,dt);
   sim.linearVelocity=motion.linear;sim.angularVelocity=motion.angular;
   const yawDelta=sim.angularVelocity*dt,requestedDistance=sim.linearVelocity*dt;
