@@ -321,6 +321,51 @@ def main() -> int:
                         failures.append(f"{route} [{width}] browser exception: {exc}")
                     finally:
                         page.close()
+            # Exercise the actual opt-in campus lab rather than a static mockup.
+            # Use explicit ground-only mode so this is a bounded integration
+            # smoke check, not an assertion of full cooperative completion.
+            for width in (390, 1280):
+                page = browser.new_page(viewport={"width": width, "height": 860}, device_scale_factor=1, reduced_motion="reduce", accept_downloads=True)
+                errors: list[str] = []
+                page.on("pageerror", lambda exc: errors.append(str(exc)))
+                try:
+                    page.goto(origin + "/", wait_until="domcontentloaded", timeout=25000)
+                    page.locator("#world-campus-scale").click()
+                    dialog = page.get_by_role("dialog", name="Campus-scale robotics laboratory")
+                    lab = dialog.locator("[data-campus-lab]")
+                    page.wait_for_function("document.querySelector('[data-campus-lab]')?.dataset.campusStage === 'uav'", timeout=45000)
+                    dialog.get_by_label("Campus mission mode").select_option("ground")
+                    dialog.get_by_label("Simulation speed").select_option("1")
+                    dialog.get_by_role("button", name="Run mission").click()
+                    page.wait_for_function("Number(document.querySelector('[data-campus-lab]')?.dataset.campusMapRevision || 0) >= 3", timeout=45000)
+                    dialog.get_by_role("button", name="Pause").click()
+                    page.wait_for_timeout(500)
+                    stopped = float(lab.get_attribute("data-campus-seconds") or 0)
+                    page.wait_for_timeout(500)
+                    if float(lab.get_attribute("data-campus-seconds") or 0) != stopped:
+                        failures.append(f"campus lab [{width}]: simulation advanced while paused")
+                    if not dialog.locator("[aria-label='3D campus geometry and robot motion'] canvas").count():
+                        failures.append(f"campus lab [{width}]: WebGL plant view unavailable")
+                    dialog.screenshot(path=str(TARGET / f"campus-exterior-{width}.png"))
+                    with page.expect_download() as downloaded:
+                        dialog.get_by_role("button", name="Export evidence JSON").click()
+                    data = json.loads(Path(downloaded.value.path()).read_text())
+                    if data.get("schema") != "pg-campus-exterior/1" or data.get("mode") != "ground" or data.get("groundScans", 0) < 3 or data.get("groundFreeCells", 0) <= 0 or data.get("aerialVerified"):
+                        failures.append(f"campus lab [{width}]: missing/invalid ground-only observation evidence")
+                    (TARGET / f"campus-exterior-{width}.json").write_text(json.dumps(data, indent=2))
+                    dialog.get_by_role("button", name="Restart").click()
+                    if lab.get_attribute("data-campus-map-revision") != "0":
+                        failures.append(f"campus lab [{width}]: restart retained prior map")
+                    page.keyboard.press("Escape")
+                    dialog.wait_for(state="hidden")
+                    if page.evaluate("document.activeElement?.id") != "world-campus-scale":
+                        failures.append(f"campus lab [{width}]: focus not restored")
+                    if errors:
+                        failures.append(f"campus lab [{width}]: JavaScript errors {errors[:2]}")
+                except Exception as exc:
+                    failures.append(f"campus lab [{width}]: browser exception {exc}")
+                finally:
+                    page.close()
             # Compare the three genuine homepage directions in the same Chromium run.
             # The preview uses the repository's original portrait and real project assets;
             # all project artwork retains its explicit provenance caption.

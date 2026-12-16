@@ -83,6 +83,7 @@ export class CampusScaleMission{
  readonly wheelEncoder=createWheelEncoder();
  readonly groundFilter:ReturnType<typeof createPoseFilter>;
  readonly stages:{stage:CampusStage;seconds:number;reason:string}[]=[];
+ readonly handoffs:{schema:"pg-campus-handoff/1";frame:"ece-local-metric-xz";from:"uav"|"ugv";to:"ugv"|"humanoid";seconds:number;revision:number;observations:number;uncertaintyM:number}[]=[];
  stage:CampusStage;
  reason="Ready";
  seconds=0;
@@ -197,6 +198,7 @@ export class CampusScaleMission{
    let east=0,west=0;const cx=(this.world.bounds.east+this.world.bounds.west)/2;
    for(const p of this.points.values())if(p.y>.5&&p.y<9.5){if(p.x>cx)east++;else west++;}
    this.groundRoute=perimeterCheckpoints(this.world.bounds,8,3,west<east);
+   this.handoffs.push({schema:"pg-campus-handoff/1",frame:"ece-local-metric-xz",from:"uav",to:"ugv",seconds:this.seconds,revision:this.flightGuide.index-1,observations:this.points.size,uncertaintyM:2*Math.sqrt(Math.max(...this.aerialEstimate.covariance.map(p=>p[0])))});
    this.transition("ugv","Contact-verified UAV; ground route still requires independent LiDAR");return;
   }
   const old={...this.drone.position},wind=campusWind(this.drone.position,this.drone.simulationTime),windScale=this.scenario.windScale;
@@ -333,7 +335,7 @@ export class CampusScaleMission{
     if(!c||!this.map.clear(c,radius)||p.hipHeight<.68||!p.legs.every(validLeg)){valid=false;break;}
     if(p.feet.some(f=>{const cell=this.map.cell(f);return !cell||!this.map.clear(cell,.15+this.uncertaintyM);})){valid=false;break;}
    }
-   if(valid){this.routePlan=plan;this.routeRevision=this.map.revision;this.transition("humanoid","Ground-validated local walking reference");return;}
+   if(valid){this.routePlan=plan;this.routeRevision=this.map.revision;this.handoffs.push({schema:"pg-campus-handoff/1",frame:"ece-local-metric-xz",from:"ugv",to:"humanoid",seconds:this.seconds,revision:this.routeRevision,observations:this.groundScans,uncertaintyM:this.uncertaintyM});this.transition("humanoid","Ground-validated local walking reference");return;}
   }
   this.hold("No observed-free humanoid route from the initialized spawn");
  }
@@ -353,6 +355,6 @@ export class CampusScaleMission{
  }
  summary(){
   let free=0,occupied=0;for(const c of this.map.observed())if(c.state==="free")free++;else occupied++;
-  return {schema:"pg-campus-exterior/1",scope:"OSM outline, synthetic solid extrusion, GNSS-assisted ground mapping, reduced-order humanoid; no hardware validation",seed:this.seed,scenario:this.scenarioId,mode:this.mode,stage:this.stage,reason:this.reason,seconds:this.seconds,flightWaypointsReached:Math.min(this.flightGuide.index-1,this.flightRoute.length-1),flightWaypointsTotal:this.flightRoute.length-1,aerialVerified:this.aerialVerified,flightContacts:this.flightContacts,energyWh:this.drone.energyUsedWh,pointVoxels:this.points.size,facadeEdgesObserved:this.observedWalls.size,facadeEdgesTotal:this.world.outline.length,roofObservedCells:this.roofCells.size,groundCheckpointsReached:this.groundIndex-1,groundCheckpointsTotal:this.groundRoute.length-1,groundScans:this.groundScans,groundTravelM:this.groundTravelM,groundContacts:this.groundContacts,actorContacts:this.actorContacts,actorLimitedTicks:this.actorLimitedTicks,groundRmseM:this.groundErrorSamples?Math.sqrt(this.groundErrorSquared/this.groundErrorSamples):null,groundUncertaintyM:this.uncertaintyM,scanMatches:this.scanMatches,homeMatches:this.homeMatches,groundReturned:this.groundReturned,groundReturnErrorM:this.groundReturnErrorM,groundFreeCells:free,groundOccupiedCells:occupied,mapRevision:this.map.revision,humanoidDistanceM:this.routePlan?.distanceM??0,humanoidSamples:this.humanoidSamples,humanoidRigSamples:this.humanoidRigSamples,humanoidMaxFootErrorM:this.humanoidRigSamples?this.humanoidMaxFootErrorM:null,stages:this.stages.map(s=>({...s}))};
+  return {schema:"pg-campus-exterior/1",scope:"OSM outline, synthetic solid extrusion, GNSS-assisted ground mapping, reduced-order humanoid; no hardware validation",seed:this.seed,scenario:this.scenarioId,mode:this.mode,stage:this.stage,reason:this.reason,seconds:this.seconds,flightWaypointsReached:Math.min(this.flightGuide.index-1,this.flightRoute.length-1),flightWaypointsTotal:this.flightRoute.length-1,aerialVerified:this.aerialVerified,flightContacts:this.flightContacts,energyWh:this.drone.energyUsedWh,pointVoxels:this.points.size,facadeEdgesObserved:this.observedWalls.size,facadeEdgesTotal:this.world.outline.length,roofObservedCells:this.roofCells.size,groundCheckpointsReached:this.groundIndex-1,groundCheckpointsTotal:this.groundRoute.length-1,groundScans:this.groundScans,groundTravelM:this.groundTravelM,groundContacts:this.groundContacts,actorContacts:this.actorContacts,actorLimitedTicks:this.actorLimitedTicks,groundRmseM:this.groundErrorSamples?Math.sqrt(this.groundErrorSquared/this.groundErrorSamples):null,groundUncertaintyM:this.uncertaintyM,scanMatches:this.scanMatches,homeMatches:this.homeMatches,groundReturned:this.groundReturned,groundReturnErrorM:this.groundReturnErrorM,groundFreeCells:free,groundOccupiedCells:occupied,mapRevision:this.map.revision,humanoidDistanceM:this.routePlan?.distanceM??0,humanoidSamples:this.humanoidSamples,humanoidRigSamples:this.humanoidRigSamples,humanoidMaxFootErrorM:this.humanoidRigSamples?this.humanoidMaxFootErrorM:null,handoffs:this.handoffs.map(h=>({...h})),stages:this.stages.map(s=>({...s}))};
  }
 }
