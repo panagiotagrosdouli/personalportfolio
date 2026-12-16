@@ -12,12 +12,15 @@ const rect=(west:number,east:number,north:number,south:number):IndoorWall=>Objec
  * plan, nor a georegistered extension of the exterior prior. Each floor
  * has distinct walls and openings. Vertical transport is not modeled. */
 export class CampusIndoorWorld{
- readonly bounds=INDOOR_BOUNDS;
+ readonly bounds:Readonly<CampusBounds>;
  readonly walls:readonly IndoorWall[];
  readonly spawn:Readonly<MetricPoint>=Object.freeze({x:2.125,z:9.125});
- constructor(readonly floor:IndoorFloor=0){
+ constructor(readonly floor:IndoorFloor=0,readonly layout:"sealed"|"open-entry"|"closed-entry"="sealed"){
   if(floor!==0&&floor!==1)throw new RangeError("Invalid synthetic floor");
-  const walls=[rect(0,.5,0,18),rect(23.5,24,0,18),rect(.5,23.5,0,.5),rect(.5,23.5,17.5,18)];
+  if(layout!=="sealed"&&floor!==0)throw new RangeError("Entry fixture is ground floor only");
+  this.bounds=layout==="sealed"?INDOOR_BOUNDS:Object.freeze({west:-8,east:24,north:0,south:18});
+  const west=layout==="open-entry"?[rect(0,.5,0,7.25),rect(0,.5,10.75,18)]:[rect(0,.5,0,18)];
+  const walls=[...west,rect(23.5,24,0,18),rect(.5,23.5,0,.5),rect(.5,23.5,17.5,18)];
   // A central corridor and three rooms per side, connected by 2.5 m
   // openings. Door positions differ by floor; no door is traversed by fiat.
   for(const z of [7,11]){
@@ -36,13 +39,13 @@ export class CampusIndoorWorld{
  }
  contains(p:MetricPoint){return this.walls.some(w=>p.x>=w.west&&p.x<=w.east&&p.z>=w.north&&p.z<=w.south);}
  clear(p:MetricPoint,r=INDOOR_BODY_RADIUS){
-  if(!finite(p)||!Number.isFinite(r)||r<0||p.x-r<0||p.x+r>24||p.z-r<0||p.z+r>18)return false;
+  if(!finite(p)||!Number.isFinite(r)||r<0||p.x-r<this.bounds.west||p.x+r>this.bounds.east||p.z-r<this.bounds.north||p.z+r>this.bounds.south)return false;
   return this.walls.every(w=>Math.hypot(Math.max(w.west-p.x,0,p.x-w.east),Math.max(w.north-p.z,0,p.z-w.south))>r);
  }
  /** Exact 2-D segment / axis-aligned wall intersection, normalized range.
   * The same immutable rectangles are used for plant clearance and render. */
  ray(origin:MetricPoint,angle:number,maxRange=8):{range:number;hit:boolean}|undefined{
-  if(!finite(origin)||!Number.isFinite(angle)||!Number.isFinite(maxRange)||maxRange<=0||maxRange>30||origin.x<0||origin.x>24||origin.z<0||origin.z>18||this.contains(origin))return;
+  if(!finite(origin)||!Number.isFinite(angle)||!Number.isFinite(maxRange)||maxRange<=0||maxRange>30||origin.x<this.bounds.west||origin.x>this.bounds.east||origin.z<this.bounds.north||origin.z>this.bounds.south||this.contains(origin))return;
   const dx=Math.cos(angle),dz=Math.sin(angle);let best=maxRange,hit=false;
   for(const w of this.walls){
    let lo=0,hi=best;
