@@ -47,6 +47,16 @@ describe("sparse metric occupancy",()=>{
   expect(path?.path.every(p=>grid.clear(grid.cell(p)!, .25))).toBe(true);
   expect(planMetricFrontier(grid,start,.25,20)).toBeUndefined();
  });
+ it("certifies a disk around every position in a source cell, not just its centre",()=>{
+  const square=new MetricOccupancy(.25),disk=new MetricOccupancy(.25,{x:0,z:0},4096,"cell-disk"),w=20,h=20,values=new Float32Array(w*h).fill(-1),c={i:10,j:10};
+  values[13*w+13]=0;
+  expect(square.replaceRaster(values,w,h,1)).toBe(true);expect(disk.replaceRaster(values,w,h,1)).toBe(true);
+  expect(square.clear(c,.55)).toBe(false);expect(disk.clear(c,.55)).toBe(true);
+  // The axial cell can intersect the footprint from a source-cell edge.
+  values[10*w+13]=0;expect(disk.replaceRaster(values,w,h,2)).toBe(true);expect(disk.clear(c,.55)).toBe(false);
+  expect(disk.clear(c,.50)).toBe(false); // tangency counts as blocked
+  values[10*w+13]=-1;values[12*w+12]=1;expect(disk.replaceRaster(values,w,h,3)).toBe(true);expect(disk.clear(c,.55)).toBe(false);
+ });
  it("projects the actual local posterior into the declared schematic campus frame",()=>{
   const e=createCampusEvidence();e.localRegistration={kind:"launch-area-schematic",x:40,z:50};
   const posterior=new Float32Array(NX*NY);posterior[0]=-.18;posterior[1]=-1;posterior[2]=1;

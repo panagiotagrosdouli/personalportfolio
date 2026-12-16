@@ -6,6 +6,7 @@ export type MetricPoint={x:number;z:number};
 export type GridCell={i:number;j:number};
 export type MetricRay={end:MetricPoint;hit:boolean};
 export type CellState="unknown"|"free"|"occupied";
+export type ClearanceGeometry="square"|"cell-disk";
 const TILE=32,BOUND_M=512,MAX_RAY_M=30;
 const key=(i:number,j:number)=>i+","+j;
 const finitePoint=(p:MetricPoint)=>Number.isFinite(p.x)&&Number.isFinite(p.z)&&Math.abs(p.x)<=BOUND_M&&Math.abs(p.z)<=BOUND_M;
@@ -17,8 +18,8 @@ export class MetricOccupancy {
  private occupiedCount=0;
  get counts(){return {free:this.freeCount,occupied:this.occupiedCount};}
  readonly origin:Readonly<MetricPoint>;
- constructor(readonly resolution=.25,origin:MetricPoint={x:0,z:0},readonly maxTiles=4096){
-  if(!Number.isFinite(resolution)||resolution<.05||resolution>1||!finitePoint(origin)||!Number.isSafeInteger(maxTiles)||maxTiles<1||maxTiles>16384)throw new RangeError("Invalid metric grid configuration");
+ constructor(readonly resolution=.25,origin:MetricPoint={x:0,z:0},readonly maxTiles=4096,readonly clearanceGeometry:ClearanceGeometry="square"){
+  if(!Number.isFinite(resolution)||resolution<.05||resolution>1||!finitePoint(origin)||!Number.isSafeInteger(maxTiles)||maxTiles<1||maxTiles>16384||(clearanceGeometry!=="square"&&clearanceGeometry!=="cell-disk"))throw new RangeError("Invalid metric grid configuration");
   this.origin=Object.freeze({...origin});
  }
  get revision(){return this.scanRevision;}
@@ -105,12 +106,24 @@ export class MetricOccupancy {
    }
   }
  }
- /** Conservative square inflation encloses a circular footprint. Unknown
-  * and occupied cells are both non-traversable. */
+ /** Both modes require measured-free cells. The optional cell-disk mode
+  * tests the full source-cell Minkowski sum rather than square inflation. */
  clear(c:GridCell,radiusM:number){
   if(!Number.isFinite(radiusM)||radiusM<0||radiusM>2||!Number.isSafeInteger(c.i)||!Number.isSafeInteger(c.j))return false;
-  const n=Math.ceil(radiusM/this.resolution);
-  for(let j=-n;j<=n;j++)for(let i=-n;i<=n;i++)if(this.state(c.i+i,c.j+j)!=="free")return false;
+  if(this.clearanceGeometry==="square"){
+   const n=Math.ceil(radiusM/this.resolution);
+   for(let j=-n;j<=n;j++)for(let i=-n;i<=n;i++)if(this.state(c.i+i,c.j+j)!=="free")return false;
+   return true;
+  }
+  // The centre may be ANYWHERE inside its cell. Check every closed
+  // square cell intersecting the Minkowski sum of that entire source
+  // cell and a circular footprint. Minimum AABB separation is exact
+  // for this purpose; tangency is conservatively considered blocked.
+  const n=Math.ceil(radiusM/this.resolution)+1,rr=radiusM*radiusM+1e-12;
+  for(let j=-n;j<=n;j++)for(let i=-n;i<=n;i++){
+   const dx=Math.max(0,Math.abs(i)-1)*this.resolution,dz=Math.max(0,Math.abs(j)-1)*this.resolution;
+   if(dx*dx+dz*dz<=rr&&this.state(c.i+i,c.j+j)!=="free")return false;
+  }
   return true;
  }
 }

@@ -65,7 +65,7 @@ export class CampusMapReplay{
  failed=false;
  private readonly sourceRevision:number;
  constructor(source:MetricOccupancy,private readonly frames:readonly PackedFrame[],private readonly corrected:readonly Pose[],readonly residualBeforeM:number,readonly residualAfterM:number){
-  this.sourceRevision=source.revision;this.result=new MetricOccupancy(source.resolution,{...source.origin},source.maxTiles);
+  this.sourceRevision=source.revision;this.result=new MetricOccupancy(source.resolution,{...source.origin},source.maxTiles,source.clearanceGeometry);
  }
  get total(){return this.frames.length;}
  get done(){return this.failed||this.processed===this.total;}

@@ -29,6 +29,16 @@ describe("shared campus exterior engine",()=>{
   const raster=new Float32Array(20*20).fill(-1);expect(grid.replaceRaster(raster,20,20,1)).toBe(true);
   expect(observedSegment(grid,{x:1,z:1},{x:2,z:1},.3)).toBe(true);
  });
+ it("keeps disk clearance opt-in, covers continuous swept cells and includes collision radius",()=>{
+  const a=new CampusScaleMission(world(),"ground",12),b=new CampusScaleMission(world(),"ground",12,"nominalCellDisk");
+  expect(a.map.clearanceGeometry).toBe("square");expect(b.map.clearanceGeometry).toBe("cell-disk");expect(b.groundFootprintM).toBeGreaterThanOrEqual(.38);
+  const grid=new MetricOccupancy(.25,{x:0,z:0},4096,"cell-disk"),w=40,h=40,data=new Float32Array(w*h).fill(-1);
+  expect(grid.replaceRaster(data,w,h,1)).toBe(true);
+  expect(observedSegment(grid,{x:2.125,z:2.125},{x:7.125,z:7.125},.38)).toBe(true);
+  data[20*w+21]=0;expect(grid.replaceRaster(data,w,h,2)).toBe(true);
+  expect(observedSegment(grid,{x:2.125,z:2.125},{x:7.125,z:7.125},.38)).toBe(false);
+  expect(observedSegment(grid,{x:7.125,z:7.125},{x:2.125,z:2.125},.38)).toBe(false);
+ });
  it("runs real deterministic ground scans without marking the interior as free",()=>{
   const a=new CampusScaleMission(world(),"ground",12),b=new CampusScaleMission(world(),"ground",12);
   for(let i=0;i<120;i++){a.step();b.step();}
