@@ -1,7 +1,7 @@
 import {CampusMetricWorld,perimeterCheckpoints} from "./campusMetricWorld";
 import {MetricOccupancy,planMetricFrontier,type MetricPoint,type MetricRay} from "./metricOccupancy";
 import {createQuadrotorDynamicsState,stepQuadrotorDynamics,campusWind,type FlightVector} from "./dronePhysics";
-import {createSurveyGuidance,mappedSurveyRoute,surveyGuidance} from "./flightTrajectory";
+import {createSurveyGuidance,mappedSurveyRoute,resetSurveyLeg,surveyGuidance} from "./flightTrajectory";
 import {landingPhase} from "./landingAssessment";
 import {advanceAerialEstimator,bodyToWorld,createAerialEstimator,createAerialSensors,estimatedReturn,sampleAerialSensors} from "./aerialLocalization";
 import {advancePose,createGroundDrive,createWheelEncoder,mapToScene,measureWheelEncoder,safeVelocity,sceneToMap,SCENE_SCALE,stepGroundDrive,type Beam,type Pose} from "./portfolioSlam";
@@ -11,6 +11,7 @@ import {sampleHumanoidRoute,validLeg,type HumanoidRoutePlan} from "./humanoidRou
 import {planCampusGait} from "./campusGaitPlanner";
 import {chooseCampusFrontier,planKnownCampusRoute,withinCampusRegion} from "./campusRoutePlanner";
 import {CampusScanReferences,registerCampusScan} from "./campusScanMatching";
+import {planAerialRevisit} from "./campusAerialRevisit";
 import {createGroundPedestrian,limitForPedestrian} from "./groundPedestrian";
 import {segmentClearance} from "./predictionStudy";
 export const CAMPUS_DT=1/60;
@@ -75,6 +76,10 @@ export class CampusScaleMission{
  readonly roofEvaluationBins=new Set<string>();
  readonly roofCells=new Set<string>();
  readonly aerialTrack:MetricPoint[]=[];
+ readonly aerialRevisits:MetricPoint[]=[];
+ aerialScans=0;
+ aerialRevisitReason="prior-guided survey";
+ private revisitChecked=false;
  readonly groundTrack:MetricPoint[]=[];
  groundRoute:MetricPoint[];
  groundIndex=1;
@@ -193,11 +198,23 @@ export class CampusScaleMission{
     }
    }
   }
+  this.aerialScans++;
   this.aerialTrack.push({...this.aerialEstimate.position});if(this.aerialTrack.length>6000)this.aerialTrack.shift();
  }
  private flightTick(){
   const dt=CAMPUS_DT,target=this.flightRoute[this.flightRoute.length-1];
   if(this.stageSeconds>900||this.drone.energyUsedWh>60){this.hold("Aerial energy/time budget exhausted");return;}
+  // At the high home waypoint, select an additional facade observation
+  // before beginning the descent. A failed support/budget check retains
+  // the existing return route; it never declares full surface coverage.
+  if(this.flightGuide.index===this.flightRoute.length-2&&!this.revisitChecked){
+   const home=this.flightRoute[this.flightRoute.length-3];
+   if(home.y>=this.world.height+3){
+    const next=planAerialRevisit(this.world,this.points.values(),home,this.aerialRevisits,900-this.stageSeconds,60-this.drone.energyUsedWh,3600*this.drone.energyUsedWh/Math.max(1,this.stageSeconds));
+    if(next){this.flightRoute.splice(this.flightGuide.index,0,...next.route);resetSurveyLeg(this.flightGuide);this.aerialRevisits.push({...next.target});this.aerialRevisitReason="Reobserving a weakly supported facade region";}
+    else{this.revisitChecked=true;this.aerialRevisitReason="No eligible revisit within support and return budgets";}
+   }else this.revisitChecked=true;
+  }
   const phase=this.flightGuide.index===this.flightRoute.length-1?landingPhase(this.drone,target):"approach";
   if(phase==="rejected"){this.hold("Touchdown impact rejected");return;}
   // Existing contact/takeoff reference uses plant state; cruise uses the
@@ -214,7 +231,7 @@ export class CampusScaleMission{
    let east=0,west=0;const cx=(this.world.bounds.east+this.world.bounds.west)/2;
    for(const p of this.points.values())if(p.y>.5&&p.y<9.5){if(p.x>cx)east++;else west++;}
    this.groundRoute=perimeterCheckpoints(this.world.bounds,8,3,west<east);
-   this.handoffs.push({schema:"pg-campus-handoff/1",frame:"ece-local-metric-xz",from:"uav",to:"ugv",seconds:this.seconds,revision:this.flightGuide.index-1,observations:this.points.size,uncertaintyM:2*Math.sqrt(Math.max(...this.aerialEstimate.covariance.map(p=>p[0])))});
+   this.handoffs.push({schema:"pg-campus-handoff/1",frame:"ece-local-metric-xz",from:"uav",to:"ugv",seconds:this.seconds,revision:this.aerialScans,observations:this.points.size,uncertaintyM:2*Math.sqrt(Math.max(...this.aerialEstimate.covariance.map(p=>p[0])))});
    this.transition("ugv","Contact-verified UAV; ground route still requires independent LiDAR");return;
   }
   const old={...this.drone.position},wind=campusWind(this.drone.position,this.drone.simulationTime),windScale=this.scenario.windScale;
@@ -349,7 +366,7 @@ export class CampusScaleMission{
   const sign=Math.sign(requested),target={x:p.x+sign*stopM*Math.cos(this.groundEstimate.a),z:p.z+sign*stopM*Math.sin(this.groundEstimate.a)};
   const root=this.map.cell(p);
   if(!root||!Number.isFinite(radius)||radius>.8||!this.map.clear(root,radius))cmd={speed:0,turn:0};
-  else if(cmd.speed!==0&&!observedSegment(this.map,p,target,radius))cmd.speed=0;
+  else if(cmd.speed!==0&&(!observedSegment(this.map,p,target,radius)||!withinCampusRegion(target,this.world.limits,radius)))cmd.speed=0;
   if(this.scenario.actor){const before=cmd;cmd=limitForPedestrian(this.pedestrian,this.stageSeconds,this.groundEstimate,this.groundMeasuredSpeed/SCENE_SCALE,cmd,sigma,SCENE_SCALE,"uncertainty-cv");if(Math.abs(cmd.speed)<Math.abs(before.speed)-1||Math.abs(cmd.turn)<Math.abs(before.turn)-.01)this.actorLimitedTicks++;}
   const limited=safeVelocity(this.beams,cmd.speed,80,.125,Math.max(19,radius/SCENE_SCALE));
   const motion=stepGroundDrive(this.drive,limited,cmd.turn,CAMPUS_DT);
@@ -395,7 +412,7 @@ export class CampusScaleMission{
   if(this.stage==="uav")this.flightTick();else if(this.stage==="ugv")this.groundTick();else this.humanoidTick();
  }
  summary(){
-  let free=0,occupied=0;for(const c of this.map.observed())if(c.state==="free")free++;else occupied++;
-  return {schema:"pg-campus-exterior/1",scope:"OSM outline, synthetic solid extrusion, configurable GNSS-assisted or denied ground mapping, reduced-order humanoid; no hardware validation",seed:this.seed,scenario:this.scenarioId,mode:this.mode,stage:this.stage,reason:this.reason,seconds:this.seconds,flightWaypointsReached:Math.min(this.flightGuide.index-1,this.flightRoute.length-1),flightWaypointsTotal:this.flightRoute.length-1,aerialVerified:this.aerialVerified,flightContacts:this.flightContacts,energyWh:this.drone.energyUsedWh,pointVoxels:this.points.size,facadeEdgesObserved:this.observedWalls.size,facadeEdgesTotal:this.world.outline.length,roofObservedCells:this.roofCells.size,groundCheckpointsReached:Math.min(this.groundIndex-1,this.perimeterTotal-1)+Number(this.groundReturned),groundCheckpointsTotal:this.perimeterTotal,groundPhase:this.groundPhase,explorationGoals:this.explorationGoals,explorationEnd:this.explorationEnd,returnReserveM:this.returnReserveM,groundFixes:this.groundFixes,keyframeMatches:this.keyframeMatches,keyframes:this.scanReferences.count,groundScans:this.groundScans,groundTravelM:this.groundTravelM,groundContacts:this.groundContacts,actorContacts:this.actorContacts,actorLimitedTicks:this.actorLimitedTicks,groundRmseM:this.groundErrorSamples?Math.sqrt(this.groundErrorSquared/this.groundErrorSamples):null,groundUncertaintyM:this.uncertaintyM,scanMatches:this.scanMatches,homeMatches:this.homeMatches,groundReturned:this.groundReturned,groundReturnErrorM:this.groundReturnErrorM,groundFreeCells:free,groundOccupiedCells:occupied,mapRevision:this.map.revision,humanoidDistanceM:this.routePlan?.distanceM??0,humanoidSamples:this.humanoidSamples,humanoidRigSamples:this.humanoidRigSamples,humanoidMaxFootErrorM:this.humanoidRigSamples?this.humanoidMaxFootErrorM:null,handoffs:this.handoffs.map(h=>({...h})),stages:this.stages.map(s=>({...s}))};
+  const {free,occupied}=this.map.counts;
+  return {schema:"pg-campus-exterior/1",scope:"OSM outline, synthetic solid extrusion, configurable GNSS-assisted or denied ground mapping, reduced-order humanoid; no hardware validation",seed:this.seed,scenario:this.scenarioId,mode:this.mode,stage:this.stage,reason:this.reason,seconds:this.seconds,flightWaypointsReached:Math.min(this.flightGuide.index-1,this.flightRoute.length-1),flightWaypointsTotal:this.flightRoute.length-1,aerialVerified:this.aerialVerified,flightContacts:this.flightContacts,energyWh:this.drone.energyUsedWh,pointVoxels:this.points.size,aerialScans:this.aerialScans,aerialRevisits:this.aerialRevisits.length,aerialRevisitReason:this.aerialRevisitReason,facadeEdgesObserved:this.observedWalls.size,facadeEdgesTotal:this.world.outline.length,roofObservedCells:this.roofCells.size,groundCheckpointsReached:Math.min(this.groundIndex-1,this.perimeterTotal-1)+Number(this.groundReturned),groundCheckpointsTotal:this.perimeterTotal,groundPhase:this.groundPhase,explorationGoals:this.explorationGoals,explorationEnd:this.explorationEnd,returnReserveM:this.returnReserveM,groundFixes:this.groundFixes,keyframeMatches:this.keyframeMatches,keyframes:this.scanReferences.count,groundScans:this.groundScans,groundTravelM:this.groundTravelM,groundContacts:this.groundContacts,actorContacts:this.actorContacts,actorLimitedTicks:this.actorLimitedTicks,groundRmseM:this.groundErrorSamples?Math.sqrt(this.groundErrorSquared/this.groundErrorSamples):null,groundUncertaintyM:this.uncertaintyM,scanMatches:this.scanMatches,homeMatches:this.homeMatches,groundReturned:this.groundReturned,groundReturnErrorM:this.groundReturnErrorM,groundFreeCells:free,groundOccupiedCells:occupied,mapRevision:this.map.revision,humanoidDistanceM:this.routePlan?.distanceM??0,humanoidSamples:this.humanoidSamples,humanoidRigSamples:this.humanoidRigSamples,humanoidMaxFootErrorM:this.humanoidRigSamples?this.humanoidMaxFootErrorM:null,handoffs:this.handoffs.map(h=>({...h})),stages:this.stages.map(s=>({...s}))};
  }
 }

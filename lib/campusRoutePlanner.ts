@@ -9,17 +9,19 @@ export function withinCampusRegion(p:MetricPoint,b:CampusBounds,radius=0){
 }
 /** Search only the measured-free connected component. Bounds are an explicit
  * mission geofence, not a simulator collision oracle. No unseen shortcut. */
-function search(map:MetricOccupancy,start:MetricPoint,radius:number,bounds:CampusBounds,maxTravel:number,maxVisited:number){
+function search(map:MetricOccupancy,start:MetricPoint,radius:number,bounds:CampusBounds,maxTravel:number,maxVisited:number,target?:GridCell){
  const root=map.cell(start);
  if(!root||!Number.isFinite(radius)||radius<0||radius>1.5||!Number.isFinite(maxTravel)||maxTravel<0||!Number.isSafeInteger(maxVisited)||maxVisited<1||maxVisited>250000||!map.clear(root,radius)||!withinCampusRegion(map.center(root),bounds,radius))return;
- const nodes:Node[]=[{cell:root,parent:-1,depth:0}],seen=new Map([[id(root),0]]);
+ const nodes:Node[]=[{cell:root,parent:-1,depth:0}],seen=new Map([[id(root),0]]),attempted=new Set([id(root)]);
  const maxDepth=Math.floor(maxTravel/map.resolution);
  let exhausted=true;
  for(let k=0;k<nodes.length;k++){
-  const n=nodes[k];if(n.depth>=maxDepth){exhausted=false;continue;}
+  const n=nodes[k];if(target&&id(n.cell)===id(target))break;
+  if(n.depth>=maxDepth){exhausted=false;continue;}
   for(const [x,z] of neighbors){
    const c={i:n.cell.i+x,j:n.cell.j+z},key=id(c);
-   if(seen.has(key)||!withinCampusRegion(map.center(c),bounds,radius)||!map.clear(c,radius))continue;
+   if(attempted.has(key))continue;attempted.add(key);
+   if(!withinCampusRegion(map.center(c),bounds,radius)||!map.clear(c,radius))continue;
    if(nodes.length>=maxVisited){exhausted=false;break;}
    seen.set(key,nodes.length);nodes.push({cell:c,parent:k,depth:n.depth+1});
   }
@@ -30,7 +32,7 @@ function search(map:MetricOccupancy,start:MetricPoint,radius:number,bounds:Campu
  }};
 }
 export function planKnownCampusRoute(map:MetricOccupancy,start:MetricPoint,goal:MetricPoint,radius:number,bounds:CampusBounds,maxTravel=600,maxVisited=160000){
- const target=map.cell(goal),s=search(map,start,radius,bounds,maxTravel,maxVisited);
+ const target=map.cell(goal),s=target?search(map,start,radius,bounds,maxTravel,maxVisited,target):undefined;
  if(!target||!s)return;
  const i=s.seen.get(id(target));if(i===undefined)return;
  const path=s.path(i);

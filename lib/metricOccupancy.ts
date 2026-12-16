@@ -13,6 +13,9 @@ const clamp=(v:number)=>Math.max(-4,Math.min(4,v));
 export class MetricOccupancy {
  private tiles=new Map<string,Float32Array>();
  private scanRevision=0;
+ private freeCount=0;
+ private occupiedCount=0;
+ get counts(){return {free:this.freeCount,occupied:this.occupiedCount};}
  readonly origin:Readonly<MetricPoint>;
  constructor(readonly resolution=.25,origin:MetricPoint={x:0,z:0},readonly maxTiles=4096){
   if(!Number.isFinite(resolution)||resolution<.05||resolution>1||!finitePoint(origin)||!Number.isSafeInteger(maxTiles)||maxTiles<1||maxTiles>16384)throw new RangeError("Invalid metric grid configuration");
@@ -44,14 +47,15 @@ export class MetricOccupancy {
   * Weak aerial-only values remain unknown; malformed snapshots are atomic. */
  replaceRaster(values:Float32Array,width:number,height:number,revision:number,start:GridCell={i:0,j:0}){
   if(!Number.isSafeInteger(width)||!Number.isSafeInteger(height)||width<1||height<1||width*height!==values.length||values.length>2_000_000||!Number.isSafeInteger(revision)||revision<=this.scanRevision||!Number.isSafeInteger(start.i)||!Number.isSafeInteger(start.j)||!finitePoint(this.center(start))||!finitePoint(this.center({i:start.i+width-1,j:start.j+height-1})))return false;
-  const next=new Map<string,Float32Array>();
+  const next=new Map<string,Float32Array>();let free=0,occupied=0;
   for(let n=0;n<values.length;n++){
    const v=values[n];if(!Number.isFinite(v)||Math.abs(v)>4)return false;
    if(Math.abs(v)<=.2)continue;
    this.put(next,start.i+n%width,start.j+Math.floor(n/width),v);
+   if(v<0)free++;else occupied++;
    if(next.size>this.maxTiles)return false;
   }
-  this.tiles=next;this.scanRevision=revision;return true;
+  this.tiles=next;this.freeCount=free;this.occupiedCount=occupied;this.scanRevision=revision;return true;
  }
  /** Integrate a complete sensor scan using grid traversal. Hit endpoints
   * take precedence over free rays; correlated beams update a cell once.
@@ -83,7 +87,11 @@ export class MetricOccupancy {
   const newTiles=new Set<string>();
   for(const {c} of evidence.values()){const a=this.address(c.i,c.j);if(!this.tiles.has(a.tile))newTiles.add(a.tile);}
   if(this.tiles.size+newTiles.size>this.maxTiles)return false;
-  for(const {c,hit} of evidence.values())this.put(this.tiles,c.i,c.j,clamp(this.value(c.i,c.j)+(hit?.85:-.35)));
+  for(const {c,hit} of evidence.values()){
+   const old=this.value(c.i,c.j),v=clamp(old+(hit?.85:-.35));
+   this.put(this.tiles,c.i,c.j,v);const next=this.value(c.i,c.j);
+   this.freeCount+=Number(next<-.2)-Number(old<-.2);this.occupiedCount+=Number(next>.2)-Number(old>.2);
+  }
   this.scanRevision=revision;return true;
  }
  /** Enumerate only strong observed cells, not every cell in campus bounds. */
