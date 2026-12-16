@@ -1,6 +1,6 @@
 import {describe,it,expect} from "vitest";
 import {MetricOccupancy} from "../lib/metricOccupancy";
-import {chooseCampusFrontier,findKnownCampusRoute,findCampusDockRoute,planHomeObservation,planKnownCampusRoute} from "../lib/campusRoutePlanner";
+import {chooseCampusFrontier,findKnownCampusRoute,findCampusDockRoute,estimateFrontierGain,planHomeObservation,planKnownCampusRoute} from "../lib/campusRoutePlanner";
 import {planCampusGait} from "../lib/campusGaitPlanner";
 import {CampusScanReferences} from "../lib/campusScanMatching";
 const bounds={west:0,east:20,north:0,south:20};
@@ -52,6 +52,17 @@ describe("return-aware campus planning",()=>{
   values[c.j*w+c.i]=1;expect(g.replaceRaster(values,w,h,2)).toBe(true);
   expect(findCampusDockRoute(g,start,home,.5,bounds,30,10000).kind).toBe("unavailable");
   expect(findCampusDockRoute(g,home,start,.5,bounds,30,10000)).toMatchObject({kind:"unavailable",startClear:false});
+ });
+ it("does not award range gain beyond an observed occupied enclosure or the geofence",()=>{
+  const g=new MetricOccupancy(.25),w=40,h=40,values=new Float32Array(w*h).fill(-1);
+  // A completely closed ring of occupied cells around the sensor.
+  for(let i=15;i<=25;i++){values[15*w+i]=1;values[25*w+i]=1;values[i*w+15]=1;values[i*w+25]=1;}
+  for(let j=0;j<h;j++)for(let i=0;i<w;i++)if(i<15||i>25||j<15||j>25)values[j*w+i]=0;
+  expect(g.replaceRaster(values,w,h,1)).toBe(true);
+  expect(estimateFrontierGain(g,{x:5.125,z:5.125},bounds)).toBe(0);
+  values[20*w+25]=0;expect(g.replaceRaster(values,w,h,2)).toBe(true);
+  expect(estimateFrontierGain(g,{x:5.125,z:5.125},bounds)).toBeGreaterThan(0);
+  expect(estimateFrontierGain(g,{x:5.125,z:5.125},{west:4.5,east:5.5,north:4.5,south:5.5})).toBe(0);
  });
  it("does not mistake unreachable or unknown space for a route",()=>{
   const g=observedRoom(),p={x:3.125,z:5.125};

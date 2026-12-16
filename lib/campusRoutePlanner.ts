@@ -118,6 +118,29 @@ export type CampusFrontierDecision={kind:"explore"|"return";goal:MetricPoint;pat
 /** A frontier must have an observed-free path AND a known path back home.
  * Reserve conservatively by returning through the present position, plus a
  * fixed margin. Search limits or exclusions do not prove full coverage. */
+/** Coarse information-gain estimate, using the observed map only. A
+ * ray stops at an occupied cell or geofence. Unknown space is a potential
+ * observation, never a traversable cell or a guaranteed visible surface. */
+export function estimateFrontierGain(map:MetricOccupancy,position:MetricPoint,bounds:CampusBounds,rangeM=12){
+ if(!Number.isFinite(rangeM)||rangeM<=0||rangeM>12||!withinCampusRegion(position,bounds))return 0;
+ const root=map.cell(position);if(!root||map.state(root.i,root.j)!=="free")return 0;
+ const unknown=new Set<string>();
+ for(let k=0;k<32;k++){
+  const a=k*Math.PI/16,dx=Math.cos(a),dz=Math.sin(a);
+  for(let d=map.resolution/2;d<=rangeM;d+=map.resolution/2){
+   const p={x:position.x+d*dx,z:position.z+d*dz};
+   if(!withinCampusRegion(p,bounds))break;
+   const c=map.cell(p);if(!c)break;
+   const state=map.state(c.i,c.j);if(state==="occupied")break;
+   if(state==="unknown"){
+    // Count only the first unobserved cell along a ray. Occlusion behind
+    // an unknown cell is itself unknown.
+    unknown.add(id(c));break;
+   }
+  }
+ }
+ return unknown.size;
+}
 export function chooseCampusFrontier(map:MetricOccupancy,start:MetricPoint,home:MetricPoint,radius:number,bounds:CampusBounds,travelBudgetM:number,excluded:readonly MetricPoint[]=[],maxVisited=160000):CampusFrontierDecision{
  if(!Number.isFinite(travelBudgetM)||travelBudgetM<0)return {kind:"hold",reason:"invalid-travel-budget"};
  const back=findCampusDockRoute(map,start,home,radius,bounds,Math.min(700,travelBudgetM),Math.max(maxVisited,160000));
@@ -130,6 +153,7 @@ export function chooseCampusFrontier(map:MetricOccupancy,start:MetricPoint,home:
  const outwardBudget=Math.max(0,(travelBudgetM-returnReserveM)/2);
  const s=search(map,start,radius,bounds,Math.min(45,outwardBudget),maxVisited);
  if(!s)return returnDecision("no-observed-exploration-start");
+ const shortlist=new Map<string,{index:number;score:number;gain:number}>();
  let best=-1,bestScore=-Infinity,bestGain=0;
  const reach=Math.ceil(radius/map.resolution)+1,probe=reach+Math.max(1,Math.floor(1/map.resolution));
  for(let k=1;k<s.nodes.length;k++){
@@ -146,8 +170,20 @@ export function chooseCampusFrontier(map:MetricOccupancy,start:MetricPoint,home:
   if(!gain)continue;
   const score=gain/(1+.08*d);
   if(score>bestScore){best=k;bestScore=score;bestGain=gain;}
+  // Retain distinct spatial candidates rather than 24 nearly identical
+  // adjacent cells. Expensive sensor visibility is evaluated only below.
+  const bucket=Math.floor(p.x/2)+","+Math.floor(p.z/2),old=shortlist.get(bucket);
+  if(!old||score>old.score)shortlist.set(bucket,{index:k,score,gain});
  }
  if(best<0)return returnDecision(s.exhausted?"no-eligible-observed-frontier":"frontier-search-budget-or-distance-limit");
+ // Rescore a bounded set by the unknown cells visible along modeled
+ // range rays. Preserve the existing local frontier and return constraints.
+ let chosen=-Infinity;
+ for(const candidate of [...shortlist.values()].sort((a,b)=>b.score-a.score).slice(0,24)){
+  const node=s.nodes[candidate.index],p=map.center(node.cell),travel=node.depth*map.resolution;
+  const score=(candidate.gain+estimateFrontierGain(map,p,bounds))/(1+.08*travel);
+  if(score>chosen){chosen=score;best=candidate.index;bestGain=candidate.gain;}
+ }
  const goal=map.center(s.nodes[best].cell);
  return {kind:"explore",goal,path:[start,...s.path(best).slice(1)],revision:map.revision,returnReserveM,unknownNeighbors:bestGain,reason:"observed-frontier-with-known-return"};
 }
