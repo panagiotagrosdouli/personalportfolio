@@ -184,7 +184,7 @@ export function ExperienceController({autoStart=false}:{autoStart?:boolean}){
   <VisitorConnection stage={visitorJourneys[visitorIntent??"research"].destination} intent={visitorIntent}/>
   <details className="pg-interruption-transcript"><summary>Read the flight narrative</summary><ol>{flightNarrative.map(chapter=><li key={chapter.label}><span className="pg-transcript-label">{chapter.label}</span><strong>{chapter.title}</strong><p>{chapter.text}</p></li>)}</ol></details>
  </div></div>;
- const loading=<ExperienceLoading onCancel={close}/>;
+ const loading=<ExperienceLoading onCancel={close} story={storyMode}/>;
  if(request&&!mountReady)return loading;
  return request?<SimulationBoundary fallback={<ExperienceLoading failed onCancel={close}/>}><Suspense fallback={loading}><RobotIntro initialMode={request} firstVisit={firstVisit} visitorIntent={visitorIntent} storyMode={storyMode}/></Suspense></SimulationBoundary>:storyMode?null:result?<Suspense fallback={null}><ResearchAssistant result={result} journals={journals} visitorIntent={visitorIntent} onDismiss={()=>{setResult(null);setJournals([]);}}/></Suspense>:<MissionJournalPanel journals={journals} onDismiss={()=>setJournals([])}/>;
 }
