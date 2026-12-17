@@ -19,6 +19,9 @@ describe("exterior to indoor task authorization",()=>{
   const source=exteriorIndoorAuthorization(complete);expect(source?.spatialTransform).toBeNull();
   expect(exteriorIndoorAuthorization({...complete,mapRevision:25})).toBeNull();
   expect(exteriorIndoorAuthorization({...complete,groundContacts:1})).toBeNull();
+  for(const invalid of [{...complete,seconds:NaN},{...complete,humanoidDistanceM:Infinity},{...complete,handoffs:[a,{...g,seconds:NaN}]},{...complete,handoffs:[{...a,seconds:-1},g]},{...complete,handoffs:[a,{...g,uncertaintyM:NaN}]},{...complete,handoffs:[a,{...g,uncertaintyM:.2}]},{...complete,handoffs:[a,{...g,observations:23}]},{...complete,handoffs:[a,a,g]}]){
+   expect(exteriorIndoorAuthorization(invalid)).toBeNull();
+  }
   if(source)expect(campusChainedEvidence(source,new CampusIndoorMultifloor(),[]).stage).toBe("indoor-mapping");
  });
 });
