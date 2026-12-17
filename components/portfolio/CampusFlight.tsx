@@ -27,6 +27,7 @@ import {campusProgramQueue} from "@/lib/campusProgramQueue";
 import {sharpCampusPixelRatio,automaticDisplayRatio,nextDisplayTier,previewFrameUnderPressure,fullCinematicDisplay} from "@/lib/renderBudget";
 import {FrameIntervalWindow} from "@/lib/frameIntervalWindow";
 import {DisplayGpuTimer} from "@/lib/displayGpuTimer";
+import {DisplayGpuBackpressure} from "@/lib/displayGpuBackpressure";
 import { ECE_ELEVATION, facadeOutwardNormal, matchConnectorAnchors } from "@/lib/campusArchitecture";
 import {windowAssembly,cornerTrim,cornerTurnDegrees,type FacadeFinish} from "@/lib/campusFacadeV2";
 import { surfaceTextures, applySurfaceMaps, createDisplayGrassTexture } from "@/lib/campusMaterials";
@@ -1816,6 +1817,7 @@ export function CampusFlight({
     const frameHistory=new FrameIntervalWindow();
     const gpuContext=renderer.getContext();
     const displayGpu=typeof WebGL2RenderingContext!=="undefined"&&gpuContext instanceof WebGL2RenderingContext?new DisplayGpuTimer(gpuContext):undefined;
+    const gpuBackpressure=typeof WebGL2RenderingContext!=="undefined"&&gpuContext instanceof WebGL2RenderingContext?new DisplayGpuBackpressure(gpuContext):undefined;
     let wasFlight = introMode.current;
     let ambientStart = 0;
     let frame = 0;
@@ -1987,6 +1989,13 @@ export function CampusFlight({
       // Do not advance a cooperative planner against a pending camera frame.
       // The completion handler schedules the next draw, including on failure.
       if(cooperativeRef.current&&previewReadPending)return;
+      const limitGpuQueue=firstVisit&&introMode.current&&essentialResolution&&!pilotRef.current&&!cooperativeRef.current&&motionAllowed;
+      if(limitGpuQueue&&gpuBackpressure&&!gpuBackpressure.ready(now)){
+        element.dataset.gpuQueueStatus=gpuBackpressure.status;element.dataset.gpuQueueSkipped=String(gpuBackpressure.skipped);
+        if(!document.hidden)frame=requestAnimationFrame(draw);
+        return;
+      }
+      if(!limitGpuQueue)gpuBackpressure?.clear();
       if(!introMode.current||landed||referenceDialog.current?.open||!motionAllowed){captureGeneration.invalidate();}
       if (!ambientStart) ambientStart = now;
       // The flight has always required the selected footprint and terrain
@@ -3455,6 +3464,8 @@ export function CampusFlight({
         if(lastPresentedSubject==="turtlebot3"){element.dataset.handoffShot="map-to-motion";if(storyMode&&motionAllowed)renderer.domElement.animate([{opacity:.38},{opacity:1}],{duration:560,easing:"ease-out"});}
         lastPresentedSubject="humanoid";
       }
+      if(firstVisit&&introMode.current&&essentialResolution&&!pilotRef.current&&!cooperativeRef.current&&motionAllowed)gpuBackpressure?.submit(performance.now());
+      element.dataset.gpuQueueStatus=gpuBackpressure?.status??"unavailable";element.dataset.gpuQueueSkipped=String(gpuBackpressure?.skipped??0);element.dataset.gpuQueueCompleted=String(gpuBackpressure?.completed??0);element.dataset.gpuQueueWaitMs=(gpuBackpressure?.lastWaitMs??0).toFixed(2);
       element.dispatchEvent(new CustomEvent('pg-rendered-frame',{bubbles:true}));
       if(now-lastMetricsUpdate>=1000){
         lastMetricsUpdate=now;
@@ -3548,7 +3559,7 @@ export function CampusFlight({
       environmentTexture?.dispose();
       flowTarget.dispose();flowDepthTarget.dispose();forwardReadTarget.dispose();depthMaterial.dispose();
       cinematicRenderer?.dispose();
-      displayGpu?.dispose();
+      gpuBackpressure?.dispose();displayGpu?.dispose();
       renderer.dispose();
       // This renderer owns its canvas. Release its GPU context immediately
       // rather than waiting for GC across repeated Skip/Replay cycles.
