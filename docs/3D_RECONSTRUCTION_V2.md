@@ -20,3 +20,11 @@ Baseline main: e721c452ef02e4a4ad2762fccc5751419e545ce3.
 6. Full desktop/mobile visual and numerical regression evidence.
 
 The existing portfolio, personal narrative and physics/SLAM/gait controllers are unchanged by this batch. The local Claude patch was not supplied; this is an independent implementation from main. Do not merge before reviewing validation. No paid tools or assets added.
+
+## Batch 2 — exterior ground and synthetic interior finishes
+- PR #321 merged. The pinned geography workflow and exact PR-head quality job (lint, typecheck, unit tests and build) and three fusion benchmarks succeeded; browser and product visual workflows remain in progress as of this batch.
+- Add a metric 1.87 m pavement ribbon and contrasting road-edge strip beside the western access road, clipped to a conservative building-bound clearance. Flat display-only finishes; no new obstacle/sensor geometry. New tests cover scale, valid indices and rejected spans.
+- Add a shared indoor architectural finish kit to the single-floor and connected multi-floor scenes: two-tone wall finishes, skirting, trim, room-specific flooring and corridor edges. The existing upper-floor solid obstruction receives equipment-storage face detail without changing its dimensions. Attach wall finishes to their parent wall so shortened cutaway views remain consistent. No freestanding furniture or unsupported door openings introduced.
+- New tests check wall finish bounds, cutaway alignment and floor geometry.
+- This is not a surveyed indoor floor plan and is not the final interior modeling milestone. Full furniture/rooms will require a shared fixture representation in the physical, sensor and renderer layers.
+- Batch 2 tests/build/browser not yet executed on its exact head. No screenshots or performance measurements claimed.
