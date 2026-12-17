@@ -44,3 +44,36 @@ export function cornerTrim(length:number,turnStart:number,turnEnd:number):Facade
  }
  return parts;
 }
+
+/** Photographic reference: DUTH ECE 2022–23 study guide, upper photo on PDF
+ * page 4. Broad ribbon windows, light aluminium frames and opaque white walls.
+ * Proportions are authored, not measured elevations. The opaque sensor/collision
+ * shell is not perforated. */
+export function referenceRibbonAssembly(width:number,height:number,groundFloor=false):FacadePart[]{
+ if(!Number.isFinite(width)||!Number.isFinite(height)||width<.55||width>12||height<.55||height>2.65)return [];
+ const w=width,h=height,parts:FacadePart[]=[
+  part(w+.075,h+.075,.025,0,0,.026,"recess"),
+  part(w,h,.024,0,0,.049,"glazing"),
+  part(w+.12,.045,.095,0,-h/2-.025,.056,"plaster")
+ ];
+ for(const side of [-1,1]){
+  parts.push(part(.038,h+.046,.045,side*w/2,0,.078,"frame"));
+  parts.push(part(w+.038,.038,.045,0,side*h/2,.078,"frame"));
+ }
+ const panes=Math.max(2,Math.round(w/(groundFloor?.92:.78)));
+ for(let k=1;k<panes;k++)parts.push(part(.034,h,.043,-w/2+k*w/panes,0,.077,"frame"));
+ if(groundFloor)parts.push(part(w,.036,.043,0,h*.27,.077,"frame"));
+ return parts;
+}
+export function referenceFacadeRows(length:number,innerFacing:boolean){
+ if(!Number.isFinite(length)||length<2.8)return [];
+ // Longer horizontal runs on the photographed large wings, with generous
+ // opaque returns. The more compact ground level is distinct from the upper rows.
+ const count=Math.max(1,Math.ceil(length/11)),pitch=length/count;
+ return [0,1,2].flatMap(level=>{
+  const ground=level===0,wide=length>=8;
+  const height=ground?(innerFacing?2.16:1.02):.96;
+  const width=Math.min(11,pitch*(ground?(innerFacing?.73:.48):wide?.85:.65));
+  return Array.from({length:count},(_,i)=>({u:(i+.5)*pitch-length/2,y:ground?1.52:level===1?4.65:7.45,width,height,ground}));
+ });
+}
