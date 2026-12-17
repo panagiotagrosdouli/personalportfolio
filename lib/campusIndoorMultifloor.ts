@@ -26,7 +26,10 @@ export class CampusIndoorMultifloor{
  private transfer?:Transfer;
  private finalEstimate:MetricPoint|null=null;
  private finalTruthErrorM:number|null=null;
- constructor(readonly seed=6109,continuation?:IndoorContinuation){this.ground=new CampusIndoorMission(0,"estimated-fine-multiloop",seed,undefined,continuation);}
+ constructor(readonly seed=6109,continuation?:IndoorContinuation,readonly furnished=continuation?.world.furnished??false){
+  if(continuation&&continuation.world.furnished!==furnished)throw new RangeError("Continuation and furnished plant must agree");
+  this.ground=new CampusIndoorMission(0,"estimated-fine-multiloop",seed,undefined,continuation,furnished);
+ }
  get terminal(){return this.stage==="reference-complete"||this.stage==="hold";}
  get active(){return this.stage==="ground"||this.stage==="ascending"?this.ground:this.upper??this.ground;}
  get position(){const p=this.arrival&&(this.stage==="ascending"||this.stage==="descending"||this.stage==="verify-ground"||this.stage==="reference-complete")?this.arrival.actual:this.active.actualPosition;return {...p,y:this.y};}
@@ -35,7 +38,7 @@ export class CampusIndoorMultifloor{
   if(!indoorLiftGate(m)||!m.localization){this.hold("Lift authorization denied: "+m.reason);return;}
   const actual=m.actualPosition;
   // Plant-side platform containment check; not used to fix the estimate.
-  if(distance(actual,m.world.spawn)+INDOOR_BODY_RADIUS>.95||!new CampusIndoorWorld(to).clear(actual)){this.hold("Lift plant containment rejected");return;}
+  if(distance(actual,m.world.spawn)+INDOOR_BODY_RADIUS>.95||!new CampusIndoorWorld(to,"sealed",this.furnished).clear(actual)){this.hold("Lift plant containment rejected");return;}
   this.arrival={actual,actualHeading:m.actualHeading,estimate:{...m.localization.estimate},covariance:m.localization.filter.covariance.map(r=>[...r])};
   this.transfer={from:m.world.floor,to,sourceRevision:m.map.revision,estimate:{...m.localization.estimate},uncertaintyM:m.localization.uncertaintyM,startY:m.world.floor*INDOOR_FLOOR_HEIGHT,endY:to*INDOOR_FLOOR_HEIGHT,steps:0};
   this.transferStep=0;this.stage=to===1?"ascending":"descending";this.reason="Abstract lift transport; horizontal pose frozen";
@@ -56,7 +59,7 @@ export class CampusIndoorMultifloor{
    if(this.transferStep<LIFT_STEPS)return;
    this.transfers.push({...t,estimate:{...t.estimate}});this.transfer=undefined;
    if(t.to===1){
-    this.upper=new CampusIndoorMission(1,"estimated-fine-multiloop",this.seed,a);this.stage="upper";this.reason="Upper floor exploration; carried planar estimate and covariance";
+    this.upper=new CampusIndoorMission(1,"estimated-fine-multiloop",this.seed,a,undefined,this.furnished);this.stage="upper";this.reason="Upper floor exploration; carried planar estimate and covariance";
    }else{this.stage="verify-ground";this.reason="Verify landing with fresh ground-floor scan";}
    return;
   }
@@ -76,6 +79,6 @@ export class CampusIndoorMultifloor{
  }
  summary(){
   const g=evaluateIndoorCoverage(this.ground),u=this.upper?evaluateIndoorCoverage(this.upper):null;
-  return {schema:"pg-indoor-multifloor/1",scope:"Synthetic aligned floors; abstract lift service; carried planar estimate, separate floor maps; no vertical SLAM or physical lift validation",seed:this.seed,stage:this.stage,reason:this.reason,steps:this.steps,position:this.position,liftSteps:this.liftSteps,transfers:this.transfers.map(t=>({...t,estimate:{...t.estimate}})),verificationScans:this.verificationScans,finalEstimate:this.finalEstimate,finalTruthErrorM:this.finalTruthErrorM,contacts:this.ground.contacts+(this.upper?.contacts??0),ground:{mission:this.ground.summary(),coverage:g},upper:this.upper&&u?{mission:this.upper.summary(),coverage:u}:null,combinedObservedFraction:u?(g.free+g.occupied+u.free+u.occupied)/(g.reachable+u.reachable):null};
+  return {schema:"pg-indoor-multifloor/1",scope:"Synthetic aligned floors; abstract lift service; carried planar estimate, separate floor maps; no vertical SLAM or physical lift validation",seed:this.seed,furnished:this.furnished,stage:this.stage,reason:this.reason,steps:this.steps,position:this.position,liftSteps:this.liftSteps,transfers:this.transfers.map(t=>({...t,estimate:{...t.estimate}})),verificationScans:this.verificationScans,finalEstimate:this.finalEstimate,finalTruthErrorM:this.finalTruthErrorM,contacts:this.ground.contacts+(this.upper?.contacts??0),ground:{mission:this.ground.summary(),coverage:g},upper:this.upper&&u?{mission:this.upper.summary(),coverage:u}:null,combinedObservedFraction:u?(g.free+g.occupied+u.free+u.occupied)/(g.reachable+u.reachable):null};
  }
 }
