@@ -141,6 +141,9 @@ export function RobotAssetInspector({initialChoice="uav"}:{initialChoice?:Choice
     camera.position.copy(center).addScaledVector(direction,fitted);
     controls=new OrbitControls(camera,renderer.domElement);controls.target.copy(center);controls.enableDamping=false;controls.enablePan=false;controls.minDistance=Math.min(fitted*.85,extent*(architectural?.18:.65));controls.enablePan=architectural;controls.maxDistance=Math.max(extent*7,fitted*2);controls.update();
     let width=0,height=0;
+    let assetTriangles=0;
+    if(choice==="advanced-campus"){asset.root.traverse(o=>{if(o instanceof THREE.Mesh){const geometry=o.geometry;assetTriangles+=(geometry.index?.count??geometry.getAttribute("position").count)/3;}});}
+    element.dataset.assetTriangles=String(assetTriangles);
     element.dataset.renderedAsset=choice;
     const render=()=>{
      if(cancelled||!renderer||!scene)return;
@@ -154,7 +157,7 @@ export function RobotAssetInspector({initialChoice="uav"}:{initialChoice?:Choice
    }catch(error){if(!cancelled)setStatus("unavailable: "+(error instanceof Error?error.message:String(error)));}
   };
   void boot();
-  return()=>{cancelled=true;abort.abort();observer?.disconnect();controls?.dispose();if(scene)disposeTree(scene);environment?.dispose();skyTexture?.dispose();key?.shadow.dispose();renderer?.dispose();renderer?.domElement.remove();if(ready){delete element.dataset.drawCalls;delete element.dataset.triangles;delete element.dataset.renderedAsset;}};
+  return()=>{cancelled=true;abort.abort();observer?.disconnect();controls?.dispose();if(scene)disposeTree(scene);environment?.dispose();skyTexture?.dispose();key?.shadow.dispose();renderer?.dispose();renderer?.domElement.remove();if(ready){delete element.dataset.drawCalls;delete element.dataset.triangles;delete element.dataset.renderedAsset;delete element.dataset.assetTriangles;}};
  },[choice,localFile]);
  return <section aria-label="Robot asset inspection studio" style={{display:"grid",gap:10}}>
   <label>Inspect model <select aria-label="Inspection model" value={choice} onChange={e=>{setStatus("loading");setChoice(e.target.value as Choice);}}>{choices.map(m=><option key={m.id} value={m.id}>{m.label}</option>)}</select></label>
