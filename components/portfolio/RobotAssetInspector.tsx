@@ -1,6 +1,8 @@
 "use client";
 import {useEffect,useRef,useState} from "react";
 import * as THREE from "three";
+import {PLYLoader} from "three/addons/loaders/PLYLoader.js";
+import {validateLocalPointCloud} from "../../lib/localPointCloud";
 import {GLTFLoader} from "three/addons/loaders/GLTFLoader.js";
 import {validateLocalGlb} from "../../lib/independentGlb";
 import {OrbitControls} from "three/addons/controls/OrbitControls.js";
@@ -27,12 +29,13 @@ const choices=[
  {id:"campus",label:"Mapped campus-scale exterior"},
  {id:"indoor",label:"Furnished synthetic ground floor"},
  {id:"multifloor",label:"Two synthetic floors · exploded view"},
- {id:"local-glb",label:"Independent architectural GLB (local file)"}
+ {id:"local-glb",label:"Independent architectural GLB (local file)"},
+ {id:"local-ply",label:"Photogrammetric point cloud (local PLY)"}
 ] as const;
 type Choice=typeof choices[number]["id"];
 function disposeTree(root:THREE.Object3D){
  const gs=new Set<THREE.BufferGeometry>(),ms=new Set<THREE.Material>(),ts=new Set<THREE.Texture>();
- root.traverse(o=>{if(o instanceof THREE.Mesh){gs.add(o.geometry);for(const m of Array.isArray(o.material)?o.material:[o.material]){ms.add(m);for(const value of Object.values(m))if(value instanceof THREE.Texture)ts.add(value);}}});
+ root.traverse(o=>{if(o instanceof THREE.Mesh||o instanceof THREE.Points){gs.add(o.geometry);for(const m of Array.isArray(o.material)?o.material:[o.material]){ms.add(m);for(const value of Object.values(m))if(value instanceof THREE.Texture)ts.add(value);}}});
  gs.forEach(g=>g.dispose());ms.forEach(m=>m.dispose());ts.forEach(t=>t.dispose());
 }
 async function loadAsset(choice:Choice,signal:AbortSignal,localFile:File|null){
@@ -47,6 +50,17 @@ async function loadAsset(choice:Choice,signal:AbortSignal,localFile:File|null){
   if(!subject||new THREE.Box3().setFromObject(subject).isEmpty()){disposeTree(root);throw Error("Invalid architectural mesh");}
   root.traverse(o=>{if(o instanceof THREE.Mesh)o.receiveShadow=true;});
   return {root,subject};
+ }
+ if(choice==="local-ply"){
+  if(!localFile)throw Error("Select a COLMAP binary PLY file");
+  const buffer=await localFile.arrayBuffer();const count=validateLocalPointCloud(buffer);
+  if(signal.aborted)throw Error("Selection cancelled");
+  const geometry=new PLYLoader().parse(buffer),positions=geometry.getAttribute("position");
+  if(!positions||positions.count!==count||!Array.from(positions.array).every(Number.isFinite)){geometry.dispose();throw Error("Invalid point positions");}
+  geometry.computeBoundingBox();const size=geometry.boundingBox!.getSize(new THREE.Vector3()),extent=Math.max(size.x,size.y,size.z);
+  if(!Number.isFinite(extent)||extent<=0){geometry.dispose();throw Error("Degenerate point cloud");}
+  const root=new THREE.Group(),points=new THREE.Points(geometry,new THREE.PointsMaterial({size:extent*.004,vertexColors:!!geometry.getAttribute("color"),color:0xffffff,sizeAttenuation:true}));
+  root.add(points);return {root,subject:root};
  }
  if(choice==="local-glb"){
   if(!localFile)throw Error("Select an embedded GLB using the file input");
@@ -120,7 +134,7 @@ export function RobotAssetInspector({initialChoice="uav"}:{initialChoice?:Choice
     key=new THREE.DirectionalLight(0xffefd9,choice==="icub"?3:1.65);key.position.set(-4,7,5);scene.add(key,key.target);
     const fill=new THREE.DirectionalLight(0xc8e3ff,choice==="icub"?1.6:.8);fill.position.set(4,3,-5);scene.add(fill);
     const bounds=new THREE.Box3().setFromObject(asset.subject),center=bounds.getCenter(new THREE.Vector3()),size=bounds.getSize(new THREE.Vector3()),extent=Math.max(size.x,size.y,size.z,.01);
-    const architectural=choice==="advanced-campus"||choice==="campus"||choice==="indoor"||choice==="multifloor"||choice==="local-glb";
+    const architectural=choice==="local-ply"||choice==="advanced-campus"||choice==="campus"||choice==="indoor"||choice==="multifloor"||choice==="local-glb";
     // Fit a single static shadow map to the inspected model, not to an arbitrary
     // world-sized volume. Camera orbit does not invalidate this map.
     renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;
@@ -144,6 +158,7 @@ export function RobotAssetInspector({initialChoice="uav"}:{initialChoice?:Choice
     let assetTriangles=0;
     if(choice==="advanced-campus"){asset.root.traverse(o=>{if(o instanceof THREE.Mesh){const geometry=o.geometry;assetTriangles+=(geometry.index?.count??geometry.getAttribute("position").count)/3;}});}
     element.dataset.assetTriangles=String(assetTriangles);
+    element.dataset.assetPoints=choice==="local-ply"?(asset.subject.children[0] as THREE.Points).geometry.getAttribute("position").count.toString():"0";
     element.dataset.renderedAsset=choice;
     const render=()=>{
      if(cancelled||!renderer||!scene)return;
@@ -157,13 +172,13 @@ export function RobotAssetInspector({initialChoice="uav"}:{initialChoice?:Choice
    }catch(error){if(!cancelled)setStatus("unavailable: "+(error instanceof Error?error.message:String(error)));}
   };
   void boot();
-  return()=>{cancelled=true;abort.abort();observer?.disconnect();controls?.dispose();if(scene)disposeTree(scene);environment?.dispose();skyTexture?.dispose();key?.shadow.dispose();renderer?.dispose();renderer?.domElement.remove();if(ready){delete element.dataset.drawCalls;delete element.dataset.triangles;delete element.dataset.renderedAsset;delete element.dataset.assetTriangles;}};
+  return()=>{cancelled=true;abort.abort();observer?.disconnect();controls?.dispose();if(scene)disposeTree(scene);environment?.dispose();skyTexture?.dispose();key?.shadow.dispose();renderer?.dispose();renderer?.domElement.remove();if(ready){delete element.dataset.drawCalls;delete element.dataset.triangles;delete element.dataset.renderedAsset;delete element.dataset.assetTriangles;delete element.dataset.assetPoints;}};
  },[choice,localFile]);
  return <section aria-label="Robot asset inspection studio" style={{display:"grid",gap:10}}>
   <label>Inspect model <select aria-label="Inspection model" value={choice} onChange={e=>{setStatus("loading");setChoice(e.target.value as Choice);}}>{choices.map(m=><option key={m.id} value={m.id}>{m.label}</option>)}</select></label>
-  <label>Open independent model (.glb, max 20 MB) <input type="file" accept=".glb,model/gltf-binary" onChange={event=>{const file=event.target.files?.[0];if(file){setStatus("loading");setLocalFile(file);setChoice("local-glb");}}}/></label>
+  <label>Open independent model (.glb or binary .ply, max 20 MB) <input type="file" accept=".glb,.ply,model/gltf-binary" onChange={event=>{const file=event.target.files?.[0];if(file){setStatus("loading");setLocalFile(file);setChoice(file.name.toLowerCase().endsWith(".ply")?"local-ply":"local-glb");}}}/></label>
   <div ref={host} data-model-state={status} aria-label="Interactive robot asset view" style={{width:"100%",height:"min(52vh,440px)",minHeight:240,background:"#26343e",overflow:"hidden",touchAction:"none"}}/>
   <p role="status" style={{margin:0,fontSize:13}}>{status==="ready"?"Ready · drag to orbit, scroll or pinch to zoom.":status==="loading"?"Loading production model…":status}</p>
-  <p style={{margin:0,fontSize:12}}>Independent architectural and real robot geometry, separate studio lighting. The advanced campus has recessed glazing and inferred elevations; it is not the live simulation plant. Local GLB files remain in your browser. Synthetic interiors; exploded floors are a static display only. The licensed iCub is a reference, not the cinematic humanoid.</p>
+  <p style={{margin:0,fontSize:12}}>Independent architectural and real robot geometry, separate studio lighting. The advanced campus has recessed glazing and inferred elevations; it is not the live simulation plant. Local GLB and PLY files remain in your browser. Photogrammetric point clouds have arbitrary scale and orientation until independently registered. Synthetic interiors; exploded floors are a static display only. The licensed iCub is a reference, not the cinematic humanoid.</p>
  </section>;
 }
