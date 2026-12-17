@@ -42,3 +42,15 @@ The existing portfolio, personal narrative and physics/SLAM/gait controllers are
 
 ## Still open
 Full visual audit of campus and robot scenes, performance profiling with actual frame-time data, detailed reference-based facade/terrain/roof refinement, independent inspection of cinematic UAV, expanded interior furniture and multi-floor fixture-aware experiments, camera/lighting polish, full release audit (including unresolved voxel-planning issue), and deployment. No Blender-generated assets or photorealistic digital twin are claimed. No paid dependency added.
+
+## Batch 4 — shared production scene studio and exterior lighting
+- PR #323 merged. Exact PR-head quality job passed; remaining browser/reference workflow status not yet fully verified at the time of this update.
+- Extracted the campus-scale exterior model into a single shared builder. Live metric mission and static inspection now use the same OSM-derived shell, layered windows and instanced facade assemblies. Added schematic grass, asphalt, western pavement, metric road paint, plinth and floor/roof bands. The solid building height remains 9 m; road finishes are visual only. The bounded ground extends to the metric world limits. The primary cinematic campus retains its distinct courtyard registration.
+- Added outdoor HDR radiance to live campus-scale material lighting and campus studio reflection lighting. No new external textures, paid services or assets.
+- Extracted the single-floor furnished mapping model into a shared cutaway builder, preserving its fixture heights and wall/collision contracts. The studio presents one furnished ground floor and an explicitly exploded two-floor composition; the latter is not a continuous vertical simulation.
+- Extracted the exact primary cinematic airframe builder, including motor pivot hierarchy, materials and rigid batches, from CampusFlight without changing control, sensing or swept-envelope logic.
+- The optional studio now exposes nine choices: two UAVs, campus-lab UGV, primary articulated android, licensed TurtleBot3 and iCub, mapped campus-scale exterior, furnished ground floor, and exploded two-floor view. Narrow-screen initial camera framing and architectural orbit/pan are supported. Campus fetch cancels on selection changes.
+- Extended real browser evidence capture to all nine views; added tests for solid shell bounds, road placement, wall cutaway alignment, fixture heights and cinematic motor contract.
+- Exact batch-4 typecheck, unit tests, real screenshots and performance evidence have not been executed in this session. No new FPS, photorealism, measured DUTH interior or deployment claim.
+
+Next: inspect actual CI screenshots and frame timing; correct visual defects, refine the primary cinematic site's architecture and materials against source photos, and finish the full release audit (including the pre-existing voxel path failure). The scope remains an educational, browser-native reconstruction, not a measured digital twin.

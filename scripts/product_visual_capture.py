@@ -271,7 +271,7 @@ def main() -> int:
                 dialog = page.get_by_role("dialog", name="3D robot model studio")
                 dialog.wait_for(state="visible",timeout=15000)
                 model = dialog.get_by_role("combobox",name="Inspection model")
-                for name in ("uav","ugv","android","turtlebot","icub"):
+                for name in ("uav","cinematic-uav","ugv","android","turtlebot","icub","campus","indoor","multifloor"):
                     if model.input_value() != name:
                         model.select_option(name)
                     host = dialog.locator("[data-model-state]")
@@ -281,6 +281,9 @@ def main() -> int:
                     if not stats["canvas"] or stats["drawCalls"] <= 0 or stats["triangles"] <= 0:
                         failures.append({"capture":"model-inspection-"+name,"data":stats})
                     dialog.screenshot(path=str(TARGET/("model-inspection-"+name+".png")))
+                    # Confirm the captured scene belongs to the selected asset, not a stale canvas.
+                    if model.input_value() != name:
+                        failures.append({"capture":"model-inspection-selection","expected":name})
                     records.append({"capture":"model-inspection-"+name,"testedCommit":tested,**stats})
                 dialog.get_by_role("button",name="Close").click()
                 dialog.wait_for(state="hidden")
