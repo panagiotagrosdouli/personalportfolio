@@ -15,6 +15,7 @@ export function createAndroid():RobotRig{
  const metal=new THREE.MeshStandardMaterial({color:0x7d8b91,metalness:.72,roughness:.32});
  const dark=new THREE.MeshStandardMaterial({color:0x222a30,metalness:.25,roughness:.55});
  const rubber=new THREE.MeshStandardMaterial({color:0x151b20,roughness:.9});
+ const gasket=new THREE.MeshStandardMaterial({color:0x4c5c62,roughness:.84,metalness:.08});
  const optic=new THREE.MeshPhysicalMaterial({color:0x172b33,metalness:.5,roughness:.13,clearcoat:1});
  const light=new THREE.MeshStandardMaterial({color:0x8bc4c1,emissive:0x347e82,emissiveIntensity:.23,roughness:.4});
  const sphere=new THREE.SphereGeometry(1,24,16), cylinder=new THREE.CylinderGeometry(1,1,1,20), ring=new THREE.TorusGeometry(1,.12,8,24);
@@ -50,6 +51,8 @@ export function createAndroid():RobotRig{
   const seal=mesh(p,ring,metal,r*.97,0,0,r*.54,r*.54,r*.54);seal.rotation.y=Math.PI/2;
   const axle=tube(p,metal,-r*.85,0,0,r*.56,r*.22);axle.rotation.z=Math.PI/2;
   const hub=tube(p,dark,r*1.03,0,0,r*.32,r*.10);hub.rotation.z=Math.PI/2;
+  // Recessed-looking actuator fasteners: rigid to this joint, within the cap radius.
+  for(let i=0;i<4;i++){const a=i*Math.PI/2;const screw=tube(p,gasket,r*.964,Math.sin(a)*r*.60,Math.cos(a)*r*.60,r*.095,r*.065);screw.rotation.z=Math.PI/2;}
  };
  // Segmented waist, torso armor and sensor module.
  ell(root,dark,0,.98,0,.18,.12,.12);
@@ -62,6 +65,7 @@ export function createAndroid():RobotRig{
   bolt(root,side*.16,1.40,.153);bolt(root,side*.055,1.40,.153);
   for(let i=0;i<3;i++)rounded(root,dark,side*.114,1.176+i*.014,.118,.053,.005,.006,.002);
   armor(root,side*.101,1.31,-.105,.18,.26,.055,.8);
+  for(let i=0;i<3;i++)rounded(root,gasket,side*.106,1.29+i*.018,-.133,.075,.007,.006,.002);
  }
  ell(root,optic,0,1.39,.151,.044,.026,.012);
  for(const x of [-.018,.018])ell(root,light,x,1.39,.162,.006,.006,.004);
@@ -94,6 +98,7 @@ export function createAndroid():RobotRig{
  // No anthropomorphic mouth: retain the jaw pivot for rig compatibility.
  root.userData.faceDesign="paired-optical-sensors";
  root.userData.materialDesign="neutral-industrial-shell";
+ root.userData.mechanicalDetail="actuator-fasteners-and-panel-vents";
  pivot(head,"jaw_open",0,.055,.035,[1,0,0],0,.24);
  for(const side of [-1,1]){
   const n=side<0?"l":"r";
@@ -112,6 +117,7 @@ export function createAndroid():RobotRig{
   tube(elbow,metal,side*.035,-.106,-.025,.009,.139);
   rounded(elbow,dark,0,-.103,.061,.035,.035,.006,.005);
   rounded(elbow,light,0,-.103,.065,.021,.005,.003,.001);
+  for(let i=0;i<3;i++)rounded(elbow,gasket,0,-.143-i*.012,.056,.038,.004,.005,.001);
   const hand=pivot(elbow,n+"_wrist_pitch",0,-.215,0,[1,0,0],-.6,.6);
   ell(hand,dark,0,-.045,0,.045,.055,.023);
   ell(hand,shell,0,-.035,-.013,.044,.039,.017);
