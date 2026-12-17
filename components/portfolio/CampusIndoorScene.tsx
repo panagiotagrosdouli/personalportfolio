@@ -1,10 +1,8 @@
 "use client";
 import {useEffect,useRef,useState} from "react";
 import * as THREE from "three";
-import {createIndoorFinishKit} from "../../lib/campusIndoorFinishV2";
-import {createIndoorFixtureKit} from "../../lib/campusIndoorFixtureV2";
+import {createIndoorExteriorCutaway} from "../../lib/campusIndoorModel";
 import type {CampusIndoorMission} from "../../lib/campusIndoorMission";
-import {INDOOR_WALL_HEIGHT} from "../../lib/campusIndoorWorld";
 type View="overview"|"follow";
 /** The plant scene uses exactly the immutable wall rectangles of the
  * selected floor. It is not a map reconstruction and supplies no sensor
@@ -21,17 +19,8 @@ function makeIndoorScene(host:HTMLDivElement,mission:CampusIndoorMission){
  const light=new THREE.DirectionalLight(0xffefd9,2.7);light.position.set(-5,18,-8);light.castShadow=true;
  light.shadow.mapSize.set(1024,1024);Object.assign(light.shadow.camera,{left:-25,right:25,top:25,bottom:-25,near:1,far:65});light.target.position.set(12,0,9);scene.add(light,light.target);
  const mat=(color:number,roughness=.8,metalness=0)=>new THREE.MeshStandardMaterial({color,roughness,metalness});
- const floorMat=mat(0xabb3b4,.95),wallMat=mat(0xe4e1d8,.84),trim=mat(0x4d626d),body=mat(0xe6e9e9,.44,.2),dark=mat(0x25333b,.85),sensor=mat(0x3596ab,.35,.3);
- const floor=new THREE.Mesh(new THREE.BoxGeometry(24,.16,18),floorMat);floor.position.set(12,-.08,9);floor.receiveShadow=true;scene.add(floor);
- const finishes=createIndoorFinishKit();finishes.floor(scene);
- const walls:THREE.Mesh[]=[];
- const fixtureKit=mission.world.fixtures.length?createIndoorFixtureKit():undefined;
- for(const w of mission.world.walls){
-  const fixture=mission.world.fixtures.find(f=>f.bounds===w);
-  if(fixture&&fixtureKit){scene.add(fixtureKit.create(fixture));continue;}
-  const mesh=new THREE.Mesh(new THREE.BoxGeometry(w.east-w.west,INDOOR_WALL_HEIGHT,w.south-w.north),wallMat);
-  mesh.position.set((w.west+w.east)/2,INDOOR_WALL_HEIGHT/2,(w.north+w.south)/2);mesh.castShadow=true;mesh.receiveShadow=true;scene.add(mesh);walls.push(mesh);finishes.wall(mesh,w);
- }
+ const trim=mat(0x4d626d),body=mat(0xe6e9e9,.44,.2),dark=mat(0x25333b,.85),sensor=mat(0x3596ab,.35,.3);
+ const interior=createIndoorExteriorCutaway(mission.world);scene.add(interior.root);
  const robot=new THREE.Group();scene.add(robot);
  const box=(w:number,h:number,d:number,x:number,y:number,z:number,material:THREE.Material)=>{const mesh=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),material);mesh.position.set(x,y,z);mesh.castShadow=true;robot.add(mesh);};
  box(.46,.22,.52,0,.22,0,body);box(.33,.08,.36,0,.37,0,trim);
@@ -57,7 +46,7 @@ function makeIndoorScene(host:HTMLDivElement,mission:CampusIndoorMission){
   estimate.visible=!!m.localization;estimate.position.x=m.position.x;estimate.position.z=m.position.z;
   const setTrace=(target:ReturnType<typeof trace>,points:readonly {x:number;z:number}[],y:number)=>{const n=Math.min(points.length,capacity);for(let i=0;i<n;i++){const p=points[points.length-n+i];target.array.set([p.x,y,p.z],i*3);}target.attribute.needsUpdate=true;target.geometry.setDrawRange(0,n);};
   setTrace(actual,m.track,.025);setTrace(estimated,m.localization?m.estimatedTrack:[],.03);setTrace(planned,[m.position,...m.path],.035);
-  for(const wall of walls){wall.scale.y=view==="overview"?.46:1;wall.position.y=INDOOR_WALL_HEIGHT*wall.scale.y/2;}
+  interior.setCutaway(view==="overview"?.46:1);
   if(view==="overview"){camera.position.set(32,34,32);camera.lookAt(12,0,9);}
   else{camera.position.set(p.x-3.5*Math.cos(m.actualHeading),5,p.z-3.5*Math.sin(m.actualHeading));camera.lookAt(p.x,.35,p.z);}
   renderer.render(scene,camera);
