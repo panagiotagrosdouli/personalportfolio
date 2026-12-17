@@ -73,9 +73,29 @@ for source in sorted(SOURCE.rglob("*.stl")):
     if accepted:
         obj.name = source.stem+" candidate LOD"
         destination = OUT/(source.stem+".candidate.glb")
-        bpy.ops.export_scene.gltf(filepath=str(destination),export_format="GLB")
-        entry["file"] = destination.name
-        entry["bytes"] = destination.stat().st_size
+        # Export selected evaluated object; reject a GLB that silently contains no mesh.
+        bpy.ops.object.select_all(action="DESELECT")
+        obj.hide_set(False)
+        obj.hide_viewport=False
+        obj.hide_render=False
+        obj.select_set(True)
+        bpy.context.view_layer.objects.active=obj
+        bpy.ops.export_scene.gltf(filepath=str(destination),export_format="GLB",use_selection=True)
+        import struct
+        raw=destination.read_bytes()
+        if len(raw)<20 or raw[:4]!=b"glTF":
+            raise RuntimeError("Invalid exported GLB header")
+        json_size=struct.unpack_from("<I",raw,12)[0]
+        doc=json.loads(raw[20:20+json_size])
+        exported_triangles=sum(doc["accessors"][p["indices"]]["count"]//3 for m in doc.get("meshes",[]) for p in m.get("primitives",[]) if p.get("mode",4)==4 and "indices" in p)
+        entry["exported_triangles"]=exported_triangles
+        if exported_triangles != len(reduced_faces):
+            entry["screening_accepted"]=False
+            entry["rejection"]="Exported mesh triangle count did not match screened candidate"
+            destination.unlink()
+        else:
+            entry["file"] = destination.name
+            entry["bytes"] = destination.stat().st_size
     reports.append(entry)
 
 if not reports:
