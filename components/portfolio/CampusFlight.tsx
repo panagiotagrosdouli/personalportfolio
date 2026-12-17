@@ -31,6 +31,7 @@ import { ECE_ELEVATION, facadeOutwardNormal, matchConnectorAnchors } from "@/lib
 import {windowAssembly,cornerTrim,cornerTurnDegrees,type FacadeFinish} from "@/lib/campusFacadeV2";
 import { surfaceTextures, applySurfaceMaps, createDisplayGrassTexture } from "@/lib/campusMaterials";
 import {displaySurfaceFinish} from "@/lib/displaySurfaceFinish";
+import {withCampusDisplayLod,type CampusDetailBatch} from "@/lib/campusDisplayLod";
 import {loadCampusSurfaceData} from "@/lib/campusSurfaceLoader";
 import { EconomicalCampusMaterials } from "@/lib/economicalCampusMaterials";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
@@ -677,6 +678,8 @@ export function CampusFlight({
     let mappedReady=false;
     const retiredFallbackRoots:THREE.Object3D[]=[];
     const distantCampusGroups: THREE.Object3D[]=[];
+    const displayDetailBatches:CampusDetailBatch[]=[];
+    const registerDetail=(mesh:THREE.InstancedMesh,kind:CampusDetailBatch["kind"])=>{mesh.updateWorldMatrix(true,false);mesh.computeBoundingSphere();if(mesh.boundingSphere){const bound=mesh.boundingSphere.clone().applyMatrix4(mesh.matrixWorld);displayDetailBatches.push({mesh,center:bound.center,radius:bound.radius,kind});}};
     let flightLimit=42;
     // Optional retained EU-DEM data, aligned to the same local east/north
     // projection as the OSM footprint. Keep the synthetic operating area flat:
@@ -1006,6 +1009,7 @@ export function CampusFlight({
           // The opaque mapped wall prisms represent the facade in the synthetic sensor.
           // Decorative mullions and window instances are excluded from expensive per-beam intersections.
           instanced.updateWorldMatrix(true,false);
+          if(mat===frameMat||mat===recessMat)registerDetail(instanced,"trim");
           }
         }
         element.dataset.facadeInstances=String(panels.length);element.dataset.facadeSpatialBatches=String(facadeBatchCount);
@@ -1198,7 +1202,7 @@ export function CampusFlight({
               plants.setColorAt(instance,foliageColor);
             }
           });
-          plants.instanceMatrix.needsUpdate=true;if(plants.instanceColor)plants.instanceColor.needsUpdate=true;plants.computeBoundingSphere();plants.receiveShadow=true;shrubs.add(plants);
+          plants.instanceMatrix.needsUpdate=true;if(plants.instanceColor)plants.instanceColor.needsUpdate=true;plants.computeBoundingSphere();plants.receiveShadow=true;shrubs.add(plants);registerDetail(plants,"foliage");
         }else{plantingGeometry.dispose();plantingMaterial.dispose();}
         element.dataset.landscapeGeometry="illustrative-east-shrubs";
         element.dataset.surveyGeometry="mapped-low-perimeter-lap";
@@ -3383,8 +3387,10 @@ export function CampusFlight({
       }else{
         // A constrained renderer gets cheaper lighting at the same canvas
         // resolution. RGB-D sensor captures still use the original materials.
-        if(essentialResolution)economicalMaterials.render(scene,()=>renderer.render(scene,camera));
-        else renderer.render(scene,camera);
+        if(essentialResolution){
+          const count=withCampusDisplayLod(displayDetailBatches,camera.position,firstVisit&&introMode.current&&!pilotRef.current&&!cooperativeRef.current,()=>economicalMaterials.render(scene,()=>renderer.render(scene,camera)));
+          element.dataset.displayLodHiddenBatches=String(count);
+        }else{element.dataset.displayLodHiddenBatches="0";renderer.render(scene,camera);}
         element.dataset.displayLighting=essentialResolution?"diffuse-adaptive":"original-pbr";
         element.dataset.cinematicEffects=cinematicRef.current?(cinematicFailed?"fallback":mappingOverlay?"mapping-safe":"adaptive-disabled"):"balanced";
       }
