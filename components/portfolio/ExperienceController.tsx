@@ -31,8 +31,9 @@ function claimAutomaticPreview(){
  try{if(sessionStorage.getItem(SESSION_KEY)==="started")return false;sessionStorage.setItem(SESSION_KEY,"started");}catch{/* In-memory fallback. */}
  openedInMemory=true;return true;
 }
-/** Only a visitor-selected guided URL may trigger the guarded preview once per
- * tab session. The ordinary homepage never starts WebGL automatically. */
+/** Start the guarded simulation on the first ordinary homepage visit in a
+ * tab session. A professional URL, deep link or accessibility preference
+ * can bypass it; Skip does not reopen the experience on reload. */
 export function ExperienceController({autoStart=false}:{autoStart?:boolean}){
  const [request,setRequest]=useState<Mode|null>(null);
  const [storyMode,setStoryMode]=useState(false);
@@ -97,7 +98,7 @@ export function ExperienceController({autoStart=false}:{autoStart?:boolean}){
   };
  },[autoStart,append,archive,begin]);
  // Leave the actual portfolio visible and provide a short cancellation window
- // before requesting the heavy simulation chunk on an opted-in guided visit.
+ // before requesting the heavy simulation chunk on a first guided visit.
  // Explicit mode launches bypass this gate. A skipped intro cancels all work.
  useEffect(()=>{
   if(!request||!automatic.current)return;
