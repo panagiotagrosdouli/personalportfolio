@@ -52,3 +52,11 @@ export function previewContextAntialias(accelerated:boolean){return !accelerated
 export function fullCinematicDisplay(){
  return {antialias:true,powerPreference:"high-performance" as const,rasterCeiling:2,rasterBudget:4_000_000,shadows:true,shadowIntervalMs:120};
 }
+
+/** A measured-load escape hatch for first-visit presentation only. Explicit
+ * research/manual launches retain the architectural clarity floor. This is
+ * a display framebuffer budget, never an optical sensor resolution. */
+export function automaticDisplayRatio(width:number,height:number,dpr:number,tier:DisplayTier,ceiling:number,budget:number){
+ if(tier==="normal")return sharpCampusPixelRatio(width,height,dpr,ceiling,budget);
+ return renderPixelRatio(width,height,dpr,tier==="low"?1.25:1,tier==="low"?650_000:280_000);
+}
