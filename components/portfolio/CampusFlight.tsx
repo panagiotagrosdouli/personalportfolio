@@ -32,6 +32,7 @@ import {windowAssembly,cornerTrim,cornerTurnDegrees,type FacadeFinish} from "@/l
 import { surfaceTextures, applySurfaceMaps, createDisplayGrassTexture } from "@/lib/campusMaterials";
 import {displaySurfaceFinish} from "@/lib/displaySurfaceFinish";
 import {withCampusDisplayLod,type CampusDetailBatch} from "@/lib/campusDisplayLod";
+import {roofSeamSegments} from "@/lib/campusRoofDetail";
 import {loadCampusSurfaceData} from "@/lib/campusSurfaceLoader";
 import { EconomicalCampusMaterials } from "@/lib/economicalCampusMaterials";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
@@ -773,6 +774,7 @@ export function CampusFlight({
         const buildingGroup=new THREE.Group();buildingGroup.name="Mapped ECE wings and elevated connector";scene.add(buildingGroup);distantCampusGroups.push(buildingGroup);
         const bridgeMat=material(0xd9dfe0,.08,.77);
         let routeFootprintOverlap=false;
+        const roofCells:{x:number;z:number}[][]=[];
         // Batch opaque mapped surfaces by material while keeping the original
         // per-triangle collision volumes. Avoid a draw call per clipped prism.
         const shellBatches=new Map<THREE.Material,THREE.BufferGeometry[]>();
@@ -783,6 +785,7 @@ export function CampusFlight({
         let culledWallQuads=0;
         const addPrism=(poly:THREE.Vector2[],bottom:number,top:number,name:string)=>{
           if(poly.length<3||Math.abs(THREE.ShapeUtils.area(poly))<1e-5)return;
+          if(top===9)roofCells.push(poly.map(p=>({x:p.x,z:-p.y})));
           if(bottom<.5&&routeIntersectsFootprint(poly.map(p=>{const q=sceneToMap(p.x,-p.y);return [q.x,q.y] as const;})))routeFootprintOverlap=true;
           const g=new THREE.ExtrudeGeometry(new THREE.Shape(poly),{depth:top-bottom,bevelEnabled:false});
           g.rotateX(-Math.PI/2);g.translate(0,bottom,0);
@@ -863,6 +866,16 @@ export function CampusFlight({
           }
           parts.forEach(part=>part.dispose());
         }
+        // Only the upper wing roof cells participate. The lower connector
+        // and courtyard keep their independently modeled roof/void geometry.
+        const roofLines=roofSeamSegments(roofCells),roofPose=new THREE.Object3D();
+        if(roofLines.length){
+          const wingSeams=new THREE.InstancedMesh(staticBoxes.get(1,1,1),material(0x919a9d,.22,.76),roofLines.length);
+          wingSeams.name="Illustrative upper roof panel seams";
+          roofLines.forEach((p,i)=>{roofPose.position.set(p.x,9.015,p.z);roofPose.scale.set(p.length,.025,.032);roofPose.updateMatrix();wingSeams.setMatrixAt(i,roofPose.matrix);});
+          wingSeams.instanceMatrix.needsUpdate=true;wingSeams.computeBoundingSphere();wingSeams.receiveShadow=true;buildingGroup.add(wingSeams);registerDetail(wingSeams,"trim");
+        }
+        element.dataset.upperRoofSeams=String(roofLines.length);
         element.dataset.shellBatches=String(shellBatches.size);
         element.dataset.culledWallQuads=String(culledWallQuads);
         const supportMat=material(0x35645c,.48,.55);
