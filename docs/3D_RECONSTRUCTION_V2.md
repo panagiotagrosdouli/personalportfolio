@@ -64,3 +64,10 @@ Next: inspect actual CI screenshots and frame timing; correct visual defects, re
 - New tests cover texture nonmutation, contrast reduction and camera corner projection. Current branch build/tests and fresh screenshots are not yet verified. No paid dependencies.
 
 Open: verify the changed appearance in a real browser, inspect all nine studio captures, resolve the slow-renderer bottleneck with measured profiling, verify the release audit and voxel planning, and continue detailed architectural modeling. No photorealism or measured digital twin claim.
+
+## Batch 6 — simulation-first homepage
+- PR #325 merged. Per portfolio owner's request, normal homepage URLs (including tracking parameters) now trigger the existing guarded live robotics simulation on the first visit per tab session. The explicit `?view=experience` URL remains supported.
+- Direct `?view=portfolio`, unrecognized view values, deep-link anchors, reduced-motion and data-saving preferences bypass autoplay. Manual launch remains available. The session claim persists across reloads after Skip, avoiding repeated forced launches.
+- Keep the existing cancellable loading state until the real first frame, then hand off to the live simulation; no decorative splash or forced completion. The existing slow-renderer and time-budget interruption safeguards remain active.
+- Updated startup unit tests and desktop/mobile browser and product evidence tests to verify normal URL autoplay, professional bypass and dismissal/reload persistence. No quality thresholds changed.
+- Exact-head CI and actual public deployment are not yet verified.
