@@ -23,3 +23,19 @@ describe("nonblocking display GPU telemetry",()=>{
   expect(f.gl.getQueryParameter).not.toHaveBeenCalledWith(expect.anything(),2);
  });
 });
+
+it("discards a disjoint pending query before availability and never reads its result",()=>{
+ const f=fixture();f.timer.begin();f.timer.end();f.disjoint();
+ for(let i=0;i<7;i++){f.timer.begin();f.timer.end();}
+ expect(f.gl.deleteQuery).toHaveBeenCalledOnce();
+ expect(f.gl.getQueryParameter).not.toHaveBeenCalledWith(expect.anything(),2);
+ f.ready();for(let i=0;i<8;i++){f.timer.begin();f.timer.end();}
+ expect(f.timer.report()).toEqual({status:"waiting",milliseconds:null,samples:0});
+});
+it("invalidates the latest measurement on disjoint even without a pending query",()=>{
+ const f=fixture();f.timer.begin();f.timer.end();f.ready();
+ for(let i=0;i<7;i++){f.timer.begin();f.timer.end();}
+ expect(f.timer.report()).toMatchObject({status:"measured",milliseconds:12,samples:1});
+ f.disjoint();for(let i=0;i<8;i++){f.timer.begin();f.timer.end();}
+ expect(f.timer.report()).toEqual({status:"waiting",milliseconds:null,samples:1});
+});
