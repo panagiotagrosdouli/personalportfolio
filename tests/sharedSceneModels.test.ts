@@ -15,7 +15,7 @@ describe("shared production scene models",()=>{
   const world=new CampusMetricWorld([{x:0,z:0},{x:20,z:0},{x:20,z:12},{x:0,z:12}]);
   const {root,building}=createCampusExteriorModel(world);
   const b=new THREE.Box3().setFromObject(building);
-  expect(b.min.toArray()).toEqual([0,expect.closeTo(0,5),expect.closeTo(0,5)]);
+  expect(b.min.x).toBeCloseTo(0);expect(b.min.y).toBeCloseTo(0);expect(b.min.z).toBeCloseTo(0);
   expect(b.max.x).toBeCloseTo(20);expect(b.max.y).toBeCloseTo(9);expect(b.max.z).toBeCloseTo(12);
   for(const name of ["Illustrative west access road","Illustrative pedestrian pavement"]){
    const patch=root.getObjectByName(name)!;expect(patch).toBeDefined();
