@@ -6,6 +6,7 @@ import {RoomEnvironment} from "three/addons/environments/RoomEnvironment.js";
 import {createCampusLabRobots} from "../../lib/campusLabRobotModels";
 import {createAndroid} from "../../lib/androidModel";
 import {createCinematicDrone} from "../../lib/cinematicDroneModel";
+import {studioCameraDistance} from "../../lib/studioFraming";
 import {createOutdoorRadiance} from "../../lib/outdoorRadiance";
 import {loadICub,loadTurtlebot3} from "../../lib/icubModel";
 import {campusWorldFromGeoJSON} from "../../lib/campusMetricWorld";
@@ -77,7 +78,7 @@ export function RobotAssetInspector(){
     scene=new THREE.Scene();scene.background=new THREE.Color(0x26343e);scene.add(asset.root);
     renderer=new THREE.WebGLRenderer({antialias:true,powerPreference:"low-power"});
     renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,1.5));
-    renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.05;
+    renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=choice==="turtlebot"?.76:choice==="icub"?1.25:1.0;
     element.appendChild(renderer.domElement);
     const pmrem=new THREE.PMREMGenerator(renderer);
     try{
@@ -89,11 +90,11 @@ export function RobotAssetInspector(){
      }else{
       const room=new RoomEnvironment();try{environment=pmrem.fromScene(room,.05);}finally{room.dispose();}
      }
-     scene.environment=environment.texture;scene.environmentIntensity=.85;
+     scene.environment=environment.texture;scene.environmentIntensity=choice==="turtlebot"?.5:choice==="icub"?1.1:.7;
     }finally{pmrem.dispose();}
-    scene.add(new THREE.HemisphereLight(0xeaf3ff,0x69757a,1.0));
-    const key=new THREE.DirectionalLight(0xffefd9,2.1);key.position.set(-4,7,5);scene.add(key);
-    const fill=new THREE.DirectionalLight(0xc8e3ff,1.1);fill.position.set(4,3,-5);scene.add(fill);
+    scene.add(new THREE.HemisphereLight(0xeaf3ff,0x69757a,.65));
+    const key=new THREE.DirectionalLight(0xffefd9,choice==="icub"?3:1.65);key.position.set(-4,7,5);scene.add(key);
+    const fill=new THREE.DirectionalLight(0xc8e3ff,choice==="icub"?1.6:.8);fill.position.set(4,3,-5);scene.add(fill);
     const bounds=new THREE.Box3().setFromObject(asset.subject),center=bounds.getCenter(new THREE.Vector3()),size=bounds.getSize(new THREE.Vector3()),extent=Math.max(size.x,size.y,size.z,.01);
     const architectural=choice==="campus"||choice==="indoor"||choice==="multifloor";
     if(!architectural){
@@ -101,11 +102,13 @@ export function RobotAssetInspector(){
      ground.rotation.x=-Math.PI/2;ground.position.set(center.x,bounds.min.y-.005*extent,center.z);scene.add(ground);
     }
     const camera=new THREE.PerspectiveCamera(38,1,extent*.006,extent*60);
-    camera.position.copy(center).add(new THREE.Vector3(1.7,1.08,2.1).multiplyScalar(extent));
     const initialAspect=Math.max(1,element.clientWidth)/Math.max(1,element.clientHeight);
-    if(initialAspect<1)camera.position.sub(center).multiplyScalar(Math.min(2,1/initialAspect)).add(center);
-    controls=new OrbitControls(camera,renderer.domElement);controls.target.copy(center);controls.enableDamping=false;controls.enablePan=false;controls.minDistance=extent*(architectural?.18:1.1);controls.enablePan=architectural;controls.maxDistance=extent*7;controls.update();
+    const direction=new THREE.Vector3(1.7,architectural?1.55:.82,2.1).normalize();
+    const fitted=studioCameraDistance(bounds,direction,camera.fov,initialAspect);
+    camera.position.copy(center).addScaledVector(direction,fitted);
+    controls=new OrbitControls(camera,renderer.domElement);controls.target.copy(center);controls.enableDamping=false;controls.enablePan=false;controls.minDistance=Math.min(fitted*.85,extent*(architectural?.18:.65));controls.enablePan=architectural;controls.maxDistance=Math.max(extent*7,fitted*2);controls.update();
     let width=0,height=0;
+    element.dataset.renderedAsset=choice;
     const render=()=>{
      if(cancelled||!renderer||!scene)return;
      const w=Math.max(1,element.clientWidth),h=Math.max(1,element.clientHeight);
@@ -118,7 +121,7 @@ export function RobotAssetInspector(){
    }catch(error){if(!cancelled)setStatus("unavailable: "+(error instanceof Error?error.message:String(error)));}
   };
   void boot();
-  return()=>{cancelled=true;abort.abort();observer?.disconnect();controls?.dispose();if(scene)disposeTree(scene);environment?.dispose();skyTexture?.dispose();renderer?.dispose();renderer?.domElement.remove();if(ready){delete element.dataset.drawCalls;delete element.dataset.triangles;}};
+  return()=>{cancelled=true;abort.abort();observer?.disconnect();controls?.dispose();if(scene)disposeTree(scene);environment?.dispose();skyTexture?.dispose();renderer?.dispose();renderer?.domElement.remove();if(ready){delete element.dataset.drawCalls;delete element.dataset.triangles;delete element.dataset.renderedAsset;}};
  },[choice]);
  return <section aria-label="Robot asset inspection studio" style={{display:"grid",gap:10}}>
   <label>Inspect model <select aria-label="Inspection model" value={choice} onChange={e=>{setStatus("loading");setChoice(e.target.value as Choice);}}>{choices.map(m=><option key={m.id} value={m.id}>{m.label}</option>)}</select></label>

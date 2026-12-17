@@ -91,8 +91,11 @@ def main() -> int:
                     key = f"trajectory-lab-{device}-{theme}"
                     try:
                         page.goto(origin+"/research/", wait_until="load", timeout=25000)
-                        if page.locator("#main-content h2, #main-content details, #main-content input, #main-content canvas").count():
-                            failures.append({"capture":key,"error":"Removed Research overview content remains visible"})
+                        if page.locator("#main-content input, #main-content canvas, #robotics-lab, .pg-lab-grid").count():
+                            failures.append({"capture":key,"error":"Unexpected interactive Research overview content"})
+                        notes = page.locator("section[aria-labelledby=robotics-notes] details")
+                        if notes.count()!=1 or notes.evaluate("el => el.open"):
+                            failures.append({"capture":key,"error":"Research simulation notes missing or not collapsed"})
                         page.goto(origin+"/research/lab/",wait_until="load",timeout=25000)
                         page.get_by_role("button",name="Launch trajectory lab",exact=False).click(timeout=15000)
                         plot = page.get_by_role("img",name="Observed trajectory, constant velocity forecast",exact=False)
@@ -191,7 +194,7 @@ def main() -> int:
                                 sameCanvas:window.__previewOriginalCanvas===host?.querySelector('canvas'),scale:Number(host?.dataset.simulationTimeScale)};
                     }""")
                     records.append({"automaticFlightContinuity":{"before":before,"after":after}})
-                    if before["paused"] or after["paused"] or not after["sameCanvas"] or before["scale"] != 3 or after["scale"] != 3:
+                    if before["paused"] or after["paused"] or not after["sameCanvas"] or before["scale"] != 1.5 or after["scale"] != 1.5:
                         failures.append({"capture":"automatic-flight-continuity","before":before,"after":after})
                 page.screenshot(path=str(TARGET/"automatic-entry-outcome.png"),animations="disabled")
                 records.append({"automaticEntryOutcome":page.evaluate("""() => ({outcome:document.documentElement.dataset.previewBudgetOutcome,position:document.querySelector('.pg-campus-render')?.dataset.dronePosition || null,phase:document.querySelector('.pg-campus-render')?.dataset.missionPhase || null})""")})
@@ -276,7 +279,7 @@ def main() -> int:
                         model.select_option(name)
                     host = dialog.locator("[data-model-state]")
                     host.locator("canvas").wait_for(state="visible", timeout=45000)
-                    page.wait_for_function("""() => document.querySelector('[data-model-state]')?.dataset.modelState === 'ready'""",timeout=45000)
+                    page.wait_for_function("""name => {const d=document.querySelector('[data-model-state]')?.dataset;return d?.modelState === 'ready' && d?.renderedAsset === name;}""",arg=name,timeout=45000)
                     stats = host.evaluate("""el => ({drawCalls:Number(el.dataset.drawCalls),triangles:Number(el.dataset.triangles),canvas:!!el.querySelector('canvas')})""")
                     if not stats["canvas"] or stats["drawCalls"] <= 0 or stats["triangles"] <= 0:
                         failures.append({"capture":"model-inspection-"+name,"data":stats})
