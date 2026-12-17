@@ -7,10 +7,8 @@ import {mapToScene} from "../../lib/portfolioSlam";
 import {createAndroid,applyHumanoidRoute,sampleAndroidSoleError} from "../../lib/androidModel";
 import {sampleHumanoidRoute} from "../../lib/humanoidRoute";
 import type {MetricPoint} from "../../lib/metricOccupancy";
-import {createSurfaceData} from "../../lib/campusSurfaceData";
+import {createCampusExteriorModel} from "../../lib/campusExteriorModel";
 import {createCampusLabRobots} from "../../lib/campusLabRobotModels";
-import {windowAssembly,type FacadeFinish} from "../../lib/campusFacadeV2";
-import {facadeOutwardNormal} from "../../lib/campusArchitecture";
 import {evaluateCampusCoverage} from "../../lib/campusCoverage";
 import {CampusIndoorLab} from "./CampusIndoorLab";
 import {CampusIndoorMultifloorLab} from "./CampusIndoorMultifloorLab";
@@ -53,37 +51,7 @@ function makeScene(host:HTMLDivElement,world:CampusMetricWorld){
  scene.add(new THREE.HemisphereLight(0xe4f0ff,0x73766d,2.1));
  const sunlight=new THREE.DirectionalLight(0xfff0d7,2.7);sunlight.position.set(-80,120,70);sunlight.castShadow=true;sunlight.shadow.mapSize.set(1024,1024);Object.assign(sunlight.shadow.camera,{left:-150,right:150,top:150,bottom:-150,near:1,far:400});scene.add(sunlight);
  const material=(color:number,roughness=.7,metalness=0)=>new THREE.MeshStandardMaterial({color,roughness,metalness});
- const surface=createSurfaceData("concrete",2026);
- const texture=(data:Uint8Array,color=false)=>{const t=new THREE.DataTexture(data,surface.size,surface.size,THREE.RGBAFormat);t.wrapS=t.wrapT=THREE.RepeatWrapping;t.magFilter=THREE.LinearFilter;t.minFilter=THREE.LinearMipmapLinearFilter;t.generateMipmaps=true;t.anisotropy=Math.min(8,renderer.capabilities.getMaxAnisotropy());if(color)t.colorSpace=THREE.SRGBColorSpace;t.needsUpdate=true;return t;};
- const floorColor=texture(surface.color,true),floorBump=texture(surface.height);floorColor.repeat.set(125,125);floorBump.repeat.set(125,125);
- const floorMat=material(0xaaa99c,.95);floorMat.map=floorColor;floorMat.bumpMap=floorBump;floorMat.bumpScale=.035;
- const floor=new THREE.Mesh(new THREE.PlaneGeometry(500,500),floorMat);floor.rotation.x=-Math.PI/2;floor.receiveShadow=true;scene.add(floor);
- const shape=new THREE.Shape(world.outline.map(p=>new THREE.Vector2(p.x,-p.z)));
- const geometry=new THREE.ExtrudeGeometry(shape,{depth:world.height,bevelEnabled:false});geometry.rotateX(-Math.PI/2);
- const shellColor=texture(surface.color,true),shellBump=texture(surface.height);shellColor.repeat.set(.25,.25);shellBump.repeat.set(.25,.25);
- const roof=material(0xb9c0bb,.92),facade=material(0xe1e0d8,.83);roof.map=facade.map=shellColor;roof.bumpMap=facade.bumpMap=shellBump;roof.bumpScale=facade.bumpScale=.018;
- const building=new THREE.Mesh(geometry,[roof,facade]);building.castShadow=true;building.receiveShadow=true;scene.add(building);
- // The same layered window kit as the cinematic campus. The shell
- // remains the only collision and analytical range boundary.
- const finish:Record<FacadeFinish,THREE.Material>={glazing:material(0x607a88,.23,.23),recess:material(0x353c3e,.79,.05),frame:material(0x55595a,.48,.45),plaster:material(0xe4e1d8,.82),base:material(0x9c9b91,.91)};
- const panels=new Map<FacadeFinish,{x:number;y:number;z:number;yaw:number;w:number;h:number;d:number}[]>();
- const clockwise=THREE.ShapeUtils.isClockWise(world.outline.map(p=>new THREE.Vector2(p.x,-p.z)));
- for(let i=0;i<world.outline.length;i++){
-  const a=world.outline[i],b=world.outline[(i+1)%world.outline.length],dx=b.x-a.x,dz=b.z-a.z,l=Math.hypot(dx,dz);
-  if(l<2.8)continue;
-  const tx=dx/l,tz=dz/l,normal=facadeOutwardNormal(tx,tz,clockwise),n=Math.max(1,Math.floor(l/5.4)),pitch=l/n;
-  const parts=windowAssembly(Math.min(3.65,pitch*.68),1.16);
-  for(let k=0;k<n;k++)for(const y of [1.65,4.65,7.65])for(const p of parts){
-   const u=(k+.5)*pitch+p.u;
-   const list=panels.get(p.finish)??[];list.push({x:a.x+tx*u+normal.x*p.n,y:y+p.v,z:a.z+tz*u+normal.z*p.n,yaw:-Math.atan2(dz,dx),w:p.width,h:p.height,d:p.depth});panels.set(p.finish,list);
-  }
- }
- const unitBox=new THREE.BoxGeometry(1,1,1),pose=new THREE.Object3D();
- for(const [key,list] of panels){
-  const mesh=new THREE.InstancedMesh(unitBox,finish[key],list.length);
-  list.forEach((p,i)=>{pose.position.set(p.x,p.y,p.z);pose.rotation.set(0,p.yaw,0);pose.scale.set(p.w,p.h,p.d);pose.updateMatrix();mesh.setMatrixAt(i,pose.matrix);});
-  mesh.instanceMatrix.needsUpdate=true;mesh.computeBoundingSphere();mesh.receiveShadow=true;scene.add(mesh);
- }
+ const exterior=createCampusExteriorModel(world,renderer.capabilities.getMaxAnisotropy());scene.add(exterior.root);
  const {drone,ugv,rotors,wheels}=createCampusLabRobots();
  scene.add(drone,ugv);
  const rig=createAndroid();scene.add(rig.root);
