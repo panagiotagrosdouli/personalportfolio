@@ -82,6 +82,7 @@ import {MISSION_STAGE_EVENT,type StageEvidence} from "@/lib/missionJournal";
 import {AVOIDANCE_RANGE_M,AVOIDANCE_SCAN_INTERVAL,AVOIDANCE_SECTORS,localAvoidance,crossingObstacle,type AvoidanceScan} from "@/lib/aerialAvoidance";
 import {AerialOccupancy,type OccupancyPlan} from "@/lib/aerialOccupancy";
 import {roadPaintGeometry,parkingPaintGeometry,type RoadPaint} from "@/lib/campusRoadDetail";
+import {turnAngleDegrees,facadeCornerDetails,lintelSpec,sweepProfile,leadingRunClearOfBox,curbProfile,sidewalkProfile} from "@/lib/campusExteriorV2";
 import {AerialObjectTracker,clusterRangeReturns,predictedConflict,TRACK_HORIZON_SECONDS,type AerialTrack} from "@/lib/aerialObjectTracking";
 import {boundFlightCamera,FLIGHT_CAMERA_LINEAR_SPEED,FLIGHT_CAMERA_ANGULAR_SPEED} from "@/lib/flightCameraMotion";
 import {cinematicEffectsPolicy} from "@/lib/cinematicEffectsPolicy";
@@ -940,6 +941,7 @@ export function CampusFlight({
         const addPanel=(width:number,height:number,depth:number,x:number,y:number,z:number,angle:number,mat:THREE.Material)=>panels.push({width,height,depth,x,y,z,angle,mat});
         // ShapeUtils determines winding so the facade normal is always outward.
         const clockwise=THREE.ShapeUtils.isClockWise(vertices);
+        let exteriorV2Details=0;
         for(let i=0;i<vertices.length;i++){
           const a=vertices[i],b=vertices[(i+1)%vertices.length];
           const dx=b.x-a.x,dz=-(b.y-a.y),length=Math.hypot(dx,dz);
@@ -954,6 +956,17 @@ export function CampusFlight({
           for(const floor of ECE_ELEVATION.floorBands)band(floor,.11,.025,.08,slabMat);
           band(8.83,.34,.15,.34,slabMat);
           band(9.12,.24,.05,.20,plinthMat);
+          // Campus Exterior V2: corner pilasters and downpipes at real corners only.
+          // Synthetic, unmeasured detail; shares the existing instanced batches.
+          {
+            const before=vertices[(i-1+vertices.length)%vertices.length],after=vertices[(i+2)%vertices.length];
+            const pl=Math.hypot(a.x-before.x,a.y-before.y)||1,nl=Math.hypot(after.x-b.x,after.y-b.y)||1;
+            const details=facadeCornerDetails({length,tx,tz,nx,nz,cx,cz,angle,
+              turnStartDeg:turnAngleDegrees((a.x-before.x)/pl,-(a.y-before.y)/pl,tx,tz),
+              turnEndDeg:turnAngleDegrees(tx,tz,(after.x-b.x)/nl,-(after.y-b.y)/nl)});
+            for(const d of details)addPanel(d.width,d.height,d.depth,d.x,d.y,d.z,d.angle,d.kind==="quoin"?slabMat:frameMat);
+            exteriorV2Details+=details.length;
+          }
           if(length<2.8)continue;
           // The official study guide (2022–23, PDF page 4) shows narrow
           // vertical glazed stair cores interrupting broad white wings.
@@ -994,6 +1007,9 @@ export function CampusFlight({
               const panes=Math.max(2,Math.round(bayWidth/.68));
               for(let k=1;k<panes;k++)panel(.038,height,.065,-bayWidth/2+k*bayWidth/panes,0,.15,frameMat);
               panel(bayWidth+.17,.075,.19,0,-height/2-.06,.16,slabMat);
+              const lintel=lintelSpec(bayWidth,height);
+              panel(lintel.width,lintel.height,lintel.depth,0,lintel.v,lintel.offset,slabMat);
+              exteriorV2Details++;
             }
           }
         }
@@ -1017,6 +1033,7 @@ export function CampusFlight({
           instanced.updateWorldMatrix(true,false);
           }
         }
+        element.dataset.facadeExteriorV2Details=String(exteriorV2Details);
         element.dataset.facadeInstances=String(panels.length);element.dataset.facadeSpatialBatches=String(facadeBatchCount);
         // One east-facing representative entrance: inspired by the documented
         // white canopy and terracotta cylindrical columns, not a surveyed gate.
@@ -1091,6 +1108,30 @@ export function CampusFlight({
         const accessRoad=new THREE.Mesh(roadGeometry,new THREE.MeshStandardMaterial({color:0x777873,roughness:.97,side:THREE.DoubleSide,map:road.map,bumpMap:road.bumpMap,roughnessMap:road.roughnessMap,bumpScale:.025}));
         accessRoad.name="Illustrative road alignment from official site diagram";
         accessRoad.receiveShadow=true;scene.add(accessRoad);surfaces.push(accessRoad);
+        // Campus Exterior V2: kerb and pavement on the building side of the illustrative road.
+        // Display-only (not obstacles, not sensor surfaces), 0.14 m high, never added to the
+        // parking side. The sidewalk stops before reaching the entrance or facade.
+        {
+          const ground=roadSamples.map(p=>({x:p.x,z:p.z}));
+          const mapped=new THREE.Box3().setFromObject(buildingGroup);
+          const box2={minX:mapped.min.x,maxX:mapped.max.x,minZ:mapped.min.z,maxZ:mapped.max.z};
+          // Road mesh side=-1 is offset -1 along (t.z,-t.x)... sweepProfile offsets go along (-tz,tx), so sign=-1 here.
+          const kept=leadingRunClearOfBox(ground,-5.4,box2,3.5);
+          if(kept>=4){
+            const walk=ground.slice(0,kept);
+            const kerbMat=new THREE.MeshStandardMaterial({color:0xaaaca2,roughness:.86,side:THREE.DoubleSide});
+            for(const [profile,mat,name] of [[curbProfile(3.1,.22,.14,-1),kerbMat,"Illustrative kerb"],[sidewalkProfile(3.1,.22,1.9,.14,-1),paving,"Illustrative pavement"]] as const){
+              const swept=sweepProfile(walk,profile,.035);
+              const g=new THREE.BufferGeometry();
+              g.setAttribute("position",new THREE.Float32BufferAttribute(swept.positions,3));
+              g.setAttribute("uv",new THREE.Float32BufferAttribute(swept.uvs,2));
+              g.setIndex(swept.indices);g.computeVertexNormals();
+              const m=new THREE.Mesh(g,mat);m.name=name;m.receiveShadow=true;m.castShadow=false;scene.add(m);distantCampusGroups.push(m);
+            }
+            element.dataset.roadKerbSamples=String(kept);
+          }else element.dataset.roadKerbSamples="0";
+          element.dataset.roadKerbScope="display-only-illustrative";
+        }
         // Metric paint geometry instead of screen-width lines. Illustrative markings,
         // not surveyed traffic infrastructure; do not add obstacle volumes.
         const paintMaterial=new THREE.MeshStandardMaterial({color:0xd9d8c8,roughness:.89,side:THREE.DoubleSide,polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-1});
