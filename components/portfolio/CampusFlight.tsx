@@ -64,6 +64,7 @@ import {scanLandingFootprint,landingScanDue} from "@/lib/landingFootprintScan";
 import {createLandingRecovery,landingRecoveryDecision} from "@/lib/landingRecovery";
 import {createFlightDiagnostics,sampleFlight,summarizeFlight} from "@/lib/flightDiagnostics";
 import {reconstructDownwardDepth,downwardDepthNormal,downwardDepthSampling} from "@/lib/depthReconstruction";
+import {DownwardTsdf,tsdfObj} from "@/lib/downwardTsdf";
 import {ObservedAerialExploration,type ExplorationDecision} from "@/lib/observedAerialExploration";
 import {RegisteredAerialMap} from "@/lib/registeredAerialMap";
 import {createAerialVoxelMap,insertVoxelReturn,buildObservedSurface,summarizeVoxelEvidence,exportObservedVoxels} from "@/lib/aerialVoxelMap";
@@ -168,6 +169,8 @@ export function CampusFlight({
   const [recoveryNotice,setRecoveryNotice]=useState("");
   const [sound,setSound]=useState(false);
   const [surfaceMode,setSurfaceMode]=useState(false);
+  const [tsdfEnabled,setTsdfEnabled]=useState(false);
+  const tsdfEnabledRef=useRef(false),tsdfStatus=useRef<HTMLSpanElement>(null),tsdfActions=useRef<{refresh:()=>void;download:()=>void;reset:()=>void}|null>(null);
   const [missionControl,setMissionControl]=useState(false);
   const [cinematic,setCinematic]=useState(storyMode);
   const cinematicRef=useRef(storyMode);
@@ -1495,6 +1498,39 @@ export function CampusFlight({
     const surfaceMesh=new THREE.Mesh(surfaceGeometry,new THREE.MeshBasicMaterial({vertexColors:true,transparent:true,opacity:.50,side:THREE.DoubleSide,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-1}));
     surfaceMesh.visible=false;surfaceMesh.frustumCulled=false;scene.add(surfaceMesh);
     let lastSurfaceScan=-Infinity,lastSurfaceEvictions=-1;
+    // Opt-in reconstruction, deliberately detached from the physical scene.
+    // It is attached only during the final display pass, never sensor capture.
+    const tsdf=new DownwardTsdf();
+    let tsdfLastAttempt=-Infinity,tsdfSnapshot:Float32Array=new Float32Array(0);
+    const tsdfMesh=new THREE.Mesh(new THREE.BufferGeometry(),new THREE.MeshBasicMaterial({color:0x55c9bd,side:THREE.DoubleSide,transparent:true,opacity:.75,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-2}));
+    tsdfMesh.name="Observed TSDF display-only surface";
+    const reportTsdf=()=>{
+      const q=tsdf.summary();
+      element.dataset.tsdfFrames=String(q.frames);element.dataset.tsdfVoxels=String(q.voxels);element.dataset.tsdfRejectedFrames=String(q.rejectedFrames);element.dataset.tsdfCapacityDrops=String(q.capacityDrops);element.dataset.tsdfCandidateLimitFrames=String(q.candidateLimitFrames);
+      if(tsdfStatus.current)tsdfStatus.current.textContent=`${q.frames} integrated frames · ${q.voxels.toLocaleString("en-US")} samples · ${tsdfSnapshot.length/9} snapshot triangles · ${q.capacityDrops} capacity drops`;
+    };
+    tsdfActions.current={
+      refresh:()=>{
+        const result=tsdf.mesh();
+        tsdfSnapshot=result.positions;
+        const geometry=new THREE.BufferGeometry();geometry.setAttribute("position",new THREE.BufferAttribute(result.positions,3));if(result.triangles){geometry.computeVertexNormals();geometry.computeBoundingSphere();}
+        tsdfMesh.geometry.dispose();tsdfMesh.geometry=geometry;
+        element.dataset.tsdfTriangles=String(result.triangles);element.dataset.tsdfMeshTruncated=String(result.truncated);
+        reportTsdf();
+        if(!result.triangles&&tsdfStatus.current)tsdfStatus.current.textContent+=" · Need overlapping observed depth with full cube support";
+      },
+      download:()=>{
+        if(!tsdfSnapshot.length){if(tsdfStatus.current)tsdfStatus.current.textContent="Build a supported TSDF surface first";return;}
+        const url=URL.createObjectURL(new Blob([tsdfObj(tsdfSnapshot)],{type:"text/plain"})),a=document.createElement("a");
+        a.href=url;a.download="simulated-campus-tsdf.obj";a.click();window.setTimeout(()=>URL.revokeObjectURL(url),1000);
+      },
+      reset:()=>{
+        tsdf.clear();tsdfLastAttempt=-Infinity;tsdfSnapshot=new Float32Array(0);
+        tsdfMesh.geometry.dispose();tsdfMesh.geometry=new THREE.BufferGeometry();
+        element.dataset.tsdfTriangles="0";element.dataset.tsdfMeshTruncated="false";reportTsdf();
+      }
+    };
+    reportTsdf();
     // Downward gimbal camera: simulated optics, north-aligned and stabilized.
     // An actual rendered image is the only input to feature correspondence.
     const flowWidth=128,flowHeight=96;
@@ -1899,6 +1935,11 @@ export function CampusFlight({
                 const result=downwardDepthNormal(depth,flowWidth,flowHeight,flowCamera.fov,x,y);
                 const sampling=downwardDepthSampling(depth[y*flowWidth+x],flowHeight,flowCamera.fov,flowCamera.near,flowCamera.far);
                 if(result&&sampling){supported++;slopeSum+=result.slopeDeg;footprintSum+=sampling.pixelFootprintM;}
+              }
+              if(tsdfEnabledRef.current&&capturedAt-tsdfLastAttempt>=.75){
+                tsdfLastAttempt=capturedAt;const started=performance.now();
+                tsdf.integrate(depth,flowWidth,flowHeight,flowCamera.fov,pose,capturedAt,pose2SigmaM);
+                element.dataset.tsdfIntegrationCpuMs=(performance.now()-started).toFixed(2);reportTsdf();
               }
               element.dataset.mappingNormalSamples=String(supported);
               element.dataset.mappingMeanSlopeDeg=supported?(slopeSum/supported).toFixed(2):"unknown";
@@ -3383,7 +3424,8 @@ export function CampusFlight({
       const storyDisplay=storyMode&&(introMode.current?element.parentElement?.dataset.storyView==="true":Boolean(document.querySelector('.pg-intro-overlay[data-story-view="true"]')));
       const displayOverlays=[pointCloud,surfaceMesh,beams,slamRays,slamHits];
       const originalOverlayVisibility=displayOverlays.map(o=>o.visible);
-      const mappingOverlay=!storyDisplay&&(pointCloud.visible||surfaceMesh.visible||beams.visible||slamRays.visible);
+      const showTsdf=!storyDisplay&&introMode.current&&tsdfEnabledRef.current&&tsdfSnapshot.length>0;
+      const mappingOverlay=!storyDisplay&&(pointCloud.visible||surfaceMesh.visible||beams.visible||slamRays.visible||showTsdf);
       element.dataset.storyDisplay=storyDisplay?"clean":"technical";
       const effects=cinematicEffectsPolicy({accelerated:false,cinematic:cinematicRef.current,motion:motionAllowed,reduced:reducedResolution,width:element.clientWidth,failed:cinematicFailed,mapping:mappingOverlay});
       const effectsAllowed=effects.render;
@@ -3406,6 +3448,7 @@ export function CampusFlight({
       const originalGroundMaps:[THREE.MeshStandardMaterial,THREE.Texture|null][]=[];
       try{
       if(storyDisplay)for(const o of displayOverlays)o.visible=false;
+      if(showTsdf)scene.add(tsdfMesh);
       const replaceDisplayMap=(m:THREE.MeshStandardMaterial,map:THREE.Texture|undefined)=>{if(map&&m.map){originalGroundMaps.push([m,m.map]);m.map=map;}};
       if(displayGrassTexture)for(const m of displayGrassMaterials)replaceDisplayMap(m,displayGrassTexture);
       replaceDisplayMap(concrete,displayFacadeTexture);
@@ -3429,7 +3472,7 @@ export function CampusFlight({
         element.dataset.displayLighting=essentialResolution?"diffuse-adaptive":"original-pbr";
         element.dataset.cinematicEffects=cinematicRef.current?(cinematicFailed?"fallback":mappingOverlay?"mapping-safe":"adaptive-disabled"):"balanced";
       }
-      }finally{displayGpu?.end();for(const [m,map] of originalGroundMaps)m.map=map;displayOverlays.forEach((o,i)=>{o.visible=originalOverlayVisibility[i];});aerialContact.visible=false;}
+      }finally{tsdfMesh.removeFromParent();displayGpu?.end();for(const [m,map] of originalGroundMaps)m.map=map;displayOverlays.forEach((o,i)=>{o.visible=originalOverlayVisibility[i];});aerialContact.visible=false;}
       element.dataset.displayGrassTile=displayGrassTexture?"8m-authored-display-only":"original";
       element.dataset.aerialGroundCue=groundCue.opacity>0?"display-only":"disabled";
       element.dataset.cameraPosition=camera.position.toArray().map(v=>v.toFixed(4)).join(",");
@@ -3572,7 +3615,7 @@ export function CampusFlight({
       environmentTexture?.dispose();
       flowTarget.dispose();flowDepthTarget.dispose();forwardReadTarget.dispose();depthMaterial.dispose();
       cinematicRenderer?.dispose();
-      exportMap.current=null;gpuBackpressure?.dispose();displayGpu?.dispose();
+      exportMap.current=null;tsdfActions.current=null;tsdfMesh.geometry.dispose();tsdfMesh.material.dispose();tsdf.clear();gpuBackpressure?.dispose();displayGpu?.dispose();
       renderer.dispose();
       // This renderer owns its canvas. Release its GPU context immediately
       // rather than waiting for GC across repeated Skip/Replay cycles.
@@ -3636,6 +3679,14 @@ export function CampusFlight({
         {!cooperative&&<><button type="button" aria-pressed={avoidanceEnabled} onClick={()=>{avoidanceRef.current=!avoidanceRef.current;setAvoidanceEnabled(avoidanceRef.current);}}>{avoidanceEnabled?"Disable moving obstacle experiment":"Enable moving obstacle experiment"}</button>{avoidanceEnabled&&<><small>Local range-based steering on level autonomous legs; sparse rays are not certified free space. Aerial prior transfer is withheld after this experiment.</small><label><input type="checkbox" checked={voxelPlanning} onChange={event=>{voxelPlanningRef.current=event.currentTarget.checked;setVoxelPlanning(event.currentTarget.checked);}}/> Experimental 3D occupancy A* planning</label><small>Observed ray voxels only; unknown cells are excluded. May hold if no observed path is available.</small><label><input type="checkbox" checked={predictiveTracking} onChange={event=>{predictiveTrackingRef.current=event.currentTarget.checked;setPredictiveTracking(event.currentTarget.checked);}}/> Experimental motion tracking and prediction</label>{predictiveTracking&&<><small>Range clusters, estimated velocity and 2 s constant-velocity forecast. No confirmed conflict is not proof of safety.</small><small ref={trackingTelemetry} aria-live="off">Waiting for range observations</small></>}<small ref={avoidanceTelemetry} aria-live="off">Waiting for level autonomous survey</small></>}</>}
         <button type="button" aria-expanded={missionControl} onClick={()=>setMissionControl(value=>!value)}>{missionControl?"Hide mission control":"Mission control"}</button>
         <button type="button" aria-pressed={surfaceMode} onClick={()=>{surfaceModeRef.current=!surfaceModeRef.current;setSurfaceMode(surfaceModeRef.current);}}>{surfaceMode?"Hide reconstructed surface":"Show reconstructed surface"}</button>
+        <details><summary>Volumetric mapping · TSDF</summary>
+          <label><input type="checkbox" checked={tsdfEnabled} onChange={event=>{tsdfEnabledRef.current=event.currentTarget.checked;setTsdfEnabled(event.currentTarget.checked);}}/> Integrate observed RGB-D frames</label>
+          <small>0.30 m grid · 0.60 m truncation · bounded to 60,000 samples. Requires overlapping depth and estimated pose. Snapshot only; not navigation or landing evidence.</small>
+          <span ref={tsdfStatus} aria-live="off">Awaiting enabled depth fusion</span>
+          <button type="button" disabled={!tsdfEnabled} onClick={()=>tsdfActions.current?.refresh()}>Build / refresh TSDF surface</button>
+          <button type="button" onClick={()=>tsdfActions.current?.download()}>Export TSDF surface (OBJ)</button>
+          <button type="button" onClick={()=>tsdfActions.current?.reset()}>Clear TSDF volume</button>
+        </details>
         <button type="button" aria-pressed={pilot&&flightCamera==="campus"} onClick={viewCampus}>ECE buildings A &amp; B · overhead view</button>
         <MissionControl enabled={missionControl}/>
         {!pilot ? <button type="button" onClick={takeControl}>Explore campus · Fly the drone</button> : <>
