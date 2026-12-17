@@ -7,7 +7,7 @@ import {CampusScaleMission,CAMPUS_DT,CAMPUS_EXTERIOR_SCENARIOS,type CampusMode,t
 import {mapToScene} from "../../lib/portfolioSlam";
 import {createAndroid,applyHumanoidRoute,sampleAndroidSoleError} from "../../lib/androidModel";
 import {sampleHumanoidRoute} from "../../lib/humanoidRoute";
-import type {MetricPoint} from "../../lib/metricOccupancy";
+import {exportMetricOccupancy,type MetricPoint} from "../../lib/metricOccupancy";
 import {createCampusExteriorModel} from "../../lib/campusExteriorModel";
 import {createOutdoorRadiance} from "../../lib/outdoorRadiance";
 import {createCampusLabRobots} from "../../lib/campusLabRobotModels";
@@ -119,7 +119,7 @@ export function CampusScaleLab(){
  },[]);
  function restart(nextMode:CampusMode=mode,nextScenario:CampusScenario=scenario){if(!world.current)return;running.current=false;setPlaying(false);mission.current=new CampusScaleMission(world.current,nextMode,2026,nextScenario);setCoverage(undefined);setSummary(mission.current.summary());}
  function toggle(){if(!mission.current||mission.current.terminal)return;running.current=!running.current;setPlaying(running.current);}
- function exportEvidence(){const m=mission.current;if(!m)return;const blob=new Blob([JSON.stringify({...m.summary(),coverage:evaluateCampusCoverage(m)},null,2)],{type:"application/json"}),url=URL.createObjectURL(blob),a=document.createElement("a");a.href=url;a.download="campus-exterior-evidence.json";a.click();URL.revokeObjectURL(url);}
+ function exportEvidence(){const m=mission.current;if(!m)return;const blob=new Blob([JSON.stringify({...m.summary(),coverage:evaluateCampusCoverage(m),observedGroundMap:exportMetricOccupancy(m.map)},null,2)],{type:"application/json"}),url=URL.createObjectURL(blob),a=document.createElement("a");a.href=url;a.download="campus-exterior-evidence.json";a.click();URL.revokeObjectURL(url);}
  return <div data-campus-lab="true" data-campus-stage={summary?.stage??"loading"} data-campus-seconds={summary?.seconds??0} data-campus-map-revision={summary?.mapRevision??0} style={{display:"grid",gap:12,fontSize:13}}>
   <p style={{margin:0,color:"#b9ced8"}}>Experimental shared exterior world. OSM way 468190902 is a public mission prior. Solid 9 m shell and flat ground are illustrative, not a measured digital twin. Ground mapping has assisted and GNSS-denied scenarios; humanoid locomotion is reduced-order.</p>
   <div role="status" style={{color:"#a6d9e8"}}>{status}</div>
@@ -130,7 +130,7 @@ export function CampusScaleLab(){
    <button style={control} type="button" disabled={!summary} onClick={()=>restart()}>Restart</button>
    <label>Speed <select aria-label="Simulation speed" style={control} value={rate} onChange={e=>{const n=Number(e.target.value);speed.current=n;setRate(n);}}>{[1,2,4,8].map(n=><option key={n} value={n}>{n}× requested</option>)}</select></label>
    <label>Camera <select aria-label="Campus camera" style={control} value={view} onChange={e=>{const v=e.target.value as CameraMode;camera.current=v;setView(v);}}><option value="overview">Overview</option><option value="follow">Follow active robot</option><option value="uav">UAV chase</option><option value="ugv">UGV close view</option><option value="humanoid">Humanoid close view</option></select></label>
-   <button style={control} type="button" disabled={!summary} onClick={exportEvidence}>Export evidence JSON</button>
+   <button style={control} type="button" disabled={!summary} onClick={exportEvidence}>Export evidence + ground map JSON</button>
    <button style={control} type="button" disabled={!summary} onClick={()=>{if(mission.current)setCoverage(evaluateCampusCoverage(mission.current));}}>Evaluate coverage</button>
   </div>
   <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(min(100%,340px),1fr))",gap:10}}>
