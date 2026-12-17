@@ -6,13 +6,20 @@ import {RoomEnvironment} from "three/addons/environments/RoomEnvironment.js";
 import {createCampusLabRobots} from "../../lib/campusLabRobotModels";
 import {createAndroid} from "../../lib/androidModel";
 import {loadICub,loadTurtlebot3} from "../../lib/icubModel";
+import {campusWorldFromGeoJSON} from "../../lib/campusMetricWorld";
+import {createCampusExteriorModel} from "../../lib/campusExteriorModel";
+import {CampusIndoorWorld,INDOOR_FLOOR_HEIGHT} from "../../lib/campusIndoorWorld";
+import {createIndoorExteriorCutaway} from "../../lib/campusIndoorModel";
 
 const choices=[
  {id:"uav",label:"Campus laboratory UAV"},
  {id:"ugv",label:"Campus laboratory UGV"},
  {id:"android",label:"Cinematic articulated humanoid"},
  {id:"turtlebot",label:"Licensed TurtleBot3 Burger"},
- {id:"icub",label:"Licensed iCub reference"}
+ {id:"icub",label:"Licensed iCub reference"},
+ {id:"campus",label:"Mapped campus-scale exterior"},
+ {id:"indoor",label:"Furnished synthetic ground floor"},
+ {id:"multifloor",label:"Two synthetic floors · exploded view"}
 ] as const;
 type Choice=typeof choices[number]["id"];
 function disposeTree(root:THREE.Object3D){
@@ -20,7 +27,24 @@ function disposeTree(root:THREE.Object3D){
  root.traverse(o=>{if(o instanceof THREE.Mesh){gs.add(o.geometry);for(const m of Array.isArray(o.material)?o.material:[o.material]){ms.add(m);for(const value of Object.values(m))if(value instanceof THREE.Texture)ts.add(value);}}});
  gs.forEach(g=>g.dispose());ms.forEach(m=>m.dispose());ts.forEach(t=>t.dispose());
 }
-async function loadAsset(choice:Choice){
+async function loadAsset(choice:Choice,signal:AbortSignal){
+ if(choice==="campus"){
+  const base=process.env.NEXT_PUBLIC_PORTFOLIO_BASE_PATH??"";
+  const response=await fetch(base+"/media/duth-ece-footprint.geojson",{signal});
+  if(!response.ok)throw Error("Mapped campus footprint unavailable");
+  const {root}=createCampusExteriorModel(campusWorldFromGeoJSON(await response.json()));
+  return {root,subject:root};
+ }
+ if(choice==="indoor"||choice==="multifloor"){
+  const root=new THREE.Group(),ground=createIndoorExteriorCutaway(new CampusIndoorWorld(0,"sealed",true));
+  ground.setCutaway(.46);root.add(ground.root);
+  if(choice==="multifloor"){
+   const upper=createIndoorExteriorCutaway(new CampusIndoorWorld(1,"sealed",true));upper.setCutaway(.46);
+   // Exploded presentation only; not a new physical floor registration.
+   upper.root.position.set(0,INDOOR_FLOOR_HEIGHT+5,-6);root.add(upper.root);
+  }
+  return {root,subject:root};
+ }
  if(choice==="android"){const root=createAndroid().root;return {root,subject:root};}
  if(choice==="turtlebot"||choice==="icub"){
   const base=process.env.NEXT_PUBLIC_PORTFOLIO_BASE_PATH??"";
@@ -38,12 +62,13 @@ export function RobotAssetInspector(){
  useEffect(()=>{
   if(!host.current)return;
   const element=host.current;
+  const abort=new AbortController();
   let cancelled=false,renderer:THREE.WebGLRenderer|undefined,controls:OrbitControls|undefined,observer:ResizeObserver|undefined;
   let environment:THREE.WebGLRenderTarget|undefined,scene:THREE.Scene|undefined;
   let ready=false;
   const boot=async()=>{
    try{
-    const asset=await loadAsset(choice);
+    const asset=await loadAsset(choice,abort.signal);
     if(cancelled){disposeTree(asset.root);return;}
     scene=new THREE.Scene();scene.background=new THREE.Color(0x26343e);scene.add(asset.root);
     renderer=new THREE.WebGLRenderer({antialias:true,powerPreference:"low-power"});
@@ -57,11 +82,14 @@ export function RobotAssetInspector(){
     const key=new THREE.DirectionalLight(0xffefd9,2.1);key.position.set(-4,7,5);scene.add(key);
     const fill=new THREE.DirectionalLight(0xc8e3ff,1.1);fill.position.set(4,3,-5);scene.add(fill);
     const bounds=new THREE.Box3().setFromObject(asset.subject),center=bounds.getCenter(new THREE.Vector3()),size=bounds.getSize(new THREE.Vector3()),extent=Math.max(size.x,size.y,size.z,.01);
-    const ground=new THREE.Mesh(new THREE.CircleGeometry(extent*2.7,64),new THREE.MeshStandardMaterial({color:0x43545c,roughness:.88}));
-    ground.rotation.x=-Math.PI/2;ground.position.set(center.x,bounds.min.y-.005*extent,center.z);scene.add(ground);
+    const architectural=choice==="campus"||choice==="indoor"||choice==="multifloor";
+    if(!architectural){
+     const ground=new THREE.Mesh(new THREE.CircleGeometry(extent*2.7,64),new THREE.MeshStandardMaterial({color:0x43545c,roughness:.88}));
+     ground.rotation.x=-Math.PI/2;ground.position.set(center.x,bounds.min.y-.005*extent,center.z);scene.add(ground);
+    }
     const camera=new THREE.PerspectiveCamera(38,1,extent*.006,extent*60);
     camera.position.copy(center).add(new THREE.Vector3(1.7,1.08,2.1).multiplyScalar(extent));
-    controls=new OrbitControls(camera,renderer.domElement);controls.target.copy(center);controls.enableDamping=false;controls.enablePan=false;controls.minDistance=extent*1.1;controls.maxDistance=extent*7;controls.update();
+    controls=new OrbitControls(camera,renderer.domElement);controls.target.copy(center);controls.enableDamping=false;controls.enablePan=false;controls.minDistance=extent*(architectural?.18:1.1);controls.enablePan=architectural;controls.maxDistance=extent*7;controls.update();
     let width=0,height=0;
     const render=()=>{
      if(cancelled||!renderer||!scene)return;
@@ -75,12 +103,12 @@ export function RobotAssetInspector(){
    }catch(error){if(!cancelled)setStatus("unavailable: "+(error instanceof Error?error.message:String(error)));}
   };
   void boot();
-  return()=>{cancelled=true;observer?.disconnect();controls?.dispose();if(scene)disposeTree(scene);environment?.dispose();renderer?.dispose();renderer?.domElement.remove();if(ready){delete element.dataset.drawCalls;delete element.dataset.triangles;}};
+  return()=>{cancelled=true;abort.abort();observer?.disconnect();controls?.dispose();if(scene)disposeTree(scene);environment?.dispose();renderer?.dispose();renderer?.domElement.remove();if(ready){delete element.dataset.drawCalls;delete element.dataset.triangles;}};
  },[choice]);
  return <section aria-label="Robot asset inspection studio" style={{display:"grid",gap:10}}>
   <label>Inspect model <select aria-label="Inspection model" value={choice} onChange={e=>{setStatus("loading");setChoice(e.target.value as Choice);}}>{choices.map(m=><option key={m.id} value={m.id}>{m.label}</option>)}</select></label>
   <div ref={host} data-model-state={status} aria-label="Interactive robot asset view" style={{width:"100%",height:"min(52vh,440px)",minHeight:240,background:"#26343e",overflow:"hidden",touchAction:"none"}}/>
   <p role="status" style={{margin:0,fontSize:13}}>{status==="ready"?"Ready · drag to orbit, scroll or pinch to zoom.":status==="loading"?"Loading production model…":status}</p>
-  <p style={{margin:0,fontSize:12}}>Real model geometry and materials, separate studio lighting. Static inspection only; no motion or hardware validation. The iCub is a licensed reference, not the cinematic humanoid.</p>
+  <p style={{margin:0,fontSize:12}}>Real robot and campus-scale model geometry, separate studio lighting. Synthetic interiors; exploded floors are a static display only. The licensed iCub is a reference, not the cinematic humanoid.</p>
  </section>;
 }
