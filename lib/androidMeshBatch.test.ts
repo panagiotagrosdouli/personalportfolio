@@ -26,3 +26,15 @@ describe("rigid android mesh batching",()=>{
   const next=new THREE.Box3().setFromObject(root);expect(next.min.distanceTo(bounds.min)).toBeLessThan(1e-6);expect(next.max.distanceTo(bounds.max)).toBeLessThan(1e-6);
  });
 });
+
+it("retains instanced tread transforms and their geometry",()=>{
+ const root=new THREE.Group(),g=new THREE.BoxGeometry(),m=new THREE.MeshStandardMaterial();
+ const instances=new THREE.InstancedMesh(g,m,2);
+ instances.setMatrixAt(0,new THREE.Matrix4().makeTranslation(3,0,0));instances.setMatrixAt(1,new THREE.Matrix4().makeTranslation(-3,0,0));instances.computeBoundingBox();root.add(instances);
+ root.add(new THREE.Mesh(g,m),new THREE.Mesh(g,m));
+ const before=new THREE.Box3().setFromObject(root);
+ expect(batchRigidAndroidMeshes(root)).toEqual({before:3,after:2});
+ expect(instances.parent).toBe(root);expect(instances.count).toBe(2);
+ expect(new THREE.Box3().setFromObject(root).min.distanceTo(before.min)).toBeLessThan(1e-6);
+ expect(new THREE.Box3().setFromObject(root).max.distanceTo(before.max)).toBeLessThan(1e-6);
+});

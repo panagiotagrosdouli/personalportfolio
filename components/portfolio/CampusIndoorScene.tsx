@@ -2,6 +2,7 @@
 import {useEffect,useRef,useState} from "react";
 import * as THREE from "three";
 import {createIndoorFinishKit} from "../../lib/campusIndoorFinishV2";
+import {createIndoorFixtureKit} from "../../lib/campusIndoorFixtureV2";
 import type {CampusIndoorMission} from "../../lib/campusIndoorMission";
 import {INDOOR_WALL_HEIGHT} from "../../lib/campusIndoorWorld";
 type View="overview"|"follow";
@@ -24,7 +25,10 @@ function makeIndoorScene(host:HTMLDivElement,mission:CampusIndoorMission){
  const floor=new THREE.Mesh(new THREE.BoxGeometry(24,.16,18),floorMat);floor.position.set(12,-.08,9);floor.receiveShadow=true;scene.add(floor);
  const finishes=createIndoorFinishKit();finishes.floor(scene);
  const walls:THREE.Mesh[]=[];
+ const fixtureKit=mission.world.fixtures.length?createIndoorFixtureKit():undefined;
  for(const w of mission.world.walls){
+  const fixture=mission.world.fixtures.find(f=>f.bounds===w);
+  if(fixture&&fixtureKit){scene.add(fixtureKit.create(fixture));continue;}
   const mesh=new THREE.Mesh(new THREE.BoxGeometry(w.east-w.west,INDOOR_WALL_HEIGHT,w.south-w.north),wallMat);
   mesh.position.set((w.west+w.east)/2,INDOOR_WALL_HEIGHT/2,(w.north+w.south)/2);mesh.castShadow=true;mesh.receiveShadow=true;scene.add(mesh);walls.push(mesh);finishes.wall(mesh,w);
  }

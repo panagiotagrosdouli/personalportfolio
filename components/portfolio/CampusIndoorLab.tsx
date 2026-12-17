@@ -31,7 +31,7 @@ export function CampusIndoorLab(){
   ctx.beginPath();ctx.arc(mission.actualPosition.x*scale,mission.actualPosition.z*scale,.38*scale,0,Math.PI*2);ctx.fillStyle="#e9b46d";ctx.fill();
  },[mission,revision,showRefined]);
  const summary=mission.summary(),coverage=evaluateIndoorCoverage(mission),refinedCoverage=mission.refinedMap?evaluateIndoorCoverage(mission,mission.refinedMap):null;
- function restart(floor:IndoorFloor,scenario:IndoorScenario=mission.scenario){setPlaying(false);setShowRefined(false);setMission(new CampusIndoorMission(floor,scenario));setRevision(0);}
+ function restart(floor:IndoorFloor,scenario:IndoorScenario=mission.scenario,furnished=mission.world.furnished){setPlaying(false);setShowRefined(false);setMission(new CampusIndoorMission(floor,scenario,mission.seed,undefined,undefined,furnished));setRevision(0);}
  function exportEvidence(){const url=URL.createObjectURL(new Blob([JSON.stringify({summary,coverage,refinedCoverage},null,2)],{type:"application/json"})),a=document.createElement("a");a.href=url;a.download="synthetic-indoor-floor-"+summary.floor+".json";a.click();URL.revokeObjectURL(url);}
  return <section aria-label="Synthetic indoor mapping reference" style={{border:"1px solid #364b59",borderRadius:10,padding:12,display:"grid",gap:10}}>
   <h3 style={{margin:0}}>Synthetic indoor mapping · two independent floors</h3>
@@ -39,6 +39,7 @@ export function CampusIndoorLab(){
   <div style={{display:"flex",flexWrap:"wrap",gap:8}}>
    <label>Floor <select aria-label="Synthetic indoor floor" style={button} value={summary.floor} onChange={e=>restart(Number(e.target.value) as IndoorFloor)}><option value={0}>Ground</option><option value={1}>Upper</option></select></label>
    <label>Experiment <select aria-label="Indoor localization experiment" style={button} value={summary.scenario} onChange={e=>restart(summary.floor,e.target.value as IndoorScenario)}><option value="ideal">Ideal baseline</option><option value="ideal-buffered">Ideal + clearance margin</option><option value="estimated">Noisy estimated pose</option><option value="estimated-buffered">Estimated + clearance margin</option><option value="estimated-conservative">Estimated + margin + covariance floor</option><option value="estimated-guarded">Estimated + guarded return</option><option value="estimated-fine-guarded">Guarded + 12.5 cm grid</option><option value="estimated-fine-replan">Fine grid + alternate frontiers</option><option value="estimated-fine-loop">Fine grid + retrospective loop closure</option><option value="estimated-fine-multiloop">Fine grid + multiple reciprocal loop constraints</option></select></label>
+   <label><input type="checkbox" checked={mission.world.furnished} onChange={e=>restart(summary.floor,mission.scenario,e.target.checked)}/> Furnished laboratory (synthetic solid fixtures)</label>
    <button type="button" style={button} disabled={mission.terminal} onClick={()=>setPlaying(v=>!v)}>{playing?"Pause indoor":"Run indoor"}</button>
    <button type="button" style={button} disabled={playing||mission.terminal} onClick={()=>{mission.step();setRevision(mission.steps+mission.refinementTicks);}}>Scan / advance</button>
    <button type="button" style={button} onClick={()=>restart(summary.floor)}>Reset floor</button>

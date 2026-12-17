@@ -258,6 +258,39 @@ def main() -> int:
                     print(json.dumps({"capture":report["capture"],"status":report["status"],"error":report.get("error")}),flush=True)
                     page.close()
             browser.close()
+        # Demand-rendered model studio: actual builders/URDF assets, not concept art.
+        with sync_playwright() as pw:
+            browser = pw.chromium.launch(headless=True)
+            page = browser.new_page(viewport={"width": 1280, "height": 900}, device_scale_factor=1, color_scheme="dark", reduced_motion="reduce")
+            errors = []
+            page.on("pageerror", lambda exc: errors.append(str(exc)))
+            try:
+                page.goto(origin+"/?view=portfolio", wait_until="domcontentloaded", timeout=25000)
+                page.locator(".pg-story-advanced summary").click()
+                page.locator("#world-model-inspection").click(timeout=15000)
+                dialog = page.get_by_role("dialog", name="3D robot model studio")
+                dialog.wait_for(state="visible",timeout=15000)
+                model = dialog.get_by_role("combobox",name="Inspection model")
+                for name in ("uav","ugv","android","turtlebot","icub"):
+                    if model.input_value() != name:
+                        model.select_option(name)
+                    host = dialog.locator("[data-model-state]")
+                    host.locator("canvas").wait_for(state="visible", timeout=45000)
+                    page.wait_for_function("""() => document.querySelector('[data-model-state]')?.dataset.modelState === 'ready'""",timeout=45000)
+                    stats = host.evaluate("""el => ({drawCalls:Number(el.dataset.drawCalls),triangles:Number(el.dataset.triangles),canvas:!!el.querySelector('canvas')})""")
+                    if not stats["canvas"] or stats["drawCalls"] <= 0 or stats["triangles"] <= 0:
+                        failures.append({"capture":"model-inspection-"+name,"data":stats})
+                    dialog.screenshot(path=str(TARGET/("model-inspection-"+name+".png")))
+                    records.append({"capture":"model-inspection-"+name,"testedCommit":tested,**stats})
+                dialog.get_by_role("button",name="Close").click()
+                dialog.wait_for(state="hidden")
+            except Exception as exc:
+                failures.append({"capture":"robot-model-inspection","error":str(exc),"pageErrors":errors})
+            finally:
+                if errors:
+                    failures.append({"capture":"robot-model-inspection-page-errors","errors":errors})
+                page.close()
+                browser.close()
         # Same-build paired comparison, separate fresh Chromium processes.
         # Fixed control-first order, not a randomized performance experiment.
         # Both incomplete and slow arms remain visible; no release gate changes.
@@ -265,7 +298,7 @@ def main() -> int:
             env = dict(os.environ, PG_PREVIEW_EXPECT_AA=expected, PG_PREVIEW_CONTROL_AA="1" if force else "0")
             try:
                 run = subprocess.run([sys.executable, str(Path(__file__).with_name("preview-continuity.py")),
-                                      origin+"/", str(TARGET/(filename+".png"))],
+                                      origin+"/?view=experience", str(TARGET/(filename+".png"))],
                                      capture_output=True, text=True, timeout=150, env=env)
                 if run.returncode == 0:
                     flight = json.loads(run.stdout.strip().splitlines()[-1])
@@ -290,8 +323,8 @@ def main() -> int:
                               "failureDiagnostic":report.get("failureDiagnostic"),
                               "error":report.get("error"),"exitCode":report.get("exitCode")}),flush=True)
             return report
-        control = mobile_flight("aa-control", "mobile-flight-aa-control", "true", True)
-        report = mobile_flight("no-aa-candidate", "mobile-flight-cadence", "false", False)
+        control = mobile_flight("aa-control", "mobile-flight-aa-control", "true", False)
+        report = mobile_flight("no-aa-candidate", "mobile-flight-cadence", "false", True)
         paired = {"testedCommit":tested,"order":["aa-control","no-aa-candidate"],
                   "scope":"single paired software-rendered Chromium comparison; not hardware FPS or release acceptance",
                   "controlStatus":control["status"],"candidateStatus":report["status"]}

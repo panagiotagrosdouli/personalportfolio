@@ -4,6 +4,7 @@ import Link from "next/link";
 import {visitorIntents,visitorJourneys,VISITOR_MISSION_EVENT,type VisitorIntent} from "@/data/visitorJourney";
 import {CINEMATIC_PREVIEW_TIME_SCALE} from "@/lib/experienceTiming";
 const CampusScaleLab=lazy(()=>import("./CampusScaleLab").then(m=>({default:m.CampusScaleLab})));
+const RobotAssetInspector=lazy(()=>import("./RobotAssetInspector").then(m=>({default:m.RobotAssetInspector})));
 function useExperienceReady(){
  const [ready,setReady]=useState(false);
  useEffect(()=>{const sync=()=>setReady(document.documentElement.dataset.cinematicIntroReady==="true");const observer=new MutationObserver(sync);observer.observe(document.documentElement,{attributes:true,attributeFilter:["data-cinematic-intro-ready"]});sync();return()=>observer.disconnect();},[]);
@@ -18,6 +19,10 @@ export function WorldLaunch(){
  const [campusOpen,setCampusOpen]=useState(false);
  const campusDialog=useRef<HTMLDialogElement>(null);
  const campusButton=useRef<HTMLButtonElement>(null);
+ const [inspectionOpen,setInspectionOpen]=useState(false);
+ const inspectionDialog=useRef<HTMLDialogElement>(null),inspectionButton=useRef<HTMLButtonElement>(null);
+ useEffect(()=>{const dialog=inspectionDialog.current;if(inspectionOpen&&dialog&&!dialog.open)dialog.showModal();},[inspectionOpen]);
+ const closeInspection=()=>{inspectionDialog.current?.close();setInspectionOpen(false);inspectionButton.current?.focus();};
  useEffect(()=>{
   const dialog=campusDialog.current;if(campusOpen&&dialog&&!dialog.open)dialog.showModal();
  },[campusOpen]);
@@ -40,6 +45,8 @@ export function WorldLaunch(){
   </button>)}
   <button ref={campusButton} id="world-campus-scale" type="button" className="pg-world-launch" onClick={()=>setCampusOpen(true)}><span className="pg-mode-copy"><strong>Campus-scale mission · experimental</strong><small>Shared metric exterior world · aerial survey, ground perimeter mapping and map-conditioned gait</small></span><span aria-hidden="true">↗</span></button>
   {campusOpen&&<dialog ref={campusDialog} aria-labelledby="campus-scale-title" onCancel={event=>{event.preventDefault();closeCampus();}} style={{width:"min(1150px,96vw)",maxWidth:"96vw",maxHeight:"94dvh",overflow:"auto",border:"1px solid #637984",borderRadius:16,background:"#101d26",color:"#e5eff2",padding:16}}><div style={{display:"flex",justifyContent:"space-between",alignItems:"center",gap:12}}><h2 id="campus-scale-title" style={{fontSize:20}}>Campus-scale robotics laboratory</h2><button autoFocus type="button" onClick={closeCampus}>Close ×</button></div><Suspense fallback={<p role="status">Loading experimental campus engine…</p>}><CampusScaleLab/></Suspense></dialog>}
+  <button ref={inspectionButton} id="world-model-inspection" type="button" className="pg-world-launch" onClick={()=>setInspectionOpen(true)}><span className="pg-mode-copy"><strong>Inspect 3D robot models</strong><small>Interactive orbit and zoom · production geometry</small></span><span aria-hidden="true">↗</span></button>
+  {inspectionOpen&&<dialog ref={inspectionDialog} aria-labelledby="model-inspection-title" onCancel={event=>{event.preventDefault();closeInspection();}} style={{width:"min(880px,94vw)",maxWidth:"94vw",maxHeight:"94dvh",overflow:"auto",border:"1px solid #637984",borderRadius:16,background:"#101d26",color:"#e5eff2",padding:16}}><div style={{display:"flex",justifyContent:"space-between",alignItems:"center",gap:12}}><h2 id="model-inspection-title" style={{fontSize:20}}>3D robot model studio</h2><button autoFocus type="button" onClick={closeInspection}>Close ×</button></div><Suspense fallback={<p role="status">Loading model studio…</p>}><RobotAssetInspector/></Suspense></dialog>}
   <div className="pg-visitor-picker">
    <p className="pg-visitor-heading">Find a guided introduction</p>
    <div role="group" aria-label="Choose your interests" className="pg-visitor-intents">{visitorIntents.map(value=><button key={value} type="button" aria-pressed={intent===value} onClick={()=>setIntent(value)}>{visitorJourneys[value].title}</button>)}</div>

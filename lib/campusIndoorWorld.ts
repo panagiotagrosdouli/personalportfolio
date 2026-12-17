@@ -2,6 +2,7 @@ import type {MetricPoint,MetricRay} from "./metricOccupancy";
 import type {CampusBounds} from "./campusMetricWorld";
 export type IndoorFloor=0|1;
 export type IndoorWall=Readonly<CampusBounds>;
+export type IndoorFixture=Readonly<{bounds:IndoorWall;kind:"storage"|"workbench";height:number}>;
 export const INDOOR_BOUNDS=Object.freeze({west:0,east:24,north:0,south:18});
 export const INDOOR_BODY_RADIUS=.38;
 export const INDOOR_WALL_HEIGHT=2.8;
@@ -14,8 +15,9 @@ const rect=(west:number,east:number,north:number,south:number):IndoorWall=>Objec
 export class CampusIndoorWorld{
  readonly bounds:Readonly<CampusBounds>;
  readonly walls:readonly IndoorWall[];
+ readonly fixtures:readonly IndoorFixture[];
  readonly spawn:Readonly<MetricPoint>=Object.freeze({x:2.125,z:9.125});
- constructor(readonly floor:IndoorFloor=0,readonly layout:"sealed"|"open-entry"|"closed-entry"="sealed"){
+ constructor(readonly floor:IndoorFloor=0,readonly layout:"sealed"|"open-entry"|"closed-entry"="sealed",readonly furnished=false){
   if(floor!==0&&floor!==1)throw new RangeError("Invalid synthetic floor");
   if(layout!=="sealed"&&floor!==0)throw new RangeError("Entry fixture is ground floor only");
   this.bounds=layout==="sealed"?INDOOR_BOUNDS:Object.freeze({west:-8,east:24,north:0,south:18});
@@ -35,7 +37,19 @@ export class CampusIndoorWorld{
   // An interior obstruction gives the upper-floor experiment a different
   // visibility pattern without changing the map coordinate convention.
   if(floor===1)walls.push(rect(13,14.25,2,4.75));
-  this.walls=Object.freeze(walls);
+  // Optional furnished reference. The same solid floor-level rectangles are
+  // used for the plant, sensor rays, clearance and visual fixture geometry.
+  // Workbenches are closed-base units, not open tables a robot could enter.
+  if(furnished&&layout!=="sealed")throw new RangeError("Furnished experiment requires a sealed floor");
+  this.fixtures=Object.freeze(furnished?[
+   {bounds:rect(1.05,2.1,1.05,3.35),kind:"storage" as const,height:1.75},
+   {bounds:rect(9.1,11.55,1.1,2.1),kind:"workbench" as const,height:.94},
+   {bounds:rect(19,22,1.15,2.12),kind:"workbench" as const,height:.94},
+   {bounds:rect(1.1,3.45,15.3,16.55),kind:"storage" as const,height:1.65},
+   {bounds:rect(10.3,12.85,15.4,16.48),kind:"workbench" as const,height:.94},
+   {bounds:rect(20.1,22.55,15.25,16.4),kind:"workbench" as const,height:.94}
+  ].map(item=>Object.freeze(item)):[]);
+  this.walls=Object.freeze([...walls,...this.fixtures.map(f=>f.bounds)]);
  }
  contains(p:MetricPoint){return this.walls.some(w=>p.x>=w.west&&p.x<=w.east&&p.z>=w.north&&p.z<=w.south);}
  clear(p:MetricPoint,r=INDOOR_BODY_RADIUS){

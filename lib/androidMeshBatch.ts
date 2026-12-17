@@ -13,7 +13,7 @@ export function batchRigidAndroidMeshes(root:THREE.Group,options:{preserveNamed?
   for(const node of parent.children){
    if(!(node instanceof THREE.Mesh))continue;
    before++;
-   if(Array.isArray(node.material)||node.material.transparent||node.children.length||!node.visible||(options.preserveNamed&&!!node.name)){after++;continue;}
+   if(node instanceof THREE.InstancedMesh||node instanceof THREE.SkinnedMesh||Array.isArray(node.material)||node.material.transparent||node.children.length||!node.visible||(options.preserveNamed&&!!node.name)){after++;continue;}
    // Never combine incompatible vertex layouts (the custom skull has no UVs).
    // Preserve the existing attributes instead of inventing texture coordinates.
    const layout=["position","normal","uv"].map(name=>{const a=node.geometry.getAttribute(name);return a?`${name}:${a.itemSize}:${a.normalized}:${a.array.constructor.name}`:`${name}:absent`;}).join("|");

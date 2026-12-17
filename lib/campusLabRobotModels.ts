@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import {batchRigidAndroidMeshes} from "./androidMeshBatch";
 /** Procedural visual models for the campus-scale laboratory. They retain the
  * existing synthetic plant dimensions, rotor pivots and wheel axes. They are
  * not new collision models or replicas of a particular manufactured robot. */
@@ -64,5 +65,10 @@ export function createCampusLabRobots(){
   treads.instanceMatrix.needsUpdate=true;treads.computeBoundingSphere();wheel.add(treads);
   ugv.add(wheel);wheels.push(wheel);
  }
+ // Merge only fixed pieces sharing the same material within each pivot.
+ // Instanced treads and independent wheel/rotor groups remain intact.
+ const assembly=new THREE.Group();assembly.add(drone,ugv);
+ batchRigidAndroidMeshes(assembly,{batchName:"Rigid laboratory mechanical parts"});
+ assembly.remove(drone,ugv);
  return {drone,ugv,rotors,wheels};
 }
