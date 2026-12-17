@@ -339,7 +339,7 @@ def main() -> int:
             errors = []
             page.on("pageerror", lambda exc: errors.append(str(exc)))
             try:
-                page.goto(origin + "/", wait_until="domcontentloaded", timeout=25000)
+                page.goto(origin + "/?view=portfolio", wait_until="domcontentloaded", timeout=25000)
                 page.locator("#world-story").click(timeout=20000)
                 flight = page.locator('.pg-campus-flight[data-story-view="true"]')
                 flight.wait_for(state="visible", timeout=30000)
@@ -428,7 +428,7 @@ def main() -> int:
                 errors: list[str] = []
                 page.on("pageerror", lambda exc: errors.append(str(exc)))
                 try:
-                    response = page.goto(origin + "/", wait_until="domcontentloaded", timeout=25000)
+                    response = page.goto(origin + "/?view=portfolio", wait_until="domcontentloaded", timeout=25000)
                     dismiss_initial_intro(page)
                     page.wait_for_function("() => document.documentElement.dataset.cinematicIntroReady === 'true'", timeout=10000)
                     if not response or response.status != 200:
@@ -1455,28 +1455,28 @@ def main() -> int:
             finally:
                 pending_scene.close()
 
-            # Test the default profile and opted-in preview on desktop and mobile, then verify resource cleanup.
+            # Test the explicit profile and default automatic preview on desktop and mobile, then verify resource cleanup.
             for name, width in (("desktop", 1440), ("mobile", 390)):
                 page = browser.new_page(viewport={"width": width, "height": 860}, device_scale_factor=2 if name=="mobile" else 1, reduced_motion="no-preference")
                 page_errors = []
                 page.on("pageerror", lambda exc: page_errors.append(str(exc)))
                 try:
-                    # A fresh ordinary visit must remain interactive without 3D.
-                    page.goto(origin + "/", wait_until="domcontentloaded", timeout=25000)
+                    # The explicit professional URL must remain interactive without 3D.
+                    page.goto(origin + "/?view=portfolio", wait_until="domcontentloaded", timeout=25000)
                     page.wait_for_function("() => document.documentElement.dataset.cinematicIntroReady === 'true'", timeout=10000)
                     page.wait_for_timeout(1500)
                     if page.locator("html[data-cinematic-auto-started=true],.pg-experience-loading,.pg-campus-render,.pg-intro-overlay,.pg-reduced-summary").count() or page.locator("#main-content").evaluate("el=>el.inert"):
-                        failures.append(f"{name} default entry: unsolicited simulation or inert portfolio")
-                    if not page.get_by_role("link",name="Download CV (PDF)",exact=False).first.is_visible() or not page.locator("#world-replay").is_enabled():
-                        failures.append(f"{name} default entry: CV or simulation choice unavailable")
+                        failures.append(f"{name} professional entry: unsolicited simulation or inert portfolio")
+                    if not page.locator('.pg-professional-actions a[href$="Panagiota_Grosdouli_CV.pdf"]').is_visible() or not page.locator("#world-story").is_enabled():
+                        failures.append(f"{name} professional entry: CV or simulation choice unavailable")
                     premature_assets=page.evaluate("""() => performance.getEntriesByType('resource').filter(e=>/\\/(models|env)\\//.test(new URL(e.name).pathname)).map(e=>e.name)""")
                     if premature_assets:
-                        failures.append(f"{name} default entry: unsolicited 3D assets {premature_assets}")
+                        failures.append(f"{name} professional entry: unsolicited 3D assets {premature_assets}")
                     if page.locator("link[data-mission-styles]").count() or page.evaluate("() => performance.getEntriesByType('resource').some(e=>e.name.includes('/mission-scene-'))"):
-                        failures.append(f"{name} default entry: scene CSS loaded before launch")
-                    page.screenshot(path=str(TARGET / f"default-entry-{name}.png"),full_page=False)
-                    # Preserve the independent first-visit preview acceptance.
-                    page.goto(origin + "/?view=experience", wait_until="domcontentloaded", timeout=25000)
+                        failures.append(f"{name} professional entry: scene CSS loaded before launch")
+                    page.screenshot(path=str(TARGET / f"professional-entry-{name}.png"),full_page=False)
+                    # Normal homepage URL must automatically launch the simulation.
+                    page.goto(origin + "/", wait_until="domcontentloaded", timeout=25000)
                     page.wait_for_function("() => document.documentElement.dataset.cinematicIntroReady === 'true'", timeout=10000)
                     if page.locator("html[data-cinematic-auto-started=true]").count()!=1:
                         failures.append(f"{name} first visit: automatic simulation missing")
@@ -1485,6 +1485,10 @@ def main() -> int:
                     if initial_state == "rendered":
                         page.wait_for_function("() => document.querySelector('.pg-campus-flight .pg-campus-render')?.dataset.firstFrameReady==='true' && document.querySelector('#main-content')?.inert",timeout=5000)
                     dismiss_initial_intro(page)
+                    page.reload(wait_until="domcontentloaded", timeout=25000)
+                    page.wait_for_function("() => document.documentElement.dataset.cinematicIntroReady === 'true'", timeout=10000)
+                    if page.locator("html[data-cinematic-auto-started=true],.pg-experience-loading,.pg-campus-render,.pg-intro-overlay,.pg-reduced-summary").count():
+                        failures.append(f"{name} first visit: intro reopened after dismissal and reload")
                     # Explicit replay is not subject to the automatic time/load
                     # budget. Require real WebGL raster evidence on every device.
                     if not page.locator(".pg-story-advanced").evaluate("el => el.open"):
@@ -1503,7 +1507,7 @@ def main() -> int:
                     page.screenshot(path=str(TARGET / f"explicit-preview-simulation-{name}.png"), full_page=False)
                     page.locator(".pg-campus-flight .pg-flight-skip").evaluate("el => el.click()")
                     page.wait_for_function("() => !document.querySelector('.pg-experience-loading,.pg-campus-flight,.pg-campus-render,.pg-intro-overlay,.pg-reduced-summary') && !document.querySelector('#main-content')?.inert", timeout=20000)
-                    if not page.get_by_role("link", name="Download CV (PDF)", exact=False).first.is_visible():
+                    if not page.locator('.pg-professional-actions a[href$="Panagiota_Grosdouli_CV.pdf"]').is_visible():
                         failures.append(f"{name} first visit: CV action unavailable after skip")
                     page.get_by_role("heading", name="Panagiota Grosdouli").wait_for(state="visible")
                     page.locator(".pg-profile-portrait img").wait_for(state="visible")

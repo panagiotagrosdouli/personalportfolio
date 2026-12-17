@@ -153,14 +153,16 @@ def main() -> int:
                 failures.append({"capture":"mobile-portrait-resource","error":str(exc)})
             finally:
                 page.close()
-            # Capture the real opted-in guided entry, distinct from the default profile.
+            # Capture the real default automatic entry, distinct from the explicit profile.
             context = browser.new_context(viewport={"width":1440,"height":900},
                                           color_scheme="dark", reduced_motion="no-preference",
                                           record_video_dir=str(TARGET / "entry-recording"))
             page = context.new_page()
             try:
-                page.goto(origin+"/?view=experience", wait_until="domcontentloaded", timeout=25000)
+                page.goto(origin+"/", wait_until="domcontentloaded", timeout=25000)
                 page.wait_for_function("() => document.documentElement.dataset.cinematicIntroReady === 'true'", timeout=15000)
+                if page.locator("html[data-cinematic-auto-started=true]").count()!=1:
+                    failures.append({"capture":"automatic-entry","error":"Default homepage did not start the simulation"})
                 page.screenshot(path=str(TARGET/"automatic-entry.png"), animations="disabled")
                 if page.locator(".pg-opening-cover,.pg-mission-opening").count():
                     failures.append({"capture":"automatic-entry","error":"Rejected full-screen opening returned"})
@@ -235,7 +237,7 @@ def main() -> int:
                 errors = []
                 page.on("pageerror", lambda exc: errors.append(str(exc)))
                 try:
-                    page.goto(origin+"/", wait_until="domcontentloaded", timeout=25000)
+                    page.goto(origin+"/?view=portfolio", wait_until="domcontentloaded", timeout=25000)
                     page.locator("#world-story").click(timeout=20000)
                     page.wait_for_function("""() => {
                       const d=document.querySelector('.pg-campus-render')?.dataset;
