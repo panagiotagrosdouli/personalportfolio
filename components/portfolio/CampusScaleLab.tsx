@@ -91,6 +91,15 @@ export function CampusScaleLab(){
  const host=useRef<HTMLDivElement>(null),map=useRef<HTMLCanvasElement>(null),mission=useRef<CampusScaleMission|undefined>(undefined),world=useRef<CampusMetricWorld|undefined>(undefined);
  const running=useRef(false),speed=useRef(4),camera=useRef<CameraMode>("overview");
  const [agreement,setAgreement]=useState<ReturnType<CampusScaleMission["mapAgreement"]>>();
+ const agreementCanvas=useRef<HTMLCanvasElement>(null);
+ useEffect(()=>{
+  const canvas=agreementCanvas.current,ctx=canvas?.getContext("2d");if(!canvas||!ctx||!agreement)return;
+  ctx.fillStyle="#101e28";ctx.fillRect(0,0,canvas.width,canvas.height);
+  const cells=agreement.overlay;if(!cells.length){ctx.fillStyle="#b9ced8";ctx.font="14px sans-serif";ctx.fillText("No comparable aerial observations",14,24);return;}
+  const west=Math.min(...cells.map(c=>c.i)),east=Math.max(...cells.map(c=>c.i)),north=Math.min(...cells.map(c=>c.j)),south=Math.max(...cells.map(c=>c.j));
+  const scale=Math.min(16,(canvas.width-32)/(east-west+1),(canvas.height-32)/(south-north+1));
+  for(const c of cells){ctx.fillStyle=c.agreement==="consistent"?"#79dda4":c.agreement==="contradiction"?"#ee9289":"#748e9c";ctx.fillRect(16+(c.i-west)*scale,16+(c.j-north)*scale,Math.max(1,scale-.5),Math.max(1,scale-.5));}
+ },[agreement]);
  const [coverage,setCoverage]=useState<Coverage>(),[status,setStatus]=useState("Loading verified outline…"),[summary,setSummary]=useState<Summary>(),[playing,setPlaying]=useState(false),[rate,setRate]=useState(4),[view,setView]=useState<CameraMode>("overview"),[mode,setMode]=useState<CampusMode>("cooperative"),[scenario,setScenario]=useState<CampusScenario>("nominal");
  useEffect(()=>{
   const controller=new AbortController();let disposed=false,frame=0,last=0,acc=0,lastHud=-Infinity,scene:ReturnType<typeof makeScene>|undefined;
@@ -144,6 +153,8 @@ export function CampusScaleLab(){
    <p>t = {agreement.simulationSeconds.toFixed(1)} s · ground revision {agreement.groundRevision} · {agreement.aerialCells} distinct low-height aerial cells.</p>
    <p>Shared-frame comparison: {agreement.baseline.occupied} consistent, {agreement.baseline.free} contradictory, {agreement.baseline.unknown} unconfirmed. Unknown is not agreement.</p>
    <p>Translation hypothesis: {agreement.hypothesis.status} · offset ({agreement.hypothesis.offsetM.x.toFixed(2)}, {agreement.hypothesis.offsetM.z.toFixed(2)}) m · held-out support {agreement.hypothesis.heldOut.occupied}/{agreement.checkCells}. Not applied to the ground map.</p>
+   <canvas ref={agreementCanvas} width={600} height={300} aria-label="Actual cross-robot overlap cells in the original shared frame, green consistent, red contradictory, grey unconfirmed" style={{width:"100%",maxWidth:600,objectFit:"contain"}}/>
+   <p>Original shared frame · green: consistent · red: contradictory · grey: unconfirmed. Blank areas have no retained low-height UAV return.</p>
    <small>Only estimated returns at 0.15–0.55 m height. Spatial holdout is not independent sensor calibration. Export evidence contains the separate layers and contradictions; no fused free-space authorization.</small>
   </section>}
   {summary&&<section style={panel} aria-label="Live mission metrics">
