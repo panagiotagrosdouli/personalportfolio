@@ -28,6 +28,7 @@ import {sharpCampusPixelRatio,nextDisplayTier,previewFrameUnderPressure,fullCine
 import {FrameIntervalWindow} from "@/lib/frameIntervalWindow";
 import {DisplayGpuTimer} from "@/lib/displayGpuTimer";
 import { ECE_ELEVATION, facadeOutwardNormal, matchConnectorAnchors } from "@/lib/campusArchitecture";
+import {windowAssembly,cornerTrim,cornerTurnDegrees,type FacadeFinish} from "@/lib/campusFacadeV2";
 import { surfaceTextures, applySurfaceMaps, createDisplayGrassTexture } from "@/lib/campusMaterials";
 import {loadCampusSurfaceData} from "@/lib/campusSurfaceLoader";
 import { EconomicalCampusMaterials } from "@/lib/economicalCampusMaterials";
@@ -940,6 +941,8 @@ export function CampusFlight({
         const addPanel=(width:number,height:number,depth:number,x:number,y:number,z:number,angle:number,mat:THREE.Material)=>panels.push({width,height,depth,x,y,z,angle,mat});
         // ShapeUtils determines winding so the facade normal is always outward.
         const clockwise=THREE.ShapeUtils.isClockWise(vertices);
+        const facadeFinishes:Record<FacadeFinish,THREE.Material>={glazing,recess:recessMat,frame:frameMat,plaster:slabMat,base:plinthMat};
+        let detailedWindowCount=0,cornerDetailCount=0;
         for(let i=0;i<vertices.length;i++){
           const a=vertices[i],b=vertices[(i+1)%vertices.length];
           const dx=b.x-a.x,dz=-(b.y-a.y),length=Math.hypot(dx,dz);
@@ -954,6 +957,10 @@ export function CampusFlight({
           for(const floor of ECE_ELEVATION.floorBands)band(floor,.11,.025,.08,slabMat);
           band(8.83,.34,.15,.34,slabMat);
           band(9.12,.24,.05,.20,plinthMat);
+          const prev=vertices[(i+vertices.length-1)%vertices.length],next=vertices[(i+2)%vertices.length];
+          for(const p of cornerTrim(length,cornerTurnDegrees(prev,a,b),cornerTurnDegrees(a,b,next))){
+            addPanel(p.width,p.height,p.depth,cx+tx*p.u+nx*p.n,p.v,cz+tz*p.u+nz*p.n,angle,facadeFinishes[p.finish]);cornerDetailCount++;
+          }
           if(length<2.8)continue;
           // The official study guide (2022–23, PDF page 4) shows narrow
           // vertical glazed stair cores interrupting broad white wings.
@@ -985,15 +992,8 @@ export function CampusFlight({
               const px=cx+tx*along,pz=cz+tz*along;
               const panel=(w:number,h:number,d:number,u:number,v:number,offset:number,mat:THREE.Material)=>
                 addPanel(w,h,d,px+tx*u+nx*offset,y+v,pz+tz*u+nz*offset,angle,mat);
-              panel(bayWidth+.12,height+.12,.08,0,0,.065,recessMat);
-              panel(bayWidth,height,.045,0,0,.115,glazing);
-              for(const edge of [-1,1]){
-                panel(.045,height+.08,.08,edge*bayWidth/2,0,.15,frameMat);
-                panel(bayWidth+.08,.045,.08,0,edge*height/2,.15,frameMat);
-              }
-              const panes=Math.max(2,Math.round(bayWidth/.68));
-              for(let k=1;k<panes;k++)panel(.038,height,.065,-bayWidth/2+k*bayWidth/panes,0,.15,frameMat);
-              panel(bayWidth+.17,.075,.19,0,-height/2-.06,.16,slabMat);
+              for(const p of windowAssembly(bayWidth,height))panel(p.width,p.height,p.depth,p.u,p.v,p.n,facadeFinishes[p.finish]);
+              detailedWindowCount++;
             }
           }
         }
@@ -1018,6 +1018,7 @@ export function CampusFlight({
           }
         }
         element.dataset.facadeInstances=String(panels.length);element.dataset.facadeSpatialBatches=String(facadeBatchCount);
+        element.dataset.facadeV2Windows=String(detailedWindowCount);element.dataset.facadeV2CornerParts=String(cornerDetailCount);
         // One east-facing representative entrance: inspired by the documented
         // white canopy and terracotta cylindrical columns, not a surveyed gate.
         const eastEdges=vertices.map((a,i)=>{
