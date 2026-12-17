@@ -65,6 +65,7 @@ import {createLandingRecovery,landingRecoveryDecision} from "@/lib/landingRecove
 import {createFlightDiagnostics,sampleFlight,summarizeFlight} from "@/lib/flightDiagnostics";
 import {reconstructDownwardDepth,downwardDepthNormal,downwardDepthSampling} from "@/lib/depthReconstruction";
 import {DownwardTsdf,tsdfObj} from "@/lib/downwardTsdf";
+import {observedDistanceField,distanceSnapshotJson,type ObservedDistanceField} from "@/lib/observedDistanceField";
 import {ObservedAerialExploration,type ExplorationDecision} from "@/lib/observedAerialExploration";
 import {RegisteredAerialMap} from "@/lib/registeredAerialMap";
 import {createAerialVoxelMap,insertVoxelReturn,buildObservedSurface,summarizeVoxelEvidence,exportObservedVoxels} from "@/lib/aerialVoxelMap";
@@ -170,6 +171,7 @@ export function CampusFlight({
   const [sound,setSound]=useState(false);
   const [surfaceMode,setSurfaceMode]=useState(false);
   const [tsdfEnabled,setTsdfEnabled]=useState(false);
+  const esdfCanvas=useRef<HTMLCanvasElement>(null),esdfStatus=useRef<HTMLSpanElement>(null),esdfActions=useRef<{build:(source:"range"|"tsdf")=>void;download:()=>void}|null>(null);
   const tsdfEnabledRef=useRef(false),tsdfStatus=useRef<HTMLSpanElement>(null),tsdfActions=useRef<{refresh:()=>void;download:()=>void;reset:()=>void}|null>(null);
   const [missionControl,setMissionControl]=useState(false);
   const [cinematic,setCinematic]=useState(storyMode);
@@ -1501,6 +1503,7 @@ export function CampusFlight({
     // Opt-in reconstruction, deliberately detached from the physical scene.
     // It is attached only during the final display pass, never sensor capture.
     const tsdf=new DownwardTsdf();
+    let tsdfFocus:{x:number;y:number;z:number}|undefined,tsdfFocusTime=0;
     let tsdfLastAttempt=-Infinity,tsdfSnapshot:Float32Array=new Float32Array(0);
     const tsdfMesh=new THREE.Mesh(new THREE.BufferGeometry(),new THREE.MeshBasicMaterial({color:0x55c9bd,side:THREE.DoubleSide,transparent:true,opacity:.75,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-2}));
     tsdfMesh.name="Observed TSDF display-only surface";
@@ -1525,7 +1528,7 @@ export function CampusFlight({
         a.href=url;a.download="simulated-campus-tsdf.obj";a.click();window.setTimeout(()=>URL.revokeObjectURL(url),1000);
       },
       reset:()=>{
-        tsdf.clear();tsdfLastAttempt=-Infinity;tsdfSnapshot=new Float32Array(0);
+        tsdf.clear();tsdfFocus=undefined;tsdfLastAttempt=-Infinity;tsdfSnapshot=new Float32Array(0);
         tsdfMesh.geometry.dispose();tsdfMesh.geometry=new THREE.BufferGeometry();
         element.dataset.tsdfTriangles="0";element.dataset.tsdfMeshTruncated="false";reportTsdf();
       }
@@ -1704,6 +1707,40 @@ export function CampusFlight({
     const modeledWind=()=>scenarioWind(scenario(),flightBody.position,flightBody.simulationTime);
     let avoidanceUsed=false,avoidanceWasActive=false,avoidanceState="",avoidanceScan:AvoidanceScan|undefined;
     const occupancy=new AerialOccupancy(),occupancyGround=new THREE.Vector3();
+    let esdfSnapshot:{field:ObservedDistanceField;source:"expiring-range-occupancy"|"tsdf-sign-diagnostic";time:number}|undefined;
+    const paintEsdf=(field:ObservedDistanceField,source:"expiring-range-occupancy"|"tsdf-sign-diagnostic")=>{
+      const canvas=esdfCanvas.current,ctx=canvas?.getContext("2d");if(!canvas||!ctx)return;
+      const {x,y,z}=field.size,layer=Math.floor(y/2),cw=canvas.width/x,ch=canvas.height/z;
+      ctx.clearRect(0,0,canvas.width,canvas.height);
+      for(let k=0;k<z;k++)for(let i=0;i<x;i++){
+        const at=(k*y+layer)*x+i,st=field.states[at],distance=field.signedM[at];
+        const safe=source==="expiring-range-occupancy"?field.clearanceLowerM[at]:Math.abs(distance);
+        ctx.fillStyle=st===0?"#35404a":st===2?"#cb7467":Number.isFinite(safe)?`hsl(${Math.min(170,35+safe*48)} 55% 52%)`:"#748e9c";
+        ctx.fillRect(i*cw,k*ch,Math.ceil(cw),Math.ceil(ch));
+      }
+    };
+    esdfActions.current={
+      build:(choice)=>{
+        const source=choice==="range"?"expiring-range-occupancy":"tsdf-sign-diagnostic";
+        const center=choice==="range"?(aerialEstimate?occupancy.cell(aerialEstimate.position):undefined):tsdfFocus;
+        if(!center){if(esdfStatus.current)esdfStatus.current.textContent="No estimated pose or supported depth yet";return;}
+        const time=choice==="range"?flightBody.simulationTime:tsdfFocusTime;
+        const resolution=choice==="range"?occupancy.resolution:tsdf.resolution;
+        const start=performance.now(),size={x:25,y:17,z:25};
+        const field=observedDistanceField({x:center.x-12,y:center.y-8,z:center.z-12},size,resolution,c=>{
+          if(choice==="range"){const st=occupancy.state(c,time);return st==="free"?1:st==="occupied"?2:0;}
+          const sample=tsdf.sample(c.x,c.y,c.z);return !sample||sample.frames<2?0:sample.value>=0?1:2;
+        });
+        esdfSnapshot={field,source,time};paintEsdf(field,source);
+        element.dataset.esdfSource=source;element.dataset.esdfKnown=String(field.knownPositive+field.knownNegative);element.dataset.esdfUnknown=String(field.unknown);element.dataset.esdfSignedKnown=String(field.signedKnown);element.dataset.esdfCpuMs=(performance.now()-start).toFixed(2);
+        if(esdfStatus.current)esdfStatus.current.textContent=`${source} · t=${time.toFixed(2)} s · ${field.signedKnown} signed distances · ${field.unknown} unknown cells · slice y=${((center.y+.5)*resolution).toFixed(2)} m. Snapshot only.`;
+      },
+      download:()=>{
+        if(!esdfSnapshot){if(esdfStatus.current)esdfStatus.current.textContent="Build a distance snapshot first";return;}
+        const {field,source,time}=esdfSnapshot,url=URL.createObjectURL(new Blob([JSON.stringify(distanceSnapshotJson(field,source,time))],{type:"application/json"})),a=document.createElement("a");
+        a.href=url;a.download="observed-distance-snapshot.json";a.click();window.setTimeout(()=>URL.revokeObjectURL(url),1000);
+      }
+    };
     const objectTracker=new AerialObjectTracker(),trackingNoise=createRangeNoise(2031,.035);let tracks:AerialTrack[]=[],trackingWasEnabled=false,predictionState="";
     const clearTracking=()=>{objectTracker.clear();tracks=[];predictionState="";delete element.dataset.predictedConflict;delete element.dataset.dynamicTrackCount;delete element.dataset.dynamicTracks;delete element.dataset.predictionDecision;delete element.dataset.trackingReturnCount;delete element.dataset.trackingScanSeconds;};
     let voxelPlan:OccupancyPlan|undefined,voxelPlanTime=-Infinity,voxelWasEnabled=false,voxelPlanState="";
@@ -1938,7 +1975,9 @@ export function CampusFlight({
               }
               if(tsdfEnabledRef.current&&capturedAt-tsdfLastAttempt>=.75){
                 tsdfLastAttempt=capturedAt;const started=performance.now();
-                tsdf.integrate(depth,flowWidth,flowHeight,flowCamera.fov,pose,capturedAt,pose2SigmaM);
+                const updates=tsdf.integrate(depth,flowWidth,flowHeight,flowCamera.fov,pose,capturedAt,pose2SigmaM);
+                const centerDepth=depth[Math.floor(flowHeight/2)*flowWidth+Math.floor(flowWidth/2)];
+                if(updates&&Number.isFinite(centerDepth)&&centerDepth>=.12&&centerDepth<=80){tsdfFocus={x:Math.floor(pose.x/tsdf.resolution),y:Math.floor((pose.y-centerDepth)/tsdf.resolution),z:Math.floor(pose.z/tsdf.resolution)};tsdfFocusTime=capturedAt;}
                 element.dataset.tsdfIntegrationCpuMs=(performance.now()-started).toFixed(2);reportTsdf();
               }
               element.dataset.mappingNormalSamples=String(supported);
@@ -3615,7 +3654,7 @@ export function CampusFlight({
       environmentTexture?.dispose();
       flowTarget.dispose();flowDepthTarget.dispose();forwardReadTarget.dispose();depthMaterial.dispose();
       cinematicRenderer?.dispose();
-      exportMap.current=null;tsdfActions.current=null;tsdfMesh.geometry.dispose();tsdfMesh.material.dispose();tsdf.clear();gpuBackpressure?.dispose();displayGpu?.dispose();
+      exportMap.current=null;esdfActions.current=null;esdfSnapshot=undefined;tsdfActions.current=null;tsdfMesh.geometry.dispose();tsdfMesh.material.dispose();tsdf.clear();gpuBackpressure?.dispose();displayGpu?.dispose();
       renderer.dispose();
       // This renderer owns its canvas. Release its GPU context immediately
       // rather than waiting for GC across repeated Skip/Replay cycles.
@@ -3686,6 +3725,15 @@ export function CampusFlight({
           <button type="button" disabled={!tsdfEnabled} onClick={()=>tsdfActions.current?.refresh()}>Build / refresh TSDF surface</button>
           <button type="button" onClick={()=>tsdfActions.current?.download()}>Export TSDF surface (OBJ)</button>
           <button type="button" onClick={()=>tsdfActions.current?.reset()}>Clear TSDF volume</button>
+        </details>
+        <details><summary>Observed distance field · ESDF</summary>
+          <small>Local 25 × 17 × 25 cell snapshot. Range source uses the existing experimental 3D occupancy rays (enable that experiment first). TSDF sign source is diagnostic only; not free-space evidence.</small>
+          <button type="button" onClick={()=>esdfActions.current?.build("range")}>Build range occupancy ESDF</button>
+          <button type="button" onClick={()=>esdfActions.current?.build("tsdf")}>Build TSDF sign distance field</button>
+          <canvas ref={esdfCanvas} width={225} height={225} aria-label="Horizontal observed distance field slice; grey unknown, red negative or occupied, coloured positive cells" style={{width:"100%",maxWidth:225,aspectRatio:"1",background:"#35404a"}}/>
+          <span ref={esdfStatus} role="status">No distance snapshot yet</span>
+          <small>Grey: unknown · red: occupied / negative · coloured: free / positive. Distances are to voxel centres, not continuous surfaces. Snapshot does not authorize motion.</small>
+          <button type="button" onClick={()=>esdfActions.current?.download()}>Export distance field JSON</button>
         </details>
         <button type="button" aria-pressed={pilot&&flightCamera==="campus"} onClick={viewCampus}>ECE buildings A &amp; B · overhead view</button>
         <MissionControl enabled={missionControl}/>
