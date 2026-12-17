@@ -100,11 +100,17 @@ def main() -> int:
                                 if page.locator(".pg-experience-loading,.pg-campus-render,.pg-intro-overlay,.pg-reduced-summary,.pg-robot-canvas canvas").count():
                                     failures.append(f"{engine} {width}: unsolicited simulation")
                                 actions=page.locator(".pg-professional-actions")
-                                for label in ("Download CV (PDF)", "View CV", "Diploma thesis"):
+                                if not actions.locator('a[href$="Panagiota_Grosdouli_CV.pdf"]').is_visible():
+                                    failures.append(f"{engine} {width}: missing direct downloadable CV")
+                                if not page.locator('a[href$="/cv/"], a[href$="/cv"]').count():
+                                    failures.append(f"{engine} {width}: missing HTML CV navigation")
+                                for label in ("Research", "LinkedIn"):
                                     if not actions.get_by_role("link",name=label,exact=False).is_visible():
                                         failures.append(f"{engine} {width}: missing direct professional action {label}")
-                                social=page.locator(".pg-hero-social")
-                                for label in ("LinkedIn", "GitHub", "Contact"):
+                                if not page.locator('section[aria-labelledby="thesis-heading"] a[href*="/projects/diploma-thesis"]').is_visible():
+                                    failures.append(f"{engine} {width}: missing diploma thesis card")
+                                social=page.locator(".pg-footer-links")
+                                for label in ("GitHub", "Contact"):
                                     if not social.get_by_role("link",name=label,exact=False).is_visible():
                                         failures.append(f"{engine} {width}: missing contact action {label}")
                                 portrait=page.locator(".pg-profile-portrait img")
@@ -120,12 +126,13 @@ def main() -> int:
                                     if not response_image.ok:
                                         failures.append(f"{engine} {width}: portrait not served")
                                 # Explicit reduced-motion choice is accessible by keyboard.
-                                page.locator("#world-replay").focus()
+                                page.locator("#world-story").focus()
                                 page.keyboard.press("Enter")
                                 page.get_by_role("dialog", name="A journey through robotics").wait_for(state="visible",timeout=15000)
                                 page.keyboard.press("Escape")
                                 page.get_by_role("dialog", name="A journey through robotics").wait_for(state="hidden",timeout=15000)
-                                # The full mission remains available on the homepage.
+                                # The full mission remains available in the optional modes.
+                                page.locator(".pg-story-advanced summary").click()
                                 page.locator("#world-research").click()
                                 page.get_by_role("dialog", name="A journey through robotics").wait_for(state="visible",timeout=15000)
                                 page.keyboard.press("Escape")
