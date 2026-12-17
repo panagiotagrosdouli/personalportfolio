@@ -39,13 +39,14 @@ export function CampusIndoorMultifloorLab({authorization}:{authorization?:Exteri
  const s=run.summary();
  function clearWalking(){setWalking([]);setPlaybacks([]);setWalkPlaying(false);setWalkTime(0);}
  function planWalking(){const results=([0,1] as const).map(f=>prepareIndoorWalking(run,f,preferRefined));const ready=results.flatMap(r=>r.playback?[r.playback]:[]);setWalking(results.map(r=>r.receipt));setPlaybacks(ready);setWalkFloor(ready[0]?.receipt.floor??0);setWalkPlaying(false);setWalkTime(0);}
- function reset(seed:number){clearWalking();setPlaying(false);setRun(new CampusIndoorMultifloor(seed));setRevision(0);}
+ function reset(seed:number,furnished=run.furnished){clearWalking();setPlaying(false);setRun(new CampusIndoorMultifloor(seed,undefined,furnished));setRevision(0);}
  function save(){const url=URL.createObjectURL(new Blob([JSON.stringify({summary:s,sharedMap:sharedIndoorMap(run,preferRefined),walkingReferences:walking,chained:authorization?campusChainedEvidence(authorization,run,walking):null},null,2)],{type:"application/json"})),a=document.createElement("a");a.href=url;a.download="synthetic-multifloor-"+s.seed+".json";a.click();URL.revokeObjectURL(url);}
  return <section aria-label="Synthetic multi-floor mission" style={{display:"grid",gap:8}}>
   <h4 style={{margin:0}}>Multi-floor mission · abstract lift service</h4>
   {authorization&&<p role="status" style={{margin:0}}>Exterior task receipt accepted · UAV r{authorization.aerial.revision} · UGV r{authorization.ground.revision} · chain: {campusChainedEvidence(authorization,run,walking).stage}. Separate indoor initialization, not a physical transfer.</p>}
   <p style={{margin:0}}>Aligned invented floors, 3.2 m apart. Transport preserves horizontal pose and covariance, with no LiDAR scans during transit. Not a real lift or stair-climbing model.</p>
   <div style={{display:"flex",gap:8,flexWrap:"wrap"}}><label>Seed <select value={s.seed} onChange={e=>reset(Number(e.target.value))}>{[6109,6110,6111].map(n=><option key={n}>{n}</option>)}</select></label><button type="button" disabled={run.terminal} onClick={()=>setPlaying(v=>!v)}>{playing?"Pause":"Run both floors"}</button><button type="button" disabled={playing||run.terminal} onClick={()=>{run.step();setRevision(run.steps);}}>Advance</button><button type="button" onClick={()=>reset(s.seed)}>Reset</button><button type="button" onClick={save}>Export multi-floor evidence</button></div>
+  {!authorization&&<label><input type="checkbox" checked={run.furnished} onChange={e=>reset(s.seed,e.target.checked)}/> Furnished two-floor experiment (synthetic solid obstacles)</label>}
   <label><input type="checkbox" checked={preferRefined} onChange={e=>{clearWalking();setPreferRefined(e.target.checked);}}/> Prefer accepted reconstructed layers (otherwise original online map)</label>
   <CampusIndoorSharedScene run={run} revision={revision} preferRefined={preferRefined} walking={selected} time={walkTime}/>
   <canvas ref={canvas} width={600} height={520} style={{width:"100%",maxWidth:720,height:"auto"}} aria-label="Separate observed floor maps and lift elevation"/>
