@@ -18,7 +18,7 @@ export class DownwardTsdf{
  clear(){this.samples.clear();this.lastTime=-Infinity;this.frames=0;this.rejectedFrames=0;this.capacityDrops=0;this.candidateLimitFrames=0;}
  summary(){return {voxels:this.samples.size,frames:this.frames,rejectedFrames:this.rejectedFrames,capacityDrops:this.capacityDrops,candidateLimitFrames:this.candidateLimitFrames,resolutionM:this.resolution,truncationM:this.truncation};}
  sample(x:number,y:number,z:number){const s=this.samples.get(key(x,y,z));return s?{value:s.value,frames:s.frames}:undefined;}
- integrate(depth:Float32Array,width:number,height:number,fovDeg:number,pose:FlightVector,time:number,pose2SigmaM:number,stride=6){
+ integrate(depth:Float32Array,width:number,height:number,fovDeg:number,pose:FlightVector,time:number,pose2SigmaM:number,stride=4){
   const reject=()=>{this.rejectedFrames++;return 0;};
   if(!Number.isInteger(width)||!Number.isInteger(height)||width<3||height<3||depth.length!==width*height||depth.length>262144||!Number.isInteger(stride)||stride<1||![pose.x,pose.y,pose.z,time,pose2SigmaM,fovDeg].every(Number.isFinite)||Math.max(Math.abs(pose.x),Math.abs(pose.y),Math.abs(pose.z))>512||time<0||time<=this.lastTime||pose2SigmaM<0||pose2SigmaM>.65||fovDeg<=0||fovDeg>=175)return reject();
   this.lastTime=time;
