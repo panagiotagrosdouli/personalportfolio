@@ -248,8 +248,11 @@ def main() -> int:
                         if "rosie 600" in page.locator("body").inner_text().lower():
                             failures.append(f"{route} [{width}] removed Rosie 600 visualization remains in rendered content")
                         if route == "/research/":
-                            if page.locator("#main-content h2, #main-content h3, #main-content details, #main-content canvas, #main-content svg, #main-content input, #main-content table").count():
-                                failures.append(f"{route} [{width}] removed research content is still rendered")
+                            if page.locator("#main-content canvas, #main-content input, #main-content table, #robotics-lab, .pg-lab-grid").count():
+                                failures.append(f"{route} [{width}] unexpected interactive Research content is rendered")
+                            notes = page.locator("section[aria-labelledby=robotics-notes] details")
+                            if notes.count()!=1 or notes.evaluate("el => el.open"):
+                                failures.append(f"{route} [{width}] approved Research notes missing or not collapsed")
                             if not page.get_by_role("link", name="View diploma thesis", exact=False).is_visible():
                                 failures.append(f"{route} [{width}] missing diploma thesis link")
                             if page.locator("#main-content a[href*='/research/lab']").count():
@@ -536,7 +539,7 @@ def main() -> int:
                 if controls.locator(".pg-experience-loading,.pg-campus-flight,.pg-campus-render,.pg-intro-overlay,.pg-reduced-summary").count():
                     failures.append("professional mode: refreshed homepage opened simulation without consent")
                 controls.get_by_role("heading",name="Panagiota Grosdouli",exact=True).wait_for(state="visible")
-                if not controls.get_by_role("link",name="Download CV (PDF)",exact=False).first.is_visible():
+                if not controls.locator('.pg-professional-actions a[href$="Panagiota_Grosdouli_CV.pdf"], .pg-professional-actions a[href$="/cv"], .pg-professional-actions a[href$="/cv/"]').first.is_visible():
                     failures.append("professional mode: CV unavailable after skip/reload")
                 if not controls.locator(".pg-story-advanced").evaluate("el => el.open"):
                     controls.locator(".pg-story-advanced > summary").click()
@@ -1413,7 +1416,7 @@ def main() -> int:
                 opening.goto(origin + "/?view=experience",wait_until="domcontentloaded",timeout=25000)
                 loading=opening.locator("[data-experience-loading=pending]")
                 loading.wait_for(state="visible",timeout=10000)
-                if opening.locator(".pg-opening-cover,.pg-mission-opening").count() or not opening.get_by_role("heading",name="Panagiota Grosdouli",exact=True).is_visible() or not opening.get_by_role("img",name="Portrait of Panagiota Grosdouli").is_visible() or opening.locator("#main-content").evaluate("el=>el.inert") or not opening.get_by_role("link",name="Download CV (PDF)",exact=False).first.is_visible():
+                if opening.locator(".pg-opening-cover,.pg-mission-opening").count() or not opening.get_by_role("heading",name="Panagiota Grosdouli",exact=True).is_visible() or not opening.get_by_role("img",name="Portrait of Panagiota Grosdouli").is_visible() or opening.locator("#main-content").evaluate("el=>el.inert") or not opening.locator('.pg-professional-actions a[href$="Panagiota_Grosdouli_CV.pdf"], .pg-professional-actions a[href$="/cv"], .pg-professional-actions a[href$="/cv/"]').first.is_visible():
                     failures.append("direct opening: portrait, name and CV must remain available while preparing the scene, without the rejected splash")
                 opening.screenshot(path=str(TARGET/"opening-showcase-mobile.png"),full_page=False)
                 loading.get_by_role("button",name="Skip to portfolio",exact=False).click(timeout=5000)
@@ -1467,7 +1470,7 @@ def main() -> int:
                     page.wait_for_timeout(1500)
                     if page.locator("html[data-cinematic-auto-started=true],.pg-experience-loading,.pg-campus-render,.pg-intro-overlay,.pg-reduced-summary").count() or page.locator("#main-content").evaluate("el=>el.inert"):
                         failures.append(f"{name} professional entry: unsolicited simulation or inert portfolio")
-                    if not page.locator('.pg-professional-actions a[href$="Panagiota_Grosdouli_CV.pdf"]').is_visible() or not page.locator("#world-story").is_enabled():
+                    if not page.locator('.pg-professional-actions a[href$="Panagiota_Grosdouli_CV.pdf"], .pg-professional-actions a[href$="/cv"], .pg-professional-actions a[href$="/cv/"]').first.is_visible() or not page.locator("#world-story").is_enabled():
                         failures.append(f"{name} professional entry: CV or simulation choice unavailable")
                     premature_assets=page.evaluate("""() => performance.getEntriesByType('resource').filter(e=>/\\/(models|env)\\//.test(new URL(e.name).pathname)).map(e=>e.name)""")
                     if premature_assets:
@@ -1507,7 +1510,7 @@ def main() -> int:
                     page.screenshot(path=str(TARGET / f"explicit-preview-simulation-{name}.png"), full_page=False)
                     page.locator(".pg-campus-flight .pg-flight-skip").evaluate("el => el.click()")
                     page.wait_for_function("() => !document.querySelector('.pg-experience-loading,.pg-campus-flight,.pg-campus-render,.pg-intro-overlay,.pg-reduced-summary') && !document.querySelector('#main-content')?.inert", timeout=20000)
-                    if not page.locator('.pg-professional-actions a[href$="Panagiota_Grosdouli_CV.pdf"]').is_visible():
+                    if not page.locator('.pg-professional-actions a[href$="Panagiota_Grosdouli_CV.pdf"], .pg-professional-actions a[href$="/cv"], .pg-professional-actions a[href$="/cv/"]').first.is_visible():
                         failures.append(f"{name} first visit: CV action unavailable after skip")
                     page.get_by_role("heading", name="Panagiota Grosdouli").wait_for(state="visible")
                     page.locator(".pg-profile-portrait img").wait_for(state="visible")
@@ -1554,7 +1557,7 @@ def main() -> int:
                 direct.wait_for_function("() => document.documentElement.dataset.cinematicIntroReady === 'true'",timeout=10000)
                 if direct.locator("html[data-cinematic-auto-started=true],.pg-experience-loading,.pg-campus-flight,.pg-intro-overlay").count():
                     failures.append("direct professional link unexpectedly launched simulation")
-                if not direct.get_by_role("link",name="Download CV (PDF)",exact=False).first.is_visible():
+                if not direct.locator('.pg-professional-actions a[href$="Panagiota_Grosdouli_CV.pdf"], .pg-professional-actions a[href$="/cv"], .pg-professional-actions a[href$="/cv/"]').first.is_visible():
                     failures.append("direct professional link: CV unavailable")
             finally:
                 direct.close()
