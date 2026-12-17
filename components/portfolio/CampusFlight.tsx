@@ -24,13 +24,15 @@ import MappedEceView from "./MappedEceView";
 import { campusFrameDistance, findClearCameraAltitude } from "@/lib/campusFraming";
 import * as THREE from "three";
 import {campusProgramQueue} from "@/lib/campusProgramQueue";
-import {sharpCampusPixelRatio,nextDisplayTier,previewFrameUnderPressure,fullCinematicDisplay} from "@/lib/renderBudget";
+import {sharpCampusPixelRatio,automaticDisplayRatio,nextDisplayTier,previewFrameUnderPressure,fullCinematicDisplay} from "@/lib/renderBudget";
 import {FrameIntervalWindow} from "@/lib/frameIntervalWindow";
 import {DisplayGpuTimer} from "@/lib/displayGpuTimer";
 import { ECE_ELEVATION, facadeOutwardNormal, matchConnectorAnchors } from "@/lib/campusArchitecture";
 import {windowAssembly,cornerTrim,cornerTurnDegrees,type FacadeFinish} from "@/lib/campusFacadeV2";
 import { surfaceTextures, applySurfaceMaps, createDisplayGrassTexture } from "@/lib/campusMaterials";
 import {displaySurfaceFinish} from "@/lib/displaySurfaceFinish";
+import {withCampusDisplayLod,type CampusDetailBatch} from "@/lib/campusDisplayLod";
+import {roofSeamSegments} from "@/lib/campusRoofDetail";
 import {loadCampusSurfaceData} from "@/lib/campusSurfaceLoader";
 import { EconomicalCampusMaterials } from "@/lib/economicalCampusMaterials";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
@@ -677,6 +679,8 @@ export function CampusFlight({
     let mappedReady=false;
     const retiredFallbackRoots:THREE.Object3D[]=[];
     const distantCampusGroups: THREE.Object3D[]=[];
+    const displayDetailBatches:CampusDetailBatch[]=[];
+    const registerDetail=(mesh:THREE.InstancedMesh,kind:CampusDetailBatch["kind"])=>{mesh.updateWorldMatrix(true,false);mesh.computeBoundingSphere();if(mesh.boundingSphere){const bound=mesh.boundingSphere.clone().applyMatrix4(mesh.matrixWorld);displayDetailBatches.push({mesh,center:bound.center,radius:bound.radius,kind});}};
     let flightLimit=42;
     // Optional retained EU-DEM data, aligned to the same local east/north
     // projection as the OSM footprint. Keep the synthetic operating area flat:
@@ -770,6 +774,7 @@ export function CampusFlight({
         const buildingGroup=new THREE.Group();buildingGroup.name="Mapped ECE wings and elevated connector";scene.add(buildingGroup);distantCampusGroups.push(buildingGroup);
         const bridgeMat=material(0xd9dfe0,.08,.77);
         let routeFootprintOverlap=false;
+        const roofCells:{x:number;z:number}[][]=[];
         // Batch opaque mapped surfaces by material while keeping the original
         // per-triangle collision volumes. Avoid a draw call per clipped prism.
         const shellBatches=new Map<THREE.Material,THREE.BufferGeometry[]>();
@@ -780,6 +785,7 @@ export function CampusFlight({
         let culledWallQuads=0;
         const addPrism=(poly:THREE.Vector2[],bottom:number,top:number,name:string)=>{
           if(poly.length<3||Math.abs(THREE.ShapeUtils.area(poly))<1e-5)return;
+          if(top===9)roofCells.push(poly.map(p=>({x:p.x,z:-p.y})));
           if(bottom<.5&&routeIntersectsFootprint(poly.map(p=>{const q=sceneToMap(p.x,-p.y);return [q.x,q.y] as const;})))routeFootprintOverlap=true;
           const g=new THREE.ExtrudeGeometry(new THREE.Shape(poly),{depth:top-bottom,bevelEnabled:false});
           g.rotateX(-Math.PI/2);g.translate(0,bottom,0);
@@ -860,6 +866,16 @@ export function CampusFlight({
           }
           parts.forEach(part=>part.dispose());
         }
+        // Only the upper wing roof cells participate. The lower connector
+        // and courtyard keep their independently modeled roof/void geometry.
+        const roofLines=roofSeamSegments(roofCells),roofPose=new THREE.Object3D();
+        if(roofLines.length){
+          const wingSeams=new THREE.InstancedMesh(staticBoxes.get(1,1,1),material(0x919a9d,.22,.76),roofLines.length);
+          wingSeams.name="Illustrative upper roof panel seams";
+          roofLines.forEach((p,i)=>{roofPose.position.set(p.x,9.015,p.z);roofPose.scale.set(p.length,.025,.032);roofPose.updateMatrix();wingSeams.setMatrixAt(i,roofPose.matrix);});
+          wingSeams.instanceMatrix.needsUpdate=true;wingSeams.computeBoundingSphere();wingSeams.receiveShadow=true;buildingGroup.add(wingSeams);registerDetail(wingSeams,"trim");
+        }
+        element.dataset.upperRoofSeams=String(roofLines.length);
         element.dataset.shellBatches=String(shellBatches.size);
         element.dataset.culledWallQuads=String(culledWallQuads);
         const supportMat=material(0x35645c,.48,.55);
@@ -1006,6 +1022,7 @@ export function CampusFlight({
           // The opaque mapped wall prisms represent the facade in the synthetic sensor.
           // Decorative mullions and window instances are excluded from expensive per-beam intersections.
           instanced.updateWorldMatrix(true,false);
+          if(mat===frameMat||mat===recessMat)registerDetail(instanced,"trim");
           }
         }
         element.dataset.facadeInstances=String(panels.length);element.dataset.facadeSpatialBatches=String(facadeBatchCount);
@@ -1198,7 +1215,7 @@ export function CampusFlight({
               plants.setColorAt(instance,foliageColor);
             }
           });
-          plants.instanceMatrix.needsUpdate=true;if(plants.instanceColor)plants.instanceColor.needsUpdate=true;plants.computeBoundingSphere();plants.receiveShadow=true;shrubs.add(plants);
+          plants.instanceMatrix.needsUpdate=true;if(plants.instanceColor)plants.instanceColor.needsUpdate=true;plants.computeBoundingSphere();plants.receiveShadow=true;shrubs.add(plants);registerDetail(plants,"foliage");
         }else{plantingGeometry.dispose();plantingMaterial.dispose();}
         element.dataset.landscapeGeometry="illustrative-east-shrubs";
         element.dataset.surveyGeometry="mapped-low-perimeter-lap";
@@ -1596,7 +1613,9 @@ export function CampusFlight({
       const width = element.clientWidth;
       const height = element.clientHeight;
       if (!width || !height) return;
-      const ratio=sharpCampusPixelRatio(width,height,window.devicePixelRatio,rasterCeiling,rasterBudget);
+      const autoBudget=firstVisit&&introMode.current&&!pilotRef.current&&!cooperativeRef.current;
+      const ratio=autoBudget?automaticDisplayRatio(width,height,window.devicePixelRatio,displayTier,rasterCeiling,rasterBudget):sharpCampusPixelRatio(width,height,window.devicePixelRatio,rasterCeiling,rasterBudget);
+      element.dataset.rasterPolicy=autoBudget?"first-visit-adaptive":"manual-research-clarity";
       element.dataset.displaySampling=ratio<1?"adaptive-subnative":"native-or-higher";
       const sameSize=width===lastRasterWidth&&height===lastRasterHeight;
       if(sameSize&&Math.abs(lastRasterRatio-ratio)<=.001)return;
@@ -2020,7 +2039,7 @@ export function CampusFlight({
       const cameraDt=Math.min(.20,frameMs/1000);
       if (previewFrameUnderPressure(frameMs,false)) slowFrames += 1; else slowFrames = Math.max(0, slowFrames - 1);
       if(displayWasManual!==pilotRef.current){displayWasManual=pilotRef.current;resize();}
-      const nextTier=nextDisplayTier(displayTier,false,slowFrames,frameMs);
+      const nextTier=nextDisplayTier(displayTier,firstVisit&&introMode.current&&!pilotRef.current&&!cooperativeRef.current,slowFrames,frameMs);
       if(nextTier!==displayTier){
         displayTier=nextTier;
         reducedResolution=nextTier!=="normal";
@@ -2034,7 +2053,7 @@ export function CampusFlight({
         element.dataset.renderQuality=essentialResolution?"adaptive-essential":"adaptive-low";
       }
       frameHistory.observe(now,motionAllowed&&!referenceDialog.current?.open&&document.visibilityState==="visible");
-      if (wasFlight && !introMode.current) { pilotVelocity.set(0,0,0); }
+      if (wasFlight && !introMode.current) { pilotVelocity.set(0,0,0);resize(); }
       wasFlight = introMode.current;
       let progress = 0;
       if (introMode.current) {
@@ -3381,8 +3400,10 @@ export function CampusFlight({
       }else{
         // A constrained renderer gets cheaper lighting at the same canvas
         // resolution. RGB-D sensor captures still use the original materials.
-        if(essentialResolution)economicalMaterials.render(scene,()=>renderer.render(scene,camera));
-        else renderer.render(scene,camera);
+        if(essentialResolution){
+          const count=withCampusDisplayLod(displayDetailBatches,camera.position,firstVisit&&introMode.current&&!pilotRef.current&&!cooperativeRef.current,()=>economicalMaterials.render(scene,()=>renderer.render(scene,camera)));
+          element.dataset.displayLodHiddenBatches=String(count);
+        }else{element.dataset.displayLodHiddenBatches="0";renderer.render(scene,camera);}
         element.dataset.displayLighting=essentialResolution?"diffuse-adaptive":"original-pbr";
         element.dataset.cinematicEffects=cinematicRef.current?(cinematicFailed?"fallback":mappingOverlay?"mapping-safe":"adaptive-disabled"):"balanced";
       }

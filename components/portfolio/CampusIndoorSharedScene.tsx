@@ -3,10 +3,11 @@ import {useEffect,useRef,useState} from "react";
 import * as THREE from "three";
 import type {CampusIndoorMultifloor} from "../../lib/campusIndoorMultifloor";
 import {indoorLayer} from "../../lib/campusIndoorSharedMap";
-import {INDOOR_FLOOR_HEIGHT} from "../../lib/campusIndoorWorld";
+import {CampusIndoorWorld,INDOOR_FLOOR_HEIGHT} from "../../lib/campusIndoorWorld";
+import {createIndoorExteriorCutaway} from "../../lib/campusIndoorModel";
 import {createAndroid,applyHumanoidRoute,sampleAndroidSoleError} from "../../lib/androidModel";
 import type {IndoorWalkingPlayback} from "../../lib/campusIndoorHumanoid";
-function createView(host:HTMLDivElement){
+function createView(host:HTMLDivElement,run:CampusIndoorMultifloor){
  const renderer=new THREE.WebGLRenderer({antialias:true,powerPreference:"low-power"});
  renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,1.5));host.appendChild(renderer.domElement);
  const scene=new THREE.Scene();scene.background=new THREE.Color(0x101e28);
@@ -17,13 +18,19 @@ function createView(host:HTMLDivElement){
   const mesh=new THREE.Mesh(new THREE.BufferGeometry(),new THREE.MeshBasicMaterial({vertexColors:true,side:THREE.DoubleSide}));scene.add(mesh);
   return {mesh,key:""};
  });
+ const plant=new THREE.Group();plant.name="Synthetic physical floor geometry (evaluation only)";plant.visible=false;scene.add(plant);
+ for(const floor of [0,1] as const){
+  const world=floor===0?run.ground.world:new CampusIndoorWorld(1,"sealed",run.furnished);
+  const model=createIndoorExteriorCutaway(world);model.setCutaway(.46);model.root.position.y=floor*INDOOR_FLOOR_HEIGHT;plant.add(model.root);
+ }
  const lift=new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(2.125,0,9.125),new THREE.Vector3(2.125,INDOOR_FLOOR_HEIGHT,9.125)]),new THREE.LineBasicMaterial({color:0x8ab5ef}));scene.add(lift);
  const robot=new THREE.Mesh(new THREE.SphereGeometry(.38,16,12),new THREE.MeshBasicMaterial({color:0xe9b46d}));scene.add(robot);
  const rig=createAndroid();rig.root.visible=false;scene.add(rig.root);
  scene.add(new THREE.HemisphereLight(0xeaf4ff,0x75818b,2.1));const sun=new THREE.DirectionalLight(0xffefd9,2.2);sun.position.set(6,15,4);scene.add(sun);
  const scratch=new THREE.Vector3();
  const free=new THREE.Color(0x4d9d73),occupied=new THREE.Color(0xffe6a3);
- function render(run:CampusIndoorMultifloor,preferRefined:boolean,walking:IndoorWalkingPlayback|null,time:number){
+ function render(run:CampusIndoorMultifloor,preferRefined:boolean,walking:IndoorWalkingPlayback|null,time:number,showPlant:boolean){
+  plant.visible=showPlant;for(const layer of layers)layer.mesh.visible=!showPlant;
   for(const [floor,m] of [[0,run.ground],[1,run.upper]] as const){
    const slot=layers[floor],layer=m?indoorLayer(m,preferRefined):null;
    const key=layer?layer.meta.kind+":"+layer.meta.revision:"unavailable";
@@ -51,25 +58,25 @@ function createView(host:HTMLDivElement){
   }else{camera.position.set(33,29,30);camera.lookAt(12,1.6,9);}
   const w=Math.max(1,host.clientWidth),h=Math.max(1,host.clientHeight);renderer.setSize(w,h,false);camera.aspect=w/h;camera.updateProjectionMatrix();renderer.render(scene,camera);return soleError;
  }
- function dispose(){scene.traverse(o=>{if(o instanceof THREE.Mesh||o instanceof THREE.Line){o.geometry.dispose();for(const m of Array.isArray(o.material)?o.material:[o.material])m.dispose();}});renderer.dispose();renderer.domElement.remove();}
+ function dispose(){const gs=new Set<THREE.BufferGeometry>(),ms=new Set<THREE.Material>(),ts=new Set<THREE.Texture>();scene.traverse(o=>{if(o instanceof THREE.Mesh||o instanceof THREE.Line){gs.add(o.geometry);for(const m of Array.isArray(o.material)?o.material:[o.material]){ms.add(m);for(const value of Object.values(m))if(value instanceof THREE.Texture)ts.add(value);}}});gs.forEach(g=>g.dispose());ms.forEach(m=>m.dispose());ts.forEach(t=>t.dispose());renderer.dispose();renderer.domElement.remove();}
  return {render,dispose};
 }
 export function CampusIndoorSharedScene({run,revision,preferRefined,walking=null,time=0}:{run:CampusIndoorMultifloor;revision:number;preferRefined:boolean;walking?:IndoorWalkingPlayback|null;time?:number}){
- const host=useRef<HTMLDivElement>(null),view=useRef<ReturnType<typeof createView>|null>(null),[enabled,setEnabled]=useState(false),[failed,setFailed]=useState(false),[soleError,setSoleError]=useState<number|null>(null);
+ const host=useRef<HTMLDivElement>(null),view=useRef<ReturnType<typeof createView>|null>(null),[enabled,setEnabled]=useState(false),[failed,setFailed]=useState(false),[soleError,setSoleError]=useState<number|null>(null),[showPlant,setShowPlant]=useState(false);
  useEffect(()=>{
   if(!enabled||!host.current)return;
   let frame=0,instance:ReturnType<typeof createView>|undefined;
-  try{instance=createView(host.current);view.current=instance;}catch{frame=requestAnimationFrame(()=>setFailed(true));}
+  try{instance=createView(host.current,run);view.current=instance;}catch{frame=requestAnimationFrame(()=>setFailed(true));}
   return()=>{cancelAnimationFrame(frame);instance?.dispose();view.current=null;};
  },[run,enabled]);
  useEffect(()=>{
   if(!enabled||!host.current||!view.current)return;
-  const draw=()=>{try{setSoleError(view.current?.render(run,preferRefined,walking,time)??null);}catch{setFailed(true);}};
+  const draw=()=>{try{setSoleError(view.current?.render(run,preferRefined,walking,time,showPlant)??null);}catch{setFailed(true);}};
   const frame=requestAnimationFrame(draw),observer=new ResizeObserver(draw);observer.observe(host.current);return()=>{cancelAnimationFrame(frame);observer.disconnect();};
- },[run,revision,preferRefined,enabled,walking,time]);
+ },[run,revision,preferRefined,enabled,walking,time,showPlant]);
  return <section aria-label="Shared metric layered map" style={{display:"grid",gap:6}}>
   <button type="button" onClick={()=>{setFailed(false);setEnabled(v=>!v);}}>{enabled?"Hide shared 3D map":"Show shared 3D map"}</button>
-  {enabled&&<><div ref={host} style={{width:"100%",height:340,background:"#101e28"}} aria-label="Observed occupancy layers at their physical elevations"/><p style={{margin:0,fontSize:12}}>Measured floor cells at true synthetic elevations, green free, cream occupied, omitted unknown. Amber sphere: simulator plant position (evaluation only). Blue vertical line: abstract lift. Not a volumetric map.</p></>}
+  {enabled&&<><label><input type="checkbox" checked={showPlant} onChange={e=>setShowPlant(e.target.checked)}/> Inspect synthetic physical layout (evaluation only)</label><div ref={host} style={{width:"100%",height:340,background:"#101e28"}} aria-label="Observed occupancy layers at their physical elevations"/><p style={{margin:0,fontSize:12}}>{showPlant?"Physical geometry for evaluation only; not an observed map and never a planner input.":"Observed floor cells at synthetic elevations, green free, cream occupied, omitted unknown."} Amber sphere: simulator plant position (evaluation only). Blue vertical line: abstract lift. Not a volumetric map.</p></>}
   {enabled&&walking&&<p style={{margin:0,fontSize:12}}>Articulated reference playback · floor {walking.receipt.floor} · {time.toFixed(2)} s · current rendered sole error {soleError===null?"—":Number.isFinite(soleError)?soleError.toFixed(5)+" m":"invalid"}. This is a geometric alignment check, not contact dynamics.</p>}
   {failed&&<p role="status">WebGL unavailable; floor maps and JSON export remain available.</p>}
  </section>;

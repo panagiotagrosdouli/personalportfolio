@@ -3,6 +3,7 @@ import type {CampusMetricWorld} from "./campusMetricWorld";
 import {createSurfaceData} from "./campusSurfaceData";
 import {windowAssembly,type FacadeFinish} from "./campusFacadeV2";
 import {facadeOutwardNormal} from "./campusArchitecture";
+import {roofSeamSegments} from "./campusRoofDetail";
 /** Shared metric campus-scale visual asset. The mapped footprint and assumed
  * solid height are the plant boundary; exterior finish and paving are illustrative.
  * This is not the separate cinematic scene's courtyard registration. */
@@ -37,6 +38,13 @@ export function createCampusExteriorModel(world:CampusMetricWorld,maxAnisotropy=
  const shellColor=texture(surface.color,true),shellBump=texture(surface.height);shellColor.repeat.set(.25,.25);shellBump.repeat.set(.25,.25);
  const roof=material(0xb9c0bb,.92),facade=material(0xe1e0d8,.83);roof.map=facade.map=shellColor;roof.bumpMap=facade.bumpMap=shellBump;roof.bumpScale=facade.bumpScale=.018;
  const building=new THREE.Mesh(geometry,[roof,facade]);building.castShadow=true;building.receiveShadow=true;root.add(building);
+ const roofLines=roofSeamSegments([world.outline]);
+ if(roofLines.length){
+  const seams=new THREE.InstancedMesh(new THREE.BoxGeometry(1,1,1),material(0x919a9d,.76,.22),roofLines.length);
+  const p=new THREE.Object3D();seams.name="Illustrative upper roof panel seams";
+  roofLines.forEach((line,i)=>{p.position.set(line.x,world.height+.015,line.z);p.scale.set(line.length,.025,.032);p.updateMatrix();seams.setMatrixAt(i,p.matrix);});
+  seams.instanceMatrix.needsUpdate=true;seams.computeBoundingSphere();seams.receiveShadow=true;root.add(seams);
+ }
  // The same layered window kit as the cinematic campus. The shell
  // remains the only collision and analytical range boundary.
  const finish:Record<FacadeFinish,THREE.Material>={glazing:material(0x607a88,.23,.23),recess:material(0x353c3e,.79,.05),frame:material(0x55595a,.48,.45),plaster:material(0xe4e1d8,.82),base:material(0x9c9b91,.91)};

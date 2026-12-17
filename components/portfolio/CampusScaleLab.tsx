@@ -1,6 +1,7 @@
 "use client";
 import {useEffect,useRef,useState} from "react";
 import * as THREE from "three";
+import {visualRotorPhase} from "../../lib/dronePhysics";
 import {campusWorldFromGeoJSON,type CampusMetricWorld} from "../../lib/campusMetricWorld";
 import {CampusScaleMission,CAMPUS_DT,CAMPUS_EXTERIOR_SCENARIOS,type CampusMode,type CampusScenario} from "../../lib/campusScaleMission";
 import {mapToScene} from "../../lib/portfolioSlam";
@@ -68,7 +69,7 @@ function makeScene(host:HTMLDivElement,world:CampusMetricWorld){
  const look=new THREE.Vector3(),desired=new THREE.Vector3(),scratch=new THREE.Vector3();
  function update(m:CampusScaleMission,mode:CameraMode,updateCloud:boolean){
   resize();const d=m.drone;drone.position.set(d.position.x,d.position.y,d.position.z);drone.rotation.set(d.pitch,d.yaw,-d.roll);
-  rotors.forEach((r,i)=>{r.rotation.y=d.motors[i]?.phase??0;});
+  rotors.forEach((r,i)=>{r.rotation.y=visualRotorPhase(i,d.motors[i]);});
   const p=mapToScene(m.groundTruth.x,m.groundTruth.y);ugv.position.set(p.x,0,p.z);ugv.rotation.y=Math.PI/2-m.groundTruth.a;wheels.forEach((w,i)=>{w.rotation.x=m.wheelAngles[i];});
   const actor=m.actorPosition();actorMesh.visible=!!actor;if(actor)actorMesh.position.set(actor.x,.85,actor.z);
   if(m.routePlan){const sample=applyHumanoidRoute(rig,m.routePlan,m.humanoidTime);if(lastRigMission!==m||lastRigTime!==m.humanoidTime){lastRigMission=m;lastRigTime=m.humanoidTime;m.humanoidRigSamples++;rig.root.updateMatrixWorld(true);for(let i=0;i<2;i++)m.humanoidMaxFootErrorM=Math.max(m.humanoidMaxFootErrorM,sampleAndroidSoleError(rig,sample,i,scratch));}}

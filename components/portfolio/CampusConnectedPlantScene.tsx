@@ -1,6 +1,7 @@
 "use client";
 import {useEffect,useRef,useState} from "react";
 import * as THREE from "three";
+import {visualRotorPhase} from "../../lib/dronePhysics";
 import {createIndoorFinishKit} from "../../lib/campusIndoorFinishV2";
 import type {CampusIndoorConnected} from "../../lib/campusIndoorConnected";
 import {CampusIndoorWorld,INDOOR_FLOOR_HEIGHT,INDOOR_WALL_HEIGHT} from "../../lib/campusIndoorWorld";
@@ -52,7 +53,7 @@ function createScene(host:HTMLDivElement,run:CampusIndoorConnected){
   const p=run.indoor?.position??{...run.portal.actualPosition,y:0};
   ugv.position.set(p.x,p.y,p.z);ugv.rotation.y=-Math.PI/2-(run.indoor?.active.actualHeading??run.portal.actualHeading);
   const drone=run.aerial?.drone;uav.visible=!!drone;
-  if(drone){uav.position.set(drone.position.x,drone.position.y,drone.position.z);uav.rotation.set(drone.pitch,drone.yaw,-drone.roll,"YZX");rotors.forEach((r,i)=>{r.rotation.y=drone.motors[i]?.phase??0;});}
+  if(drone){uav.position.set(drone.position.x,drone.position.y,drone.position.z);uav.rotation.set(drone.pitch,drone.yaw,-drone.roll,"YZX");rotors.forEach((r,i)=>{r.rotation.y=visualRotorPhase(i,drone.motors[i]);});}
   const walk=run.playbacks.find(r=>r.receipt.floor===walkFloor);
   rig.root.visible=!!walk;let soleError:number|null=null;
   if(walk){const sample=applyHumanoidRoute(rig,walk.plan,time);rig.root.updateMatrixWorld(true);soleError=Math.max(sampleAndroidSoleError(rig,sample,0,scratch),sampleAndroidSoleError(rig,sample,1,scratch));rig.root.position.y+=walkFloor*INDOOR_FLOOR_HEIGHT;}

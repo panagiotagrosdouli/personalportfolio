@@ -71,3 +71,22 @@ Open: verify the changed appearance in a real browser, inspect all nine studio c
 - Keep the existing cancellable loading state until the real first frame, then hand off to the live simulation; no decorative splash or forced completion. The existing slow-renderer and time-budget interruption safeguards remain active.
 - Updated startup unit tests and desktop/mobile browser and product evidence tests to verify normal URL autoplay, professional bypass and dismissal/reload persistence. No quality thresholds changed.
 - Exact-head CI and actual public deployment are not yet verified.
+
+## Batch 7 — bounded automatic rendering, roof model and furnished world
+- PR #326 merged (3157023f). PR #324 exact-head quality, security and three fusion jobs succeeded; full browser/production acceptance of the latest main remains unresolved.
+- The previous architectural clarity policy forced native or higher raster sampling even at its essential tier. Added a first-visit-only display workload cap after measured load: 650,000 pixels (low) and 280,000 pixels (essential). Normal first-visit and explicitly launched/manual/research views retain the existing clarity floor. This intentionally trades automatic preview sharpness for responsiveness on overloaded devices. Optical render targets, controller timesteps and evidence acceptance are unchanged. The pixel budget is theoretical, not a measured FPS improvement.
+- Added distance-based presentation-only LOD for nonphysical trim and foliage batches in the essential automatic tier. Visibility is restored after the synchronous display pass, including errors. No sensor/physics queries are made through this wrapper.
+- Added instanced upper-roof panel seams clipped to the union of actual roof cells, preserving the courtyard and lower connector void. Shared metric exterior uses the same clipping method. All seam dimensions and material choices remain illustrative; no measured roof detail or new obstacle is claimed.
+- Furnished multi-floor experiment: same fixture-aware plant on each floor and in the destination clearance check; default unfurnished and authorization-dependent baselines unchanged. Added equipped workbench geometry (monitors, keyboards, electronics) within the existing conservative planar footprint. Added opt-in synthetic physical layout inspection alongside the independent observed map. Ground truth remains evaluation-only, not planner input. Abstract vertical service is not real elevator/stair dynamics; no completed furnished mission is claimed.
+- Corrected two laboratory visual propeller rotations to use the signed reaction-torque convention of the actual motor ordering, without altering motor dynamics.
+- Added `scripts/blender/build_campus.py`: offline editable authoring reference and GLB export from pinned OSM geometry, source/scale/license manifest, Python-only `--check-only` mode. Recomputed the source geometry: 50 vertices, width 89.5029 m, length 137.4239 m, area 4180.6609 m². This checks the source in the connector environment, not the Blender exporter. Local Blender and repository clone access are unavailable; no .blend/GLB generated or imported into runtime.
+- Added tests for automatic raster bounds, restoration of display LOD, roof gap clipping, furnished floor initialization and rotor direction. Existing fixture bounds tests also apply to equipped workbenches.
+- Exact batch-7 build, tests, browser screenshots and performance evidence pending. No new FPS, photorealism, hardware validity or public deployment claim. No new paid dependencies.
+
+Authoring command (local free Blender 4.x):
+```bash
+python3 scripts/blender/build_campus.py --check-only
+blender --background --python scripts/blender/build_campus.py -- --output-dir artifacts/campus-authoring
+```
+
+Remaining Master Prompt requirements: run actual Blender export and validate assets before runtime integration; inspect all current browser captures and diagnose GPU/CPU bottlenecks; more reference-based facade/terrain modeling, robot LOD/mesh compression, cinematic transition and full gait validation, further interior room variety and physically supported inter-floor integration; complete end-to-end mission and release evidence (including pre-existing voxel path issue). Additional real campus reference measurements are needed for accurate digital-twin claims.

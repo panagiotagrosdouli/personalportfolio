@@ -1,5 +1,5 @@
 import {describe,it,expect} from "vitest";
-import {renderPixelRatio,sharpCampusPixelRatio,previewDisplayRatio,previewContextAntialias} from "../lib/renderBudget";
+import {renderPixelRatio,sharpCampusPixelRatio,previewDisplayRatio,previewContextAntialias,automaticDisplayRatio} from "../lib/renderBudget";
 describe("raster budget",()=>{
  it("bounds pixel work on high-DPI screens without increasing native resolution",()=>{
   for(const [w,h,dpr,cap,budget] of [[1440,900,2,1.35,1050000],[390,844,3,1,380000],[3840,2160,2,1.35,2400000]]){
@@ -36,6 +36,17 @@ it("preserves the browser audit clarity floor at every accelerated display tier"
    const floor=Math.min(1.5,Math.max(1,Number.isFinite(dpr)?dpr:1));
    expect(ratio).toBeGreaterThanOrEqual(floor);
    expect(ratio).toBeLessThanOrEqual(1.5);
+  }
+ }
+});
+
+it("bounds overloaded first-visit pixels while preserving normal and manual clarity",()=>{
+ for(const [w,h,dpr] of [[1440,860,1],[390,844,3],[3840,2160,2]]){
+  const normal=automaticDisplayRatio(w,h,dpr,"normal",2,4_000_000);
+  expect(normal).toBe(sharpCampusPixelRatio(w,h,dpr,2,4_000_000));
+  for(const [tier,budget] of [["low",650_000],["essential",280_000]] as const){
+   const ratio=automaticDisplayRatio(w,h,dpr,tier,2,4_000_000);
+   expect(ratio).toBeGreaterThan(0);expect(w*h*ratio*ratio).toBeLessThanOrEqual(budget+1e-6);
   }
  }
 });
