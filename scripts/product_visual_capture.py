@@ -295,8 +295,8 @@ def main() -> int:
                 page.goto(origin+"/reconstruction/",wait_until="domcontentloaded",timeout=25000)
                 page.wait_for_function("""() => {const d=document.querySelector('[data-model-state]')?.dataset;return d?.modelState==='ready'&&d?.renderedAsset==='advanced-campus';}""",timeout=45000)
                 host=page.locator("[data-model-state]")
-                stats=host.evaluate("""el=>({drawCalls:Number(el.dataset.drawCalls),triangles:Number(el.dataset.triangles)})""")
-                if stats["triangles"]!=13936 or page.locator(".pg-experience-loading,.pg-campus-render,.pg-intro-overlay").count():
+                stats=host.evaluate("""el=>({drawCalls:Number(el.dataset.drawCalls),triangles:Number(el.dataset.triangles),assetTriangles:Number(el.dataset.assetTriangles)})""")
+                if stats["assetTriangles"]!=13936 or stats["triangles"]<=0 or stats["drawCalls"]<=0 or page.locator(".pg-experience-loading,.pg-campus-render,.pg-intro-overlay").count():
                     failures.append({"capture":"standalone-reconstruction","error":"Unexpected model triangle count or simulation launch","data":stats})
                 page.screenshot(path=str(TARGET/"standalone-reconstruction.png"),animations="disabled")
                 records.append({"capture":"standalone-reconstruction","testedCommit":tested,**stats})
