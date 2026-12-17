@@ -1,6 +1,7 @@
 "use client";
 import {useEffect,useRef,useState} from "react";
 import * as THREE from "three";
+import {createIndoorFinishKit} from "../../lib/campusIndoorFinishV2";
 import type {CampusIndoorMission} from "../../lib/campusIndoorMission";
 import {INDOOR_WALL_HEIGHT} from "../../lib/campusIndoorWorld";
 type View="overview"|"follow";
@@ -21,13 +22,11 @@ function makeIndoorScene(host:HTMLDivElement,mission:CampusIndoorMission){
  const mat=(color:number,roughness=.8,metalness=0)=>new THREE.MeshStandardMaterial({color,roughness,metalness});
  const floorMat=mat(0xabb3b4,.95),wallMat=mat(0xe4e1d8,.84),trim=mat(0x4d626d),body=mat(0xe6e9e9,.44,.2),dark=mat(0x25333b,.85),sensor=mat(0x3596ab,.35,.3);
  const floor=new THREE.Mesh(new THREE.BoxGeometry(24,.16,18),floorMat);floor.position.set(12,-.08,9);floor.receiveShadow=true;scene.add(floor);
- const lines:number[]=[];for(let x=0;x<=24;x++)lines.push(x,.006,0,x,.006,18);for(let z=0;z<=18;z++)lines.push(0,.006,z,24,.006,z);
- const gridGeometry=new THREE.BufferGeometry();gridGeometry.setAttribute("position",new THREE.Float32BufferAttribute(lines,3));
- scene.add(new THREE.LineSegments(gridGeometry,new THREE.LineBasicMaterial({color:0x829094,transparent:true,opacity:.38})));
+ const finishes=createIndoorFinishKit();finishes.floor(scene);
  const walls:THREE.Mesh[]=[];
  for(const w of mission.world.walls){
   const mesh=new THREE.Mesh(new THREE.BoxGeometry(w.east-w.west,INDOOR_WALL_HEIGHT,w.south-w.north),wallMat);
-  mesh.position.set((w.west+w.east)/2,INDOOR_WALL_HEIGHT/2,(w.north+w.south)/2);mesh.castShadow=true;mesh.receiveShadow=true;scene.add(mesh);walls.push(mesh);
+  mesh.position.set((w.west+w.east)/2,INDOOR_WALL_HEIGHT/2,(w.north+w.south)/2);mesh.castShadow=true;mesh.receiveShadow=true;scene.add(mesh);walls.push(mesh);finishes.wall(mesh,w);
  }
  const robot=new THREE.Group();scene.add(robot);
  const box=(w:number,h:number,d:number,x:number,y:number,z:number,material:THREE.Material)=>{const mesh=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),material);mesh.position.set(x,y,z);mesh.castShadow=true;robot.add(mesh);};

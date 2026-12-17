@@ -83,6 +83,7 @@ import {MISSION_STAGE_EVENT,type StageEvidence} from "@/lib/missionJournal";
 import {AVOIDANCE_RANGE_M,AVOIDANCE_SCAN_INTERVAL,AVOIDANCE_SECTORS,localAvoidance,crossingObstacle,type AvoidanceScan} from "@/lib/aerialAvoidance";
 import {AerialOccupancy,type OccupancyPlan} from "@/lib/aerialOccupancy";
 import {roadPaintGeometry,parkingPaintGeometry,type RoadPaint} from "@/lib/campusRoadDetail";
+import {roadsideStrip,type SurfaceStrip} from "@/lib/campusEnvironmentV2";
 import {AerialObjectTracker,clusterRangeReturns,predictedConflict,TRACK_HORIZON_SECONDS,type AerialTrack} from "@/lib/aerialObjectTracking";
 import {boundFlightCamera,FLIGHT_CAMERA_LINEAR_SPEED,FLIGHT_CAMERA_ANGULAR_SPEED} from "@/lib/flightCameraMotion";
 import {cinematicEffectsPolicy} from "@/lib/cinematicEffectsPolicy";
@@ -1092,6 +1093,16 @@ export function CampusFlight({
         const accessRoad=new THREE.Mesh(roadGeometry,new THREE.MeshStandardMaterial({color:0x777873,roughness:.97,side:THREE.DoubleSide,map:road.map,bumpMap:road.bumpMap,roughnessMap:road.roughnessMap,bumpScale:.025}));
         accessRoad.name="Illustrative road alignment from official site diagram";
         accessRoad.receiveShadow=true;scene.add(accessRoad);surfaces.push(accessRoad);
+        // Flat display-only roadside finishes, clipped to the western approach.
+        const pavedEdge=new THREE.Group();pavedEdge.name="Illustrative western campus pavement and road edge";scene.add(pavedEdge);distantCampusGroups.push(pavedEdge);
+        const safePaving=(x:number,z:number)=>x<=planBounds.min.x-1.6&&z>=roadNorth+2&&z<=planBounds.max.z-4;
+        const pavementMat=new THREE.MeshStandardMaterial({color:0xbdb9ad,roughness:.92,side:THREE.DoubleSide,map:concrete.map,bumpMap:concrete.bumpMap,bumpScale:.012});
+        const edgeMat=new THREE.MeshStandardMaterial({color:0xd9d6c9,roughness:.86,side:THREE.DoubleSide});
+        const addRoadside=(data:SurfaceStrip,mat:THREE.Material)=>{if(!data.indices.length)return;const g=new THREE.BufferGeometry();g.setAttribute("position",new THREE.Float32BufferAttribute(data.positions,3));g.setAttribute("uv",new THREE.Float32BufferAttribute(data.uv,2));g.setIndex(data.indices);g.computeVertexNormals();const mesh=new THREE.Mesh(g,mat);mesh.receiveShadow=true;pavedEdge.add(mesh);};
+        const footway=roadsideStrip(roadSamples,-5.15,-3.28,safePaving,.041);
+        addRoadside(footway,pavementMat);
+        addRoadside(roadsideStrip(roadSamples,-3.28,-3.1,safePaving,.045),edgeMat);
+        element.dataset.roadsidePavementM=footway.length.toFixed(2);
         // Metric paint geometry instead of screen-width lines. Illustrative markings,
         // not surveyed traffic infrastructure; do not add obstacle volumes.
         const paintMaterial=new THREE.MeshStandardMaterial({color:0xd9d8c8,roughness:.89,side:THREE.DoubleSide,polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-1});
