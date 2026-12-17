@@ -272,6 +272,11 @@ export function createRangeNoise(seed:number,sigma:number){
 // (+x,-z), (+x,+z). Coefficients represent illustrative inertia/arm
 // and reaction-torque ratios; they are not manufacturer specifications.
 const ROTOR_ROLL=[1,1,-1,-1],ROTOR_PITCH=[1,-1,1,-1],ROTOR_YAW=[-1,1,1,-1];
+/** Visual propeller rotation is opposite the reaction-torque sign. The
+ * positive motor phase is a speed integral, not a signed rotation angle. */
+export function visualRotorPhase(index:number,motor:RotorMotorState|undefined){
+ return motor&&Number.isFinite(motor.phase)&&Number.isInteger(index)&&index>=0&&index<4?-ROTOR_YAW[index]*motor.phase:0;
+}
 const TILT_TORQUE_GAIN=MAX_TOTAL_THRUST*.51/AIRFRAME_INERTIA.z,YAW_TORQUE_GAIN=MAX_REACTION_TORQUE/AIRFRAME_INERTIA.y;
 export function mixRotorThrust(collective:number,roll:number,pitch:number,yaw:number){
  const base=Math.max(0,Math.min(1,collective));
