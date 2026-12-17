@@ -1,6 +1,8 @@
 "use client";
 import {useEffect,useRef,useState} from "react";
 import * as THREE from "three";
+import {createNativeDisplayResize} from "../../lib/nativeDisplay";
+import {observeDisplayResolution} from "../../lib/displayResolution";
 import {GLTFLoader} from "three/addons/loaders/GLTFLoader.js";
 import {validateLocalGlb} from "../../lib/independentGlb";
 import {OrbitControls} from "three/addons/controls/OrbitControls.js";
@@ -94,14 +96,14 @@ export function RobotAssetInspector({initialChoice="uav"}:{initialChoice?:Choice
   const abort=new AbortController();
   let cancelled=false,renderer:THREE.WebGLRenderer|undefined,controls:OrbitControls|undefined,observer:ResizeObserver|undefined;
   let environment:THREE.WebGLRenderTarget|undefined,skyTexture:THREE.DataTexture|undefined,scene:THREE.Scene|undefined,key:THREE.DirectionalLight|undefined;
-  let ready=false;
+  let ready=false,stopDisplayResolution:(()=>void)|undefined;
   const boot=async()=>{
    try{
     const asset=await loadAsset(choice,abort.signal,localFile);
     if(cancelled){disposeTree(asset.root);return;}
     scene=new THREE.Scene();scene.background=new THREE.Color(0x26343e);scene.add(asset.root);
     renderer=new THREE.WebGLRenderer({antialias:true,powerPreference:"low-power"});
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,1.5));
+    
     renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=choice==="turtlebot"?.76:choice==="icub"?1.25:1.0;
     element.appendChild(renderer.domElement);
     const pmrem=new THREE.PMREMGenerator(renderer);
@@ -140,7 +142,7 @@ export function RobotAssetInspector({initialChoice="uav"}:{initialChoice?:Choice
     const fitted=studioCameraDistance(bounds,direction,camera.fov,initialAspect);
     camera.position.copy(center).addScaledVector(direction,fitted);
     controls=new OrbitControls(camera,renderer.domElement);controls.target.copy(center);controls.enableDamping=false;controls.enablePan=false;controls.minDistance=Math.min(fitted*.85,extent*(architectural?.18:.65));controls.enablePan=architectural;controls.maxDistance=Math.max(extent*7,fitted*2);controls.update();
-    let width=0,height=0;
+    const resize=createNativeDisplayResize(renderer,camera);
     let assetTriangles=0;
     if(choice==="advanced-campus"){asset.root.traverse(o=>{if(o instanceof THREE.Mesh){const geometry=o.geometry;assetTriangles+=(geometry.index?.count??geometry.getAttribute("position").count)/3;}});}
     element.dataset.assetTriangles=String(assetTriangles);
@@ -148,16 +150,16 @@ export function RobotAssetInspector({initialChoice="uav"}:{initialChoice?:Choice
     const render=()=>{
      if(cancelled||!renderer||!scene)return;
      const w=Math.max(1,element.clientWidth),h=Math.max(1,element.clientHeight);
-     if(w!==width||h!==height){renderer.setSize(w,h,false);camera.aspect=w/h;camera.updateProjectionMatrix();width=w;height=h;}
+     resize(w,h,window.devicePixelRatio);
      renderer.render(scene,camera);
      element.dataset.drawCalls=String(renderer.info.render.calls);element.dataset.triangles=String(renderer.info.render.triangles);
     };
-    controls.addEventListener("change",render);observer=new ResizeObserver(render);observer.observe(element);
+    controls.addEventListener("change",render);observer=new ResizeObserver(render);observer.observe(element);stopDisplayResolution=observeDisplayResolution(window,render);
     render();ready=true;setStatus("ready");
    }catch(error){if(!cancelled)setStatus("unavailable: "+(error instanceof Error?error.message:String(error)));}
   };
   void boot();
-  return()=>{cancelled=true;abort.abort();observer?.disconnect();controls?.dispose();if(scene)disposeTree(scene);environment?.dispose();skyTexture?.dispose();key?.shadow.dispose();renderer?.dispose();renderer?.domElement.remove();if(ready){delete element.dataset.drawCalls;delete element.dataset.triangles;delete element.dataset.renderedAsset;delete element.dataset.assetTriangles;}};
+  return()=>{cancelled=true;abort.abort();observer?.disconnect();stopDisplayResolution?.();controls?.dispose();if(scene)disposeTree(scene);environment?.dispose();skyTexture?.dispose();key?.shadow.dispose();renderer?.dispose();renderer?.domElement.remove();if(ready){delete element.dataset.drawCalls;delete element.dataset.triangles;delete element.dataset.renderedAsset;delete element.dataset.assetTriangles;}};
  },[choice,localFile]);
  return <section aria-label="Robot asset inspection studio" style={{display:"grid",gap:10}}>
   <label>Inspect model <select aria-label="Inspection model" value={choice} onChange={e=>{setStatus("loading");setChoice(e.target.value as Choice);}}>{choices.map(m=><option key={m.id} value={m.id}>{m.label}</option>)}</select></label>

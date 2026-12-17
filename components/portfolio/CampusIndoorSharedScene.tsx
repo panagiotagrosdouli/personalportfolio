@@ -1,6 +1,8 @@
 "use client";
 import {useEffect,useRef,useState} from "react";
 import * as THREE from "three";
+import {createNativeDisplayResize} from "../../lib/nativeDisplay";
+import {observeDisplayResolution} from "../../lib/displayResolution";
 import type {CampusIndoorMultifloor} from "../../lib/campusIndoorMultifloor";
 import {indoorLayer} from "../../lib/campusIndoorSharedMap";
 import {CampusIndoorWorld,INDOOR_FLOOR_HEIGHT} from "../../lib/campusIndoorWorld";
@@ -9,9 +11,9 @@ import {createAndroid,applyHumanoidRoute,sampleAndroidSoleError} from "../../lib
 import type {IndoorWalkingPlayback} from "../../lib/campusIndoorHumanoid";
 function createView(host:HTMLDivElement,run:CampusIndoorMultifloor){
  const renderer=new THREE.WebGLRenderer({antialias:true,powerPreference:"low-power"});
- renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,1.5));host.appendChild(renderer.domElement);
+ host.appendChild(renderer.domElement);
  const scene=new THREE.Scene();scene.background=new THREE.Color(0x101e28);
- const camera=new THREE.PerspectiveCamera(42,1,.1,120);camera.position.set(33,29,30);camera.lookAt(12,1.6,9);
+ const camera=new THREE.PerspectiveCamera(42,1,.1,120),resize=createNativeDisplayResize(renderer,camera);camera.position.set(33,29,30);camera.lookAt(12,1.6,9);
  const layers=[0,1].map(floor=>{
   const y=floor*INDOOR_FLOOR_HEIGHT;
   const boundary=new THREE.LineLoop(new THREE.BufferGeometry().setFromPoints([[0,0],[24,0],[24,18],[0,18]].map(([x,z])=>new THREE.Vector3(x,y,z))),new THREE.LineBasicMaterial({color:0x91a9b5}));scene.add(boundary);
@@ -56,7 +58,7 @@ function createView(host:HTMLDivElement,run:CampusIndoorMultifloor){
    rig.root.position.y+=walking.receipt.floor*INDOOR_FLOOR_HEIGHT;
    camera.position.set(sample.center.x+4.4,walking.receipt.floor*INDOOR_FLOOR_HEIGHT+3.1,sample.center.z+4.4);camera.lookAt(sample.center.x,walking.receipt.floor*INDOOR_FLOOR_HEIGHT+.8,sample.center.z);
   }else{camera.position.set(33,29,30);camera.lookAt(12,1.6,9);}
-  const w=Math.max(1,host.clientWidth),h=Math.max(1,host.clientHeight);renderer.setSize(w,h,false);camera.aspect=w/h;camera.updateProjectionMatrix();renderer.render(scene,camera);return soleError;
+  const w=Math.max(1,host.clientWidth),h=Math.max(1,host.clientHeight);resize(w,h,window.devicePixelRatio);renderer.render(scene,camera);return soleError;
  }
  function dispose(){const gs=new Set<THREE.BufferGeometry>(),ms=new Set<THREE.Material>(),ts=new Set<THREE.Texture>();scene.traverse(o=>{if(o instanceof THREE.Mesh||o instanceof THREE.Line){gs.add(o.geometry);for(const m of Array.isArray(o.material)?o.material:[o.material]){ms.add(m);for(const value of Object.values(m))if(value instanceof THREE.Texture)ts.add(value);}}});gs.forEach(g=>g.dispose());ms.forEach(m=>m.dispose());ts.forEach(t=>t.dispose());renderer.dispose();renderer.domElement.remove();}
  return {render,dispose};
@@ -72,7 +74,7 @@ export function CampusIndoorSharedScene({run,revision,preferRefined,walking=null
  useEffect(()=>{
   if(!enabled||!host.current||!view.current)return;
   const draw=()=>{try{setSoleError(view.current?.render(run,preferRefined,walking,time,showPlant)??null);}catch{setFailed(true);}};
-  const frame=requestAnimationFrame(draw),observer=new ResizeObserver(draw);observer.observe(host.current);return()=>{cancelAnimationFrame(frame);observer.disconnect();};
+  const frame=requestAnimationFrame(draw),observer=new ResizeObserver(draw);observer.observe(host.current);const stop=observeDisplayResolution(window,draw);return()=>{cancelAnimationFrame(frame);observer.disconnect();stop();};
  },[run,revision,preferRefined,enabled,walking,time,showPlant]);
  return <section aria-label="Shared metric layered map" style={{display:"grid",gap:6}}>
   <button type="button" onClick={()=>{setFailed(false);setEnabled(v=>!v);}}>{enabled?"Hide shared 3D map":"Show shared 3D map"}</button>

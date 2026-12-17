@@ -12,3 +12,18 @@ export function nativeDisplayRatio(width:number,height:number,dpr:number,limits:
  const bound=(n:number)=>n>0?n:Infinity;
  return Math.min(native,bound(limits.width)/w,bound(limits.height)/h);
 }
+
+/** Resize an existing display exactly once per CSS size or DPR transition.
+ * Does not touch CSS sizing, render targets, simulation or sensor sampling. */
+export function createNativeDisplayResize(renderer:{getContext:()=>WebGL2RenderingContext;setDrawingBufferSize:(w:number,h:number,ratio:number)=>void},camera:{aspect:number;updateProjectionMatrix:()=>void}){
+ const limits=displayDimensionLimits(renderer.getContext());
+ let lastWidth=0,lastHeight=0,lastRatio=0;
+ return (width:number,height:number,dpr:number)=>{
+  if(!Number.isFinite(width)||!Number.isFinite(height)||width<=0||height<=0)return false;
+  const ratio=nativeDisplayRatio(width,height,dpr,limits);
+  if(width===lastWidth&&height===lastHeight&&ratio===lastRatio)return false;
+  renderer.setDrawingBufferSize(width,height,ratio);
+  lastWidth=width;lastHeight=height;lastRatio=ratio;
+  camera.aspect=width/height;camera.updateProjectionMatrix();return true;
+ };
+}

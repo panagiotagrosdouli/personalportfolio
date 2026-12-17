@@ -1,6 +1,7 @@
 "use client";
 import {useEffect,useRef,useState} from "react";
 import * as THREE from "three";
+import {createNativeDisplayResize} from "../../lib/nativeDisplay";
 import {visualRotorPhase} from "../../lib/dronePhysics";
 import {campusWorldFromGeoJSON,type CampusMetricWorld} from "../../lib/campusMetricWorld";
 import {CampusScaleMission,CAMPUS_DT,CAMPUS_EXTERIOR_SCENARIOS,type CampusMode,type CampusScenario} from "../../lib/campusScaleMission";
@@ -46,7 +47,7 @@ function drawMap(canvas:HTMLCanvasElement,m:CampusScaleMission){
  ctx.fillStyle="#b6c8cf";ctx.font="12px sans-serif";ctx.fillText("N ↑",12,16);ctx.fillRect(12,h-14,10*s,2);ctx.fillText("10 m",12,h-19);
 }
 function makeScene(host:HTMLDivElement,world:CampusMetricWorld){
- const renderer=new THREE.WebGLRenderer({antialias:true,alpha:false,powerPreference:"high-performance"});renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,1.5));renderer.setClearColor(0xadc2ca);renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.12;
+ const renderer=new THREE.WebGLRenderer({antialias:true,alpha:false,powerPreference:"high-performance"});renderer.setClearColor(0xadc2ca);renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.12;
  host.appendChild(renderer.domElement);
  const scene=new THREE.Scene();scene.background=new THREE.Color(0xadc2ca);
  const camera=new THREE.PerspectiveCamera(42,1,.05,900);
@@ -63,8 +64,9 @@ function makeScene(host:HTMLDivElement,world:CampusMetricWorld){
  const actorMesh=new THREE.Mesh(new THREE.CapsuleGeometry(.25,1.2,5,12),material(0xc87863,.9));actorMesh.castShadow=true;scene.add(actorMesh);
  const pointPositions=new Float32Array(40000*3),pointGeometry=new THREE.BufferGeometry();pointGeometry.setAttribute("position",new THREE.BufferAttribute(pointPositions,3));pointGeometry.setDrawRange(0,0);
  const points=new THREE.Points(pointGeometry,new THREE.PointsMaterial({color:0x50c9e6,size:.14,sizeAttenuation:true,transparent:true,opacity:.75}));points.frustumCulled=false;scene.add(points);
- let width=0,height=0,lastRigMission:CampusScaleMission|undefined,lastRigTime=-1;
- function resize(){const w=Math.max(1,host.clientWidth),h=Math.max(1,host.clientHeight);if(w!==width||h!==height){width=w;height=h;renderer.setSize(w,h,false);camera.aspect=w/h;camera.updateProjectionMatrix();}}
+ let lastRigMission:CampusScaleMission|undefined,lastRigTime=-1;
+ const resizeDisplay=createNativeDisplayResize(renderer,camera);
+ function resize(){resizeDisplay(Math.max(1,host.clientWidth),Math.max(1,host.clientHeight),window.devicePixelRatio);}
  const b=world.bounds,center=new THREE.Vector3((b.west+b.east)/2,0,(b.north+b.south)/2),extent=Math.max(b.east-b.west,b.south-b.north)+40;
  const look=new THREE.Vector3(),desired=new THREE.Vector3(),scratch=new THREE.Vector3();
  function update(m:CampusScaleMission,mode:CameraMode,updateCloud:boolean){
@@ -93,7 +95,7 @@ export function CampusScaleLab(){
  const [coverage,setCoverage]=useState<Coverage>(),[status,setStatus]=useState("Loading verified outline…"),[summary,setSummary]=useState<Summary>(),[playing,setPlaying]=useState(false),[rate,setRate]=useState(4),[view,setView]=useState<CameraMode>("overview"),[mode,setMode]=useState<CampusMode>("cooperative"),[scenario,setScenario]=useState<CampusScenario>("nominal");
  useEffect(()=>{
   const controller=new AbortController();let disposed=false,frame=0,last=0,acc=0,lastHud=-Infinity,scene:ReturnType<typeof makeScene>|undefined;
-  let renderedMission:CampusScaleMission|undefined,renderedTick=-1,renderedCamera:CameraMode|undefined,renderedWidth=-1,renderedHeight=-1,hudMission:CampusScaleMission|undefined,hudTick=-1;
+  let renderedMission:CampusScaleMission|undefined,renderedTick=-1,renderedCamera:CameraMode|undefined,renderedWidth=-1,renderedHeight=-1,renderedDpr=-1,hudMission:CampusScaleMission|undefined,hudTick=-1;
   const loop=(now:number)=>{
    if(disposed)return;const m=mission.current;
    if(!m){frame=requestAnimationFrame(loop);return;}
@@ -104,9 +106,9 @@ export function CampusScaleLab(){
    }else acc=0;
    const hud=hudMission!==m||hudTick!==m.tickCount&&(now-lastHud>=350||m.terminal);
    const w=host.current?.clientWidth??0,h=host.current?.clientHeight??0;
-   const render=renderedMission!==m||renderedTick!==m.tickCount||renderedCamera!==camera.current||renderedWidth!==w||renderedHeight!==h||hud;
+   const render=renderedMission!==m||renderedTick!==m.tickCount||renderedCamera!==camera.current||renderedWidth!==w||renderedHeight!==h||renderedDpr!==window.devicePixelRatio||hud;
    if(scene&&render)try{scene.update(m,camera.current,hud||renderedMission!==m);}catch{scene.dispose();scene=undefined;setStatus("3D renderer unavailable · 2D evidence remains active");}
-   if(render){renderedMission=m;renderedTick=m.tickCount;renderedCamera=camera.current;renderedWidth=w;renderedHeight=h;}
+   if(render){renderedMission=m;renderedTick=m.tickCount;renderedCamera=camera.current;renderedWidth=w;renderedHeight=h;renderedDpr=window.devicePixelRatio;}
    if(hud){lastHud=now;hudMission=m;hudTick=m.tickCount;if(map.current)drawMap(map.current,m);setSummary(m.summary());if(m.terminal&&running.current){running.current=false;setPlaying(false);}}
    frame=requestAnimationFrame(loop);
   };

@@ -1,6 +1,8 @@
 "use client";
 import {useEffect,useRef,useState} from "react";
 import * as THREE from "three";
+import {createNativeDisplayResize} from "../../lib/nativeDisplay";
+import {observeDisplayResolution} from "../../lib/displayResolution";
 import {visualRotorPhase} from "../../lib/dronePhysics";
 import {createIndoorFinishKit} from "../../lib/campusIndoorFinishV2";
 import type {CampusIndoorConnected} from "../../lib/campusIndoorConnected";
@@ -10,7 +12,7 @@ import {createAndroid,applyHumanoidRoute,sampleAndroidSoleError} from "../../lib
 type Camera="overview"|"ground"|"upper"|"follow";
 function createScene(host:HTMLDivElement,run:CampusIndoorConnected){
  const renderer=new THREE.WebGLRenderer({antialias:true,powerPreference:"low-power"});
- renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,1.5));renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.1;
+ renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.1;
  const scene=new THREE.Scene();scene.background=new THREE.Color(0x263744);
  const camera=new THREE.PerspectiveCamera(42,1,.05,150);
  scene.add(new THREE.HemisphereLight(0xeaf4ff,0x75818b,2.1));
@@ -48,7 +50,7 @@ function createScene(host:HTMLDivElement,run:CampusIndoorConnected){
  }
  const rig=createAndroid();rig.root.visible=false;scene.add(rig.root);
  const scratch=new THREE.Vector3();
- let lastW=0,lastH=0;
+ const resize=createNativeDisplayResize(renderer,camera);
  function draw(view:Camera,walkFloor:0|1,time:number){
   const p=run.indoor?.position??{...run.portal.actualPosition,y:0};
   ugv.position.set(p.x,p.y,p.z);ugv.rotation.y=-Math.PI/2-(run.indoor?.active.actualHeading??run.portal.actualHeading);
@@ -63,7 +65,7 @@ function createScene(host:HTMLDivElement,run:CampusIndoorConnected){
   if(view==="follow"){const q=run.stage==="aerial"&&drone?drone.position:p;camera.position.set(q.x-4,q.y+4,q.z+5);camera.lookAt(q.x,q.y+.4,q.z);}
   else if(view==="overview"){camera.position.set(39,35,35);camera.lookAt(8,1.6,9);}
   else{camera.position.set(26,24+focusFloor*3.2,29);camera.lookAt(8,focusFloor*3.2,9);}
-  const w=Math.max(1,host.clientWidth),h=Math.max(1,host.clientHeight);if(w!==lastW||h!==lastH){renderer.setSize(w,h,false);camera.aspect=w/h;camera.updateProjectionMatrix();lastW=w;lastH=h;}
+  const w=Math.max(1,host.clientWidth),h=Math.max(1,host.clientHeight);resize(w,h,window.devicePixelRatio);
   renderer.render(scene,camera);return soleError;
  }
  function dispose(){const gs=new Set<THREE.BufferGeometry>(),ms=new Set<THREE.Material>();scene.traverse(o=>{if(o instanceof THREE.Mesh||o instanceof THREE.Line){gs.add(o.geometry);for(const m of Array.isArray(o.material)?o.material:[o.material])ms.add(m);}});gs.forEach(g=>g.dispose());ms.forEach(m=>m.dispose());textures.forEach(t=>t.dispose());sun.shadow.dispose();renderer.dispose();renderer.domElement.remove();}
@@ -75,7 +77,7 @@ export function CampusConnectedPlantScene({run,revision}:{run:CampusIndoorConnec
  const walk=run.playbacks.find(r=>r.receipt.floor===floor),duration=walk?.plan.duration??0,advancing=playing&&time<duration;
  useEffect(()=>{if(!advancing)return;let raf=0,last=0;const tick=(now:number)=>{const dt=last&&!document.hidden?Math.min(.1,(now-last)/1000):0;last=now;if(dt>0)setTime(t=>Math.min(duration,t+dt));raf=requestAnimationFrame(tick);};raf=requestAnimationFrame(tick);return()=>cancelAnimationFrame(raf);},[advancing,duration]);
  useEffect(()=>{if(!enabled||!host.current)return;let frame=0,scene:ReturnType<typeof createScene>|undefined;try{scene=createScene(host.current,run);instance.current=scene;}catch{frame=requestAnimationFrame(()=>setFailed(true));}return()=>{cancelAnimationFrame(frame);scene?.dispose();instance.current=null;};},[enabled,run]);
- useEffect(()=>{if(!enabled||!host.current||!instance.current)return;const draw=()=>{try{setSole(instance.current?.draw(camera,floor,Math.min(time,duration))??null);}catch{setFailed(true);}};const frame=requestAnimationFrame(draw),observer=new ResizeObserver(draw);observer.observe(host.current);return()=>{cancelAnimationFrame(frame);observer.disconnect();};},[enabled,run,revision,camera,floor,time,duration]);
+ useEffect(()=>{if(!enabled||!host.current||!instance.current)return;const draw=()=>{try{setSole(instance.current?.draw(camera,floor,Math.min(time,duration))??null);}catch{setFailed(true);}};const frame=requestAnimationFrame(draw),observer=new ResizeObserver(draw);observer.observe(host.current);const stop=observeDisplayResolution(window,draw);return()=>{cancelAnimationFrame(frame);observer.disconnect();stop();};},[enabled,run,revision,camera,floor,time,duration]);
  return <section aria-label="Connected three-robot synthetic plant view" style={{display:"grid",gap:6}}>
  <button type="button" onClick={()=>{setFailed(false);setPlaying(false);setEnabled(v=>!v);}}>{enabled?"Hide connected 3D plant":"Show connected 3D plant"}</button>
  {enabled&&<><label>Camera <select value={camera} onChange={e=>setCamera(e.target.value as Camera)}><option value="overview">Both floors</option><option value="ground">Ground and apron</option><option value="upper">Upper floor</option><option value="follow">Active robot</option></select></label><div ref={host} style={{width:"100%",height:440,overflow:"hidden",background:"#263744"}} aria-label="Connected synthetic three-dimensional plant"/>

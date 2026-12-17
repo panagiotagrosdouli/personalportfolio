@@ -159,8 +159,19 @@ def main() -> int:
                                     failures.append(f"{engine} {width}: exact thesis title missing")
                                 if "imptc dataset" not in body:
                                     failures.append(f"{engine} {width}: specific thesis summary missing")
-                            if any(name in body for name in EXCLUDED_TEXT):
+                            # The owner explicitly approved four independent summaries
+                            # on the homepage and Projects, not new case-study routes.
+                            # Keep all other exclusions and the CV gate unchanged.
+                            allowed_dynnav = route in ("/", "/projects/")
+                            if any(name in body for name in EXCLUDED_TEXT if name != "dynnav" or not allowed_dynnav):
                                 failures.append(f"{engine} {route}: excluded project visible")
+                            if route == "/projects/":
+                                for project_id, title in (("dynnav", "DynNav"), ("shield-vio", "SHIELD-VIO"), ("adaptive-pc-fmcw-isac", "Adaptive PC-FMCW ISAC"), ("eylo", "EYLO")):
+                                    card = page.locator(f"article#{project_id}")
+                                    if card.count() != 1 or not card.get_by_role("heading", name=title, exact=True).is_visible() or "Limitations:" not in card.inner_text() or not card.locator('a[href*="/blob/"][href$="/README.md"]').is_visible():
+                                        failures.append(f"{engine} {width}: missing independent project evidence: {title}")
+                            if route == "/" and not page.locator('section[aria-labelledby="independent-work-heading"] a[href*="/projects"]').is_visible():
+                                failures.append(f"{engine} {width}: independent work entry unavailable")
                             data = page.evaluate("""() => ({
                               width:document.documentElement.scrollWidth,
                               viewport:innerWidth,
