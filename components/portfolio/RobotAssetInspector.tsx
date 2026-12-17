@@ -23,6 +23,7 @@ const choices=[
  {id:"android",label:"Cinematic articulated humanoid"},
  {id:"turtlebot",label:"Licensed TurtleBot3 Burger"},
  {id:"icub",label:"Licensed iCub reference"},
+ {id:"advanced-campus",label:"Advanced DUTH architectural reconstruction"},
  {id:"campus",label:"Mapped campus-scale exterior"},
  {id:"indoor",label:"Furnished synthetic ground floor"},
  {id:"multifloor",label:"Two synthetic floors · exploded view"},
@@ -35,6 +36,18 @@ function disposeTree(root:THREE.Object3D){
  gs.forEach(g=>g.dispose());ms.forEach(m=>m.dispose());ts.forEach(t=>t.dispose());
 }
 async function loadAsset(choice:Choice,signal:AbortSignal,localFile:File|null){
+ if(choice==="advanced-campus"){
+  const base=process.env.NEXT_PUBLIC_PORTFOLIO_BASE_PATH??"";
+  const response=await fetch(base+"/models/campus/duth-advanced-campus.glb",{signal});
+  if(!response.ok)throw Error("Independent campus asset unavailable");
+  const buffer=await response.arrayBuffer();validateLocalGlb(buffer);
+  if(signal.aborted)throw Error("Selection cancelled");
+  const {scene:root}=await new GLTFLoader().parseAsync(buffer,"");
+  const subject=root.getObjectByName("Architecture");
+  if(!subject||new THREE.Box3().setFromObject(subject).isEmpty()){disposeTree(root);throw Error("Invalid architectural mesh");}
+  root.traverse(o=>{if(o instanceof THREE.Mesh)o.receiveShadow=true;});
+  return {root,subject};
+ }
  if(choice==="local-glb"){
   if(!localFile)throw Error("Select an embedded GLB using the file input");
   const buffer=await localFile.arrayBuffer();validateLocalGlb(buffer);
@@ -93,7 +106,7 @@ export function RobotAssetInspector({initialChoice="uav"}:{initialChoice?:Choice
     element.appendChild(renderer.domElement);
     const pmrem=new THREE.PMREMGenerator(renderer);
     try{
-     if(choice==="campus"||choice==="local-glb"){
+     if(choice==="campus"||choice==="advanced-campus"||choice==="local-glb"){
       const sun=new THREE.Vector3(-28,26,19).normalize();
       skyTexture=new THREE.DataTexture(createOutdoorRadiance(new THREE.Color(0x91bde6),new THREE.Color(0xe4e9e9),new THREE.Color(0x777e58),sun),256,128,THREE.RGBAFormat,THREE.FloatType);
       skyTexture.mapping=THREE.EquirectangularReflectionMapping;skyTexture.needsUpdate=true;
@@ -107,7 +120,7 @@ export function RobotAssetInspector({initialChoice="uav"}:{initialChoice?:Choice
     key=new THREE.DirectionalLight(0xffefd9,choice==="icub"?3:1.65);key.position.set(-4,7,5);scene.add(key,key.target);
     const fill=new THREE.DirectionalLight(0xc8e3ff,choice==="icub"?1.6:.8);fill.position.set(4,3,-5);scene.add(fill);
     const bounds=new THREE.Box3().setFromObject(asset.subject),center=bounds.getCenter(new THREE.Vector3()),size=bounds.getSize(new THREE.Vector3()),extent=Math.max(size.x,size.y,size.z,.01);
-    const architectural=choice==="campus"||choice==="indoor"||choice==="multifloor"||choice==="local-glb";
+    const architectural=choice==="advanced-campus"||choice==="campus"||choice==="indoor"||choice==="multifloor"||choice==="local-glb";
     // Fit a single static shadow map to the inspected model, not to an arbitrary
     // world-sized volume. Camera orbit does not invalidate this map.
     renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;
@@ -123,7 +136,7 @@ export function RobotAssetInspector({initialChoice="uav"}:{initialChoice?:Choice
     }
     const camera=new THREE.PerspectiveCamera(38,1,extent*.006,extent*60);
     const initialAspect=Math.max(1,element.clientWidth)/Math.max(1,element.clientHeight);
-    const direction=new THREE.Vector3(1.7,architectural?1.55:.82,2.1).normalize();
+    const direction=choice==="advanced-campus"?new THREE.Vector3(-1.6,.95,2.1).normalize():new THREE.Vector3(1.7,architectural?1.55:.82,2.1).normalize();
     const fitted=studioCameraDistance(bounds,direction,camera.fov,initialAspect);
     camera.position.copy(center).addScaledVector(direction,fitted);
     controls=new OrbitControls(camera,renderer.domElement);controls.target.copy(center);controls.enableDamping=false;controls.enablePan=false;controls.minDistance=Math.min(fitted*.85,extent*(architectural?.18:.65));controls.enablePan=architectural;controls.maxDistance=Math.max(extent*7,fitted*2);controls.update();
@@ -148,6 +161,6 @@ export function RobotAssetInspector({initialChoice="uav"}:{initialChoice?:Choice
   <label>Open independent model (.glb, max 20 MB) <input type="file" accept=".glb,model/gltf-binary" onChange={event=>{const file=event.target.files?.[0];if(file){setStatus("loading");setLocalFile(file);setChoice("local-glb");}}}/></label>
   <div ref={host} data-model-state={status} aria-label="Interactive robot asset view" style={{width:"100%",height:"min(52vh,440px)",minHeight:240,background:"#26343e",overflow:"hidden",touchAction:"none"}}/>
   <p role="status" style={{margin:0,fontSize:13}}>{status==="ready"?"Ready · drag to orbit, scroll or pinch to zoom.":status==="loading"?"Loading production model…":status}</p>
-  <p style={{margin:0,fontSize:12}}>Real robot and campus-scale model geometry, separate studio lighting. Local GLB files remain in your browser. Synthetic interiors; exploded floors are a static display only. The licensed iCub is a reference, not the cinematic humanoid.</p>
+  <p style={{margin:0,fontSize:12}}>Independent architectural and real robot geometry, separate studio lighting. The advanced campus has recessed glazing and inferred elevations; it is not the live simulation plant. Local GLB files remain in your browser. Synthetic interiors; exploded floors are a static display only. The licensed iCub is a reference, not the cinematic humanoid.</p>
  </section>;
 }
