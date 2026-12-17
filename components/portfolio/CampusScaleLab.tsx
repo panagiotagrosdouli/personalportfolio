@@ -8,6 +8,9 @@ import {createAndroid,applyHumanoidRoute,sampleAndroidSoleError} from "../../lib
 import {sampleHumanoidRoute} from "../../lib/humanoidRoute";
 import type {MetricPoint} from "../../lib/metricOccupancy";
 import {createSurfaceData} from "../../lib/campusSurfaceData";
+import {createCampusLabRobots} from "../../lib/campusLabRobotModels";
+import {windowAssembly,type FacadeFinish} from "../../lib/campusFacadeV2";
+import {facadeOutwardNormal} from "../../lib/campusArchitecture";
 import {evaluateCampusCoverage} from "../../lib/campusCoverage";
 import {CampusIndoorLab} from "./CampusIndoorLab";
 import {CampusIndoorMultifloorLab} from "./CampusIndoorMultifloorLab";
@@ -60,32 +63,29 @@ function makeScene(host:HTMLDivElement,world:CampusMetricWorld){
  const shellColor=texture(surface.color,true),shellBump=texture(surface.height);shellColor.repeat.set(.25,.25);shellBump.repeat.set(.25,.25);
  const roof=material(0xb9c0bb,.92),facade=material(0xe1e0d8,.83);roof.map=facade.map=shellColor;roof.bumpMap=facade.bumpMap=shellBump;roof.bumpScale=facade.bumpScale=.018;
  const building=new THREE.Mesh(geometry,[roof,facade]);building.castShadow=true;building.receiveShadow=true;scene.add(building);
- // Thin decorative facade glazing does not add a collision volume. The
- // exact source outline remains the common geometry for all sensors.
- const windows: {x:number;z:number;y:number;yaw:number}[]=[];
+ // The same layered window kit as the cinematic campus. The shell
+ // remains the only collision and analytical range boundary.
+ const finish:Record<FacadeFinish,THREE.Material>={glazing:material(0x607a88,.23,.23),recess:material(0x353c3e,.79,.05),frame:material(0x55595a,.48,.45),plaster:material(0xe4e1d8,.82),base:material(0x9c9b91,.91)};
+ const panels=new Map<FacadeFinish,{x:number;y:number;z:number;yaw:number;w:number;h:number;d:number}[]>();
+ const clockwise=THREE.ShapeUtils.isClockWise(world.outline.map(p=>new THREE.Vector2(p.x,-p.z)));
  for(let i=0;i<world.outline.length;i++){
-  const a=world.outline[i],b=world.outline[(i+1)%world.outline.length],dx=b.x-a.x,dz=b.z-a.z,l=Math.hypot(dx,dz),n=Math.floor(l/3);
-  for(let k=0;k<n;k++)for(const y of [1.5,4.5,7.5]){const t=(k+.5)/n;windows.push({x:a.x+t*dx,z:a.z+t*dz,y,yaw:-Math.atan2(dz,dx)});}
+  const a=world.outline[i],b=world.outline[(i+1)%world.outline.length],dx=b.x-a.x,dz=b.z-a.z,l=Math.hypot(dx,dz);
+  if(l<2.8)continue;
+  const tx=dx/l,tz=dz/l,normal=facadeOutwardNormal(tx,tz,clockwise),n=Math.max(1,Math.floor(l/5.4)),pitch=l/n;
+  const parts=windowAssembly(Math.min(3.65,pitch*.68),1.16);
+  for(let k=0;k<n;k++)for(const y of [1.65,4.65,7.65])for(const p of parts){
+   const u=(k+.5)*pitch+p.u;
+   const list=panels.get(p.finish)??[];list.push({x:a.x+tx*u+normal.x*p.n,y:y+p.v,z:a.z+tz*u+normal.z*p.n,yaw:-Math.atan2(dz,dx),w:p.width,h:p.height,d:p.depth});panels.set(p.finish,list);
+  }
  }
- if(windows.length){const glass=material(0x426471,.24,.25);glass.side=THREE.DoubleSide;glass.polygonOffset=true;glass.polygonOffsetFactor=-2;glass.polygonOffsetUnits=-2;
-  const mesh=new THREE.InstancedMesh(new THREE.PlaneGeometry(1.7,1.15),glass,windows.length),o=new THREE.Object3D();
-  windows.forEach((p,i)=>{o.position.set(p.x,p.y,p.z);o.rotation.set(0,p.yaw,0);o.updateMatrix();mesh.setMatrixAt(i,o.matrix);});mesh.instanceMatrix.needsUpdate=true;mesh.computeBoundingSphere();scene.add(mesh);
+ const unitBox=new THREE.BoxGeometry(1,1,1),pose=new THREE.Object3D();
+ for(const [key,list] of panels){
+  const mesh=new THREE.InstancedMesh(unitBox,finish[key],list.length);
+  list.forEach((p,i)=>{pose.position.set(p.x,p.y,p.z);pose.rotation.set(0,p.yaw,0);pose.scale.set(p.w,p.h,p.d);pose.updateMatrix();mesh.setMatrixAt(i,pose.matrix);});
+  mesh.instanceMatrix.needsUpdate=true;mesh.computeBoundingSphere();mesh.receiveShadow=true;scene.add(mesh);
  }
- const drone=new THREE.Group(),ugv=new THREE.Group();
- const metal=material(0x333e47,.38,.55),white=material(0xe7e8e4,.45,.12),rubber=material(0x242a2d,.96),blue=material(0x39a3c6,.4,.3);
- function box(root:THREE.Group,w:number,h:number,d:number,x:number,y:number,z:number,mat:THREE.Material){const mesh=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),mat);mesh.position.set(x,y,z);mesh.castShadow=true;root.add(mesh);return mesh;}
- box(drone,.34,.13,.43,0,.03,0,white);box(drone,.18,.11,.14,0,-.055,-.2,blue);
- const rotors:THREE.Group[]=[];
- for(const x of [-.32,.32])for(const z of [-.32,.32]){
-  const arm=box(drone,.48,.045,.045,x/2,.055,z/2,metal);arm.rotation.y=-Math.atan2(z,x);
-  const rotor=new THREE.Group();rotor.position.set(x,.105,z);box(rotor,.44,.012,.048,0,0,0,metal);box(rotor,.048,.012,.44,0,0,0,metal);drone.add(rotor);rotors.push(rotor);
- }
- scene.add(drone);
- box(ugv,.54,.24,.68,0,.26,0,white);box(ugv,.39,.07,.45,0,.42,0,metal);
- const lidar=new THREE.Mesh(new THREE.CylinderGeometry(.085,.085,.09,24),blue);lidar.position.y=.49;ugv.add(lidar);
- const wheels:THREE.Group[]=[];
- for(const x of [-.36,.36]){const wheel=new THREE.Group();wheel.position.set(x,.17,0);const cylinder=new THREE.Mesh(new THREE.CylinderGeometry(.17,.17,.10,24),rubber);cylinder.rotation.z=Math.PI/2;wheel.add(cylinder);box(wheel,.115,.025,.25,0,0,0,white);ugv.add(wheel);wheels.push(wheel);}
- scene.add(ugv);
+ const {drone,ugv,rotors,wheels}=createCampusLabRobots();
+ scene.add(drone,ugv);
  const rig=createAndroid();scene.add(rig.root);
  const actorMesh=new THREE.Mesh(new THREE.CapsuleGeometry(.25,1.2,5,12),material(0xc87863,.9));actorMesh.castShadow=true;scene.add(actorMesh);
  const pointPositions=new Float32Array(40000*3),pointGeometry=new THREE.BufferGeometry();pointGeometry.setAttribute("position",new THREE.BufferAttribute(pointPositions,3));pointGeometry.setDrawRange(0,0);
@@ -111,7 +111,7 @@ function makeScene(host:HTMLDivElement,world:CampusMetricWorld){
   else{look.copy(center);desired.copy(center).add(new THREE.Vector3(extent*.72,extent*.85,extent*.93));}
   camera.position.copy(desired);camera.lookAt(look);renderer.render(scene,camera);
  }
- function dispose(){scene.traverse(o=>{if(o instanceof THREE.Mesh||o instanceof THREE.Points){o.geometry.dispose();for(const m of Array.isArray(o.material)?o.material:[o.material]){for(const v of Object.values(m))if(v instanceof THREE.Texture)v.dispose();m.dispose();}}});renderer.dispose();renderer.domElement.remove();}
+ function dispose(){const gs=new Set<THREE.BufferGeometry>(),ms=new Set<THREE.Material>(),ts=new Set<THREE.Texture>();scene.traverse(o=>{if(o instanceof THREE.Mesh||o instanceof THREE.Points){gs.add(o.geometry);for(const m of Array.isArray(o.material)?o.material:[o.material]){ms.add(m);for(const v of Object.values(m))if(v instanceof THREE.Texture)ts.add(v);}}});gs.forEach(g=>g.dispose());ms.forEach(m=>m.dispose());ts.forEach(t=>t.dispose());sunlight.shadow.dispose();renderer.dispose();renderer.domElement.remove();}
  return {update,dispose};
 }
 export function CampusScaleLab(){
