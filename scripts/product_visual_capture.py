@@ -258,6 +258,39 @@ def main() -> int:
                     print(json.dumps({"capture":report["capture"],"status":report["status"],"error":report.get("error")}),flush=True)
                     page.close()
             browser.close()
+        # Demand-rendered model studio: actual builders/URDF assets, not concept art.
+        with sync_playwright() as pw:
+            browser = pw.chromium.launch(headless=True)
+            page = browser.new_page(viewport={"width": 1280, "height": 900}, device_scale_factor=1, color_scheme="dark", reduced_motion="reduce")
+            errors = []
+            page.on("pageerror", lambda exc: errors.append(str(exc)))
+            try:
+                page.goto(origin+"/?view=portfolio", wait_until="domcontentloaded", timeout=25000)
+                page.locator(".pg-story-advanced summary").click()
+                page.locator("#world-model-inspection").click(timeout=15000)
+                dialog = page.get_by_role("dialog", name="3D robot model studio")
+                dialog.wait_for(state="visible",timeout=15000)
+                model = dialog.get_by_role("combobox",name="Inspection model")
+                for name in ("uav","ugv","android","turtlebot","icub"):
+                    if model.input_value() != name:
+                        model.select_option(name)
+                    host = dialog.locator("[data-model-state]")
+                    host.locator("canvas").wait_for(state="visible", timeout=45000)
+                    page.wait_for_function("""() => document.querySelector('[data-model-state]')?.dataset.modelState === 'ready'""",timeout=45000)
+                    stats = host.evaluate("""el => ({drawCalls:Number(el.dataset.drawCalls),triangles:Number(el.dataset.triangles),canvas:!!el.querySelector('canvas')})""")
+                    if not stats["canvas"] or stats["drawCalls"] <= 0 or stats["triangles"] <= 0:
+                        failures.append({"capture":"model-inspection-"+name,"data":stats})
+                    dialog.screenshot(path=str(TARGET/("model-inspection-"+name+".png")))
+                    records.append({"capture":"model-inspection-"+name,"testedCommit":tested,**stats})
+                dialog.get_by_role("button",name="Close").click()
+                dialog.wait_for(state="hidden")
+            except Exception as exc:
+                failures.append({"capture":"robot-model-inspection","error":str(exc),"pageErrors":errors})
+            finally:
+                if errors:
+                    failures.append({"capture":"robot-model-inspection-page-errors","errors":errors})
+                page.close()
+                browser.close()
         # Same-build paired comparison, separate fresh Chromium processes.
         # Fixed control-first order, not a randomized performance experiment.
         # Both incomplete and slow arms remain visible; no release gate changes.
