@@ -8,6 +8,7 @@ import {createAndroid,applyHumanoidRoute,sampleAndroidSoleError} from "../../lib
 import {sampleHumanoidRoute} from "../../lib/humanoidRoute";
 import type {MetricPoint} from "../../lib/metricOccupancy";
 import {createCampusExteriorModel} from "../../lib/campusExteriorModel";
+import {createOutdoorRadiance} from "../../lib/outdoorRadiance";
 import {createCampusLabRobots} from "../../lib/campusLabRobotModels";
 import {evaluateCampusCoverage} from "../../lib/campusCoverage";
 import {CampusIndoorLab} from "./CampusIndoorLab";
@@ -48,7 +49,10 @@ function makeScene(host:HTMLDivElement,world:CampusMetricWorld){
  host.appendChild(renderer.domElement);
  const scene=new THREE.Scene();scene.background=new THREE.Color(0xadc2ca);
  const camera=new THREE.PerspectiveCamera(42,1,.05,900);
- scene.add(new THREE.HemisphereLight(0xe4f0ff,0x73766d,2.1));
+ scene.add(new THREE.HemisphereLight(0xe4f0ff,0x73766d,.9));
+ const sunDirection=new THREE.Vector3(-80,120,70).normalize();
+ const skyRadiance=new THREE.DataTexture(createOutdoorRadiance(new THREE.Color(0x91bde6),new THREE.Color(0xe4e9e9),new THREE.Color(0x777e58),sunDirection),256,128,THREE.RGBAFormat,THREE.FloatType);
+ skyRadiance.mapping=THREE.EquirectangularReflectionMapping;skyRadiance.needsUpdate=true;scene.environment=skyRadiance;scene.environmentIntensity=.65;
  const sunlight=new THREE.DirectionalLight(0xfff0d7,2.7);sunlight.position.set(-80,120,70);sunlight.castShadow=true;sunlight.shadow.mapSize.set(1024,1024);Object.assign(sunlight.shadow.camera,{left:-150,right:150,top:150,bottom:-150,near:1,far:400});scene.add(sunlight);
  const material=(color:number,roughness=.7,metalness=0)=>new THREE.MeshStandardMaterial({color,roughness,metalness});
  const exterior=createCampusExteriorModel(world,renderer.capabilities.getMaxAnisotropy());scene.add(exterior.root);
@@ -79,7 +83,7 @@ function makeScene(host:HTMLDivElement,world:CampusMetricWorld){
   else{look.copy(center);desired.copy(center).add(new THREE.Vector3(extent*.72,extent*.85,extent*.93));}
   camera.position.copy(desired);camera.lookAt(look);renderer.render(scene,camera);
  }
- function dispose(){const gs=new Set<THREE.BufferGeometry>(),ms=new Set<THREE.Material>(),ts=new Set<THREE.Texture>();scene.traverse(o=>{if(o instanceof THREE.Mesh||o instanceof THREE.Points){gs.add(o.geometry);for(const m of Array.isArray(o.material)?o.material:[o.material]){ms.add(m);for(const v of Object.values(m))if(v instanceof THREE.Texture)ts.add(v);}}});gs.forEach(g=>g.dispose());ms.forEach(m=>m.dispose());ts.forEach(t=>t.dispose());sunlight.shadow.dispose();renderer.dispose();renderer.domElement.remove();}
+ function dispose(){const gs=new Set<THREE.BufferGeometry>(),ms=new Set<THREE.Material>(),ts=new Set<THREE.Texture>();scene.traverse(o=>{if(o instanceof THREE.Mesh||o instanceof THREE.Points){gs.add(o.geometry);for(const m of Array.isArray(o.material)?o.material:[o.material]){ms.add(m);for(const v of Object.values(m))if(v instanceof THREE.Texture)ts.add(v);}}});gs.forEach(g=>g.dispose());ms.forEach(m=>m.dispose());ts.forEach(t=>t.dispose());skyRadiance.dispose();sunlight.shadow.dispose();renderer.dispose();renderer.domElement.remove();}
  return {update,dispose};
 }
 export function CampusScaleLab(){
