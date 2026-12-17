@@ -9,10 +9,11 @@ export const metadata:Metadata={title:"3D Reconstruction",description:"Independe
 
 export default function ReconstructionPage(){
  return <main className="folio clean-portfolio"><SiteNav/><article id="main-content" tabIndex={-1} className="clean-wrap clean-projects-body">
-  <header className="clean-projects-head"><h1 className="clean-page-title">3D Reconstruction</h1><p>Inspect geometry, materials and architectural structure independently of the live robotics simulation.</p></header>
+  <header className="clean-projects-head"><h1 className="clean-page-title">3D Reconstruction</h1><p>Explore the independent DUTH campus reconstruction, recessed glazing, architectural structure and materials without running the live robotics simulation.</p></header>
   <section className="clean-section" aria-label="Independent model inspection">
-   <RobotAssetInspector initialChoice="campus"/>
-   <p>To inspect an independently generated campus asset, open its embedded GLB file above. The default campus-scale reference and imported files are separate from the simulation plant. The DUTH reconstruction is schematic; elevations and interior layouts are not surveyed.</p>
+   <RobotAssetInspector initialChoice="advanced-campus"/>
+   <p>The default model loads directly from a bundled GLB: 274 recessed window openings, 26 connector supports and 13,936 triangles. This photo-informed reconstruction is separate from the simulation plant. Elevations, facade details and local roads are illustrative, not surveyed.</p>
+   <p><a href={`${process.env.NEXT_PUBLIC_PORTFOLIO_BASE_PATH??""}/models/campus/duth-advanced-campus.glb`} download>Download the editable campus GLB</a> · © OpenStreetMap contributors (ODbL 1.0).</p>
    <Link href="/?view=portfolio" prefetch={false}>Return to portfolio without automatic simulation ↗</Link>
   </section>
  </article><Footer/></main>;
