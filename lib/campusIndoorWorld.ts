@@ -43,11 +43,11 @@ export class CampusIndoorWorld{
   if(furnished&&layout!=="sealed")throw new RangeError("Furnished experiment requires a sealed floor");
   this.fixtures=Object.freeze(furnished?[
    {bounds:rect(1.05,2.1,1.05,3.35),kind:"storage" as const,height:1.75},
-   {bounds:rect(9.1,11.55,1.1,2.1),kind:"workbench" as const,height:.94},
-   {bounds:rect(19,22,1.15,2.12),kind:"workbench" as const,height:.94},
+   {bounds:rect(9.1,11.55,1.1,2.1),kind:"workbench" as const,height:1.42},
+   {bounds:rect(19,22,1.15,2.12),kind:"workbench" as const,height:1.42},
    {bounds:rect(1.1,3.45,15.3,16.55),kind:"storage" as const,height:1.65},
-   {bounds:rect(10.3,12.85,15.4,16.48),kind:"workbench" as const,height:.94},
-   {bounds:rect(20.1,22.55,15.25,16.4),kind:"workbench" as const,height:.94}
+   {bounds:rect(10.3,12.85,15.4,16.48),kind:"workbench" as const,height:1.42},
+   {bounds:rect(20.1,22.55,15.25,16.4),kind:"workbench" as const,height:1.42}
   ].map(item=>Object.freeze(item)):[]);
   this.walls=Object.freeze([...walls,...this.fixtures.map(f=>f.bounds)]);
  }
