@@ -102,12 +102,13 @@ export function RobotAssetInspector(){
     }
     const camera=new THREE.PerspectiveCamera(38,1,extent*.006,extent*60);
     camera.position.copy(center).add(new THREE.Vector3(1.7,1.08,2.1).multiplyScalar(extent));
+    const initialAspect=Math.max(1,element.clientWidth)/Math.max(1,element.clientHeight);
+    if(initialAspect<1)camera.position.sub(center).multiplyScalar(Math.min(2,1/initialAspect)).add(center);
     controls=new OrbitControls(camera,renderer.domElement);controls.target.copy(center);controls.enableDamping=false;controls.enablePan=false;controls.minDistance=extent*(architectural?.18:1.1);controls.enablePan=architectural;controls.maxDistance=extent*7;controls.update();
     let width=0,height=0;
     const render=()=>{
      if(cancelled||!renderer||!scene)return;
      const w=Math.max(1,element.clientWidth),h=Math.max(1,element.clientHeight);
-     if(width===0&&w<h){camera.position.sub(center).multiplyScalar(Math.min(2,h/w)).add(center);controls?.update();}
      if(w!==width||h!==height){renderer.setSize(w,h,false);camera.aspect=w/h;camera.updateProjectionMatrix();width=w;height=h;}
      renderer.render(scene,camera);
      element.dataset.drawCalls=String(renderer.info.render.calls);element.dataset.triangles=String(renderer.info.render.triangles);
