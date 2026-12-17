@@ -37,8 +37,8 @@ async function loadAsset(choice:Choice,signal:AbortSignal){
   const base=process.env.NEXT_PUBLIC_PORTFOLIO_BASE_PATH??"";
   const response=await fetch(base+"/media/duth-ece-footprint.geojson",{signal});
   if(!response.ok)throw Error("Mapped campus footprint unavailable");
-  const {root}=createCampusExteriorModel(campusWorldFromGeoJSON(await response.json()));
-  return {root,subject:root};
+  const {root,building}=createCampusExteriorModel(campusWorldFromGeoJSON(await response.json()));
+  return {root,subject:building};
  }
  if(choice==="indoor"||choice==="multifloor"){
   const root=new THREE.Group(),ground=createIndoorExteriorCutaway(new CampusIndoorWorld(0,"sealed",true));
@@ -69,7 +69,7 @@ export function RobotAssetInspector(){
   const element=host.current;
   const abort=new AbortController();
   let cancelled=false,renderer:THREE.WebGLRenderer|undefined,controls:OrbitControls|undefined,observer:ResizeObserver|undefined;
-  let environment:THREE.WebGLRenderTarget|undefined,skyTexture:THREE.DataTexture|undefined,scene:THREE.Scene|undefined;
+  let environment:THREE.WebGLRenderTarget|undefined,skyTexture:THREE.DataTexture|undefined,scene:THREE.Scene|undefined,key:THREE.DirectionalLight|undefined;
   let ready=false;
   const boot=async()=>{
    try{
@@ -93,13 +93,22 @@ export function RobotAssetInspector(){
      scene.environment=environment.texture;scene.environmentIntensity=choice==="turtlebot"?.5:choice==="icub"?1.1:.7;
     }finally{pmrem.dispose();}
     scene.add(new THREE.HemisphereLight(0xeaf3ff,0x69757a,.65));
-    const key=new THREE.DirectionalLight(0xffefd9,choice==="icub"?3:1.65);key.position.set(-4,7,5);scene.add(key);
+    key=new THREE.DirectionalLight(0xffefd9,choice==="icub"?3:1.65);key.position.set(-4,7,5);scene.add(key,key.target);
     const fill=new THREE.DirectionalLight(0xc8e3ff,choice==="icub"?1.6:.8);fill.position.set(4,3,-5);scene.add(fill);
     const bounds=new THREE.Box3().setFromObject(asset.subject),center=bounds.getCenter(new THREE.Vector3()),size=bounds.getSize(new THREE.Vector3()),extent=Math.max(size.x,size.y,size.z,.01);
     const architectural=choice==="campus"||choice==="indoor"||choice==="multifloor";
+    // Fit a single static shadow map to the inspected model, not to an arbitrary
+    // world-sized volume. Camera orbit does not invalidate this map.
+    renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;
+    renderer.shadowMap.autoUpdate=false;renderer.shadowMap.needsUpdate=true;
+    key.position.copy(center).addScaledVector(new THREE.Vector3(-4,7,5).normalize(),extent*2.5);
+    key.target.position.copy(center);key.castShadow=true;key.shadow.mapSize.set(1024,1024);
+    Object.assign(key.shadow.camera,{left:-extent,right:extent,top:extent,bottom:-extent,near:extent*.02,far:extent*6});
+    key.shadow.camera.updateProjectionMatrix();key.shadow.normalBias=extent*.0007;key.shadow.bias=-.00015;
+    asset.subject.traverse(o=>{if(o instanceof THREE.Mesh){o.castShadow=true;o.receiveShadow=true;}});
     if(!architectural){
      const ground=new THREE.Mesh(new THREE.CircleGeometry(extent*2.7,64),new THREE.MeshStandardMaterial({color:0x43545c,roughness:.88}));
-     ground.rotation.x=-Math.PI/2;ground.position.set(center.x,bounds.min.y-.005*extent,center.z);scene.add(ground);
+     ground.receiveShadow=true;ground.rotation.x=-Math.PI/2;ground.position.set(center.x,bounds.min.y-.005*extent,center.z);scene.add(ground);
     }
     const camera=new THREE.PerspectiveCamera(38,1,extent*.006,extent*60);
     const initialAspect=Math.max(1,element.clientWidth)/Math.max(1,element.clientHeight);
@@ -121,7 +130,7 @@ export function RobotAssetInspector(){
    }catch(error){if(!cancelled)setStatus("unavailable: "+(error instanceof Error?error.message:String(error)));}
   };
   void boot();
-  return()=>{cancelled=true;abort.abort();observer?.disconnect();controls?.dispose();if(scene)disposeTree(scene);environment?.dispose();skyTexture?.dispose();renderer?.dispose();renderer?.domElement.remove();if(ready){delete element.dataset.drawCalls;delete element.dataset.triangles;delete element.dataset.renderedAsset;}};
+  return()=>{cancelled=true;abort.abort();observer?.disconnect();controls?.dispose();if(scene)disposeTree(scene);environment?.dispose();skyTexture?.dispose();key?.shadow.dispose();renderer?.dispose();renderer?.domElement.remove();if(ready){delete element.dataset.drawCalls;delete element.dataset.triangles;delete element.dataset.renderedAsset;}};
  },[choice]);
  return <section aria-label="Robot asset inspection studio" style={{display:"grid",gap:10}}>
   <label>Inspect model <select aria-label="Inspection model" value={choice} onChange={e=>{setStatus("loading");setChoice(e.target.value as Choice);}}>{choices.map(m=><option key={m.id} value={m.id}>{m.label}</option>)}</select></label>

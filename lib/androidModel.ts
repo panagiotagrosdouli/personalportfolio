@@ -293,9 +293,15 @@ export function applyHumanoidRoute(rig:RobotRig,plan:HumanoidRoutePlan,time:numb
    const joint=rig.joints.get(side+"_"+name);if(joint)joint.node.quaternion.setFromAxisAngle(joint.axis,value);
   }
  }
- // Smooth counter-swing follows the actual swing-foot lift, not a separate gait clock.
- const swing=(p.lift[0]-p.lift[1])/.05;
- if(p.step<plan.steps.length){for(const [side,direction] of [["l",-1],["r",1]] as const){const joint=rig.joints.get(side+"_shoulder_pitch");if(joint)joint.node.quaternion.setFromAxisAngle(joint.axis,THREE.MathUtils.clamp(direction*.18*swing,joint.lower,joint.upper));}}
+ // Deterministic upper-body pose at every reference sample, including
+ // terminal settle and arbitrary timeline seeks. Lower-body IK is untouched.
+ const swing=p.step<plan.steps.length?THREE.MathUtils.clamp((p.lift[0]-p.lift[1])/.05,-1,1):0;
+ for(const [side,direction] of [["l",-1],["r",1]] as const){
+  for(const [name,value] of [["shoulder_pitch",direction*.18*swing],["elbow",-.12-.13*Math.abs(swing)]] as const){
+   const joint=rig.joints.get(side+"_"+name);
+   if(joint)joint.node.quaternion.setFromAxisAngle(joint.axis,THREE.MathUtils.clamp(value,joint.lower,joint.upper));
+  }
+ }
  rig.root.userData.balanceModel="world-frame-lipm-route";rig.root.userData.support=p.support;rig.root.userData.zmpX=p.zmp.x;rig.root.userData.zmpZ=p.zmp.z;
  return p;
 }

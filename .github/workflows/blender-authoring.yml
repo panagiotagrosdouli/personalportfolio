@@ -1,0 +1,47 @@
+name: Blender authoring evidence
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - 'scripts/blender/**'
+      - 'data/geography/duth-ece-footprint.snapshot.geojson'
+      - '.github/workflows/blender-authoring.yml'
+permissions:
+  contents: read
+jobs:
+  export-campus:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      - name: Confirm exact revision
+        env:
+          TESTED_COMMIT: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: test "$(git rev-parse HEAD)" = "$TESTED_COMMIT"
+      - name: Check source geometry
+        run: python3 scripts/blender/build_campus.py --check-only
+      - name: Install free Blender
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends blender
+          blender --version
+      - name: Export editable campus and GLB
+        run: blender --background --python-exit-code 1 --python scripts/blender/build_campus.py -- --output-dir artifacts/campus-authoring
+      - name: Validate GLB round trip
+        run: blender --background --python-exit-code 1 --python scripts/blender/validate_campus_export.py -- artifacts/campus-authoring
+      - name: Generate screened robot visual LOD candidates
+        run: blender --background --python-exit-code 1 --python scripts/blender/build_turtlebot_lod.py -- artifacts/campus-authoring/turtlebot-lod
+      - name: Retain revision provenance
+        if: always()
+        run: |
+          mkdir -p artifacts/campus-authoring
+          git rev-parse HEAD > artifacts/campus-authoring/tested-commit.txt
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: campus-blender-authoring-evidence
+          path: artifacts/campus-authoring/
+          if-no-files-found: error
+          retention-days: 14

@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import type {CampusMetricWorld} from "./campusMetricWorld";
-import {createSurfaceData} from "./campusSurfaceData";
+import {createSurfaceData,createDisplayGrass,DISPLAY_GRASS_SIZE} from "./campusSurfaceData";
+import {displaySurfaceFinish} from "./displaySurfaceFinish";
 import {windowAssembly,type FacadeFinish} from "./campusFacadeV2";
 import {facadeOutwardNormal} from "./campusArchitecture";
 import {roofSeamSegments} from "./campusRoofDetail";
@@ -11,13 +12,19 @@ export function createCampusExteriorModel(world:CampusMetricWorld,maxAnisotropy=
  const root=new THREE.Group();root.name="Mapped campus-scale exterior";
  const material=(color:number,roughness=.7,metalness=0)=>new THREE.MeshStandardMaterial({color,roughness,metalness});
  const surface=createSurfaceData("concrete",2026);
- const texture=(data:Uint8Array,color=false)=>{const t=new THREE.DataTexture(data,surface.size,surface.size,THREE.RGBAFormat);t.wrapS=t.wrapT=THREE.RepeatWrapping;t.magFilter=THREE.LinearFilter;t.minFilter=THREE.LinearMipmapLinearFilter;t.generateMipmaps=true;t.anisotropy=Math.min(8,maxAnisotropy);if(color)t.colorSpace=THREE.SRGBColorSpace;t.needsUpdate=true;return t;};
+ const texture=(data:Uint8Array,color=false,size=surface.size)=>{const t=new THREE.DataTexture(data,size,size,THREE.RGBAFormat);t.wrapS=t.wrapT=THREE.RepeatWrapping;t.magFilter=THREE.LinearFilter;t.minFilter=THREE.LinearMipmapLinearFilter;t.generateMipmaps=true;t.anisotropy=Math.min(8,maxAnisotropy);if(color)t.colorSpace=THREE.SRGBColorSpace;t.needsUpdate=true;return t;};
  const b=world.bounds,l=world.limits,w=l.east-l.west,d=l.south-l.north,cx=(l.west+l.east)/2,cz=(l.north+l.south)/2;
- const grassData=createSurfaceData("grass",13),grassMap=texture(grassData.color,true);
+ const grassData=createSurfaceData("grass",13),grassMap=texture(displaySurfaceFinish(createDisplayGrass(grassData.color),[216,220,204],.24),true,DISPLAY_GRASS_SIZE);
  grassMap.repeat.set(w/8,d/8);
- const floorMat=material(0x819064,.96);floorMat.map=grassMap;
- const floor=new THREE.Mesh(new THREE.PlaneGeometry(w,d),floorMat);floor.rotation.x=-Math.PI/2;floor.position.set(cx,0,cz);floor.receiveShadow=true;root.add(floor);
- const asphaltData=createSurfaceData("asphalt",11),asphaltMap=texture(asphaltData.color,true);
+ const floorMat=material(0xffffff,.96);floorMat.map=grassMap;floorMat.vertexColors=true;
+ // Broad, nonperiodic-at-tile-scale landscape tint on flat ground: no change to physical height.
+ const groundGeometry=new THREE.PlaneGeometry(w,d,Math.ceil(w/8),Math.ceil(d/8));
+ const groundPositions=groundGeometry.getAttribute("position"),groundColors=new Float32Array(groundPositions.count*3);
+ const green=new THREE.Color(0x89986b),dry=new THREE.Color(0xa6a27a),tint=new THREE.Color();
+ for(let i=0;i<groundPositions.count;i++){const x=groundPositions.getX(i)+cx,z=-groundPositions.getY(i)+cz;const mix=.5+.24*Math.sin(x*.053+z*.037)+.17*Math.cos(z*.081-x*.029);tint.copy(green).lerp(dry,mix);groundColors.set([tint.r,tint.g,tint.b],i*3);}
+ groundGeometry.setAttribute("color",new THREE.BufferAttribute(groundColors,3));
+ const floor=new THREE.Mesh(groundGeometry,floorMat);floor.rotation.x=-Math.PI/2;floor.position.set(cx,0,cz);floor.receiveShadow=true;root.add(floor);
+ const asphaltData=createSurfaceData("asphalt",11),asphaltMap=texture(displaySurfaceFinish(asphaltData.color,[221,222,220],.28),true);
  asphaltMap.repeat.set(2,(b.south-b.north+18)/4);
  const asphalt=material(0x727674,.94);asphalt.map=asphaltMap;
  const pavingMap=texture(surface.color,true);pavingMap.repeat.set(1,(b.south-b.north+18)/3);
@@ -35,8 +42,8 @@ export function createCampusExteriorModel(world:CampusMetricWorld,maxAnisotropy=
  marks.instanceMatrix.needsUpdate=true;marks.computeBoundingSphere();root.add(marks);
  const shape=new THREE.Shape(world.outline.map(p=>new THREE.Vector2(p.x,-p.z)));
  const geometry=new THREE.ExtrudeGeometry(shape,{depth:world.height,bevelEnabled:false});geometry.rotateX(-Math.PI/2);
- const shellColor=texture(surface.color,true),shellBump=texture(surface.height);shellColor.repeat.set(.25,.25);shellBump.repeat.set(.25,.25);
- const roof=material(0xb9c0bb,.92),facade=material(0xe1e0d8,.83);roof.map=facade.map=shellColor;roof.bumpMap=facade.bumpMap=shellBump;roof.bumpScale=facade.bumpScale=.018;
+ const shellColor=texture(displaySurfaceFinish(surface.color,[242,242,239],.18),true),shellBump=texture(surface.height);shellColor.repeat.set(.25,.25);shellBump.repeat.set(.25,.25);
+ const roof=material(0xb9c0bb,.92),facade=material(0xe1e0d8,.83);roof.map=facade.map=shellColor;roof.bumpMap=facade.bumpMap=shellBump;roof.bumpScale=facade.bumpScale=.008;
  const building=new THREE.Mesh(geometry,[roof,facade]);building.castShadow=true;building.receiveShadow=true;root.add(building);
  const roofLines=roofSeamSegments([world.outline]);
  if(roofLines.length){
