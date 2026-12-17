@@ -58,6 +58,10 @@ with sync_playwright() as pw:
             inFrame:d.droneInFrame==='true',lineOfSight:d.droneLineOfSight==='true',
             droneCollision:d.droneCollision,cameraCollision:d.cameraCollision,
             mainRenderCpuMs:+d.mainRenderCpuMs,lidarCpuMs:+d.lidarCpuMs,aerialSensorCpuMs:+d.aerialSensorCpuMs,
+            gpuQueueStatus:d.gpuQueueStatus??null,gpuQueueSkipped:+d.gpuQueueSkipped,gpuQueueCompleted:+d.gpuQueueCompleted,gpuQueueWaitMs:+d.gpuQueueWaitMs,
+            gpuTimingStatus:d.gpuTimingStatus??null,gpuDisplayMs:d.displayGpuMs===undefined?null:+d.displayGpuMs,
+            rasterRatio:+d.rasterRatio,rasterPolicy:d.rasterPolicy??null,displayLodHiddenBatches:+d.displayLodHiddenBatches,
+            asyncReadWaitMs:d.asyncReadWaitMs===undefined?null:+d.asyncReadWaitMs,
             rgb:+d.downwardRgbSeconds,range:+d.lastRangeReturnSeconds,
             voxels:+d.pointCloudSamples,scans:+d.lidarScanCount,visualUpdates:+d.visualUpdates,
             paused:!!document.querySelector('.pg-flight-pause[open]') || d.flightPaused==='true'};
@@ -128,7 +132,12 @@ with sync_playwright() as pw:
                         collisionFrames=sum(s["droneCollision"]!="none" or s["cameraCollision"]!="none" for s in frames),
                         mainRenderCpuP95Ms=p95([s["mainRenderCpuMs"] for s in frames]),
                         lidarCpuP95Ms=p95([s["lidarCpuMs"] for s in frames]),
-                        opticalCpuP95Ms=p95([s["aerialSensorCpuMs"] for s in frames]))
+                        opticalCpuP95Ms=p95([s["aerialSensorCpuMs"] for s in frames]),
+                        gpuQueueWaitP95Ms=p95([s["gpuQueueWaitMs"] for s in frames]),
+                        gpuQueueSkipped=frames[-1]["gpuQueueSkipped"],gpuQueueCompleted=frames[-1]["gpuQueueCompleted"],
+                        gpuDisplayP95Ms=p95([s["gpuDisplayMs"] for s in frames]),
+                        asyncReadWaitP95Ms=p95([s["asyncReadWaitMs"] for s in frames]),
+                        rasterPolicy=frames[-1]["rasterPolicy"],rasterRatio=frames[-1]["rasterRatio"])
         stage = "screenshot"
         if len(sys.argv) > 2:
             page.screenshot(path=sys.argv[2])

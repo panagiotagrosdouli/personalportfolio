@@ -27,8 +27,9 @@ import {campusProgramQueue} from "@/lib/campusProgramQueue";
 import {sharpCampusPixelRatio,automaticDisplayRatio,nextDisplayTier,previewFrameUnderPressure,fullCinematicDisplay} from "@/lib/renderBudget";
 import {FrameIntervalWindow} from "@/lib/frameIntervalWindow";
 import {DisplayGpuTimer} from "@/lib/displayGpuTimer";
-import { ECE_ELEVATION, facadeOutwardNormal, matchConnectorAnchors } from "@/lib/campusArchitecture";
-import {windowAssembly,cornerTrim,cornerTurnDegrees,type FacadeFinish} from "@/lib/campusFacadeV2";
+import {DisplayGpuBackpressure} from "@/lib/displayGpuBackpressure";
+import { facadeOutwardNormal, matchConnectorAnchors } from "@/lib/campusArchitecture";
+import {referenceRibbonAssembly,referenceFacadeRows,type FacadeFinish} from "@/lib/campusFacadeV2";
 import { surfaceTextures, applySurfaceMaps, createDisplayGrassTexture } from "@/lib/campusMaterials";
 import {displaySurfaceFinish} from "@/lib/displaySurfaceFinish";
 import {withCampusDisplayLod,type CampusDetailBatch} from "@/lib/campusDisplayLod";
@@ -228,7 +229,7 @@ export function CampusFlight({
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.setClearColor(0xb9cbd4);
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 0.96;
+    renderer.toneMappingExposure = 1.02;
     renderer.shadowMap.enabled = display.shadows;
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     renderer.shadowMap.autoUpdate = false;
@@ -279,8 +280,8 @@ export function CampusFlight({
     const camera = new THREE.PerspectiveCamera(60, 1, 0.1, 180);
     camera.position.set(0, 3.8, 11);
     camera.lookAt(0, 1.3, 0);
-    scene.add(new THREE.HemisphereLight(0xe1ecff, 0x9b947d, 0.82));
-    const sun = new THREE.DirectionalLight(0xffe2bd, 2.85);
+    scene.add(new THREE.HemisphereLight(0xe8f1ff, 0xb5b7ad, 1.12));
+    const sun = new THREE.DirectionalLight(0xfff5e9, 2.5);
     sun.position.set(-28, 26, 19);
     sun.castShadow = true;
     sun.shadow.mapSize.set(window.innerWidth>=900?2048:1024,window.innerWidth>=900?2048:1024);
@@ -307,10 +308,10 @@ export function CampusFlight({
 
     const material = (color: number, metalness = 0, roughness = 0.7) =>
       new THREE.MeshStandardMaterial({ color, metalness, roughness });
-    const concrete = material(0xe5e2d9, 0, 0.78);
-    const roof = material(0xa6a7a1, 0.05, 0.83);
+    const concrete = material(0xf1f1ee, 0, 0.86);
+    const roof = material(0xb9c4c7, 0.12, 0.79);
     const road = material(0x5d6060, 0, 0.92);
-    const grass = material(0x68774a, 0, 0.96);
+    const grass = material(0x83936d, 0, 0.96);
     let surfaceReady=false,surfaceFailed=false;
     let displayGrassTexture:THREE.DataTexture|undefined,displayFacadeTexture:THREE.DataTexture|undefined,displayRoadTexture:THREE.DataTexture|undefined;
     const displayRoadMaterials=new Set<THREE.MeshStandardMaterial>([road]);
@@ -320,10 +321,10 @@ export function CampusFlight({
       const [concreteMaps,asphaltMaps,grassMaps]=result.data.map(data=>surfaceTextures(data,renderer.capabilities.getMaxAnisotropy()));
       applySurfaceMaps(road,asphaltMaps,3,.012);
       applySurfaceMaps(grass,grassMaps,5,.002);
-      displayGrassTexture=createDisplayGrassTexture(displaySurfaceFinish(result.displayGrass,[219,222,210],.30),renderer.capabilities.getMaxAnisotropy());
+      displayGrassTexture=createDisplayGrassTexture(displaySurfaceFinish(result.displayGrass,[225,229,219],.16),renderer.capabilities.getMaxAnisotropy());
       const finish=(data:typeof result.data[number],target:readonly [number,number,number],contrast:number,repeat:number)=>{const t=new THREE.DataTexture(displaySurfaceFinish(data.color,target,contrast),data.size,data.size);t.colorSpace=THREE.SRGBColorSpace;t.wrapS=t.wrapT=THREE.RepeatWrapping;t.magFilter=THREE.LinearFilter;t.minFilter=THREE.LinearMipmapLinearFilter;t.generateMipmaps=true;t.repeat.set(repeat,repeat);t.needsUpdate=true;return t;};
-      displayFacadeTexture=finish(result.data[0],[245,245,243],.16,6);
-      displayRoadTexture=finish(result.data[1],[225,225,225],.28,3);
+      displayFacadeTexture=finish(result.data[0],[250,250,249],.07,6);
+      displayRoadTexture=finish(result.data[1],[226,228,228],.13,3);
       applySurfaceMaps(roof,concreteMaps,5,.018);
       applySurfaceMaps(concrete,concreteMaps,6,.012);
       for(const maps of [concreteMaps,asphaltMaps,grassMaps]){maps.color.dispose();maps.height.dispose();maps.roughness.dispose();}
@@ -696,7 +697,7 @@ export function CampusFlight({
         if(disposed||start||data.dataset!=="eudem25m"||data.latitude!==41.13966||data.longitude!==24.91409||data.size!==31||data.step!==100||!Array.isArray(data.heights)||data.heights.length!==961||!data.heights.every(Number.isFinite)){if(!disposed)element.dataset.terrainGeometry="unavailable";return;}
         const size=31,step=100,datum=data.heights[480];
         const positions:number[]=[],indices:number[]=[],colors:number[]=[],uvs:number[]=[];
-        const low=new THREE.Color(0x758253),high=new THREE.Color(0x59694c),shade=new THREE.Color();
+        const low=new THREE.Color(0x879574),high=new THREE.Color(0x526c58),shade=new THREE.Color();
         for(let j=0;j<size;j++)for(let i=0;i<size;i++){
           const x=(i-15)*step+3,z=-(j-15)*step-10;
           const radius=Math.hypot(x,z);
@@ -879,11 +880,11 @@ export function CampusFlight({
         element.dataset.shellBatches=String(shellBatches.size);
         element.dataset.culledWallQuads=String(culledWallQuads);
         const supportMat=material(0x35645c,.48,.55);
-        const bridgeWindowMat=material(0x38474c,.22,.33);
+        const bridgeWindowMat=material(0x92a9b2,.18,.31);
         const direction=new THREE.Vector2(axis.y,-axis.x).multiplyScalar(westSign);
         const angle=Math.atan2(axis.y,axis.x);
         const bridgeWidth=Math.min(Math.abs(across(vertices[outerStart])),Math.abs(across(vertices[outerEnd])));
-        const bridgeRoofMat=material(0x87999e,.40,.65);
+        const bridgeRoofMat=material(0xa4b6bf,.25,.68);
         const bridgeEdgeMat=material(0x427b72,.35,.64);
         const bridgeFrameMat=material(0xc8d3d4,.32,.55);
         const ridge=.32;
@@ -898,7 +899,7 @@ export function CampusFlight({
           const g=new THREE.BufferGeometry();
           g.setAttribute("position",new THREE.Float32BufferAttribute(roofPoints.flat(),3));
           g.setIndex([0,2,1,1,2,3]);g.computeVertexNormals();
-          const sheet=new THREE.Mesh(g,new THREE.MeshStandardMaterial({color:0x9caeb3,metalness:.35,roughness:.66,side:THREE.DoubleSide}));
+          const sheet=new THREE.Mesh(g,new THREE.MeshStandardMaterial({color:0xb1c3cc,metalness:.25,roughness:.72,side:THREE.DoubleSide}));
           sheet.castShadow=true;sheet.receiveShadow=true;buildingGroup.add(sheet);sheet.updateWorldMatrix(true,false);surfaces.push(sheet);
         }
         const seam=new THREE.Object3D();
@@ -938,18 +939,18 @@ export function CampusFlight({
         const facadeGroup=new THREE.Group();
         facadeGroup.name="ECE reference-inspired architectural elevations";
         scene.add(facadeGroup);distantCampusGroups.push(facadeGroup);
-        const glazing=new THREE.MeshStandardMaterial({color:0x607a88,metalness:.23,roughness:.23,envMapIntensity:1.2});
-        const recessMat=material(0x353c3e,.05,.79);
-        const frameMat=material(0x55595a,.45,.48);
-        const slabMat=material(0xe4e1d8,0,.82);
-        const plinthMat=material(0x9c9b91,0,.91);
+        const glazing=new THREE.MeshStandardMaterial({color:0x8ca9b3,metalness:.16,roughness:.25,envMapIntensity:1.2});
+        const recessMat=material(0x9aa7aa,.05,.79);
+        const frameMat=material(0xc3cdd0,.30,.48);
+        const slabMat=material(0xf0f0ee,0,.86);
+        const plinthMat=material(0xbcc0ba,0,.91);
         const columnMat=material(0xb45437,.08,.68);
         const panels: {width:number;height:number;depth:number;x:number;y:number;z:number;angle:number;mat:THREE.Material}[]=[];
         const addPanel=(width:number,height:number,depth:number,x:number,y:number,z:number,angle:number,mat:THREE.Material)=>panels.push({width,height,depth,x,y,z,angle,mat});
         // ShapeUtils determines winding so the facade normal is always outward.
         const clockwise=THREE.ShapeUtils.isClockWise(vertices);
         const facadeFinishes:Record<FacadeFinish,THREE.Material>={glazing,recess:recessMat,frame:frameMat,plaster:slabMat,base:plinthMat};
-        let detailedWindowCount=0,cornerDetailCount=0;
+        let detailedWindowCount=0;const cornerDetailCount=0;
         for(let i=0;i<vertices.length;i++){
           const a=vertices[i],b=vertices[(i+1)%vertices.length];
           const dx=b.x-a.x,dz=-(b.y-a.y),length=Math.hypot(dx,dz);
@@ -960,14 +961,11 @@ export function CampusFlight({
           const angle=-Math.atan2(tz,tx);
           const cx=(a.x+b.x)/2,cz=-(a.y+b.y)/2;
           const band=(y:number,h:number,offset:number,depth:number,mat:THREE.Material)=>addPanel(length,h,depth,cx+nx*offset,y,cz+nz*offset,angle,mat);
-          band(.22,.44,.03,.12,plinthMat);
-          for(const floor of ECE_ELEVATION.floorBands)band(floor,.11,.025,.08,slabMat);
-          band(8.83,.34,.15,.34,slabMat);
-          band(9.12,.24,.05,.20,plinthMat);
-          const prev=vertices[(i+vertices.length-1)%vertices.length],next=vertices[(i+2)%vertices.length];
-          for(const p of cornerTrim(length,cornerTurnDegrees(prev,a,b),cornerTurnDegrees(a,b,next))){
-            addPanel(p.width,p.height,p.depth,cx+tx*p.u+nx*p.n,p.v,cz+tz*p.u+nz*p.n,angle,facadeFinishes[p.finish]);cornerDetailCount++;
-          }
+          // Continuous pale parapet and a subdued base; no heavy floor stripes
+          // or decorative corner pilasters on the smooth reference facade.
+          band(.18,.36,.015,.07,plinthMat);
+          band(8.92,.17,.028,.11,slabMat);
+          band(9.045,.09,.028,.13,slabMat);
           if(length<2.8)continue;
           // The official study guide (2022–23, PDF page 4) shows narrow
           // vertical glazed stair cores interrupting broad white wings.
@@ -988,20 +986,14 @@ export function CampusFlight({
           // The official 2022–23 guide shows grouped horizontal openings
           // separated by broad opaque white piers, not a glass curtain wall.
           // Bay dimensions and distribution on unphotographed faces are estimates.
-          const count=Math.max(1,Math.floor(length/5.4));
-          const pitch=length/count;
-          const bayWidth=Math.min(3.65,pitch*.68);
-          const height=1.16;
-          for(const y of ECE_ELEVATION.windowCenters){
-            for(let j=0;j<count;j++){
-              const along=(j+.5)*pitch-length/2;
-              if(innerFacing&&length>12&&Math.abs(along-length*.34)<bayWidth/2+.65)continue;
-              const px=cx+tx*along,pz=cz+tz*along;
-              const panel=(w:number,h:number,d:number,u:number,v:number,offset:number,mat:THREE.Material)=>
-                addPanel(w,h,d,px+tx*u+nx*offset,y+v,pz+tz*u+nz*offset,angle,mat);
-              for(const p of windowAssembly(bayWidth,height))panel(p.width,p.height,p.depth,p.u,p.v,p.n,facadeFinishes[p.finish]);
-              detailedWindowCount++;
+          for(const row of referenceFacadeRows(length,innerFacing)){
+            const {u,y,width,height,ground}=row;
+            if(innerFacing&&length>12&&Math.abs(u-length*.34)<width/2+.65)continue;
+            const px=cx+tx*u,pz=cz+tz*u;
+            for(const p of referenceRibbonAssembly(width,height,ground)){
+              addPanel(p.width,p.height,p.depth,px+tx*p.u+nx*p.n,y+p.v,pz+tz*p.u+nz*p.n,angle,facadeFinishes[p.finish]);
             }
+            detailedWindowCount++;
           }
         }
         // Material-only batches span the whole campus, defeating frustum
@@ -1130,7 +1122,7 @@ export function CampusFlight({
         element.dataset.parkingGeometry="photo-referenced-unmeasured";
         element.dataset.roadGeometry="study-guide-schematic";
         element.dataset.roadMarkings="metric-illustrative-paint";
-        element.dataset.facadeGeometry="reference-inspired-unmeasured";
+        element.dataset.facadeGeometry="reference-inspired-unmeasured";element.dataset.facadeStyle="duth-guide-2022-ribbon-windows";
         const groundExtent=Math.max(110,bounds.getSize(new THREE.Vector2()).length()*2+40);
         // The shared terrain already covers the mapped campus and horizon.
         // Paved central circulation zone, inferred from the aerial image.
@@ -1816,6 +1808,7 @@ export function CampusFlight({
     const frameHistory=new FrameIntervalWindow();
     const gpuContext=renderer.getContext();
     const displayGpu=typeof WebGL2RenderingContext!=="undefined"&&gpuContext instanceof WebGL2RenderingContext?new DisplayGpuTimer(gpuContext):undefined;
+    const gpuBackpressure=typeof WebGL2RenderingContext!=="undefined"&&gpuContext instanceof WebGL2RenderingContext?new DisplayGpuBackpressure(gpuContext):undefined;
     let wasFlight = introMode.current;
     let ambientStart = 0;
     let frame = 0;
@@ -1987,6 +1980,13 @@ export function CampusFlight({
       // Do not advance a cooperative planner against a pending camera frame.
       // The completion handler schedules the next draw, including on failure.
       if(cooperativeRef.current&&previewReadPending)return;
+      const limitGpuQueue=firstVisit&&introMode.current&&essentialResolution&&!pilotRef.current&&!cooperativeRef.current&&motionAllowed;
+      if(limitGpuQueue&&gpuBackpressure&&!gpuBackpressure.ready(now)){
+        element.dataset.gpuQueueStatus=gpuBackpressure.status;element.dataset.gpuQueueSkipped=String(gpuBackpressure.skipped);
+        if(!document.hidden)frame=requestAnimationFrame(draw);
+        return;
+      }
+      if(!limitGpuQueue)gpuBackpressure?.clear();
       if(!introMode.current||landed||referenceDialog.current?.open||!motionAllowed){captureGeneration.invalidate();}
       if (!ambientStart) ambientStart = now;
       // The flight has always required the selected footprint and terrain
@@ -3455,6 +3455,8 @@ export function CampusFlight({
         if(lastPresentedSubject==="turtlebot3"){element.dataset.handoffShot="map-to-motion";if(storyMode&&motionAllowed)renderer.domElement.animate([{opacity:.38},{opacity:1}],{duration:560,easing:"ease-out"});}
         lastPresentedSubject="humanoid";
       }
+      if(firstVisit&&introMode.current&&essentialResolution&&!pilotRef.current&&!cooperativeRef.current&&motionAllowed)gpuBackpressure?.submit(performance.now());
+      element.dataset.gpuQueueStatus=gpuBackpressure?.status??"unavailable";element.dataset.gpuQueueSkipped=String(gpuBackpressure?.skipped??0);element.dataset.gpuQueueCompleted=String(gpuBackpressure?.completed??0);element.dataset.gpuQueueWaitMs=(gpuBackpressure?.lastWaitMs??0).toFixed(2);
       element.dispatchEvent(new CustomEvent('pg-rendered-frame',{bubbles:true}));
       if(now-lastMetricsUpdate>=1000){
         lastMetricsUpdate=now;
@@ -3548,7 +3550,7 @@ export function CampusFlight({
       environmentTexture?.dispose();
       flowTarget.dispose();flowDepthTarget.dispose();forwardReadTarget.dispose();depthMaterial.dispose();
       cinematicRenderer?.dispose();
-      displayGpu?.dispose();
+      gpuBackpressure?.dispose();displayGpu?.dispose();
       renderer.dispose();
       // This renderer owns its canvas. Release its GPU context immediately
       // rather than waiting for GC across repeated Skip/Replay cycles.

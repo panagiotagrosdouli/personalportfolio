@@ -2,7 +2,7 @@ import * as THREE from "three";
 import type {CampusMetricWorld} from "./campusMetricWorld";
 import {createSurfaceData,createDisplayGrass,DISPLAY_GRASS_SIZE} from "./campusSurfaceData";
 import {displaySurfaceFinish} from "./displaySurfaceFinish";
-import {windowAssembly,type FacadeFinish} from "./campusFacadeV2";
+import {referenceRibbonAssembly,referenceFacadeRows,type FacadeFinish} from "./campusFacadeV2";
 import {facadeOutwardNormal} from "./campusArchitecture";
 import {roofSeamSegments} from "./campusRoofDetail";
 /** Shared metric campus-scale visual asset. The mapped footprint and assumed
@@ -43,7 +43,7 @@ export function createCampusExteriorModel(world:CampusMetricWorld,maxAnisotropy=
  const shape=new THREE.Shape(world.outline.map(p=>new THREE.Vector2(p.x,-p.z)));
  const geometry=new THREE.ExtrudeGeometry(shape,{depth:world.height,bevelEnabled:false});geometry.rotateX(-Math.PI/2);
  const shellColor=texture(displaySurfaceFinish(surface.color,[242,242,239],.18),true),shellBump=texture(surface.height);shellColor.repeat.set(.25,.25);shellBump.repeat.set(.25,.25);
- const roof=material(0xb9c0bb,.92),facade=material(0xe1e0d8,.83);roof.map=facade.map=shellColor;roof.bumpMap=facade.bumpMap=shellBump;roof.bumpScale=facade.bumpScale=.008;
+ const roof=material(0xb9c4c7,.79,.12),facade=material(0xf1f1ee,.86);roof.map=facade.map=shellColor;roof.bumpMap=facade.bumpMap=shellBump;roof.bumpScale=facade.bumpScale=.008;
  const building=new THREE.Mesh(geometry,[roof,facade]);building.castShadow=true;building.receiveShadow=true;root.add(building);
  const roofLines=roofSeamSegments([world.outline]);
  if(roofLines.length){
@@ -54,21 +54,20 @@ export function createCampusExteriorModel(world:CampusMetricWorld,maxAnisotropy=
  }
  // The same layered window kit as the cinematic campus. The shell
  // remains the only collision and analytical range boundary.
- const finish:Record<FacadeFinish,THREE.Material>={glazing:material(0x607a88,.23,.23),recess:material(0x353c3e,.79,.05),frame:material(0x55595a,.48,.45),plaster:material(0xe4e1d8,.82),base:material(0x9c9b91,.91)};
+ const finish:Record<FacadeFinish,THREE.Material>={glazing:material(0x8ca9b3,.25,.16),recess:material(0x9aa7aa,.79,.05),frame:material(0xc3cdd0,.48,.30),plaster:material(0xf0f0ee,.86),base:material(0xbcc0ba,.91)};
  const panels=new Map<FacadeFinish,{x:number;y:number;z:number;yaw:number;w:number;h:number;d:number}[]>();
  const clockwise=THREE.ShapeUtils.isClockWise(world.outline.map(p=>new THREE.Vector2(p.x,-p.z)));
  for(let i=0;i<world.outline.length;i++){
   const a=world.outline[i],b=world.outline[(i+1)%world.outline.length],dx=b.x-a.x,dz=b.z-a.z,l=Math.hypot(dx,dz);
   if(l<2.8)continue;
-  const tx=dx/l,tz=dz/l,normal=facadeOutwardNormal(tx,tz,clockwise),n=Math.max(1,Math.floor(l/5.4)),pitch=l/n;
-  const parts=windowAssembly(Math.min(3.65,pitch*.68),1.16);
-  // Shallow facade bands and roof coping below the existing solid roof datum.
-  for(const [y,h,finish] of [[.23,.46,"base"],[3,.13,"plaster"],[6,.13,"plaster"],[8.89,.18,"plaster"]] as const){
-   const list=panels.get(finish)??[];list.push({x:(a.x+b.x)/2+normal.x*.075,y,z:(a.z+b.z)/2+normal.z*.075,yaw:-Math.atan2(dz,dx),w:l,h,d:.15});panels.set(finish,list);
+  const tx=dx/l,tz=dz/l,normal=facadeOutwardNormal(tx,tz,clockwise);
+  for(const [y,h,finish] of [[.18,.36,"base"],[8.92,.17,"plaster"],[9.045,.09,"plaster"]] as const){
+   const list=panels.get(finish)??[];list.push({x:(a.x+b.x)/2+normal.x*.028,y,z:(a.z+b.z)/2+normal.z*.028,yaw:-Math.atan2(dz,dx),w:l,h,d:.11});panels.set(finish,list);
   }
-  for(let k=0;k<n;k++)for(const y of [1.65,4.65,7.65])for(const p of parts){
-   const u=(k+.5)*pitch+p.u;
-   const list=panels.get(p.finish)??[];list.push({x:a.x+tx*u+normal.x*p.n,y:y+p.v,z:a.z+tz*u+normal.z*p.n,yaw:-Math.atan2(dz,dx),w:p.width,h:p.height,d:p.depth});panels.set(p.finish,list);
+  const innerFacing=normal.x*((world.bounds.west+world.bounds.east)/2-(a.x+b.x)/2)+normal.z*((world.bounds.north+world.bounds.south)/2-(a.z+b.z)/2)>0;
+  for(const row of referenceFacadeRows(l,innerFacing))for(const p of referenceRibbonAssembly(row.width,row.height,row.ground)){
+   const u=l/2+row.u+p.u;
+   const list=panels.get(p.finish)??[];list.push({x:a.x+tx*u+normal.x*p.n,y:row.y+p.v,z:a.z+tz*u+normal.z*p.n,yaw:-Math.atan2(dz,dx),w:p.width,h:p.height,d:p.depth});panels.set(p.finish,list);
   }
  }
  const unitBox=new THREE.BoxGeometry(1,1,1),pose=new THREE.Object3D();
