@@ -63,7 +63,7 @@ import {RenderPoseInterpolator} from "@/lib/renderPose";
 import {scanLandingFootprint,landingScanDue} from "@/lib/landingFootprintScan";
 import {createLandingRecovery,landingRecoveryDecision} from "@/lib/landingRecovery";
 import {createFlightDiagnostics,sampleFlight,summarizeFlight} from "@/lib/flightDiagnostics";
-import {reconstructDownwardDepth} from "@/lib/depthReconstruction";
+import {reconstructDownwardDepth,downwardDepthNormal,downwardDepthSampling} from "@/lib/depthReconstruction";
 import {ObservedAerialExploration,type ExplorationDecision} from "@/lib/observedAerialExploration";
 import {RegisteredAerialMap} from "@/lib/registeredAerialMap";
 import {createAerialVoxelMap,insertVoxelReturn,buildObservedSurface,summarizeVoxelEvidence,exportObservedVoxels} from "@/lib/aerialVoxelMap";
@@ -1892,6 +1892,17 @@ export function CampusFlight({
                 pointColors.set([pointColor.r,pointColor.g,pointColor.b],slot*3);
               },8);
               if(observed){campusEvidence.depthReconstructionReturns=(campusEvidence.depthReconstructionReturns??0)+observed;campusEvidence.depthReconstructionFrames=(campusEvidence.depthReconstructionFrames??0)+1;pointCount=voxelMap.count;pointGeometry.attributes.position.needsUpdate=true;pointGeometry.attributes.color.needsUpdate=true;pointGeometry.setDrawRange(0,pointCount);}
+              // Sample only the captured image; no ground-truth surface normals.
+              // Report edge-rejected local slope support independently of control.
+              let supported=0,slopeSum=0,footprintSum=0;
+              for(let y=8;y<flowHeight-1;y+=16)for(let x=8;x<flowWidth-1;x+=16){
+                const result=downwardDepthNormal(depth,flowWidth,flowHeight,flowCamera.fov,x,y);
+                const sampling=downwardDepthSampling(depth[y*flowWidth+x],flowHeight,flowCamera.fov,flowCamera.near,flowCamera.far);
+                if(result&&sampling){supported++;slopeSum+=result.slopeDeg;footprintSum+=sampling.pixelFootprintM;}
+              }
+              element.dataset.mappingNormalSamples=String(supported);
+              element.dataset.mappingMeanSlopeDeg=supported?(slopeSum/supported).toFixed(2):"unknown";
+              element.dataset.mappingMeanPixelFootprintM=supported?(footprintSum/supported).toFixed(4):"unknown";
               element.dataset.depthReconstructionReturns=String(campusEvidence.depthReconstructionReturns??0);
               // RGB-D can add registered cells between LiDAR scans; publish the raw count at acquisition time.
               element.dataset.retainedLocalPriorCells=String(retainedLocalCells);
