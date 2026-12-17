@@ -161,8 +161,11 @@ def read_campus_clarity(page) -> dict:
         const s = getComputedStyle(el);
         layers.push({filter:s.filter,backdropFilter:s.backdropFilter});
       }
+      const gl=canvas.getContext('webgl2');
       return {width:canvas.width,height:canvas.height,cssWidth:rect.width,
         cssHeight:rect.height,ratio:Number(host.dataset.rasterRatio),dpr:devicePixelRatio,
+        drawingBufferWidth:gl?.drawingBufferWidth??null,drawingBufferHeight:gl?.drawingBufferHeight??null,
+        sampling:host.dataset.displaySampling,limitWidth:Number(host.dataset.rasterLimitWidth),limitHeight:Number(host.dataset.rasterLimitHeight),
         clarity:host.dataset.campusClarity,effects:host.dataset.cinematicEffects,layers};
     }""", timeout=30000).json_value()
 
@@ -1505,6 +1508,14 @@ def main() -> int:
                     floor=min(1.5,max(1,clarity["dpr"]))
                     if clarity["width"]+1 < clarity["cssWidth"]*floor or clarity["height"]+1 < clarity["cssHeight"]*floor or clarity["ratio"]+0.001<floor:
                         failures.append(f"{name} campus: undersampled display raster {clarity}")
+                    native=max(1,clarity["dpr"])
+                    if clarity["limitWidth"]>0 and clarity["limitHeight"]>0:
+                        native=min(native,clarity["limitWidth"]/clarity["cssWidth"],clarity["limitHeight"]/clarity["cssHeight"])
+                    # Keep the original floor gate above; independently require actual
+                    # native/hardware-bounded backing pixels, not just a declared DPR.
+                    tolerance=max(2,clarity["dpr"]+1)
+                    if clarity["drawingBufferWidth"] is None or clarity["drawingBufferHeight"] is None or clarity["drawingBufferWidth"]+tolerance < clarity["cssWidth"]*native or clarity["drawingBufferHeight"]+tolerance < clarity["cssHeight"]*native or clarity["ratio"]+0.001<native:
+                        failures.append(f"{name} campus: native drawing buffer mismatch {clarity}")
                     if clarity["clarity"]!="sharp-no-fog-no-defocus" or "depth of field" in (clarity["effects"] or "") or any("blur(" in layer["filter"] or "blur(" in layer["backdropFilter"] for layer in clarity["layers"]):
                         failures.append(f"{name} campus: unintended scene blur {clarity}")
                     page.screenshot(path=str(TARGET / f"explicit-preview-simulation-{name}.png"), full_page=False)
