@@ -45,3 +45,17 @@ describe("shared production scene models",()=>{
   release(rig);
  });
 });
+
+it("adds finite broad landscape colour without altering the flat physical ground",()=>{
+ const world=new CampusMetricWorld([{x:0,z:0},{x:20,z:0},{x:20,z:12},{x:0,z:12}]);
+ const {root}=createCampusExteriorModel(world);
+ const ground=root.children.find(o=>o instanceof THREE.Mesh&&o.geometry instanceof THREE.PlaneGeometry&&o.geometry.getAttribute("color")) as THREE.Mesh;
+ expect(ground).toBeDefined();
+ const positions=ground.geometry.getAttribute("position"),colors=ground.geometry.getAttribute("color");
+ expect(colors.count).toBe(positions.count);
+ expect(Array.from(colors.array).every(Number.isFinite)).toBe(true);
+ expect(new Set(Array.from(colors.array)).size).toBeGreaterThan(6);
+ const bounds=new THREE.Box3().setFromObject(ground);
+ expect(bounds.min.y).toBeCloseTo(0,5);expect(bounds.max.y).toBeCloseTo(0,5);
+ release(root);
+});
