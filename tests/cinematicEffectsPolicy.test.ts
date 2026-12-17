@@ -14,3 +14,9 @@ describe("cinematic display resource lifetime",()=>{
   }
  });
 });
+
+it("bypasses optional effects above their independent allocation budget",()=>{
+ const input={accelerated:false,cinematic:true,motion:true,reduced:false,width:1440,failed:false,mapping:false};
+ expect(cinematicEffectsPolicy({...input,rasterPixels:4_000_000})).toEqual({retain:true,render:true});
+ for(const rasterPixels of [4_000_001,8_294_400,NaN,0])expect(cinematicEffectsPolicy({...input,rasterPixels})).toEqual({retain:false,render:false});
+});

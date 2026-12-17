@@ -24,7 +24,8 @@ import MappedEceView from "./MappedEceView";
 import { campusFrameDistance, findClearCameraAltitude } from "@/lib/campusFraming";
 import * as THREE from "three";
 import {campusProgramQueue} from "@/lib/campusProgramQueue";
-import {sharpCampusPixelRatio,automaticDisplayRatio,nextDisplayTier,previewFrameUnderPressure,fullCinematicDisplay} from "@/lib/renderBudget";
+import {nextDisplayTier,previewFrameUnderPressure,fullCinematicDisplay} from "@/lib/renderBudget";
+import {nativeDisplayRatio,displayDimensionLimits} from "@/lib/nativeDisplay";
 import {FrameIntervalWindow} from "@/lib/frameIntervalWindow";
 import {observeDisplayResolution} from "@/lib/displayResolution";
 import {DisplayGpuTimer} from "@/lib/displayGpuTimer";
@@ -90,7 +91,7 @@ import {roadPaintGeometry,parkingPaintGeometry,type RoadPaint} from "@/lib/campu
 import {roadsideStrip,type SurfaceStrip} from "@/lib/campusEnvironmentV2";
 import {AerialObjectTracker,clusterRangeReturns,predictedConflict,TRACK_HORIZON_SECONDS,type AerialTrack} from "@/lib/aerialObjectTracking";
 import {boundFlightCamera,FLIGHT_CAMERA_LINEAR_SPEED,FLIGHT_CAMERA_ANGULAR_SPEED} from "@/lib/flightCameraMotion";
-import {cinematicEffectsPolicy} from "@/lib/cinematicEffectsPolicy";
+import {cinematicEffectsPolicy,MAX_CINEMATIC_RASTER_PIXELS} from "@/lib/cinematicEffectsPolicy";
 import { SLAM_BEAM_COUNT, walls, lawns, mapToScene, sceneToMap, routeIntersectsFootprint, accumulateRegisteredGroundReturn, NX, NY, createCampusEvidence, recordCampusReturn, type CampusEvidence, type Beam, type Pose } from "@/lib/portfolioSlam";
 
 export function CampusFlight({
@@ -222,9 +223,8 @@ export function CampusFlight({
     element.dataset.aerialReadbackMode=asyncAerialReadback?
       (cooperativeRef.current?"cooperative-fenced":"bounded-async"):"synchronous";
     let displayTier:"normal"|"low"|"essential"="normal";
-    let rasterCeiling=display.rasterCeiling;
-    const rasterBudget=display.rasterBudget;
-    renderer.setPixelRatio(sharpCampusPixelRatio(element.clientWidth,element.clientHeight,window.devicePixelRatio,rasterCeiling,rasterBudget));
+    const rasterLimits=displayDimensionLimits(renderer.getContext());
+    renderer.setPixelRatio(nativeDisplayRatio(element.clientWidth,element.clientHeight,window.devicePixelRatio,rasterLimits));
     element.dataset.rasterRatio=renderer.getPixelRatio().toFixed(3);
     element.dataset.campusClarity="sharp-no-fog-no-defocus";
     renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -1606,10 +1606,12 @@ export function CampusFlight({
       const width = element.clientWidth;
       const height = element.clientHeight;
       if (!width || !height) return;
-      const autoBudget=firstVisit&&introMode.current&&!pilotRef.current&&!cooperativeRef.current;
-      const ratio=autoBudget?automaticDisplayRatio(width,height,window.devicePixelRatio,displayTier,rasterCeiling,rasterBudget):sharpCampusPixelRatio(width,height,window.devicePixelRatio,rasterCeiling,rasterBudget);
-      element.dataset.rasterPolicy=autoBudget?"first-visit-adaptive":"manual-research-clarity";
-      element.dataset.displaySampling=ratio<1?"adaptive-subnative":"native-or-higher";
+      const ratio=nativeDisplayRatio(width,height,window.devicePixelRatio,rasterLimits);
+      const native=nativeDisplayRatio(width,height,window.devicePixelRatio);
+      element.dataset.rasterPolicy="device-native-hardware-bounded";
+      element.dataset.displaySampling=ratio<native?"hardware-limited":"native-or-higher";
+      element.dataset.rasterLimitWidth=String(rasterLimits.width);
+      element.dataset.rasterLimitHeight=String(rasterLimits.height);
       const sameSize=width===lastRasterWidth&&height===lastRasterHeight;
       if(sameSize&&Math.abs(lastRasterRatio-ratio)<=.001)return;
       // Set dimensions and DPR in one operation without changing CSS sizing.
@@ -1617,7 +1619,10 @@ export function CampusFlight({
       lastRasterWidth=width;lastRasterHeight=height;lastRasterRatio=ratio;
       element.dataset.rasterResizes=String(++rasterResizes);
       element.dataset.rasterRatio=ratio.toFixed(3);
-      cinematicRenderer?.resize(width,height);
+      // Release the optional targets before they can grow past their own
+      // allocation budget on a monitor transition.
+      if(cinematicRenderer&&renderer.domElement.width*renderer.domElement.height>MAX_CINEMATIC_RASTER_PIXELS){cinematicRenderer.dispose();cinematicRenderer=undefined;}
+      else cinematicRenderer?.resize(width,height);
       camera.aspect = width / height;
       camera.updateProjectionMatrix();
     };
@@ -2046,9 +2051,8 @@ export function CampusFlight({
         essentialResolution=nextTier==="essential";
         if(essentialResolution)renderer.shadowMap.enabled=false;
         else renderer.shadowMap.needsUpdate=true;
-        rasterCeiling=Math.min(rasterCeiling,1.5);
-        // Keep raster, lighting and load-guard telemetry in the same tier.
-        // The sensor cameras retain their original target and materials.
+        // Adapt lighting and optional effects, not display sampling.
+        // The sensor cameras retain their original targets and materials.
         resize();
         element.dataset.renderQuality=essentialResolution?"adaptive-essential":"adaptive-low";
       }
@@ -3363,7 +3367,7 @@ export function CampusFlight({
       const originalOverlayVisibility=displayOverlays.map(o=>o.visible);
       const mappingOverlay=!storyDisplay&&(pointCloud.visible||surfaceMesh.visible||beams.visible||slamRays.visible);
       element.dataset.storyDisplay=storyDisplay?"clean":"technical";
-      const effects=cinematicEffectsPolicy({accelerated:false,cinematic:cinematicRef.current,motion:motionAllowed,reduced:reducedResolution,width:element.clientWidth,failed:cinematicFailed,mapping:mappingOverlay});
+      const effects=cinematicEffectsPolicy({accelerated:false,cinematic:cinematicRef.current,motion:motionAllowed,reduced:reducedResolution,width:element.clientWidth,failed:cinematicFailed,mapping:mappingOverlay,rasterPixels:renderer.domElement.width*renderer.domElement.height});
       const effectsAllowed=effects.render;
       if(effectsAllowed&&!effectsModule&&!effectsLoading){
         effectsLoading=true;
@@ -3533,6 +3537,7 @@ export function CampusFlight({
       const materials = new Set<THREE.Material>();
       const geometries = new Set<THREE.BufferGeometry>();
       for(const root of [scene,...retiredFallbackRoots])root.traverse((object) => {
+        if(object instanceof THREE.InstancedMesh)object.dispose();
         if (object instanceof THREE.Mesh || object instanceof THREE.Points || object instanceof THREE.LineSegments) {
           geometries.add(object.geometry);
           (Array.isArray(object.material) ? object.material : [object.material]).forEach((mat) => materials.add(mat));

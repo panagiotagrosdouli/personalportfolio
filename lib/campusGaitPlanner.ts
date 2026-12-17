@@ -9,7 +9,17 @@ const d=(a:MetricPoint,b:MetricPoint)=>Math.hypot(a.x-b.x,a.z-b.z);
 export function planCampusGait(map:MetricOccupancy,start:MetricPoint,parked:readonly MetricPoint[],uncertainty:number,maxSegments=20):HumanoidRoutePlan|undefined{
  if(!Number.isFinite(uncertainty)||uncertainty<0||uncertainty>.25||!Number.isInteger(maxSegments)||maxSegments<1||maxSegments>20)return;
  const radius=.5+uncertainty;
- const free=(p:MetricPoint,r:number)=>{const c=map.cell(p);return !!c&&map.clear(c,r)&&parked.every(q=>d(p,q)>r+.45);};
+ // The map is read-only throughout this synchronous plan. Cache the exact
+ // cell-level clearance predicate, not the continuous parked-robot check.
+ // Repeated IK samples within a cell reuse the same result.
+ const clearance=new Map<number,Map<string,boolean>>();
+ const free=(p:MetricPoint,r:number)=>{
+  const c=map.cell(p);if(!c||!parked.every(q=>d(p,q)>r+.45))return false;
+  let cells=clearance.get(r);if(!cells){cells=new Map();clearance.set(r,cells);}
+  const key=c.i+","+c.j;let clear=cells.get(key);
+  if(clear===undefined){clear=map.clear(c,r);cells.set(key,clear);}
+  return clear;
+ };
  if(!free(start,radius))return;
  const extend=(a:MetricPoint,dx:number,dz:number)=>{
   const b={x:a.x+dx*APPROACH_DISTANCE_M,z:a.z+dz*APPROACH_DISTANCE_M};

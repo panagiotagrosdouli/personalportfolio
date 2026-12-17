@@ -1,6 +1,8 @@
 "use client";
 import {useEffect,useRef,useState} from "react";
 import * as THREE from "three";
+import {createNativeDisplayResize} from "../../lib/nativeDisplay";
+import {observeDisplayResolution} from "../../lib/displayResolution";
 import {OrbitControls} from "three/addons/controls/OrbitControls.js";
 
 export default function MappedEceView(){
@@ -12,7 +14,7 @@ export default function MappedEceView(){
   const abort=new AbortController();
   let renderer:THREE.WebGLRenderer;
   try{renderer=new THREE.WebGLRenderer({antialias:true});}catch{const frame=requestAnimationFrame(()=>setStatus("3D unavailable; use the geographic plan below."));return()=>cancelAnimationFrame(frame);}
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio,1.5));
+  
   const scene=new THREE.Scene();scene.background=new THREE.Color(0xe4e8e9);
   const camera=new THREE.PerspectiveCamera(42,1,.1,2000);
   camera.position.set(80,100,100);
@@ -22,8 +24,10 @@ export default function MappedEceView(){
   const draw=()=>renderer.render(scene,camera);
   controls.addEventListener("change",draw);
   el.appendChild(renderer.domElement);
-  const resize=()=>{const w=Math.max(1,el.clientWidth),h=340;renderer.setSize(w,h);camera.aspect=w/h;camera.updateProjectionMatrix();draw();};
-  const observer=new ResizeObserver(resize);observer.observe(el);resize();
+  const resizeDisplay=createNativeDisplayResize(renderer,camera);
+   renderer.domElement.style.width="100%";renderer.domElement.style.height="340px";
+   const resize=()=>{resizeDisplay(Math.max(1,el.clientWidth),340,window.devicePixelRatio);draw();};
+  const observer=new ResizeObserver(resize);observer.observe(el);const stop=observeDisplayResolution(window,resize);resize();
   let disposed=false;
   const base=process.env.GITHUB_ACTIONS==="true"?"/personalportfolio":"";
   void fetch(base+"/media/duth-ece-footprint.geojson",{signal:abort.signal}).then(response=>{if(!response.ok)throw Error("source unavailable");return response.json();}).then(data=>{
@@ -48,7 +52,7 @@ export default function MappedEceView(){
    };
    view.current("Orbit");setStatus("Mapped footprint · assumed 9 m height · 10 m ground grid");
   }).catch(()=>{if(!disposed)setStatus("Mapped source unavailable; use the geographic plan below.");});
-  return()=>{disposed=true;abort.abort();observer.disconnect();controls.dispose();scene.traverse(o=>{if(o instanceof THREE.Mesh||o instanceof THREE.LineSegments){o.geometry.dispose();(Array.isArray(o.material)?o.material:[o.material]).forEach(m=>m.dispose());}});renderer.dispose();renderer.domElement.remove();view.current=()=>{};};
+  return()=>{disposed=true;abort.abort();observer.disconnect();stop();controls.dispose();scene.traverse(o=>{if(o instanceof THREE.Mesh||o instanceof THREE.LineSegments){o.geometry.dispose();(Array.isArray(o.material)?o.material:[o.material]).forEach(m=>m.dispose());}});renderer.dispose();renderer.domElement.remove();view.current=()=>{};};
  },[]);
  return <section aria-label="Interactive mapped ECE building"><p role="status">{status}</p><div style={{display:"flex",flexWrap:"wrap",gap:6}}>{["Top","North","South","East","West","Orbit"].map(mode=><button type="button" key={mode} onClick={()=>view.current(mode)}>{mode}</button>)}</div><div ref={host} style={{width:"100%",minHeight:340,touchAction:"none"}}/><small>Drag to orbit · scroll to zoom. Geometry is derived from OpenStreetMap; heights, facades and roof details are not measured.</small></section>;
 }

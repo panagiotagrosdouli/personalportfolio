@@ -76,3 +76,9 @@ it("keeps the original sensor texture source separate from the larger display ti
  expect(row).toBe(2048);
  tile.dispose();Object.values(sensor).forEach(t=>t.dispose());
 });
+
+it("uses supported anisotropy for all surface channels without changing texel data",()=>{
+ const data=createCampusSurfaceData()[0],maps=surfaceTextures(data,16);
+ for(const t of Object.values(maps)){expect(t.anisotropy).toBe(8);expect(t.minFilter).toBe(THREE.LinearMipmapLinearFilter);t.dispose();}
+ expect(maps.color.image.data).toBe(data.color);expect(maps.height.image.data).toBe(data.height);expect(maps.roughness.image.data).toBe(data.roughness);
+});

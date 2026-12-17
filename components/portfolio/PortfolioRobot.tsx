@@ -9,6 +9,7 @@ import {createAndroid,animateAndroid,resetAndroidMotion,type AndroidGesture} fro
 import {DYNAMIC_APPROACH_DURATION} from "@/lib/humanoidBalance";
 import {wordJawEnvelope} from "@/lib/speechArticulation";
 import {observeDisplayResolution} from "@/lib/displayResolution";
+import {nativeDisplayRatio,displayDimensionLimits} from "@/lib/nativeDisplay";
 
 function disposeScene(scene: THREE.Scene) {
   const geometries = new Set<THREE.BufferGeometry>();
@@ -168,7 +169,8 @@ export function PortfolioRobot({initialGuide=false}:{initialGuide?:boolean}) {
       fallbackFrame = window.requestAnimationFrame(() => setUnavailable(true));
       return () => window.cancelAnimationFrame(fallbackFrame);
     }
-    const robotPixelRatio=()=>Math.max(1,Math.min(window.devicePixelRatio||1,window.innerWidth<700?1.5:2));
+    const rasterLimits=displayDimensionLimits(renderer.getContext());
+    const robotPixelRatio=()=>nativeDisplayRatio(element.clientWidth,element.clientHeight,window.devicePixelRatio,rasterLimits);
     renderer.setPixelRatio(robotPixelRatio());
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
