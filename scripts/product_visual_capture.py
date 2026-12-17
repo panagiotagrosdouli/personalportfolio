@@ -299,6 +299,13 @@ def main() -> int:
                 if stats["assetTriangles"]!=13936 or stats["triangles"]<=0 or stats["drawCalls"]<=0 or page.locator(".pg-experience-loading,.pg-campus-render,.pg-intro-overlay").count():
                     failures.append({"capture":"standalone-reconstruction","error":"Unexpected model triangle count or simulation launch","data":stats})
                 page.screenshot(path=str(TARGET/"standalone-reconstruction.png"),animations="disabled")
+                for label,preset in (("Top","plan"),("Side","facade"),("Reset","reset")):
+                    page.get_by_role("button",name=label,exact=True).click()
+                    page.wait_for_function("""preset => document.querySelector('[data-model-state]')?.dataset.cameraPreset===preset""",arg=preset,timeout=10000)
+                page.set_viewport_size({"width":390,"height":844})
+                page.wait_for_function("""() => {const e=document.querySelector('[data-model-state]');return e && e.clientWidth<=390 && e.clientHeight>=240 && document.documentElement.scrollWidth<=window.innerWidth+1;}""",timeout=10000)
+                page.get_by_role("button",name="Reset",exact=True).click()
+                page.screenshot(path=str(TARGET/"standalone-reconstruction-mobile.png"),animations="disabled")
                 records.append({"capture":"standalone-reconstruction","testedCommit":tested,**stats})
             except Exception as exc:
                 failures.append({"capture":"robot-model-inspection","error":str(exc),"pageErrors":errors})

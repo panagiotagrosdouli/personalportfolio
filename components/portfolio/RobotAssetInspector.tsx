@@ -1,5 +1,6 @@
 "use client";
-import {useEffect,useRef,useState} from "react";
+import {useEffect,useRef,useState,useId} from "react";
+import styles from "./RobotAssetInspector.module.css";
 import * as THREE from "three";
 import {PLYLoader} from "three/addons/loaders/PLYLoader.js";
 import {validateLocalPointCloud} from "../../lib/localPointCloud";
@@ -100,8 +101,10 @@ async function loadAsset(choice:Choice,signal:AbortSignal,localFile:File|null){
 }
 /** A demand-rendered inspection studio using the real production model
  * builders and licensed URDF loader. No simulation or mission claims. */
-export function RobotAssetInspector({initialChoice="uav"}:{initialChoice?:Choice}){
+export function RobotAssetInspector({initialChoice="uav",immersive=false}:{initialChoice?:Choice;immersive?:boolean}){
  const host=useRef<HTMLDivElement>(null),[choice,setChoice]=useState<Choice>(initialChoice),[status,setStatus]=useState("loading"),[localFile,setLocalFile]=useState<File|null>(null);
+ const viewAction=useRef<((view:"perspective"|"plan"|"facade"|"reset")=>void)|null>(null);
+ const viewportId=useId();
  useEffect(()=>{
   if(!host.current)return;
   const element=host.current;
@@ -116,7 +119,7 @@ export function RobotAssetInspector({initialChoice="uav"}:{initialChoice?:Choice
     scene=new THREE.Scene();scene.background=new THREE.Color(0x26343e);scene.add(asset.root);
     renderer=new THREE.WebGLRenderer({antialias:true,powerPreference:"low-power"});
     renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,1.5));
-    renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=choice==="turtlebot"?.76:choice==="icub"?1.25:1.0;
+    renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=choice==="advanced-campus"?.88:choice==="turtlebot"?.76:choice==="icub"?1.25:1.0;
     element.appendChild(renderer.domElement);
     const pmrem=new THREE.PMREMGenerator(renderer);
     try{
@@ -128,11 +131,11 @@ export function RobotAssetInspector({initialChoice="uav"}:{initialChoice?:Choice
      }else{
       const room=new RoomEnvironment();try{environment=pmrem.fromScene(room,.05);}finally{room.dispose();}
      }
-     scene.environment=environment.texture;scene.environmentIntensity=choice==="turtlebot"?.5:choice==="icub"?1.1:.7;
+     scene.environment=environment.texture;scene.environmentIntensity=choice==="advanced-campus"?.36:choice==="turtlebot"?.5:choice==="icub"?1.1:.7;
     }finally{pmrem.dispose();}
-    scene.add(new THREE.HemisphereLight(0xeaf3ff,0x69757a,.65));
-    key=new THREE.DirectionalLight(0xffefd9,choice==="icub"?3:1.65);key.position.set(-4,7,5);scene.add(key,key.target);
-    const fill=new THREE.DirectionalLight(0xc8e3ff,choice==="icub"?1.6:.8);fill.position.set(4,3,-5);scene.add(fill);
+    scene.add(new THREE.HemisphereLight(0xeaf3ff,0x69757a,choice==="advanced-campus"?.43:.65));
+    key=new THREE.DirectionalLight(0xffefd9,choice==="icub"?3:choice==="advanced-campus"?2.45:1.65);key.position.set(-4,7,5);scene.add(key,key.target);
+    const fill=new THREE.DirectionalLight(0xc8e3ff,choice==="icub"?1.6:choice==="advanced-campus"?.32:.8);fill.position.set(4,3,-5);scene.add(fill);
     const bounds=new THREE.Box3().setFromObject(asset.subject),center=bounds.getCenter(new THREE.Vector3()),size=bounds.getSize(new THREE.Vector3()),extent=Math.max(size.x,size.y,size.z,.01);
     const architectural=choice==="local-ply"||choice==="advanced-campus"||choice==="campus"||choice==="indoor"||choice==="multifloor"||choice==="local-glb";
     // Fit a single static shadow map to the inspected model, not to an arbitrary
@@ -151,7 +154,7 @@ export function RobotAssetInspector({initialChoice="uav"}:{initialChoice?:Choice
     const camera=new THREE.PerspectiveCamera(38,1,extent*.006,extent*60);
     const initialAspect=Math.max(1,element.clientWidth)/Math.max(1,element.clientHeight);
     const direction=choice==="advanced-campus"?new THREE.Vector3(-1.6,.95,2.1).normalize():new THREE.Vector3(1.7,architectural?1.55:.82,2.1).normalize();
-    const fitted=studioCameraDistance(bounds,direction,camera.fov,initialAspect);
+    const fitted=studioCameraDistance(bounds,direction,camera.fov,initialAspect,choice==="advanced-campus"?.91:.76);
     camera.position.copy(center).addScaledVector(direction,fitted);
     controls=new OrbitControls(camera,renderer.domElement);controls.target.copy(center);controls.enableDamping=false;controls.enablePan=false;controls.minDistance=Math.min(fitted*.85,extent*(architectural?.18:.65));controls.enablePan=architectural;controls.maxDistance=Math.max(extent*7,fitted*2);controls.update();
     let width=0,height=0;
@@ -168,16 +171,32 @@ export function RobotAssetInspector({initialChoice="uav"}:{initialChoice?:Choice
      element.dataset.drawCalls=String(renderer.info.render.calls);element.dataset.triangles=String(renderer.info.render.triangles);
     };
     controls.addEventListener("change",render);observer=new ResizeObserver(render);observer.observe(element);
+    viewAction.current=(view)=>{
+     if(!controls)return;
+     // Near-vertical rather than exactly vertical, to keep a stable camera up axis.
+     const outward=view==="plan"?new THREE.Vector3(0,1,.012):view==="facade"?new THREE.Vector3(-1,.11,.08):direction.clone();
+     outward.normalize();const aspect=Math.max(1,element.clientWidth)/Math.max(1,element.clientHeight);
+     const distance=studioCameraDistance(bounds,outward,camera.fov,aspect,choice==="advanced-campus"?.91:.76);
+     controls.target.copy(center);camera.position.copy(center).addScaledVector(outward,distance);
+     controls.maxDistance=Math.max(controls.maxDistance,distance*2);controls.update();render();
+     element.dataset.cameraPreset=view;
+    };
+    element.dataset.cameraPreset="perspective";
     render();ready=true;setStatus("ready");
    }catch(error){if(!cancelled)setStatus("unavailable: "+(error instanceof Error?error.message:String(error)));}
   };
   void boot();
-  return()=>{cancelled=true;abort.abort();observer?.disconnect();controls?.dispose();if(scene)disposeTree(scene);environment?.dispose();skyTexture?.dispose();key?.shadow.dispose();renderer?.dispose();renderer?.domElement.remove();if(ready){delete element.dataset.drawCalls;delete element.dataset.triangles;delete element.dataset.renderedAsset;delete element.dataset.assetTriangles;delete element.dataset.assetPoints;}};
+  return()=>{cancelled=true;viewAction.current=null;abort.abort();observer?.disconnect();controls?.dispose();if(scene)disposeTree(scene);environment?.dispose();skyTexture?.dispose();key?.shadow.dispose();renderer?.dispose();renderer?.domElement.remove();if(ready){delete element.dataset.drawCalls;delete element.dataset.triangles;delete element.dataset.renderedAsset;delete element.dataset.assetTriangles;delete element.dataset.assetPoints;delete element.dataset.cameraPreset;}};
  },[choice,localFile]);
- return <section aria-label="Robot asset inspection studio" style={{display:"grid",gap:10}}>
-  <label>Inspect model <select aria-label="Inspection model" value={choice} onChange={e=>{setStatus("loading");setChoice(e.target.value as Choice);}}>{choices.map(m=><option key={m.id} value={m.id}>{m.label}</option>)}</select></label>
-  <label>Open independent model (.glb or binary .ply, max 20 MB) <input type="file" accept=".glb,.ply,model/gltf-binary" onChange={event=>{const file=event.target.files?.[0];if(file){setStatus("loading");setLocalFile(file);setChoice(file.name.toLowerCase().endsWith(".ply")?"local-ply":"local-glb");}}}/></label>
-  <div ref={host} data-model-state={status} aria-label="Interactive robot asset view" style={{width:"100%",height:"min(52vh,440px)",minHeight:240,background:"#26343e",overflow:"hidden",touchAction:"none"}}/>
+ return <section aria-label="Robot asset inspection studio" className={styles.studio}>
+  <div className={styles.toolbar}>
+   <label className={styles.selectLabel}><span>Model</span><select aria-label="Inspection model" value={choice} onChange={e=>{setStatus("loading");setChoice(e.target.value as Choice);}}>{choices.map(m=><option key={m.id} value={m.id}>{m.label}</option>)}</select></label>
+   <div role="group" aria-label="Camera views" className={styles.views}>
+    {(["perspective","plan","facade","reset"] as const).map(view=><button type="button" key={view} aria-controls={viewportId} disabled={status!=="ready"} onClick={()=>viewAction.current?.(view)}>{({perspective:"3D",plan:"Top",facade:"Side",reset:"Reset"})[view]}</button>)}
+   </div>
+  </div>
+  <div id={viewportId} ref={host} data-model-state={status} aria-label="Interactive robot asset view" className={immersive?styles.largeViewport:styles.viewport}/>
+  <details className={styles.import}><summary>Import a local GLB or PLY model</summary><label>Choose a model (max 20 MB) <input type="file" accept=".glb,.ply,model/gltf-binary" onChange={event=>{const file=event.target.files?.[0];if(file){setStatus("loading");setLocalFile(file);setChoice(file.name.toLowerCase().endsWith(".ply")?"local-ply":"local-glb");}}}/></label></details>
   <p role="status" style={{margin:0,fontSize:13}}>{status==="ready"?"Ready · drag to orbit, scroll or pinch to zoom.":status==="loading"?"Loading production model…":status}</p>
   <p style={{margin:0,fontSize:12}}>Independent architectural and real robot geometry, separate studio lighting. The advanced campus has recessed glazing and inferred elevations; it is not the live simulation plant. Local GLB and PLY files remain in your browser. Photogrammetric point clouds have arbitrary scale and orientation until independently registered. Synthetic interiors; exploded floors are a static display only. The licensed iCub is a reference, not the cinematic humanoid.</p>
  </section>;

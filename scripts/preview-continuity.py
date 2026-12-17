@@ -58,6 +58,8 @@ with sync_playwright() as pw:
             inFrame:d.droneInFrame==='true',lineOfSight:d.droneLineOfSight==='true',
             droneCollision:d.droneCollision,cameraCollision:d.cameraCollision,
             mainRenderCpuMs:+d.mainRenderCpuMs,lidarCpuMs:+d.lidarCpuMs,aerialSensorCpuMs:+d.aerialSensorCpuMs,
+            mappingRgbdOnly:+d.mappingRgbdOnly,mappingRangeOnly:+d.mappingRangeOnly,mappingMixed:+d.mappingMixed,mappingUnknown:+d.mappingUnknown,mappingEvictions:+d.mappingEvictions,
+            mappingNormalSamples:+d.mappingNormalSamples,mappingMeanSlopeDeg:+d.mappingMeanSlopeDeg,mappingMeanPixelFootprintM:+d.mappingMeanPixelFootprintM,
             gpuQueueStatus:d.gpuQueueStatus??null,gpuQueueSkipped:+d.gpuQueueSkipped,gpuQueueCompleted:+d.gpuQueueCompleted,gpuQueueWaitMs:+d.gpuQueueWaitMs,
             gpuTimingStatus:d.gpuTimingStatus??null,gpuDisplayMs:d.displayGpuMs===undefined?null:+d.displayGpuMs,
             rasterRatio:+d.rasterRatio,rasterPolicy:d.rasterPolicy??null,displayLodHiddenBatches:+d.displayLodHiddenBatches,

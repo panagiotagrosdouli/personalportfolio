@@ -1,0 +1,23 @@
+name: TSDF mapping numerical evidence
+on:
+  pull_request:
+    paths:
+      - 'lib/downwardTsdf.ts'
+      - 'scripts/tsdf-smoke.test.mjs'
+      - '.github/workflows/tsdf-mapping.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  observed-volume:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.16.0'
+      - name: Run actual TypeScript module without installing application dependencies
+        run: node --experimental-transform-types --test scripts/tsdf-smoke.test.mjs

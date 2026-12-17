@@ -1,4 +1,5 @@
 "use client";
+import {exportMetricOccupancy} from "../../lib/metricOccupancy";
 import {useEffect,useRef,useState} from "react";
 import {CampusIndoorMission,evaluateIndoorCoverage,type IndoorScenario} from "../../lib/campusIndoorMission";
 import type {IndoorFloor} from "../../lib/campusIndoorWorld";
@@ -32,7 +33,7 @@ export function CampusIndoorLab(){
  },[mission,revision,showRefined]);
  const summary=mission.summary(),coverage=evaluateIndoorCoverage(mission),refinedCoverage=mission.refinedMap?evaluateIndoorCoverage(mission,mission.refinedMap):null;
  function restart(floor:IndoorFloor,scenario:IndoorScenario=mission.scenario,furnished=mission.world.furnished){setPlaying(false);setShowRefined(false);setMission(new CampusIndoorMission(floor,scenario,mission.seed,undefined,undefined,furnished));setRevision(0);}
- function exportEvidence(){const url=URL.createObjectURL(new Blob([JSON.stringify({summary,coverage,refinedCoverage},null,2)],{type:"application/json"})),a=document.createElement("a");a.href=url;a.download="synthetic-indoor-floor-"+summary.floor+".json";a.click();URL.revokeObjectURL(url);}
+ function exportEvidence(){const url=URL.createObjectURL(new Blob([JSON.stringify({summary,coverage,refinedCoverage,observedMap:exportMetricOccupancy(mission.map),refinedMap:mission.refinedMap?exportMetricOccupancy(mission.refinedMap):null},null,2)],{type:"application/json"})),a=document.createElement("a");a.href=url;a.download="synthetic-indoor-floor-"+summary.floor+".json";a.click();URL.revokeObjectURL(url);}
  return <section aria-label="Synthetic indoor mapping reference" style={{border:"1px solid #364b59",borderRadius:10,padding:12,display:"grid",gap:10}}>
   <h3 style={{margin:0}}>Synthetic indoor mapping · two independent floors</h3>
   <p style={{margin:0,color:"#b9ced8"}}>Invented 24 × 18 m floor plans, not DUTH interiors. Ideal-pose and noisy scan-matching experiments, observed-free frontier planning and kinematic return. No stair traversal or physical validation.</p>
@@ -43,7 +44,7 @@ export function CampusIndoorLab(){
    <button type="button" style={button} disabled={mission.terminal} onClick={()=>setPlaying(v=>!v)}>{playing?"Pause indoor":"Run indoor"}</button>
    <button type="button" style={button} disabled={playing||mission.terminal} onClick={()=>{mission.step();setRevision(mission.steps+mission.refinementTicks);}}>Scan / advance</button>
    <button type="button" style={button} onClick={()=>restart(summary.floor)}>Reset floor</button>
-   <button type="button" style={button} onClick={exportEvidence}>Export indoor evidence</button>
+   <button type="button" style={button} onClick={exportEvidence}>Export indoor evidence + maps</button>
   </div>
   <CampusIndoorScene mission={mission} revision={revision}/>
   {mission.refinedMap&&<label><input type="checkbox" checked={showRefined} onChange={e=>setShowRefined(e.target.checked)}/> Show reconstructed map (gold corrected scan trajectory)</label>}

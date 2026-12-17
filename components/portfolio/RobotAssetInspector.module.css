@@ -1,0 +1,17 @@
+.studio{display:grid;gap:12px;min-width:0}
+.toolbar{display:flex;flex-wrap:wrap;gap:12px;align-items:end;justify-content:space-between}
+.selectLabel{display:grid;gap:5px;flex:1;min-width:min(100%,260px);font-size:.78rem}
+.selectLabel select{max-width:100%;width:100%;min-height:44px;background:transparent;color:inherit;border:1px solid currentColor;border-radius:6px;padding:8px;font:inherit;font-size:.95rem}
+.selectLabel option{color:#17232b;background:#f5f7f8}
+.views{display:flex;flex-wrap:wrap;gap:5px}
+.views button{font:inherit;color:inherit;background:transparent;border:1px solid currentColor;border-radius:6px;padding:7px 12px;min-height:44px;font-size:.85rem;cursor:pointer}
+.views button:disabled{opacity:.45;cursor:default}
+.views button:focus-visible,.selectLabel select:focus-visible,.import summary:focus-visible{outline:2px solid #599bbb;outline-offset:3px}
+.viewport,.largeViewport{width:100%;min-height:240px;background:#c5d5df;overflow:hidden;touch-action:none;border-radius:10px}
+.viewport{height:min(52vh,440px)}
+.largeViewport{height:clamp(280px,62vh,680px)}
+.import{font-size:.84rem;max-width:100%}
+.import summary{cursor:pointer;width:fit-content;padding:6px 0}
+.import label{display:grid;gap:8px;margin:6px 0}
+.import input{max-width:100%}
+@media(max-width:600px){.largeViewport{height:clamp(300px,52vh,480px)}.views{width:100%}.views button{flex:1}}
