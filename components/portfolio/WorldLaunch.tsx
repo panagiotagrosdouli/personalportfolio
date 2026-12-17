@@ -53,7 +53,7 @@ export function WorldLaunch(){
    <p>{journey.description}</p>
    <div className="pg-visitor-links"><Link prefetch={false} href={journey.destination.href}>{journey.destination.label} ↗</Link><button type="button" disabled={!ready} onClick={()=>window.dispatchEvent(new CustomEvent(VISITOR_MISSION_EVENT,{detail:{intent}}))}>{journey.simulationLabel} ↗</button></div>
   </div>
-  <a className="pg-guided-entry" href="?view=experience">Open the guided introduction <span aria-hidden="true">↗</span></a>
+  <a className="pg-guided-entry" href="?view=portfolio">Direct portfolio link (no automatic simulation) <span aria-hidden="true">↗</span></a>
   <p className="pg-mode-note">All modes use simulated sensors. Motion may stop when evidence is insufficient; playback may slow under load.</p>
  </div></details></div>;
 }
