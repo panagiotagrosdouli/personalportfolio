@@ -1,3 +1,4 @@
+import {campusMapPoint} from "./campusCoordinates";
 import type {FlightVector} from "./dronePhysics";
 import type {MetricPoint} from "./metricOccupancy";
 export type CampusBounds={west:number;east:number;north:number;south:number};
@@ -73,7 +74,7 @@ export function campusWorldFromGeoJSON(input:unknown){
  if(!Array.isArray(ring)||ring.length<4||ring.length>513||ring.some(p=>!Array.isArray(p)||p.length<2||!Number.isFinite(p[0])||!Number.isFinite(p[1])||Math.abs(p[0]-24.91409)>.01||Math.abs(p[1]-41.13966)>.01))throw Error("Invalid source coordinates");
  const first=ring[0],last=ring[ring.length-1];
  if(first[0]!==last[0]||first[1]!==last[1])throw Error("Unclosed source polygon");
- return new CampusMetricWorld(ring.slice(0,-1).map(([lon,lat])=>({x:(lon-24.91409)*111319.49*Math.cos(41.13966*Math.PI/180),z:-(lat-41.13966)*111319.49})));
+ return new CampusMetricWorld(ring.slice(0,-1).map(([lon,lat])=>campusMapPoint(lon,lat)));
 }
 export function perimeterCheckpoints(b:CampusBounds,offset=8,spacing=3,reverse=false){
  if(![b.west,b.east,b.north,b.south,offset,spacing].every(Number.isFinite)||b.west>=b.east||b.north>=b.south||offset<1||offset>20||spacing<1||spacing>10)throw Error("Invalid perimeter");

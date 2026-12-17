@@ -23,6 +23,7 @@ import Image from "next/image";
 import MappedEceView from "./MappedEceView";
 import { campusFrameDistance, findClearCameraAltitude } from "@/lib/campusFraming";
 import * as THREE from "three";
+import {campusMapPoint} from "@/lib/campusCoordinates";
 import {campusProgramQueue} from "@/lib/campusProgramQueue";
 import {sharpCampusPixelRatio,automaticDisplayRatio,nextDisplayTier,previewFrameUnderPressure,fullCinematicDisplay} from "@/lib/renderBudget";
 import {FrameIntervalWindow} from "@/lib/frameIntervalWindow";
@@ -736,7 +737,7 @@ export function CampusFlight({
         if(start){element.dataset.campusGeometryError="Footprint arrived after flight initialization";return;}
         const ring=data.geometry?.coordinates?.[0] as number[][]|undefined;
         if(data.geometry?.type!=="Polygon"||data.properties?.osm_way!==468190902||!ring||ring.length<4||ring.some(p=>!Number.isFinite(p[0])||!Number.isFinite(p[1])))throw Error("invalid ECE footprint");
-        const points=ring.map(([lon,lat])=>new THREE.Vector2((lon-24.91409)*111319.49*Math.cos(41.13966*Math.PI/180),(lat-41.13966)*111319.49));
+        const points=ring.map(([lon,lat])=>(()=>{const p=campusMapPoint(lon,lat);return new THREE.Vector2(p.x,-p.z);})());
         const bounds=new THREE.Box2().setFromPoints(points);
         const anchors=matchConnectorAnchors(points.slice(0,-1));
         if(!anchors)throw Error("Mapped connector anchors changed; architectural review required");
