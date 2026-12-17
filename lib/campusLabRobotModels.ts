@@ -67,7 +67,8 @@ export function createCampusLabRobots(){
  }
  // Merge only fixed pieces sharing the same material within each pivot.
  // Instanced treads and independent wheel/rotor groups remain intact.
- batchRigidAndroidMeshes(drone,{batchName:"UAV rigid mechanical parts"});
- batchRigidAndroidMeshes(ugv,{batchName:"UGV rigid mechanical parts"});
+ const assembly=new THREE.Group();assembly.add(drone,ugv);
+ batchRigidAndroidMeshes(assembly,{batchName:"Rigid laboratory mechanical parts"});
+ assembly.remove(drone,ugv);
  return {drone,ugv,rotors,wheels};
 }
