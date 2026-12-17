@@ -74,10 +74,6 @@ export default function Home() {
           </Link>
         </section>
 
-        <section className={`clean-section ${story.journey}`} aria-labelledby="independent-work-heading">
-          <header className={story.sectionHeader}><h2 id="independent-work-heading">Independent projects</h2><p>DynNav · SHIELD-VIO · Adaptive PC-FMCW ISAC · EYLO</p></header>
-          <Link prefetch={false} className="clean-link" href="/projects#independent-projects-heading">Project evidence &amp; development status ↗</Link>
-        </section>
         <section className={`clean-section ${story.lab}`} aria-labelledby="mission-feature-title">
           <header className={story.sectionHeader}><h2 id="mission-feature-title">Explore my journey in 3D</h2><p>Perception · Prediction · Action</p></header>
           <div className={`pg-experience-choice ${story.launch}`}><WorldLaunch /></div>

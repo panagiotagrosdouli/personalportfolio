@@ -20,7 +20,6 @@ export default function ResearchPage() {
           <h1 className="clean-page-title">Research</h1>
           <div className="clean-actions mt-5" id="directions-heading">
             <Link prefetch={false} href="/projects/diploma-thesis" className="clean-primary">View diploma thesis ↗</Link>
-            <Link prefetch={false} href="/projects#independent-projects-heading" className="clean-link">Independent research ↗</Link>
           </div>
         </header>
         <section className="clean-section" aria-labelledby="robotics-notes">
