@@ -14,6 +14,7 @@ export default function ReconstructionPage(){
    <RobotAssetInspector initialChoice="advanced-campus"/>
    <p>The default model loads directly from a bundled GLB: 274 recessed window openings, 26 connector supports and 13,936 triangles. This photo-informed reconstruction is separate from the simulation plant. Elevations, facade details and local roads are illustrative, not surveyed.</p>
    <p><a href={`${process.env.NEXT_PUBLIC_PORTFOLIO_BASE_PATH??""}/models/campus/duth-advanced-campus.glb`} download>Download the editable campus GLB</a> · © OpenStreetMap contributors (ODbL 1.0).</p>
+   <p>Photogrammetry workbench: open an independently reconstructed binary PLY point cloud with the file input above. Sparse SfM coordinates are not metric until registered to independent controls. No photographs are uploaded by this viewer.</p>
    <Link href="/?view=portfolio" prefetch={false}>Return to portfolio without automatic simulation ↗</Link>
   </section>
  </article><Footer/></main>;
