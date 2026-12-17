@@ -5,20 +5,21 @@ import statistics
 import os
 import sys
 from playwright.sync_api import sync_playwright
+from urllib.parse import urlsplit, urlunsplit, parse_qsl, urlencode
 
 with sync_playwright() as pw:
     browser = pw.chromium.launch(executable_path=os.getenv("CHROME_PATH"),
                                  args=["--enable-unsafe-swiftshader", "--use-angle=swiftshader"])
     page = browser.new_page(viewport={"width": 390, "height": 844}, device_scale_factor=2)
     # Paired benchmark only: the control uses the same built application,
-    # same viewport and renderer, changing just the compact WebGL context's
+    # same viewport and renderer, changing just the full cinematic WebGL context's
     # antialias request before creation. No production query/override hook.
     expected_aa = os.getenv("PG_PREVIEW_EXPECT_AA")
     if expected_aa not in (None, "true", "false"):
         raise ValueError("Invalid expected antialias state")
     force_aa = os.getenv("PG_PREVIEW_CONTROL_AA") == "1"
     # Three may normalize alpha before requesting the browser context.
-    # Match the compact renderer's AA and power request instead, then verify
+    # Match the cinematic renderer's AA and power request instead, then verify
     # the overridden canvas is the actual flight canvas, not another renderer.
     page.add_init_script("""(() => {
       const original = HTMLCanvasElement.prototype.getContext;
@@ -31,8 +32,8 @@ with sync_playwright() as pw:
       HTMLCanvasElement.prototype.getContext = function(type, options, ...rest) {
         if (type !== 'webgl2' && type !== 'webgl' && type !== 'experimental-webgl')
           return original.call(this, type, options, ...rest);
-        const change = force && options?.antialias === false && options?.powerPreference === 'low-power';
-        const ctx = original.call(this, type, change ? {...options, antialias:true} : options, ...rest);
+        const change = force && options?.antialias === true && options?.powerPreference === 'high-performance';
+        const ctx = original.call(this, type, change ? {...options, antialias:false} : options, ...rest);
         if (change && ctx && !overridden.has(this)) {
           overridden.add(this);
           window.previewAAOverrides++;
@@ -71,7 +72,10 @@ with sync_playwright() as pw:
     stage = "navigation"
     try:
         stage = "navigation"
-        page.goto(sys.argv[1])
+        url = urlsplit(sys.argv[1])
+        query = dict(parse_qsl(url.query, keep_blank_values=True))
+        query['view'] = 'experience'
+        page.goto(urlunsplit((url.scheme, url.netloc, url.path, urlencode(query), '')))
         stage = "sensor-milestone"
         page.wait_for_function("document.documentElement.dataset.previewBudgetOutcome", timeout=65000)
         assert page.evaluate("document.documentElement.dataset.previewBudgetOutcome") == "sensor-observed", page.evaluate("[document.documentElement.dataset.previewBudgetOutcome,samples.at(-1)]")
