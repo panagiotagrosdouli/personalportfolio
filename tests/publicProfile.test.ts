@@ -31,6 +31,6 @@ describe("public portfolio source integrity",()=>{
   expect(searchPublicNavigation("διπλωματική")[0]?.href).toBe("/projects/diploma-thesis");
   expect(searchPublicNavigation("βιογραφικό")[0]?.href).toBe("/cv");
   expect(searchPublicNavigation("AEGIS-VIO")).toEqual([]);
-  expect(searchPublicNavigation("DynNav")).toEqual([]);
+  for(const name of ["DynNav","SHIELD-VIO","Adaptive PC-FMCW ISAC","EYLO"])expect(searchPublicNavigation(name)[0]?.href).toBe("/projects");
  });
 });
