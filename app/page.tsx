@@ -76,6 +76,7 @@ export default function Home() {
         <section className={`clean-section ${story.lab}`} aria-labelledby="mission-feature-title">
           <header className={story.sectionHeader}><h2 id="mission-feature-title">Explore my journey in 3D</h2><p>Perception · Prediction · Action</p></header>
           <div className={`pg-experience-choice ${story.launch}`}><WorldLaunch /></div>
+          <Link className="clean-link" prefetch={false} href="/reconstruction">Explore independent 3D reconstruction ↗</Link>
         </section>
       </div>
       <Footer compact />
