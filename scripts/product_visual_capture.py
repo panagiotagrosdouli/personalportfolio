@@ -276,7 +276,7 @@ def main() -> int:
                 dialog = page.get_by_role("dialog", name="3D robot model studio")
                 dialog.wait_for(state="visible",timeout=15000)
                 model = dialog.get_by_role("combobox",name="Inspection model")
-                for name in ("uav","cinematic-uav","ugv","android","turtlebot","icub","campus","indoor","multifloor"):
+                for name in ("uav","cinematic-uav","ugv","android","turtlebot","icub","campus","indoor","multifloor","advanced-campus"):
                     if model.input_value() != name:
                         model.select_option(name)
                     host = dialog.locator("[data-model-state]")
@@ -292,6 +292,14 @@ def main() -> int:
                     records.append({"capture":"model-inspection-"+name,"testedCommit":tested,**stats})
                 dialog.get_by_role("button",name="Close").click()
                 dialog.wait_for(state="hidden")
+                page.goto(origin+"/reconstruction/",wait_until="domcontentloaded",timeout=25000)
+                page.wait_for_function("""() => {const d=document.querySelector('[data-model-state]')?.dataset;return d?.modelState==='ready'&&d?.renderedAsset==='advanced-campus';}""",timeout=45000)
+                host=page.locator("[data-model-state]")
+                stats=host.evaluate("""el=>({drawCalls:Number(el.dataset.drawCalls),triangles:Number(el.dataset.triangles)})""")
+                if stats["triangles"]!=13936 or page.locator(".pg-experience-loading,.pg-campus-render,.pg-intro-overlay").count():
+                    failures.append({"capture":"standalone-reconstruction","error":"Unexpected model triangle count or simulation launch","data":stats})
+                page.screenshot(path=str(TARGET/"standalone-reconstruction.png"),animations="disabled")
+                records.append({"capture":"standalone-reconstruction","testedCommit":tested,**stats})
             except Exception as exc:
                 failures.append({"capture":"robot-model-inspection","error":str(exc),"pageErrors":errors})
             finally:
