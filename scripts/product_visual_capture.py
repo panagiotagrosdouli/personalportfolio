@@ -265,7 +265,7 @@ def main() -> int:
             env = dict(os.environ, PG_PREVIEW_EXPECT_AA=expected, PG_PREVIEW_CONTROL_AA="1" if force else "0")
             try:
                 run = subprocess.run([sys.executable, str(Path(__file__).with_name("preview-continuity.py")),
-                                      origin+"/", str(TARGET/(filename+".png"))],
+                                      origin+"/?view=experience", str(TARGET/(filename+".png"))],
                                      capture_output=True, text=True, timeout=150, env=env)
                 if run.returncode == 0:
                     flight = json.loads(run.stdout.strip().splitlines()[-1])
@@ -290,8 +290,8 @@ def main() -> int:
                               "failureDiagnostic":report.get("failureDiagnostic"),
                               "error":report.get("error"),"exitCode":report.get("exitCode")}),flush=True)
             return report
-        control = mobile_flight("aa-control", "mobile-flight-aa-control", "true", True)
-        report = mobile_flight("no-aa-candidate", "mobile-flight-cadence", "false", False)
+        control = mobile_flight("aa-control", "mobile-flight-aa-control", "true", False)
+        report = mobile_flight("no-aa-candidate", "mobile-flight-cadence", "false", True)
         paired = {"testedCommit":tested,"order":["aa-control","no-aa-candidate"],
                   "scope":"single paired software-rendered Chromium comparison; not hardware FPS or release acceptance",
                   "controlStatus":control["status"],"candidateStatus":report["status"]}
