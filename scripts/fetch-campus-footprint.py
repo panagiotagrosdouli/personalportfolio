@@ -1,23 +1,43 @@
 #!/usr/bin/env python3
-"""Retrieve the real OSM ECE footprint; never substitute invented coordinates."""
+"""Generate ECE assets from a pinned, OSM-derived snapshot; --refresh fetches the source."""
 import json
 import math
 import pathlib
+import sys
 import urllib.request
 
 WAY = 468190902
 URL = f"https://api.openstreetmap.org/api/0.6/way/{WAY}/full.json"
-with urllib.request.urlopen(urllib.request.Request(URL, headers={"User-Agent":"DUTH-campus-portfolio/1.0 (github.com/panagiotagrosdouli/personalportfolio)"}), timeout=30) as response:
-    raw = json.load(response)
-way = next(e for e in raw["elements"] if e["type"] == "way" and e["id"] == WAY)
-nodes = {e["id"]: e for e in raw["elements"] if e["type"] == "node"}
-assert way["nodes"][0] == way["nodes"][-1], "Expected closed building footprint"
-assert len(set(way["nodes"])) >= 3
-ring = [[nodes[n]["lon"], nodes[n]["lat"]] for n in way["nodes"]]
+if sys.argv[1:] not in ([], ["--refresh"]):
+    raise SystemExit("Usage: fetch-campus-footprint.py [--refresh]")
+if "--refresh" in sys.argv:
+    with urllib.request.urlopen(urllib.request.Request(URL, headers={"User-Agent":"DUTH-campus-portfolio/1.0 (github.com/panagiotagrosdouli/personalportfolio)"}), timeout=30) as response:
+        raw = json.load(response)
+    way = next(e for e in raw["elements"] if e["type"] == "way" and e["id"] == WAY)
+    nodes = {e["id"]: e for e in raw["elements"] if e["type"] == "node"}
+    assert way["nodes"][0] == way["nodes"][-1], "Expected closed building footprint"
+    ring = [[nodes[n]["lon"], nodes[n]["lat"]] for n in way["nodes"]]
+    out = {"type":"Feature","geometry":{"type":"Polygon","coordinates":[ring]},"properties":{"osm_way":WAY,"osm_version":way.get("version"),"osm_timestamp":way.get("timestamp"),"source":URL,"attribution":"© OpenStreetMap contributors","license":"ODbL 1.0","tags":way.get("tags",{})}}
+    print("Explicit live OSM refresh (does not overwrite pinned source)")
+else:
+    snapshot = pathlib.Path(__file__).resolve().parents[1] / "data/geography/duth-ece-footprint.snapshot.geojson"
+    out = json.loads(snapshot.read_text())
+    ring = out["geometry"]["coordinates"][0]
+    assert out["properties"]["osm_way"] == WAY
+    recovery = out["properties"].get("recovery")
+    if recovery:
+        projected = [((lon-24.91409)*111319.49*math.cos(math.radians(41.13966)), (41.13966-lat)*111319.49) for lon,lat in ring]
+        original = recovery["projected_outline_m"]
+        assert len(projected) == len(original) == 51
+        assert max(math.hypot(x-X,z-Z) for (x,z),(X,Z) in zip(projected,original)) < .00072, "Snapshot no longer matches acquisition log"
+    print("Using pinned OSM-derived ECE footprint (offline)")
+assert out["type"] == "Feature" and out["geometry"]["type"] == "Polygon"
+assert ring[0] == ring[-1] and len(set(map(tuple,ring[:-1]))) >= 3
+assert len(ring) >= 4
 assert all(abs(lon-24.91409)<0.01 and abs(lat-41.13966)<0.01 for lon,lat in ring)
 assert all(math.isfinite(v) for p in ring for v in p)
-assert way.get("tags",{}).get("building"), "Expected mapped building"
-out = {"type":"Feature","geometry":{"type":"Polygon","coordinates":[ring]},"properties":{"osm_way":WAY,"osm_version":way.get("version"),"osm_timestamp":way.get("timestamp"),"source":URL,"attribution":"© OpenStreetMap contributors","license":"ODbL 1.0","tags":way.get("tags",{})}}
+assert out["properties"].get("tags",{}).get("building"), "Expected mapped building"
+assert out["properties"]["attribution"] == "© OpenStreetMap contributors" and out["properties"]["license"] == "ODbL 1.0"
 path = pathlib.Path("public/media/duth-ece-footprint.geojson")
 path.parent.mkdir(parents=True,exist_ok=True)
 path.write_text(json.dumps(out,ensure_ascii=False,indent=2)+"\n")
@@ -63,11 +83,11 @@ path.with_name("duth-ece-axonometric.svg").write_text(svg)
 # Record reproducible geometric diagnostics for the source polygon.
 area=abs(sum(x*Y-X*y for (x,y),(X,Y) in zip(xy,xy[1:])))/2
 perimeter=sum(math.hypot(X-x,Y-y) for (x,y),(X,Y) in zip(xy,xy[1:]))
-metrics={"source_way":WAY,"vertices":len(ring)-1,"east_west_m":round(xmax-xmin,2),"north_south_m":round(ymax-ymin,2),"mapped_plan_area_m2":round(area,2),"perimeter_m":round(perimeter,2),"projection":"local equirectangular approximation","height_assumed_m":height,"scope":"mapped polygon only; not a verified survey or gross floor area"}
+metrics={"source_way":WAY,"vertices":len(ring)-1,"east_west_m":round(xmax-xmin,2),"north_south_m":round(ymax-ymin,2),"mapped_plan_area_m2":round(area,2),"perimeter_m":round(perimeter,2),"projection":"local equirectangular approximation","height_assumed_m":height,"scope":"mapped polygon only; not a verified survey or gross floor area","provenance":"recovered OSM acquisition log" if out["properties"].get("recovery") else "live OSM response"}
 assert area>0 and perimeter>0
 path.with_name("duth-ece-metrics.json").write_text(json.dumps(metrics,indent=2)+"\n")
 print("ECE geometry metrics:",json.dumps(metrics))
 
 # Preserve the actual projected outline in workflow logs for architectural review.
 print("ECE north-up outline (meters):",json.dumps([[round(x,3),round(y,3)] for x,y in xy]))
-print("ECE OSM tags:",json.dumps(way.get("tags",{}),ensure_ascii=False))
+print("ECE OSM tags:",json.dumps(out["properties"].get("tags",{}),ensure_ascii=False))
