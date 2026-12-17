@@ -2,6 +2,7 @@
 import {useEffect,useRef,useState} from "react";
 import * as THREE from "three";
 import {createNativeDisplayResize} from "../../lib/nativeDisplay";
+import {applyAerialDisplayAttitude,applyGroundDisplayAttitude} from "../../lib/renderPose";
 import {visualRotorPhase} from "../../lib/dronePhysics";
 import {campusWorldFromGeoJSON,type CampusMetricWorld} from "../../lib/campusMetricWorld";
 import {CampusScaleMission,CAMPUS_DT,CAMPUS_EXTERIOR_SCENARIOS,type CampusMode,type CampusScenario} from "../../lib/campusScaleMission";
@@ -70,9 +71,9 @@ function makeScene(host:HTMLDivElement,world:CampusMetricWorld){
  const b=world.bounds,center=new THREE.Vector3((b.west+b.east)/2,0,(b.north+b.south)/2),extent=Math.max(b.east-b.west,b.south-b.north)+40;
  const look=new THREE.Vector3(),desired=new THREE.Vector3(),scratch=new THREE.Vector3();
  function update(m:CampusScaleMission,mode:CameraMode,updateCloud:boolean){
-  resize();const d=m.drone;drone.position.set(d.position.x,d.position.y,d.position.z);drone.rotation.set(d.pitch,d.yaw,-d.roll);
+  resize();const d=m.drone;drone.position.set(d.position.x,d.position.y,d.position.z);applyAerialDisplayAttitude(drone,d);
   rotors.forEach((r,i)=>{r.rotation.y=visualRotorPhase(i,d.motors[i]);});
-  const p=mapToScene(m.groundTruth.x,m.groundTruth.y);ugv.position.set(p.x,0,p.z);ugv.rotation.y=Math.PI/2-m.groundTruth.a;wheels.forEach((w,i)=>{w.rotation.x=m.wheelAngles[i];});
+  const p=mapToScene(m.groundTruth.x,m.groundTruth.y);ugv.position.set(p.x,0,p.z);applyGroundDisplayAttitude(ugv,wheels,m.groundTruth.a,m.wheelAngles);
   const actor=m.actorPosition();actorMesh.visible=!!actor;if(actor)actorMesh.position.set(actor.x,.85,actor.z);
   if(m.routePlan){const sample=applyHumanoidRoute(rig,m.routePlan,m.humanoidTime);if(lastRigMission!==m||lastRigTime!==m.humanoidTime){lastRigMission=m;lastRigTime=m.humanoidTime;m.humanoidRigSamples++;rig.root.updateMatrixWorld(true);for(let i=0;i<2;i++)m.humanoidMaxFootErrorM=Math.max(m.humanoidMaxFootErrorM,sampleAndroidSoleError(rig,sample,i,scratch));}}
   else{rig.root.position.set(m.humanoidHome.x,0,m.humanoidHome.z);rig.root.rotation.y=Math.PI/2;}
@@ -86,7 +87,7 @@ function makeScene(host:HTMLDivElement,world:CampusMetricWorld){
   else{look.copy(center);desired.copy(center).add(new THREE.Vector3(extent*.72,extent*.85,extent*.93));}
   camera.position.copy(desired);camera.lookAt(look);renderer.render(scene,camera);
  }
- function dispose(){const gs=new Set<THREE.BufferGeometry>(),ms=new Set<THREE.Material>(),ts=new Set<THREE.Texture>();scene.traverse(o=>{if(o instanceof THREE.Mesh||o instanceof THREE.Points){gs.add(o.geometry);for(const m of Array.isArray(o.material)?o.material:[o.material]){ms.add(m);for(const v of Object.values(m))if(v instanceof THREE.Texture)ts.add(v);}}});gs.forEach(g=>g.dispose());ms.forEach(m=>m.dispose());ts.forEach(t=>t.dispose());skyRadiance.dispose();sunlight.shadow.dispose();renderer.dispose();renderer.domElement.remove();}
+ function dispose(){const gs=new Set<THREE.BufferGeometry>(),ms=new Set<THREE.Material>(),ts=new Set<THREE.Texture>();scene.traverse(o=>{if(o instanceof THREE.InstancedMesh)o.dispose();if(o instanceof THREE.Mesh||o instanceof THREE.Points){gs.add(o.geometry);for(const m of Array.isArray(o.material)?o.material:[o.material]){ms.add(m);for(const v of Object.values(m))if(v instanceof THREE.Texture)ts.add(v);}}});gs.forEach(g=>g.dispose());ms.forEach(m=>m.dispose());ts.forEach(t=>t.dispose());skyRadiance.dispose();sunlight.shadow.dispose();renderer.dispose();renderer.domElement.remove();}
  return {update,dispose};
 }
 export function CampusScaleLab(){

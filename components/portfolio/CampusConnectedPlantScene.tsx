@@ -8,6 +8,8 @@ import {createIndoorFinishKit} from "../../lib/campusIndoorFinishV2";
 import type {CampusIndoorConnected} from "../../lib/campusIndoorConnected";
 import {CampusIndoorWorld,INDOOR_FLOOR_HEIGHT,INDOOR_WALL_HEIGHT} from "../../lib/campusIndoorWorld";
 import {createSurfaceData} from "../../lib/campusSurfaceData";
+import {surfaceTextures} from "../../lib/campusMaterials";
+import {applyAerialDisplayAttitude} from "../../lib/renderPose";
 import {createAndroid,applyHumanoidRoute,sampleAndroidSoleError} from "../../lib/androidModel";
 type Camera="overview"|"ground"|"upper"|"follow";
 function createScene(host:HTMLDivElement,run:CampusIndoorConnected){
@@ -19,9 +21,9 @@ function createScene(host:HTMLDivElement,run:CampusIndoorConnected){
  const sun=new THREE.DirectionalLight(0xffefd9,2.7);sun.position.set(-8,24,-10);sun.target.position.set(8,0,9);sun.castShadow=true;sun.shadow.mapSize.set(1024,1024);Object.assign(sun.shadow.camera,{left:-25,right:25,top:25,bottom:-25,near:1,far:70});sun.shadow.camera.updateProjectionMatrix();scene.add(sun,sun.target);
  const textures:THREE.Texture[]=[];
  function surface(kind:"concrete"|"asphalt",seed:number,rx:number,rz:number){
-  const data=createSurfaceData(kind,seed);
-  function tex(bytes:Uint8Array,color=false){const t=new THREE.DataTexture(bytes,data.size,data.size);t.wrapS=t.wrapT=THREE.RepeatWrapping;t.repeat.set(rx,rz);t.magFilter=THREE.LinearFilter;t.minFilter=THREE.LinearMipmapLinearFilter;t.generateMipmaps=true;if(color)t.colorSpace=THREE.SRGBColorSpace;t.needsUpdate=true;textures.push(t);return t;}
-  return new THREE.MeshStandardMaterial({map:tex(data.color,true),bumpMap:tex(data.height),bumpScale:.025,roughnessMap:tex(data.roughness),roughness:1});
+  const maps=surfaceTextures(createSurfaceData(kind,seed),renderer.capabilities.getMaxAnisotropy());
+  for(const t of Object.values(maps)){t.repeat.set(rx,rz);textures.push(t);}
+  return new THREE.MeshStandardMaterial({map:maps.color,bumpMap:maps.height,bumpScale:.025,roughnessMap:maps.roughness,roughness:1});
  }
  const mat=(color:number,roughness=.7,metalness=0)=>new THREE.MeshStandardMaterial({color,roughness,metalness});
  const wallMat=mat(0xe1dfd5,.87),white=mat(0xe6e9e9,.35,.25),dark=mat(0x25333b,.8),metal=mat(0x74858c,.38,.65),blue=mat(0x3596ab,.35,.3);
@@ -55,7 +57,7 @@ function createScene(host:HTMLDivElement,run:CampusIndoorConnected){
   const p=run.indoor?.position??{...run.portal.actualPosition,y:0};
   ugv.position.set(p.x,p.y,p.z);ugv.rotation.y=-Math.PI/2-(run.indoor?.active.actualHeading??run.portal.actualHeading);
   const drone=run.aerial?.drone;uav.visible=!!drone;
-  if(drone){uav.position.set(drone.position.x,drone.position.y,drone.position.z);uav.rotation.set(drone.pitch,drone.yaw,-drone.roll,"YZX");rotors.forEach((r,i)=>{r.rotation.y=visualRotorPhase(i,drone.motors[i]);});}
+  if(drone){uav.position.set(drone.position.x,drone.position.y,drone.position.z);applyAerialDisplayAttitude(uav,drone);rotors.forEach((r,i)=>{r.rotation.y=visualRotorPhase(i,drone.motors[i]);});}
   const walk=run.playbacks.find(r=>r.receipt.floor===walkFloor);
   rig.root.visible=!!walk;let soleError:number|null=null;
   if(walk){const sample=applyHumanoidRoute(rig,walk.plan,time);rig.root.updateMatrixWorld(true);soleError=Math.max(sampleAndroidSoleError(rig,sample,0,scratch),sampleAndroidSoleError(rig,sample,1,scratch));rig.root.position.y+=walkFloor*INDOOR_FLOOR_HEIGHT;}
@@ -68,7 +70,7 @@ function createScene(host:HTMLDivElement,run:CampusIndoorConnected){
   const w=Math.max(1,host.clientWidth),h=Math.max(1,host.clientHeight);resize(w,h,window.devicePixelRatio);
   renderer.render(scene,camera);return soleError;
  }
- function dispose(){const gs=new Set<THREE.BufferGeometry>(),ms=new Set<THREE.Material>();scene.traverse(o=>{if(o instanceof THREE.Mesh||o instanceof THREE.Line){gs.add(o.geometry);for(const m of Array.isArray(o.material)?o.material:[o.material])ms.add(m);}});gs.forEach(g=>g.dispose());ms.forEach(m=>m.dispose());textures.forEach(t=>t.dispose());sun.shadow.dispose();renderer.dispose();renderer.domElement.remove();}
+ function dispose(){const gs=new Set<THREE.BufferGeometry>(),ms=new Set<THREE.Material>(),ts=new Set<THREE.Texture>(textures);scene.traverse(o=>{if(o instanceof THREE.InstancedMesh)o.dispose();if(o instanceof THREE.Mesh||o instanceof THREE.Line){gs.add(o.geometry);for(const m of Array.isArray(o.material)?o.material:[o.material]){ms.add(m);for(const value of Object.values(m))if(value instanceof THREE.Texture)ts.add(value);}}});gs.forEach(g=>g.dispose());ms.forEach(m=>m.dispose());ts.forEach(t=>t.dispose());sun.shadow.dispose();renderer.dispose();renderer.domElement.remove();}
  host.appendChild(renderer.domElement);return {draw,dispose};
 }
 export function CampusConnectedPlantScene({run,revision}:{run:CampusIndoorConnected;revision:number}){

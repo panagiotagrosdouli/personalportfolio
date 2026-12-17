@@ -91,7 +91,7 @@ import {roadPaintGeometry,parkingPaintGeometry,type RoadPaint} from "@/lib/campu
 import {roadsideStrip,type SurfaceStrip} from "@/lib/campusEnvironmentV2";
 import {AerialObjectTracker,clusterRangeReturns,predictedConflict,TRACK_HORIZON_SECONDS,type AerialTrack} from "@/lib/aerialObjectTracking";
 import {boundFlightCamera,FLIGHT_CAMERA_LINEAR_SPEED,FLIGHT_CAMERA_ANGULAR_SPEED} from "@/lib/flightCameraMotion";
-import {cinematicEffectsPolicy} from "@/lib/cinematicEffectsPolicy";
+import {cinematicEffectsPolicy,MAX_CINEMATIC_RASTER_PIXELS} from "@/lib/cinematicEffectsPolicy";
 import { SLAM_BEAM_COUNT, walls, lawns, mapToScene, sceneToMap, routeIntersectsFootprint, accumulateRegisteredGroundReturn, NX, NY, createCampusEvidence, recordCampusReturn, type CampusEvidence, type Beam, type Pose } from "@/lib/portfolioSlam";
 
 export function CampusFlight({
@@ -1619,7 +1619,10 @@ export function CampusFlight({
       lastRasterWidth=width;lastRasterHeight=height;lastRasterRatio=ratio;
       element.dataset.rasterResizes=String(++rasterResizes);
       element.dataset.rasterRatio=ratio.toFixed(3);
-      cinematicRenderer?.resize(width,height);
+      // Release the optional targets before they can grow past their own
+      // allocation budget on a monitor transition.
+      if(cinematicRenderer&&renderer.domElement.width*renderer.domElement.height>MAX_CINEMATIC_RASTER_PIXELS){cinematicRenderer.dispose();cinematicRenderer=undefined;}
+      else cinematicRenderer?.resize(width,height);
       camera.aspect = width / height;
       camera.updateProjectionMatrix();
     };
@@ -3534,6 +3537,7 @@ export function CampusFlight({
       const materials = new Set<THREE.Material>();
       const geometries = new Set<THREE.BufferGeometry>();
       for(const root of [scene,...retiredFallbackRoots])root.traverse((object) => {
+        if(object instanceof THREE.InstancedMesh)object.dispose();
         if (object instanceof THREE.Mesh || object instanceof THREE.Points || object instanceof THREE.LineSegments) {
           geometries.add(object.geometry);
           (Array.isArray(object.material) ? object.material : [object.material]).forEach((mat) => materials.add(mat));
