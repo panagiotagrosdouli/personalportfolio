@@ -1347,6 +1347,13 @@ export function CampusFlight({
       hull.rotateX(-Math.PI/2);
       mesh(hull,shell,0,.12,0);
       mesh(new THREE.BoxGeometry(.37,.105,.48),carbon,0,.09,0);
+      // Illustrative mechanical paneling stays inside the established airframe envelope.
+      for(const side of [-1,1]){
+        mesh(new THREE.BoxGeometry(.018,.035,.28),metal,side*.174,.10,.01);
+        for(let i=0;i<5;i++)mesh(new THREE.BoxGeometry(.018,.025,.013),carbon,side*.186,.10,-.09+i*.045);
+        mesh(new THREE.BoxGeometry(.065,.012,.22),carbon,side*.09,.263,.015);
+      }
+      mesh(new THREE.BoxGeometry(.18,.018,.13),metal,0,.027,.12);
       // Compact survey payload housing, optical head and landing runners.
       // Visual housing is illustrative; the simulated ray pattern remains authoritative.
       mesh(new THREE.BoxGeometry(.21,.035,.24),carbon,0,.29,.02);
@@ -1358,6 +1365,7 @@ export function CampusFlight({
       for(const x of [-.12,.12])mesh(new THREE.BoxGeometry(.022,.025,.18),metal,x,.245,.01);
       const cameraLens=mesh(new THREE.CylinderGeometry(.052,.065,.045,20),lens,0,.105,-.43);
       cameraLens.rotation.x=Math.PI/2;
+      mesh(new THREE.TorusGeometry(.053,.006,8,24),metal,0,.105,-.451);
       for(const x of [-.145,.145])for(const z of [-.19,.19]){
         mesh(new THREE.CylinderGeometry(.012,.012,.008,8),metal,x,.279,z);
         mesh(new THREE.BoxGeometry(.045,.07,.07),carbon,x,.035,z);
@@ -1373,6 +1381,7 @@ export function CampusFlight({
         mesh(new THREE.CylinderGeometry(.076,.085,.12,16),carbon,x,.16,z);
         mesh(new THREE.CylinderGeometry(.073,.073,.035,16),metal,x,.23,z);
         mesh(new THREE.CylinderGeometry(.078,.078,.012,16),teal,x,.19,z);
+        for(let j=0;j<4;j++){const a=j*Math.PI/2;mesh(new THREE.CylinderGeometry(.006,.006,.008,8),metal,x+.055*Math.cos(a),.252,z+.055*Math.sin(a));}
         // Position lamps are illustrative airframe details, not regulatory certification.
         mesh(new THREE.BoxGeometry(.09,.035,.065),x<0?redNav:greenNav,x,.13,z+Math.sign(z)*.075);
         const mount=new THREE.Group();mount.position.set(x,.26,z);mount.rotation.x=-Math.PI/2;rig.add(mount);
@@ -1399,7 +1408,7 @@ export function CampusFlight({
       // Construct immediately, but do not expose the aircraft until the site
       // and its launch coordinate have been selected together.
       drone.visible=false;modelReady=true;
-      element.dataset.droneReady="false";element.dataset.droneModel="engineered-quadcopter";element.dataset.droneDetail="survey-payload-and-landing-runners";
+      element.dataset.droneReady="false";element.dataset.droneModel="engineered-quadcopter";element.dataset.droneDetail="survey-payload-and-landing-runners";element.dataset.airframeDetailV2="vented-panels-motor-fasteners-optical-bezel";
     };
     buildDrone();
 
