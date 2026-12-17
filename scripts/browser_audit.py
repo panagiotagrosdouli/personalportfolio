@@ -314,16 +314,17 @@ def main() -> int:
                         if route == "/":
                             if not page.locator("#world-story").is_visible() or page.locator(".pg-story-advanced").evaluate("el => el.open"):
                                 failures.append(f"home [{width}]: story launch or collapsed technical modes missing")
-                            chapters = page.locator("[data-personal-chapter]")
-                            if chapters.count() != 5 or any(not chapter.is_visible() for chapter in chapters.all()):
-                                failures.append(f"home [{width}]: personal story chapters not visible")
-                            story_titles = ["Every journey begins somewhere.", "Learning to understand the world.", "Taking engineering into industry.", "From university to engineering.", "The curiosity continues."]
-                            if chapters.count() == 5:
-                                for idx, title in enumerate(story_titles):
-                                    if title not in chapters.nth(idx).inner_text():
-                                        failures.append(f"home [{width}]: missing original story chapter {idx+1}")
-                                if not page.evaluate("Boolean(document.querySelector('[data-personal-chapter=\\\"05\\\"]')?.compareDocumentPosition(document.querySelector('#mission-feature-title')) & Node.DOCUMENT_POSITION_FOLLOWING)"):
-                                    failures.append(f"home [{width}]: robotics lab precedes personal story")
+                            headings = ["My journey", "Diploma thesis", "Explore my journey in 3D"]
+                            for heading in headings:
+                                if not page.get_by_role("heading", name=heading, exact=True).is_visible():
+                                    failures.append(f"home [{width}]: missing compact section {heading}")
+                            milestones = page.get_by_role("list", name="Career milestones")
+                            if milestones.get_by_role("listitem").count() != 2 or not milestones.is_visible():
+                                failures.append(f"home [{width}]: expected two visible career milestones")
+                            if page.locator("[data-personal-chapter]").count() or page.locator(".pg-footer-invitation").count():
+                                failures.append(f"home [{width}]: long narrative or footer slogan returned")
+                            if page.locator("#world-story").count() != 1:
+                                failures.append(f"home [{width}]: expected one primary 3D launch")
                             page.keyboard.press("Tab")
                             if not page.evaluate("Boolean(document.activeElement && (document.activeElement.matches('a,button,input')))"):
                                 failures.append(f"{route} [{width}] first keyboard focus is not interactive")
@@ -339,7 +340,7 @@ def main() -> int:
             page.on("pageerror", lambda exc: errors.append(str(exc)))
             try:
                 page.goto(origin + "/", wait_until="domcontentloaded", timeout=25000)
-                page.locator("#world-story-hero").click(timeout=20000)
+                page.locator("#world-story").click(timeout=20000)
                 flight = page.locator('.pg-campus-flight[data-story-view="true"]')
                 flight.wait_for(state="visible", timeout=30000)
                 page.wait_for_function("() => document.querySelector('.pg-campus-flight .pg-campus-render')?.dataset.firstFrameReady === 'true'", timeout=45000)
