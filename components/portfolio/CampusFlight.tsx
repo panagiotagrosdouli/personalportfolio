@@ -30,6 +30,7 @@ import {DisplayGpuTimer} from "@/lib/displayGpuTimer";
 import { ECE_ELEVATION, facadeOutwardNormal, matchConnectorAnchors } from "@/lib/campusArchitecture";
 import {windowAssembly,cornerTrim,cornerTurnDegrees,type FacadeFinish} from "@/lib/campusFacadeV2";
 import { surfaceTextures, applySurfaceMaps, createDisplayGrassTexture } from "@/lib/campusMaterials";
+import {displaySurfaceFinish} from "@/lib/displaySurfaceFinish";
 import {loadCampusSurfaceData} from "@/lib/campusSurfaceLoader";
 import { EconomicalCampusMaterials } from "@/lib/economicalCampusMaterials";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
@@ -309,14 +310,18 @@ export function CampusFlight({
     const road = material(0x5d6060, 0, 0.92);
     const grass = material(0x68774a, 0, 0.96);
     let surfaceReady=false,surfaceFailed=false;
-    let displayGrassTexture:THREE.DataTexture|undefined;
+    let displayGrassTexture:THREE.DataTexture|undefined,displayFacadeTexture:THREE.DataTexture|undefined,displayRoadTexture:THREE.DataTexture|undefined;
+    const displayRoadMaterials=new Set<THREE.MeshStandardMaterial>([road]);
     const displayGrassMaterials=new Set<THREE.MeshStandardMaterial>([grass]);
     const surfacePreparation=surfaceData.then(result=>{
       if(footprintAbort.signal.aborted)return;
       const [concreteMaps,asphaltMaps,grassMaps]=result.data.map(data=>surfaceTextures(data,renderer.capabilities.getMaxAnisotropy()));
       applySurfaceMaps(road,asphaltMaps,3,.012);
       applySurfaceMaps(grass,grassMaps,5,.002);
-      displayGrassTexture=createDisplayGrassTexture(result.displayGrass,renderer.capabilities.getMaxAnisotropy());
+      displayGrassTexture=createDisplayGrassTexture(displaySurfaceFinish(result.displayGrass,[219,222,210],.30),renderer.capabilities.getMaxAnisotropy());
+      const finish=(data:typeof result.data[number],target:readonly [number,number,number],contrast:number,repeat:number)=>{const t=new THREE.DataTexture(displaySurfaceFinish(data.color,target,contrast),data.size,data.size);t.colorSpace=THREE.SRGBColorSpace;t.wrapS=t.wrapT=THREE.RepeatWrapping;t.magFilter=THREE.LinearFilter;t.minFilter=THREE.LinearMipmapLinearFilter;t.generateMipmaps=true;t.repeat.set(repeat,repeat);t.needsUpdate=true;return t;};
+      displayFacadeTexture=finish(result.data[0],[245,245,243],.16,6);
+      displayRoadTexture=finish(result.data[1],[225,225,225],.28,3);
       applySurfaceMaps(roof,concreteMaps,5,.018);
       applySurfaceMaps(concrete,concreteMaps,6,.012);
       for(const maps of [concreteMaps,asphaltMaps,grassMaps]){maps.color.dispose();maps.height.dispose();maps.roughness.dispose();}
@@ -1077,7 +1082,7 @@ export function CampusFlight({
         roadGeometry.setIndex(roadIndices);roadGeometry.computeVertexNormals();
         const accessRoad=new THREE.Mesh(roadGeometry,new THREE.MeshStandardMaterial({color:0x777873,roughness:.97,side:THREE.DoubleSide,map:road.map,bumpMap:road.bumpMap,roughnessMap:road.roughnessMap,bumpScale:.025}));
         accessRoad.name="Illustrative road alignment from official site diagram";
-        accessRoad.receiveShadow=true;scene.add(accessRoad);surfaces.push(accessRoad);
+        accessRoad.receiveShadow=true;scene.add(accessRoad);surfaces.push(accessRoad);displayRoadMaterials.add(accessRoad.material);
         // Flat display-only roadside finishes, clipped to the western approach.
         const pavedEdge=new THREE.Group();pavedEdge.name="Illustrative western campus pavement and road edge";scene.add(pavedEdge);distantCampusGroups.push(pavedEdge);
         const safePaving=(x:number,z:number)=>x<=planBounds.min.x-1.6&&z>=roadNorth+2&&z<=planBounds.max.z-4;
@@ -3360,7 +3365,10 @@ export function CampusFlight({
       const originalGroundMaps:[THREE.MeshStandardMaterial,THREE.Texture|null][]=[];
       try{
       if(storyDisplay)for(const o of displayOverlays)o.visible=false;
-      if(displayGrassTexture){for(const m of displayGrassMaterials){originalGroundMaps.push([m,m.map]);m.map=displayGrassTexture;}}
+      const replaceDisplayMap=(m:THREE.MeshStandardMaterial,map:THREE.Texture|undefined)=>{if(map&&m.map){originalGroundMaps.push([m,m.map]);m.map=map;}};
+      if(displayGrassTexture)for(const m of displayGrassMaterials)replaceDisplayMap(m,displayGrassTexture);
+      replaceDisplayMap(concrete,displayFacadeTexture);
+      if(displayRoadTexture)for(const m of displayRoadMaterials)replaceDisplayMap(m,displayRoadTexture);
       displayGpu?.begin();
       if(cinematicRenderer&&effectsAllowed){
         try{
@@ -3515,7 +3523,7 @@ export function CampusFlight({
         mat.dispose();
       });
       economicalMaterials.dispose();
-      displayGrassTexture?.dispose();
+      displayGrassTexture?.dispose();displayFacadeTexture?.dispose();displayRoadTexture?.dispose();
       environmentTexture?.dispose();
       flowTarget.dispose();flowDepthTarget.dispose();forwardReadTarget.dispose();depthMaterial.dispose();
       cinematicRenderer?.dispose();
