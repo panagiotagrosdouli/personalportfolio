@@ -90,11 +90,11 @@ with sync_playwright() as pw:
         assert page.evaluate("originalView && originalView===document.querySelector('.pg-campus-render canvas')")
         assert page.evaluate("!samples.some(s=>s.paused) && !document.querySelector('.pg-flight-pause[open]')")
         # Retain actual rendered-frame evidence, including slow software-rendered
-        # runs; the requested 3x scale is not proof of achieved playback speed.
+        # runs; the requested 1.5x aerial scale is not proof of achieved playback speed.
         stage = "cadence-window"
         page.wait_for_function("samples.at(-1).wall >= window.milestone.wall+5000 || samples.at(-1).time >= window.milestone.time+12", timeout=25000)
         frames = page.evaluate("samples.filter(s => s.wall >= window.milestone.wall && Number.isFinite(s.time) && Number.isFinite(s.frameMs))")
-        assert len(frames) >= 2 and all(s["scale"] == 3 for s in frames), frames[-1] if frames else "No valid rendered frames"
+        assert len(frames) >= 2 and all(s["scale"] == 1.5 for s in frames), frames[-1] if frames else "No valid rendered frames"
         assert not any(s["paused"] for s in frames)
         stage = "context-validation"
         if expected_aa is not None:
@@ -156,7 +156,15 @@ with sync_playwright() as pw:
             })"""))
         except Exception as probe_error:
             diagnostic["probeError"]=str(probe_error)[:500]
-        print("PG_PREVIEW_FAILURE "+json.dumps(diagnostic,allow_nan=False),file=sys.stderr,flush=True)
+        def finite_json(value):
+            if isinstance(value, float) and not math.isfinite(value):
+                return None
+            if isinstance(value, dict):
+                return {k: finite_json(v) for k,v in value.items()}
+            if isinstance(value, list):
+                return [finite_json(v) for v in value]
+            return value
+        print("PG_PREVIEW_FAILURE "+json.dumps(finite_json(diagnostic),allow_nan=False),file=sys.stderr,flush=True)
         if len(sys.argv)>2:
             try:
                 page.screenshot(path=sys.argv[2]+".incomplete.png",timeout=5000)
