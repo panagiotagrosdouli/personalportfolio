@@ -26,6 +26,7 @@ import * as THREE from "three";
 import {campusProgramQueue} from "@/lib/campusProgramQueue";
 import {sharpCampusPixelRatio,automaticDisplayRatio,nextDisplayTier,previewFrameUnderPressure,fullCinematicDisplay} from "@/lib/renderBudget";
 import {FrameIntervalWindow} from "@/lib/frameIntervalWindow";
+import {observeDisplayResolution} from "@/lib/displayResolution";
 import {DisplayGpuTimer} from "@/lib/displayGpuTimer";
 import {DisplayGpuBackpressure} from "@/lib/displayGpuBackpressure";
 import { facadeOutwardNormal, matchConnectorAnchors } from "@/lib/campusArchitecture";
@@ -1611,10 +1612,8 @@ export function CampusFlight({
       element.dataset.displaySampling=ratio<1?"adaptive-subnative":"native-or-higher";
       const sameSize=width===lastRasterWidth&&height===lastRasterHeight;
       if(sameSize&&Math.abs(lastRasterRatio-ratio)<=.001)return;
-      const ratioChanged=Math.abs(renderer.getPixelRatio()-ratio)>.001;
-      if(ratioChanged)renderer.setPixelRatio(ratio);
-      // setPixelRatio already updates the current drawing buffer dimensions.
-      if(!sameSize)renderer.setSize(width,height,false);
+      // Set dimensions and DPR in one operation without changing CSS sizing.
+      renderer.setDrawingBufferSize(width,height,ratio);
       lastRasterWidth=width;lastRasterHeight=height;lastRasterRatio=ratio;
       element.dataset.rasterResizes=String(++rasterResizes);
       element.dataset.rasterRatio=ratio.toFixed(3);
@@ -1644,6 +1643,7 @@ export function CampusFlight({
     };
     const resizeObserver = new ResizeObserver(resize);
     resizeObserver.observe(element);
+    const stopDisplayResolution=observeDisplayResolution(window,resize);
     resize();
 
     let start = 0;
@@ -3528,6 +3528,7 @@ export function CampusFlight({
       dialog?.removeEventListener("close",invalidateDialogCapture);
       cancelAnimationFrame(frame);
       resizeObserver.disconnect();
+      stopDisplayResolution();
       chapterObserver.disconnect();
       const materials = new Set<THREE.Material>();
       const geometries = new Set<THREE.BufferGeometry>();

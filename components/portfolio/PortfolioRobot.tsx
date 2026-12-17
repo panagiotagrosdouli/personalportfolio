@@ -8,6 +8,7 @@ import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
 import {createAndroid,animateAndroid,resetAndroidMotion,type AndroidGesture} from "@/lib/androidModel";
 import {DYNAMIC_APPROACH_DURATION} from "@/lib/humanoidBalance";
 import {wordJawEnvelope} from "@/lib/speechArticulation";
+import {observeDisplayResolution} from "@/lib/displayResolution";
 
 function disposeScene(scene: THREE.Scene) {
   const geometries = new Set<THREE.BufferGeometry>();
@@ -223,17 +224,23 @@ export function PortfolioRobot({initialGuide=false}:{initialGuide?:boolean}) {
     key.shadow.camera.top = 2.5;
     key.shadow.camera.bottom = -1.6;
     key.shadow.normalBias = 0.012;
+    let rasterWidth=0,rasterHeight=0,rasterRatio=0;
     const resize = () => {
-      if (!element.clientWidth || !element.clientHeight) return;
+      const width=element.clientWidth,height=element.clientHeight;
+      if(!width||!height)return;
       const ratio=robotPixelRatio();
-      if(renderer.getPixelRatio()!==ratio)renderer.setPixelRatio(ratio);
-      renderer.setSize(element.clientWidth, element.clientHeight, false);
-      camera.aspect = element.clientWidth / element.clientHeight;
+      if(width===rasterWidth&&height===rasterHeight&&ratio===rasterRatio)return;
+      renderer.setDrawingBufferSize(width,height,ratio);
+      rasterWidth=width;rasterHeight=height;rasterRatio=ratio;
+      camera.aspect = width / height;
       camera.position.z=Math.max(3.65,2.1/Math.max(.4,camera.aspect));
       camera.updateProjectionMatrix();
+      // Reduced-motion mode renders on demand; a resized buffer needs a frame.
+      requestStaticFrame.current();
     };
     const resizeObserver = new ResizeObserver(resize);
     resizeObserver.observe(element);
+    const stopDisplayResolution=observeDisplayResolution(window,resize);
     resize();
 
     const pointer = { x: 0, y: 0 };
@@ -348,6 +355,7 @@ export function PortfolioRobot({initialGuide=false}:{initialGuide?:boolean}) {
       cancelAnimationFrame(pointerFrame);
       cancelAnimationFrame(frame);
       resizeObserver.disconnect();
+      stopDisplayResolution();
       observer.disconnect();
       sceneObserver.disconnect();
       renderer.domElement.removeEventListener("webglcontextlost",contextLost);
