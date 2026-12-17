@@ -63,10 +63,10 @@ import {RenderPoseInterpolator} from "@/lib/renderPose";
 import {scanLandingFootprint,landingScanDue} from "@/lib/landingFootprintScan";
 import {createLandingRecovery,landingRecoveryDecision} from "@/lib/landingRecovery";
 import {createFlightDiagnostics,sampleFlight,summarizeFlight} from "@/lib/flightDiagnostics";
-import {reconstructDownwardDepth} from "@/lib/depthReconstruction";
+import {reconstructDownwardDepth,downwardDepthNormal,downwardDepthSampling} from "@/lib/depthReconstruction";
 import {ObservedAerialExploration,type ExplorationDecision} from "@/lib/observedAerialExploration";
 import {RegisteredAerialMap} from "@/lib/registeredAerialMap";
-import {createAerialVoxelMap,insertVoxelReturn,buildObservedSurface} from "@/lib/aerialVoxelMap";
+import {createAerialVoxelMap,insertVoxelReturn,buildObservedSurface,summarizeVoxelEvidence,exportObservedVoxels} from "@/lib/aerialVoxelMap";
 import {grayscaleRGBA,flowVelocity,predictedImageShift,type GrayFrame,type FlowResult} from "@/lib/aerialOpticalFlow";
 import {DOWNWARD_SENSOR_VERTICAL_FOV_DEG,focalPixelsFromVerticalFov} from "@/lib/aerialCameraGeometry";
 import {isCurrentVisionReply,SensorCaptureGeneration} from "@/lib/visionReplyGate";
@@ -125,6 +125,7 @@ export function CampusFlight({
   const host = useRef<HTMLDivElement>(null);
   const missionMap=useRef<HTMLCanvasElement>(null),sensorCamera=useRef<HTMLCanvasElement>(null),sensorState=useRef<HTMLSpanElement>(null);
   const flowEvidenceCanvas=useRef<HTMLCanvasElement>(null),flowEvidenceLabel=useRef<HTMLSpanElement>(null);
+  const exportMap=useRef<(()=>void)|null>(null),mappingStatus=useRef<HTMLSpanElement>(null);
   const forwardSensor=useRef<HTMLCanvasElement>(null),forwardState=useRef<HTMLSpanElement>(null),aerialDepth=useRef<HTMLCanvasElement>(null);
   const rangeCanvas=useRef<HTMLCanvasElement>(null),rangeState=useRef<HTMLSpanElement>(null),navigationState=useRef<HTMLSpanElement>(null);
   const finish = useRef(onComplete);
@@ -1460,6 +1461,11 @@ export function CampusFlight({
     const landingRayHits:THREE.Intersection[]=[];
     const retainedLocalPrior=new Float32Array(NX*NY);let retainedLocalCells=0;
     const voxelMap=createAerialVoxelMap(32000,.3);
+    exportMap.current=()=>{
+      if(!voxelMap.count){if(mappingStatus.current)mappingStatus.current.textContent="No observed returns yet";return;}
+      const bytes=exportObservedVoxels(voxelMap),url=URL.createObjectURL(new Blob([Uint8Array.from(bytes)],{type:"application/octet-stream"}));
+      const a=document.createElement("a");a.href=url;a.download="simulated-campus-observations.ply";a.click();window.setTimeout(()=>URL.revokeObjectURL(url),1000);
+    };
     const maxPoints=voxelMap.capacity;
     const scanChannels=4, beamsPerScan=96;
     let scanNumber=0, missedReturns=0;
@@ -1881,10 +1887,22 @@ export function CampusFlight({
                 // Scientific fine-grid evidence must not depend on visual voxel
                 // deduplication, capacity, or eviction. Match the LiDAR path.
                 if(campusEvidence.localRegistration&&accumulateRegisteredGroundReturn(retainedLocalPrior,p.x,p.y,p.z,campusEvidence.localRegistration)){retainedLocalCells++;campusEvidence.depthPriorCells=(campusEvidence.depthPriorCells??0)+1;}
-                const slot=insertVoxelReturn(voxelMap,p.x,p.y,p.z);if(slot<0)return;
+                const slot=insertVoxelReturn(voxelMap,p.x,p.y,p.z,{source:"rgbd",time:capturedAt,pose2SigmaM});if(slot<0)return;
                 pointColor.setHSL(.55-.43*THREE.MathUtils.clamp(pointPositions[slot*3+1]/18,0,1),.65,.59);
+                pointColors.set([pointColor.r,pointColor.g,pointColor.b],slot*3);
               },8);
               if(observed){campusEvidence.depthReconstructionReturns=(campusEvidence.depthReconstructionReturns??0)+observed;campusEvidence.depthReconstructionFrames=(campusEvidence.depthReconstructionFrames??0)+1;pointCount=voxelMap.count;pointGeometry.attributes.position.needsUpdate=true;pointGeometry.attributes.color.needsUpdate=true;pointGeometry.setDrawRange(0,pointCount);}
+              // Sample only the captured image; no ground-truth surface normals.
+              // Report edge-rejected local slope support independently of control.
+              let supported=0,slopeSum=0,footprintSum=0;
+              for(let y=8;y<flowHeight-1;y+=16)for(let x=8;x<flowWidth-1;x+=16){
+                const result=downwardDepthNormal(depth,flowWidth,flowHeight,flowCamera.fov,x,y);
+                const sampling=downwardDepthSampling(depth[y*flowWidth+x],flowHeight,flowCamera.fov,flowCamera.near,flowCamera.far);
+                if(result&&sampling){supported++;slopeSum+=result.slopeDeg;footprintSum+=sampling.pixelFootprintM;}
+              }
+              element.dataset.mappingNormalSamples=String(supported);
+              element.dataset.mappingMeanSlopeDeg=supported?(slopeSum/supported).toFixed(2):"unknown";
+              element.dataset.mappingMeanPixelFootprintM=supported?(footprintSum/supported).toFixed(4):"unknown";
               element.dataset.depthReconstructionReturns=String(campusEvidence.depthReconstructionReturns??0);
               // RGB-D can add registered cells between LiDAR scans; publish the raw count at acquisition time.
               element.dataset.retainedLocalPriorCells=String(retainedLocalCells);
@@ -2906,7 +2924,7 @@ export function CampusFlight({
           if(campusEvidence.localRegistration&&accumulateRegisteredGroundReturn(retainedLocalPrior,reconstructed.x,reconstructed.y,reconstructed.z,campusEvidence.localRegistration))retainedLocalCells++;
           aerialExploration?.observe(reconstructed,flightBody.simulationTime);
           if(registeredAerialMap)registeredAerialMap.observe(reconstructed,flightBody.simulationTime,2*Math.sqrt(Math.max(aerialEstimate.covariance[0][0],aerialEstimate.covariance[2][0])),"range");
-          const slot=insertVoxelReturn(voxelMap,reconstructed.x,reconstructed.y,reconstructed.z);
+          const slot=insertVoxelReturn(voxelMap,reconstructed.x,reconstructed.y,reconstructed.z,{source:"range",time:flightBody.simulationTime,pose2SigmaM:2*Math.sqrt(Math.max(aerialEstimate.covariance[0][0],aerialEstimate.covariance[2][0]))});
           if(slot>=0){
             pointColor.setHSL(.55-.43*THREE.MathUtils.clamp(pointPositions[slot*3+1]/18,0,1),.65,.59);
             pointColors.set([pointColor.r,pointColor.g,pointColor.b],slot*3);
@@ -2929,6 +2947,9 @@ export function CampusFlight({
         }
         element.dataset.pointCloudSamples = String(pointCount);
         element.dataset.aerialRawReturns=String(voxelMap.returns);
+        const mapSummary=summarizeVoxelEvidence(voxelMap);
+        element.dataset.mappingRgbdOnly=String(mapSummary.rgbdOnly);element.dataset.mappingRangeOnly=String(mapSummary.rangeOnly);element.dataset.mappingMixed=String(mapSummary.mixed);element.dataset.mappingUnknown=String(mapSummary.unknown);element.dataset.mappingEvictions=String(mapSummary.evictions);
+        if(mappingStatus.current)mappingStatus.current.textContent=`${mapSummary.retained.toLocaleString("en-US")} retained · ${mapSummary.mixed} observed by both · ${mapSummary.evictions} evictions`;
         element.dataset.aerialVoxelResolution=String(voxelMap.resolution);
         element.dataset.architectureHits = String(architectureHits);
         element.dataset.lidarMissedReturns=String(missedReturns);
@@ -3551,7 +3572,7 @@ export function CampusFlight({
       environmentTexture?.dispose();
       flowTarget.dispose();flowDepthTarget.dispose();forwardReadTarget.dispose();depthMaterial.dispose();
       cinematicRenderer?.dispose();
-      gpuBackpressure?.dispose();displayGpu?.dispose();
+      exportMap.current=null;gpuBackpressure?.dispose();displayGpu?.dispose();
       renderer.dispose();
       // This renderer owns its canvas. Release its GPU context immediately
       // rather than waiting for GC across repeated Skip/Replay cycles.
@@ -3568,7 +3589,7 @@ export function CampusFlight({
       aria-hidden={intro ? "false" : "true"}
     >
       <div className="pg-campus-render" ref={host} />
-      {intro&&<aside className={missionStyles.sensorPanel} data-compact={timeScale>1&&!pilot&&!showFlightControls} tabIndex={0} role="complementary" aria-label="Live simulated aerial sensors"><div className={missionStyles.scrollHint}><strong>LIVE PERCEPTION</strong><span>Simulated observations · scroll ↓</span></div><figure className={missionStyles.groundVision}><canvas ref={sensorCamera} className={missionStyles.camera} width={128} height={96} data-sensor-frame="unavailable" aria-label="Simulated downward-facing camera"/><figcaption><strong>DOWNWARD RGB · GROUND VIEW</strong><span ref={sensorState}>Awaiting first camera frame</span></figcaption><canvas ref={flowEvidenceCanvas} width={128} height={96} data-sensor-frame="unavailable" aria-label="Rendered RGB image with measured feature tracks"/><figcaption><strong>COMPUTER VISION · FEATURE TRACKS</strong><span ref={flowEvidenceLabel}>Awaiting first camera frame</span></figcaption></figure><figure><canvas ref={missionMap} width={220} height={180} aria-label="Planned campus route, estimated drone position and reconstructed range observations"/><figcaption><strong>LIVE SURVEY MAP</strong>Dashed: planned · teal: estimated · dotted amber: truth · points: range / depth returns</figcaption></figure><figure><div><canvas ref={forwardSensor} className={missionStyles.camera} width={128} height={96} data-sensor-frame="unavailable" aria-label="Simulated body-fixed forward camera"/><div className={missionStyles.cameraCaption}><strong>FORWARD RGB</strong><span ref={forwardState}>Awaiting altitude</span></div></div><canvas ref={aerialDepth} width={128} height={96} data-depth-pixels="0" style={{maxHeight:48,objectFit:"contain"}} aria-label="Downward dense simulated axial depth"/><figcaption><strong>AXIAL DEPTH · 128 × 96</strong></figcaption><canvas ref={rangeCanvas} width={128} height={24} data-sensor-frame="unavailable" className={missionStyles.range} aria-label="Measured LiDAR ranges in four interleaved acquisition channels"/><figcaption><strong>LiDAR RANGE · NEAR BRIGHT / MISS DARK</strong><span ref={rangeState}>Awaiting scan</span></figcaption><figcaption><span ref={navigationState}>Awaiting navigation estimate</span></figcaption></figure></aside>}
+      {intro&&<aside className={missionStyles.sensorPanel} data-compact={timeScale>1&&!pilot&&!showFlightControls} tabIndex={0} role="complementary" aria-label="Live simulated aerial sensors"><div className={missionStyles.scrollHint}><strong>LIVE PERCEPTION</strong><span>Simulated observations · scroll ↓</span></div><figure className={missionStyles.groundVision}><canvas ref={sensorCamera} className={missionStyles.camera} width={128} height={96} data-sensor-frame="unavailable" aria-label="Simulated downward-facing camera"/><figcaption><strong>DOWNWARD RGB · GROUND VIEW</strong><span ref={sensorState}>Awaiting first camera frame</span></figcaption><canvas ref={flowEvidenceCanvas} width={128} height={96} data-sensor-frame="unavailable" aria-label="Rendered RGB image with measured feature tracks"/><figcaption><strong>COMPUTER VISION · FEATURE TRACKS</strong><span ref={flowEvidenceLabel}>Awaiting first camera frame</span></figcaption></figure><figure><canvas ref={missionMap} width={220} height={180} aria-label="Planned campus route, estimated drone position and reconstructed range observations"/><figcaption><strong>LIVE SURVEY MAP</strong>Dashed: planned · teal: estimated · dotted amber: truth (evaluation only) · points: range / depth returns</figcaption><figcaption><span ref={mappingStatus}>Awaiting observed returns</span><button type="button" onClick={()=>exportMap.current?.()}>Export observed map (PLY)</button></figcaption></figure><figure><div><canvas ref={forwardSensor} className={missionStyles.camera} width={128} height={96} data-sensor-frame="unavailable" aria-label="Simulated body-fixed forward camera"/><div className={missionStyles.cameraCaption}><strong>FORWARD RGB</strong><span ref={forwardState}>Awaiting altitude</span></div></div><canvas ref={aerialDepth} width={128} height={96} data-depth-pixels="0" style={{maxHeight:48,objectFit:"contain"}} aria-label="Downward dense simulated axial depth"/><figcaption><strong>AXIAL DEPTH · 128 × 96</strong></figcaption><canvas ref={rangeCanvas} width={128} height={24} data-sensor-frame="unavailable" className={missionStyles.range} aria-label="Measured LiDAR ranges in four interleaved acquisition channels"/><figcaption><strong>LiDAR RANGE · NEAR BRIGHT / MISS DARK</strong><span ref={rangeState}>Awaiting scan</span></figcaption><figcaption><span ref={navigationState}>Awaiting navigation estimate</span></figcaption></figure></aside>}
       <div className="pg-campus-caption">
         <span ref={storyMarker}>{flightNarrative[0].label}</span>
         <strong ref={storyTitle}>{flightNarrative[0].title}</strong>
