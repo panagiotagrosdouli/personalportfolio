@@ -24,7 +24,7 @@ import MappedEceView from "./MappedEceView";
 import { campusFrameDistance, findClearCameraAltitude } from "@/lib/campusFraming";
 import * as THREE from "three";
 import {campusProgramQueue} from "@/lib/campusProgramQueue";
-import {sharpCampusPixelRatio,nextDisplayTier,previewFrameUnderPressure,fullCinematicDisplay} from "@/lib/renderBudget";
+import {sharpCampusPixelRatio,automaticDisplayRatio,nextDisplayTier,previewFrameUnderPressure,fullCinematicDisplay} from "@/lib/renderBudget";
 import {FrameIntervalWindow} from "@/lib/frameIntervalWindow";
 import {DisplayGpuTimer} from "@/lib/displayGpuTimer";
 import { ECE_ELEVATION, facadeOutwardNormal, matchConnectorAnchors } from "@/lib/campusArchitecture";
@@ -1596,7 +1596,9 @@ export function CampusFlight({
       const width = element.clientWidth;
       const height = element.clientHeight;
       if (!width || !height) return;
-      const ratio=sharpCampusPixelRatio(width,height,window.devicePixelRatio,rasterCeiling,rasterBudget);
+      const autoBudget=firstVisit&&introMode.current&&!pilotRef.current&&!cooperativeRef.current;
+      const ratio=autoBudget?automaticDisplayRatio(width,height,window.devicePixelRatio,displayTier,rasterCeiling,rasterBudget):sharpCampusPixelRatio(width,height,window.devicePixelRatio,rasterCeiling,rasterBudget);
+      element.dataset.rasterPolicy=autoBudget?"first-visit-adaptive":"manual-research-clarity";
       element.dataset.displaySampling=ratio<1?"adaptive-subnative":"native-or-higher";
       const sameSize=width===lastRasterWidth&&height===lastRasterHeight;
       if(sameSize&&Math.abs(lastRasterRatio-ratio)<=.001)return;
@@ -2020,7 +2022,7 @@ export function CampusFlight({
       const cameraDt=Math.min(.20,frameMs/1000);
       if (previewFrameUnderPressure(frameMs,false)) slowFrames += 1; else slowFrames = Math.max(0, slowFrames - 1);
       if(displayWasManual!==pilotRef.current){displayWasManual=pilotRef.current;resize();}
-      const nextTier=nextDisplayTier(displayTier,false,slowFrames,frameMs);
+      const nextTier=nextDisplayTier(displayTier,firstVisit&&introMode.current&&!pilotRef.current&&!cooperativeRef.current,slowFrames,frameMs);
       if(nextTier!==displayTier){
         displayTier=nextTier;
         reducedResolution=nextTier!=="normal";
@@ -2034,7 +2036,7 @@ export function CampusFlight({
         element.dataset.renderQuality=essentialResolution?"adaptive-essential":"adaptive-low";
       }
       frameHistory.observe(now,motionAllowed&&!referenceDialog.current?.open&&document.visibilityState==="visible");
-      if (wasFlight && !introMode.current) { pilotVelocity.set(0,0,0); }
+      if (wasFlight && !introMode.current) { pilotVelocity.set(0,0,0);resize(); }
       wasFlight = introMode.current;
       let progress = 0;
       if (introMode.current) {
