@@ -31,6 +31,8 @@ jobs:
         run: blender --background --python-exit-code 1 --python scripts/blender/build_campus.py -- --output-dir artifacts/campus-authoring
       - name: Validate GLB round trip
         run: blender --background --python-exit-code 1 --python scripts/blender/validate_campus_export.py -- artifacts/campus-authoring
+      - name: Generate screened robot visual LOD candidates
+        run: blender --background --python-exit-code 1 --python scripts/blender/build_turtlebot_lod.py -- artifacts/campus-authoring/turtlebot-lod
       - name: Retain revision provenance
         if: always()
         run: |
