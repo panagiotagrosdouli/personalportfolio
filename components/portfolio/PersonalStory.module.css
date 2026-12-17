@@ -22,3 +22,18 @@
  .home:global(.clean-portfolio.pg-signature-home) :global(.pg-narrative-hero){grid-template-areas:"copy" "portrait";grid-template-columns:1fr;gap:22px;padding-block:28px}
  .timeline li{grid-template-columns:48px minmax(0,1fr);gap:12px}
 }
+
+@media(max-width:600px){
+ .home:global(.clean-portfolio.pg-signature-home) :global(.pg-narrative-hero){grid-template-areas:none;grid-template-columns:minmax(0,1fr) 104px;gap:12px;align-items:start;padding-block:22px}
+ .home:global(.clean-portfolio.pg-signature-home) :global(.pg-hero-copy){display:contents}
+ .home:global(.clean-portfolio.pg-signature-home) :global(.pg-narrative-hero h1){grid-column:1;grid-row:1;align-self:start;margin:0}
+ .home:global(.clean-portfolio.pg-signature-home) :global(.pg-hero-media){grid-column:2;grid-row:1/4;max-width:104px;width:100%;padding:0}
+ .home:global(.clean-portfolio.pg-signature-home) :global(.clean-lead){grid-column:1;grid-row:2}
+ .home:global(.clean-portfolio.pg-signature-home) :global(.pg-hero-degree){grid-column:1;grid-row:3}
+ .focus{grid-column:1/-1;grid-row:4;margin:0}
+ .home:global(.clean-portfolio.pg-signature-home) :global(.pg-professional-actions){grid-column:1/-1;grid-row:5}
+}
+@media(max-width:350px){
+ .home:global(.clean-portfolio.pg-signature-home) :global(.pg-narrative-hero){grid-template-columns:minmax(0,1fr) 78px;gap:10px}
+ .home:global(.clean-portfolio.pg-signature-home) :global(.pg-hero-media){max-width:78px}
+}
