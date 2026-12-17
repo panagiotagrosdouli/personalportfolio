@@ -596,11 +596,15 @@ def main() -> int:
                         controls.screenshot(path=str(TARGET/"aerial-motion-tracking.png"),full_page=False)
                         controls.get_by_role("checkbox",name="Experimental motion tracking and prediction").uncheck(timeout=15000)
                         controls.get_by_role("checkbox",name="Experimental 3D occupancy A* planning").check(timeout=15000)
-                        controls.wait_for_function("""() => {
+                        # Capture the validated decision in the same browser task.
+                        # A scenario transition can clear telemetry between two calls.
+                        handle=controls.wait_for_function("""() => {
                             const d=document.querySelector('.pg-campus-render')?.dataset;
-                            return ['goal','frontier','hold'].includes(d?.voxelPlan) && Number(d.voxelFreeCells)>0 && Number(d.voxelPlanExpanded)>=0;
+                            if(!d || !['goal','frontier','hold'].includes(d.voxelPlan) || !(Number(d.voxelFreeCells)>0) || !(Number(d.voxelPlanExpanded)>=0))return false;
+                            return {decision:d.voxelPlan,path:JSON.parse(d.voxelPlanPath),free:Number(d.voxelFreeCells),occupied:Number(d.voxelOccupiedCells),expanded:Number(d.voxelPlanExpanded)};
                         }""",timeout=60000)
-                        voxel = controls.locator(".pg-campus-render").evaluate("el=>({decision:el.dataset.voxelPlan,path:JSON.parse(el.dataset.voxelPlanPath),free:Number(el.dataset.voxelFreeCells),occupied:Number(el.dataset.voxelOccupiedCells),expanded:Number(el.dataset.voxelPlanExpanded)})")
+                        voxel=handle.json_value()
+                        handle.dispose()
                         if voxel["decision"]!="hold" and len(voxel["path"])<2:
                             failures.append("voxel planning: non-hold decision missing a path")
                         (TARGET/"aerial-voxel-planning.json").write_text(json.dumps(voxel,indent=2))
