@@ -22,3 +22,13 @@ describe("synthetic floor transport",()=>{
   expect(m.stage).toBe("upper");expect(m.position.y).toBe(3.2);expect(m.upper?.map.revision).toBe(0);expect(m.transfers).toHaveLength(1);
  },30000);
 });
+
+it("initializes the furnished reference without bypassing the lift evidence gate",()=>{
+ const m=new CampusIndoorMultifloor(6109,undefined,true);
+ expect(m.furnished).toBe(true);
+ expect(m.ground.world.fixtures).toHaveLength(6);
+ expect(m.ground.world.clear(m.ground.world.spawn)).toBe(true);
+ expect(indoorLiftGate(m.ground)).toBe(false);
+ expect(m.upper).toBeUndefined();
+ expect(m.summary().furnished).toBe(true);
+});
