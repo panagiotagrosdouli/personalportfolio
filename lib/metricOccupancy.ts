@@ -155,3 +155,13 @@ export function planMetricFrontier(map:MetricOccupancy,start:MetricPoint,radiusM
   }
  }
 }
+
+/** Portable sparse posterior snapshot. Unlisted cells are unknown in this
+ * export; no architectural geometry, ground truth or trajectory is included.
+ * Log odds are estimator evidence, not calibrated safety probabilities. */
+export function exportMetricOccupancy(map:MetricOccupancy){
+ const cells:[number,number,number][]=[];
+ for(const {cell} of map.observed())cells.push([cell.i,cell.j,map.value(cell.i,cell.j)]);
+ cells.sort((a,b)=>a[1]-b[1]||a[0]-b[0]);
+ return {schema:"pg-metric-occupancy/1" as const,frame:"local-planar-x-z-metres",origin:{...map.origin},resolutionM:map.resolution,revision:map.revision,clearanceGeometry:map.clearanceGeometry,freeThreshold:-.2,occupiedThreshold:.2,counts:map.counts,columns:["i","j","logOdds"] as const,cells,scope:"Strong observed posterior cells only; absent cells unknown (weak evidence omitted). Not a calibrated probability or navigation authorization."};
+}

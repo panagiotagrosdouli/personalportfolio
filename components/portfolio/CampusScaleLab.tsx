@@ -7,7 +7,7 @@ import {CampusScaleMission,CAMPUS_DT,CAMPUS_EXTERIOR_SCENARIOS,type CampusMode,t
 import {mapToScene} from "../../lib/portfolioSlam";
 import {createAndroid,applyHumanoidRoute,sampleAndroidSoleError} from "../../lib/androidModel";
 import {sampleHumanoidRoute} from "../../lib/humanoidRoute";
-import type {MetricPoint} from "../../lib/metricOccupancy";
+import {exportMetricOccupancy,type MetricPoint} from "../../lib/metricOccupancy";
 import {createCampusExteriorModel} from "../../lib/campusExteriorModel";
 import {createOutdoorRadiance} from "../../lib/outdoorRadiance";
 import {createCampusLabRobots} from "../../lib/campusLabRobotModels";
@@ -90,6 +90,16 @@ function makeScene(host:HTMLDivElement,world:CampusMetricWorld){
 export function CampusScaleLab(){
  const host=useRef<HTMLDivElement>(null),map=useRef<HTMLCanvasElement>(null),mission=useRef<CampusScaleMission|undefined>(undefined),world=useRef<CampusMetricWorld|undefined>(undefined);
  const running=useRef(false),speed=useRef(4),camera=useRef<CameraMode>("overview");
+ const [agreement,setAgreement]=useState<ReturnType<CampusScaleMission["mapAgreement"]>>();
+ const agreementCanvas=useRef<HTMLCanvasElement>(null);
+ useEffect(()=>{
+  const canvas=agreementCanvas.current,ctx=canvas?.getContext("2d");if(!canvas||!ctx||!agreement)return;
+  ctx.fillStyle="#101e28";ctx.fillRect(0,0,canvas.width,canvas.height);
+  const cells=agreement.overlay;if(!cells.length){ctx.fillStyle="#b9ced8";ctx.font="14px sans-serif";ctx.fillText("No comparable aerial observations",14,24);return;}
+  const west=Math.min(...cells.map(c=>c.i)),east=Math.max(...cells.map(c=>c.i)),north=Math.min(...cells.map(c=>c.j)),south=Math.max(...cells.map(c=>c.j));
+  const scale=Math.min(16,(canvas.width-32)/(east-west+1),(canvas.height-32)/(south-north+1));
+  for(const c of cells){ctx.fillStyle=c.agreement==="consistent"?"#79dda4":c.agreement==="contradiction"?"#ee9289":"#748e9c";ctx.fillRect(16+(c.i-west)*scale,16+(c.j-north)*scale,Math.max(1,scale-.5),Math.max(1,scale-.5));}
+ },[agreement]);
  const [coverage,setCoverage]=useState<Coverage>(),[status,setStatus]=useState("Loading verified outline…"),[summary,setSummary]=useState<Summary>(),[playing,setPlaying]=useState(false),[rate,setRate]=useState(4),[view,setView]=useState<CameraMode>("overview"),[mode,setMode]=useState<CampusMode>("cooperative"),[scenario,setScenario]=useState<CampusScenario>("nominal");
  useEffect(()=>{
   const controller=new AbortController();let disposed=false,frame=0,last=0,acc=0,lastHud=-Infinity,scene:ReturnType<typeof makeScene>|undefined;
@@ -117,9 +127,9 @@ export function CampusScaleLab(){
   }).catch((error:unknown)=>{if(!disposed)setStatus(error instanceof Error?error.message:"Failed to load source geometry");});
   return()=>{disposed=true;controller.abort();cancelAnimationFrame(frame);scene?.dispose();running.current=false;mission.current=undefined;world.current=undefined;};
  },[]);
- function restart(nextMode:CampusMode=mode,nextScenario:CampusScenario=scenario){if(!world.current)return;running.current=false;setPlaying(false);mission.current=new CampusScaleMission(world.current,nextMode,2026,nextScenario);setCoverage(undefined);setSummary(mission.current.summary());}
+ function restart(nextMode:CampusMode=mode,nextScenario:CampusScenario=scenario){if(!world.current)return;running.current=false;setPlaying(false);mission.current=new CampusScaleMission(world.current,nextMode,2026,nextScenario);setCoverage(undefined);setAgreement(undefined);setSummary(mission.current.summary());}
  function toggle(){if(!mission.current||mission.current.terminal)return;running.current=!running.current;setPlaying(running.current);}
- function exportEvidence(){const m=mission.current;if(!m)return;const blob=new Blob([JSON.stringify({...m.summary(),coverage:evaluateCampusCoverage(m)},null,2)],{type:"application/json"}),url=URL.createObjectURL(blob),a=document.createElement("a");a.href=url;a.download="campus-exterior-evidence.json";a.click();URL.revokeObjectURL(url);}
+ function exportEvidence(){const m=mission.current;if(!m)return;const blob=new Blob([JSON.stringify({...m.summary(),coverage:evaluateCampusCoverage(m),observedGroundMap:exportMetricOccupancy(m.map),multiRobotAgreement:m.mapAgreement()},null,2)],{type:"application/json"}),url=URL.createObjectURL(blob),a=document.createElement("a");a.href=url;a.download="campus-exterior-evidence.json";a.click();URL.revokeObjectURL(url);}
  return <div data-campus-lab="true" data-campus-stage={summary?.stage??"loading"} data-campus-seconds={summary?.seconds??0} data-campus-map-revision={summary?.mapRevision??0} style={{display:"grid",gap:12,fontSize:13}}>
   <p style={{margin:0,color:"#b9ced8"}}>Experimental shared exterior world. OSM way 468190902 is a public mission prior. Solid 9 m shell and flat ground are illustrative, not a measured digital twin. Ground mapping has assisted and GNSS-denied scenarios; humanoid locomotion is reduced-order.</p>
   <div role="status" style={{color:"#a6d9e8"}}>{status}</div>
@@ -130,13 +140,23 @@ export function CampusScaleLab(){
    <button style={control} type="button" disabled={!summary} onClick={()=>restart()}>Restart</button>
    <label>Speed <select aria-label="Simulation speed" style={control} value={rate} onChange={e=>{const n=Number(e.target.value);speed.current=n;setRate(n);}}>{[1,2,4,8].map(n=><option key={n} value={n}>{n}× requested</option>)}</select></label>
    <label>Camera <select aria-label="Campus camera" style={control} value={view} onChange={e=>{const v=e.target.value as CameraMode;camera.current=v;setView(v);}}><option value="overview">Overview</option><option value="follow">Follow active robot</option><option value="uav">UAV chase</option><option value="ugv">UGV close view</option><option value="humanoid">Humanoid close view</option></select></label>
-   <button style={control} type="button" disabled={!summary} onClick={exportEvidence}>Export evidence JSON</button>
+   <button style={control} type="button" disabled={!summary} onClick={()=>{if(mission.current)setAgreement(mission.current.mapAgreement());}}>Compare UAV / UGV maps</button>
+   <button style={control} type="button" disabled={!summary} onClick={exportEvidence}>Export evidence + ground map JSON</button>
    <button style={control} type="button" disabled={!summary} onClick={()=>{if(mission.current)setCoverage(evaluateCampusCoverage(mission.current));}}>Evaluate coverage</button>
   </div>
   <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(min(100%,340px),1fr))",gap:10}}>
    <section style={panel}><h3 style={{margin:"0 0 8px"}}>Shared 3D world · plant view</h3><div ref={host} aria-label="3D campus geometry and robot motion" style={{height:340,width:"100%",overflow:"hidden",background:"#182b36"}}/></section>
    <section style={panel}><h3 style={{margin:"0 0 8px"}}>Observed map · estimated paths</h3><canvas ref={map} width={600} height={500} aria-label="Aerial point returns, ground occupancy and estimated robot trajectories" style={{width:"100%",height:340,objectFit:"contain"}}/><p style={{margin:"4px 0 0"}}>Blue: aerial returns / UAV · green: ground observed free / UGV · cream: occupied · amber: gait route · dashed: public prior / planned checkpoints.</p></section>
   </div>
+  {agreement&&<section style={panel} aria-label="Cross-robot map agreement">
+   <h3>Multi-robot map agreement · frozen snapshot</h3>
+   <p>t = {agreement.simulationSeconds.toFixed(1)} s · ground revision {agreement.groundRevision} · {agreement.aerialCells} distinct low-height aerial cells.</p>
+   <p>Shared-frame comparison: {agreement.baseline.occupied} consistent, {agreement.baseline.free} contradictory, {agreement.baseline.unknown} unconfirmed. Unknown is not agreement.</p>
+   <p>Translation hypothesis: {agreement.hypothesis.status} · offset ({agreement.hypothesis.offsetM.x.toFixed(2)}, {agreement.hypothesis.offsetM.z.toFixed(2)}) m · held-out support {agreement.hypothesis.heldOut.occupied}/{agreement.checkCells}. Not applied to the ground map.</p>
+   <canvas ref={agreementCanvas} width={600} height={300} aria-label="Actual cross-robot overlap cells in the original shared frame, green consistent, red contradictory, grey unconfirmed" style={{width:"100%",maxWidth:600,objectFit:"contain"}}/>
+   <p>Original shared frame · green: consistent · red: contradictory · grey: unconfirmed. Blank areas have no retained low-height UAV return.</p>
+   <small>Only estimated returns at 0.15–0.55 m height. Spatial holdout is not independent sensor calibration. Export evidence contains the separate layers and contradictions; no fused free-space authorization.</small>
+  </section>}
   {summary&&<section style={panel} aria-label="Live mission metrics">
    <h3 role="status" style={{margin:"0 0 8px",color:"#e7d09c"}}>{summary.stage.toUpperCase()} · {summary.reason}</h3>
    <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(150px,1fr))",gap:10}}>

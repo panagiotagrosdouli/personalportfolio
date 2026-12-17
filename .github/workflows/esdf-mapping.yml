@@ -1,0 +1,25 @@
+name: ESDF mapping numerical evidence
+on:
+  pull_request:
+    paths:
+      - 'lib/observedDistanceField.ts'
+      - 'lib/downwardTsdf.ts'
+      - 'lib/aerialOccupancy.ts'
+      - 'scripts/esdf-smoke.test.mjs'
+      - '.github/workflows/esdf-mapping.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  observed-distance:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.16.0'
+      - name: Validate exact distance transform and observed inputs
+        run: node --experimental-transform-types --test scripts/esdf-smoke.test.mjs
