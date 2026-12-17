@@ -56,6 +56,8 @@ for source in sorted(SOURCE.rglob("*.stl")):
     if diagonal <= 0:
         raise ValueError("Degenerate source bounds")
     original_bvh = BVHTree.FromPolygons(original, faces, all_triangles=True)
+    if obj.data.users > 1:
+        obj.data = obj.data.copy()
     modifier = obj.modifiers.new("Candidate visual LOD", "DECIMATE")
     modifier.ratio = .45
     bpy.ops.object.modifier_apply(modifier=modifier.name)
