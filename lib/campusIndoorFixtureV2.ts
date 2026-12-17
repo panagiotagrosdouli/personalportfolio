@@ -16,7 +16,7 @@ export function createIndoorFixtureKit(){
   const root=new THREE.Group();root.name="Synthetic "+f.kind;
   root.position.set((b.west+b.east)/2,0,(b.north+b.south)/2);
   // A full solid body spans the footprint at planar LiDAR height.
-  box(root,w,h-.045,d,0,(h-.045)/2,0,body);
+  box(root,w,h-.045,d-.016,0,(h-.045)/2,-.008,body);
   box(root,w,.045,d,0,h-.0225,0,top);
   const count=Math.max(2,Math.floor(w/.55));
   for(let i=0;i<count;i++){
