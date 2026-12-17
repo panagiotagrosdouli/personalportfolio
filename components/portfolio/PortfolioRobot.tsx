@@ -167,7 +167,8 @@ export function PortfolioRobot({initialGuide=false}:{initialGuide?:boolean}) {
       fallbackFrame = window.requestAnimationFrame(() => setUnavailable(true));
       return () => window.cancelAnimationFrame(fallbackFrame);
     }
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, window.innerWidth < 700 ? 1 : 1.4));
+    const robotPixelRatio=()=>Math.max(1,Math.min(window.devicePixelRatio||1,window.innerWidth<700?1.5:2));
+    renderer.setPixelRatio(robotPixelRatio());
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
     renderer.toneMappingExposure = .92;
@@ -224,6 +225,8 @@ export function PortfolioRobot({initialGuide=false}:{initialGuide?:boolean}) {
     key.shadow.normalBias = 0.012;
     const resize = () => {
       if (!element.clientWidth || !element.clientHeight) return;
+      const ratio=robotPixelRatio();
+      if(renderer.getPixelRatio()!==ratio)renderer.setPixelRatio(ratio);
       renderer.setSize(element.clientWidth, element.clientHeight, false);
       camera.aspect = element.clientWidth / element.clientHeight;
       camera.position.z=Math.max(3.65,2.1/Math.max(.4,camera.aspect));
