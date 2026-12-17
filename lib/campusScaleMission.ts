@@ -1,3 +1,4 @@
+import {AerialGroundBand,compareRobotMaps} from "./multiRobotAgreement";
 import {CampusMetricWorld,perimeterCheckpoints} from "./campusMetricWorld";
 import {MetricOccupancy,planMetricFrontier,type MetricPoint,type MetricRay} from "./metricOccupancy";
 import {createQuadrotorDynamicsState,stepQuadrotorDynamics,campusWind,type FlightVector} from "./dronePhysics";
@@ -127,6 +128,9 @@ export class CampusScaleMission{
  readonly aerialSensors:ReturnType<typeof createAerialSensors>;
  readonly aerialEstimate:ReturnType<typeof createAerialEstimator>;
  readonly points=new Map<string,FlightVector>();
+ readonly aerialGroundBand=new AerialGroundBand();
+ private groundLastScanSeconds:number|null=null;
+ mapAgreement(){return {...compareRobotMaps(this.aerialGroundBand.snapshot(),this.map,this.seconds,this.groundLastScanSeconds),aerialBandCapacityDrops:this.aerialGroundBand.dropped};}
  readonly observedWalls=new Set<number>();
  readonly facadeBins=new Set<string>();
  readonly roofEvaluationBins=new Set<string>();
@@ -288,6 +292,7 @@ export class CampusScaleMission{
     const h=this.world.ray(this.drone.position,bodyToWorld(d,this.drone),35);if(!h)continue;
     const p=estimatedReturn(this.aerialEstimate,{x:0,y:0,z:0},d,Math.max(.01,h.range+.035*this.noise()));
     if(![p.x,p.y,p.z].every(Number.isFinite))continue;
+    this.aerialGroundBand.observe({...p,seconds:this.seconds,pose2SigmaM:sigma});
     const key=[p.x,p.y,p.z].map(v=>Math.floor(v/.5)).join(",");
     if(this.points.size<40000||this.points.has(key))this.points.set(key,p);
     // Simulator surface IDs are evaluation-only, not occupied/free evidence.
@@ -400,6 +405,7 @@ export class CampusScaleMission{
   }
   const rays:MetricRay[]=staticBeams.map(b=>({end:{x:p.x+b.r*SCENE_SCALE*Math.cos(this.groundEstimate.a+b.a),z:p.z+b.r*SCENE_SCALE*Math.sin(this.groundEstimate.a+b.a)},hit:b.hit}));
   if(!this.map.integrateScan(p,rays,this.groundScans+1)){this.hold("Invalid ground scan or map capacity");return;}
+  this.groundLastScanSeconds=this.seconds;
   this.groundScans++;this.beams=beams;this.lastScan={pose:{...this.groundEstimate},beams:staticBeams};
   this.homeScan??=this.lastScan;
   this.scanReferences.add({...this.lastScan,scan:this.groundScans});
