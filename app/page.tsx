@@ -6,7 +6,7 @@ import { SiteNav } from "@/components/portfolio/SiteNav";
 import { Footer } from "@/components/portfolio/Footer";
 import { ExperienceController } from "@/components/portfolio/ExperienceController";
 import { canonical } from "@/lib/siteMetadata";
-import { flightNarrative, missionIdentity, missionExplanation } from "@/data/flightNarrative";
+import { flightNarrative } from "@/data/flightNarrative";
 import story from "@/components/portfolio/PersonalStory.module.css";
 import { StoryLaunchButton, WorldLaunch } from "@/components/portfolio/WorldLaunch";
 import { RobotMissionStages } from "@/components/portfolio/RobotMissionStages";
@@ -26,6 +26,13 @@ const portraitSrcSet = `${base}/profile-320.webp 320w, ${base}/profile-480.webp 
 // Match the actual editorial grid, including its compact mobile portrait.
 const portraitSizes = "(max-width: 350px) 78px, (max-width: 600px) 104px, (max-width: 760px) 420px, (max-width: 1200px) 40vw, 480px";
 
+// Short homepage copy; the full cinematic narrative remains in flightNarrative.
+const homeChapterText = [
+  "At DUTH, I discovered how mathematics, software and AI help machines perceive their surroundings.",
+  "OZZIE Robotics · July–August 2025. Computer vision for autonomous delivery robots.",
+  "Five-year Integrated MEng completed in 2026, with a diploma thesis on road-user trajectory prediction.",
+] as const;
+
 export default function Home() {
   return (
     <main className={`folio clean-portfolio pg-signature-home ${story.home}`}>
@@ -38,14 +45,14 @@ export default function Home() {
             <h1>{publicProfile.name}</h1>
             <p className="clean-lead">{publicProfile.role}</p>
             <p className="pg-hero-degree">{publicProfile.degree} · {publicProfile.university} · {publicProfile.graduation}</p>
-            <div className={story.opening} data-personal-chapter="01"><p className={story.chapterTitle}>{flightNarrative[0].title}</p><p>{flightNarrative[0].text}</p></div>
+            <div className={story.opening} data-personal-chapter="01"><p className={story.chapterTitle}>{flightNarrative[0].title}</p><p>My engineering journey began at DUTH, in Xanthi, Greece.</p></div>
             <div className="clean-actions pg-professional-actions" aria-label="Professional links">
               {base?<a className="clean-primary print-hide" href={base+pdfPath} download>Download CV (PDF) ↗</a>:<Link prefetch={false} className="clean-primary" href="/cv">View CV ↗</Link>}
               {base&&<Link prefetch={false} className="clean-link" href="/cv">View CV ↗</Link>}
               <Link prefetch={false} className="clean-link" href="/projects/diploma-thesis">Diploma thesis ↗</Link>
               <Link prefetch={false} className="clean-link" href="/research">Research ↗</Link>
             </div>
-            <a className={story.storyLink} href="#engineering-focus-heading">Read my story <span aria-hidden="true">↓</span></a><div style={{marginTop:16}}><StoryLaunchButton id="world-story-hero" label="Experience my journey in 3D"/><div className="pg-journey-invitation" aria-label="Three chapters of the interactive story"><span><small>01 / UAV</small>Perceive</span><span><small>02 / UGV</small>Understand</span><span><small>03 / HUMANOID</small>Act</span></div></div>
+            <a className={story.storyLink} href="#engineering-focus-heading">Read my story <span aria-hidden="true">↓</span></a><div style={{marginTop:16}}><StoryLaunchButton id="world-story-hero" label="Explore in 3D"/><div className="pg-journey-invitation" aria-label="Three chapters of the interactive story"><span><small>01 / UAV</small>Perceive</span><span><small>02 / UGV</small>Understand</span><span><small>03 / HUMANOID</small>Act</span></div></div>
             <div className="pg-hero-social" aria-label="Professional contact">
               <a href={publicProfile.contact.linkedin} target="_blank" rel="noopener noreferrer">LinkedIn ↗</a>
               <a href={publicProfile.contact.github} target="_blank" rel="noopener noreferrer">GitHub ↗</a>
@@ -62,22 +69,22 @@ export default function Home() {
           
         </section>
         <section className={`clean-section ${story.journey}`} aria-labelledby="engineering-focus-heading">
-          <header className={story.sectionHeader}><p className="clean-label">MY STORY</p><h2 id="engineering-focus-heading">Learning, discovering, creating.</h2></header>
+          <header className={story.sectionHeader}><p className="clean-label">MY STORY</p><h2 id="engineering-focus-heading">My engineering journey</h2></header>
           <div className={story.chapters}>
             {flightNarrative.slice(1,4).map((chapter,index)=><article key={chapter.label} data-personal-chapter={chapter.label.slice(0,2)} className={story.chapter}>
               <p className={story.chapterLabel}>{chapter.label.replace(/^\d+ \/ /,"")}</p>
               <h3>{chapter.title}</h3>
-              <p className={story.chapterText}>{chapter.text}</p>
-              {index===0&&<Link prefetch={false} className="clean-link" href="/about">My university journey ↗</Link>}
-              {index===1&&<><p className={story.detail}>{publicProfile.internship.role} · {publicProfile.internship.period}<br/>YOLO-based semantic segmentation for autonomous delivery robots.</p><Link prefetch={false} className="clean-link" href="/about#industry-heading">See my industry experience ↗</Link></>}
-              {index===2&&<Link prefetch={false} className="clean-link" href="/projects/diploma-thesis">Explore my diploma thesis ↗</Link>}
+              <p className={story.chapterText}>{homeChapterText[index]}</p>
+              {index===0&&<Link prefetch={false} className="clean-link" href="/about">University ↗</Link>}
+              {index===1&&<><p className={story.detail}>YOLO-based semantic segmentation.</p><Link prefetch={false} className="clean-link" href="/about#industry-heading">Internship ↗</Link></>}
+              {index===2&&<Link prefetch={false} className="clean-link" href="/projects/diploma-thesis">Diploma thesis ↗</Link>}
             </article>)}
           </div>
           <div className={story.nextChapter} data-personal-chapter="05">
             <h3>{flightNarrative[4].title}</h3>
-            <div><p>{missionIdentity.mapping}</p><p>{missionIdentity.motion}</p><p>{missionExplanation.direction}</p><Link prefetch={false} className="clean-link" href="/research">My research interests ↗</Link></div>
+            <div><p>My research interests connect robotic perception, motion prediction and safer autonomous decisions.</p><Link prefetch={false} className="clean-link" href="/research">Research interests ↗</Link></div>
           </div>
-          <div className={story.creative}><h3>Beyond engineering</h3><div><p>EYLO AI, writing and music are independent creative expressions of my curiosity.</p><Link prefetch={false} className="clean-link" href="/creative">Discover my creative work ↗</Link></div></div>
+          <div className={story.creative}><h3>Beyond engineering</h3><div><p>EYLO AI · Writing · Music</p><Link prefetch={false} className="clean-link" href="/creative">Creative work ↗</Link></div></div>
         </section>
         <section className="clean-section" aria-labelledby="thesis-heading">
           <div className="clean-section-title"><div><p className="clean-label">COMPLETED RESEARCH</p><h2 id="thesis-heading">Diploma thesis</h2></div></div>
@@ -92,9 +99,9 @@ export default function Home() {
         </section>
 
         <section className={`clean-section ${story.lab}`} aria-labelledby="mission-feature-title">
-          <header className={story.sectionHeader}><p className="clean-label">MY JOURNEY IN MOTION</p><h2 id="mission-feature-title">See the world through a different lens.</h2><p>From flight to perception, from perception to motion. Follow my story through an interactive robotics experience.</p></header>
+          <header className={story.sectionHeader}><p className="clean-label">MY JOURNEY IN MOTION</p><h2 id="mission-feature-title">Robotics in motion</h2><p>From aerial perception to ground mapping and humanoid motion.</p></header>
           <div className={`pg-experience-choice ${story.launch}`}><WorldLaunch /></div>
-          <details className={story.techDetails}><summary>How the simulation works</summary><RobotMissionStages /><p className="pg-mission-scope">{flightNarrative[4].text} AI-assisted educational simulation · schematic campus reconstruction, not a measured digital twin or hardware validation. <a className="pg-campus-source-link" href="https://commons.wikimedia.org/wiki/File:Democritus_University_of_Thrace_buildings_in_Xanthi.jpg" target="_blank" rel="noopener noreferrer">Real campus photograph ↗</a></p></details>
+          <details className={story.techDetails}><summary>How the simulation works</summary><RobotMissionStages /><p className="pg-mission-scope">AI-assisted educational simulation · schematic campus, not a measured digital twin or hardware validation. <a className="pg-campus-source-link" href="https://commons.wikimedia.org/wiki/File:Democritus_University_of_Thrace_buildings_in_Xanthi.jpg" target="_blank" rel="noopener noreferrer">Real campus photograph ↗</a></p></details>
         </section>
 
       </div>

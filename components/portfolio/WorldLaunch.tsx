@@ -32,7 +32,7 @@ export function WorldLaunch(){
  ];
  return <div className="pg-story-launch" role="group" aria-label="Robotics experience">
   <StoryLaunchButton id="world-story"/>
-  <p className="pg-story-note">An interactive simulation inspired by my university journey. Based on simulated robot dynamics and sensor observations, not recorded hardware data.</p>
+  <p className="pg-story-note">Educational simulation with simulated sensors and robot dynamics, not hardware recordings.</p>
   <details className="pg-story-advanced"><summary>Engineering lab and other modes</summary><div className="pg-preview-actions pg-mode-picker" role="group" aria-labelledby="robotics-experience-label">
   <p id="robotics-experience-label" className="clean-label pg-mode-heading">Choose an experience</p>
   {modes.map(mode=><button key={mode.id} id={mode.id} type="button" disabled={!ready} className="pg-world-launch pg-signature-launch" data-featured={mode.id==="world-research"?"true":undefined} onClick={()=>window.dispatchEvent(new Event(mode.event))}>
