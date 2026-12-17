@@ -1,6 +1,7 @@
 "use client";
 import {useEffect,useRef,useState} from "react";
 import * as THREE from "three";
+import {createIndoorFinishKit} from "../../lib/campusIndoorFinishV2";
 import type {CampusIndoorConnected} from "../../lib/campusIndoorConnected";
 import {CampusIndoorWorld,INDOOR_FLOOR_HEIGHT,INDOOR_WALL_HEIGHT} from "../../lib/campusIndoorWorld";
 import {createSurfaceData} from "../../lib/campusSurfaceData";
@@ -23,13 +24,15 @@ function createScene(host:HTMLDivElement,run:CampusIndoorConnected){
  const wallMat=mat(0xe1dfd5,.87),white=mat(0xe6e9e9,.35,.25),dark=mat(0x25333b,.8),metal=mat(0x74858c,.38,.65),blue=mat(0x3596ab,.35,.3);
  function box(parent:THREE.Object3D,w:number,h:number,d:number,x:number,y:number,z:number,material:THREE.Material){const o=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),material);o.position.set(x,y,z);o.castShadow=true;o.receiveShadow=true;parent.add(o);return o;}
  const floors=[new THREE.Group(),new THREE.Group()],walls:THREE.Mesh[][]=[[],[]];
+ const finishes=createIndoorFinishKit();
  const concrete=surface("concrete",2026,6,4.5),asphalt=surface("asphalt",2027,2,4.5);
  for(const floor of [0,1] as const){
   const group=floors[floor];group.position.y=floor*INDOOR_FLOOR_HEIGHT;scene.add(group);
   box(group,24,.16,18,12,-.08,9,concrete);
   if(floor===0)box(group,8,.16,18,-4,-.08,9,asphalt);
   const world=floor===0?run.portal.world:new CampusIndoorWorld(1);
-  for(const w of world.walls)walls[floor].push(box(group,w.east-w.west,INDOOR_WALL_HEIGHT,w.south-w.north,(w.west+w.east)/2,INDOOR_WALL_HEIGHT/2,(w.north+w.south)/2,wallMat));
+  finishes.floor(group);
+  for(const w of world.walls){const mesh=box(group,w.east-w.west,INDOOR_WALL_HEIGHT,w.south-w.north,(w.west+w.east)/2,INDOOR_WALL_HEIGHT/2,(w.north+w.south)/2,wallMat);walls[floor].push(mesh);finishes.wall(mesh,w);}
  }
  const lift=new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(2.125,0,9.125),new THREE.Vector3(2.125,INDOOR_FLOOR_HEIGHT,9.125)]),new THREE.LineBasicMaterial({color:0x65c9f2}));scene.add(lift);
  const ugv=new THREE.Group(),uav=new THREE.Group();scene.add(ugv,uav);
