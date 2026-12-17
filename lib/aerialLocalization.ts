@@ -102,9 +102,20 @@ export function createAerialLagHistory(s:AerialEstimator,time:number):AerialLagH
 /** Record the already sampled sensor observation, not a resampled truth state.
  * Keep at most three simulated seconds and 512 entries. */
 export function advanceAerialLagHistory(history:AerialLagHistory,s:AerialEstimator,m:AerialMeasurement,dt:number,time:number){
- advanceAerialEstimator(s,m,dt);
+ // Reject duplicate or out-of-order time before touching the live filter.
  if(!Number.isFinite(time)||time<=history.entries[history.entries.length-1].time)return;
- history.entries.push({time,state:cloneAerialEstimator(s),measurement:m,dt});
+ // Own the capture-time observation: delayed replay must not see mutations
+ // made by the producer after this call.
+ const measurement:AerialMeasurement={
+  specificForce:{...m.specificForce},gyro:{...m.gyro},
+  attitude:m.attitude?{...m.attitude}:undefined,
+  gnss:m.gnss?{...m.gnss}:undefined,barometer:m.barometer
+ };
+ const before=s.samples;
+ advanceAerialEstimator(s,measurement,dt);
+ // Invalid required sensor data or timestep did not advance the filter.
+ if(s.samples===before)return;
+ history.entries.push({time,state:cloneAerialEstimator(s),measurement,dt});
  while(history.entries.length>1&&(history.entries.length>512||time-history.entries[0].time>3))history.entries.shift();
 }
 /** The image-pair velocity is an interval average, approximated at the midpoint.
