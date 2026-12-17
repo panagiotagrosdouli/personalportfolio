@@ -5,6 +5,8 @@ import {OrbitControls} from "three/addons/controls/OrbitControls.js";
 import {RoomEnvironment} from "three/addons/environments/RoomEnvironment.js";
 import {createCampusLabRobots} from "../../lib/campusLabRobotModels";
 import {createAndroid} from "../../lib/androidModel";
+import {createCinematicDrone} from "../../lib/cinematicDroneModel";
+import {createOutdoorRadiance} from "../../lib/outdoorRadiance";
 import {loadICub,loadTurtlebot3} from "../../lib/icubModel";
 import {campusWorldFromGeoJSON} from "../../lib/campusMetricWorld";
 import {createCampusExteriorModel} from "../../lib/campusExteriorModel";
@@ -13,6 +15,7 @@ import {createIndoorExteriorCutaway} from "../../lib/campusIndoorModel";
 
 const choices=[
  {id:"uav",label:"Campus laboratory UAV"},
+ {id:"cinematic-uav",label:"Primary cinematic survey UAV"},
  {id:"ugv",label:"Campus laboratory UGV"},
  {id:"android",label:"Cinematic articulated humanoid"},
  {id:"turtlebot",label:"Licensed TurtleBot3 Burger"},
@@ -28,6 +31,7 @@ function disposeTree(root:THREE.Object3D){
  gs.forEach(g=>g.dispose());ms.forEach(m=>m.dispose());ts.forEach(t=>t.dispose());
 }
 async function loadAsset(choice:Choice,signal:AbortSignal){
+ if(choice==="cinematic-uav"){const {rig,rotorParts}=createCinematicDrone();rotorParts.forEach(p=>{p.blur.visible=false;});return {root:rig,subject:rig};}
  if(choice==="campus"){
   const base=process.env.NEXT_PUBLIC_PORTFOLIO_BASE_PATH??"";
   const response=await fetch(base+"/media/duth-ece-footprint.geojson",{signal});
@@ -64,7 +68,7 @@ export function RobotAssetInspector(){
   const element=host.current;
   const abort=new AbortController();
   let cancelled=false,renderer:THREE.WebGLRenderer|undefined,controls:OrbitControls|undefined,observer:ResizeObserver|undefined;
-  let environment:THREE.WebGLRenderTarget|undefined,scene:THREE.Scene|undefined;
+  let environment:THREE.WebGLRenderTarget|undefined,skyTexture:THREE.DataTexture|undefined,scene:THREE.Scene|undefined;
   let ready=false;
   const boot=async()=>{
    try{
@@ -75,9 +79,18 @@ export function RobotAssetInspector(){
     renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,1.5));
     renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.05;
     element.appendChild(renderer.domElement);
-    const pmrem=new THREE.PMREMGenerator(renderer),room=new RoomEnvironment();
-    try{environment=pmrem.fromScene(room,.05);scene.environment=environment.texture;scene.environmentIntensity=.85;}
-    finally{room.dispose();pmrem.dispose();}
+    const pmrem=new THREE.PMREMGenerator(renderer);
+    try{
+     if(choice==="campus"){
+      const sun=new THREE.Vector3(-28,26,19).normalize();
+      skyTexture=new THREE.DataTexture(createOutdoorRadiance(new THREE.Color(0x91bde6),new THREE.Color(0xe4e9e9),new THREE.Color(0x777e58),sun),256,128,THREE.RGBAFormat,THREE.FloatType);
+      skyTexture.mapping=THREE.EquirectangularReflectionMapping;skyTexture.needsUpdate=true;
+      environment=pmrem.fromEquirectangular(skyTexture);scene.background=new THREE.Color(0xc5d5df);
+     }else{
+      const room=new RoomEnvironment();try{environment=pmrem.fromScene(room,.05);}finally{room.dispose();}
+     }
+     scene.environment=environment.texture;scene.environmentIntensity=.85;
+    }finally{pmrem.dispose();}
     scene.add(new THREE.HemisphereLight(0xeaf3ff,0x69757a,1.0));
     const key=new THREE.DirectionalLight(0xffefd9,2.1);key.position.set(-4,7,5);scene.add(key);
     const fill=new THREE.DirectionalLight(0xc8e3ff,1.1);fill.position.set(4,3,-5);scene.add(fill);
@@ -94,6 +107,7 @@ export function RobotAssetInspector(){
     const render=()=>{
      if(cancelled||!renderer||!scene)return;
      const w=Math.max(1,element.clientWidth),h=Math.max(1,element.clientHeight);
+     if(width===0&&w<h){camera.position.sub(center).multiplyScalar(Math.min(2,h/w)).add(center);controls?.update();}
      if(w!==width||h!==height){renderer.setSize(w,h,false);camera.aspect=w/h;camera.updateProjectionMatrix();width=w;height=h;}
      renderer.render(scene,camera);
      element.dataset.drawCalls=String(renderer.info.render.calls);element.dataset.triangles=String(renderer.info.render.triangles);
@@ -103,7 +117,7 @@ export function RobotAssetInspector(){
    }catch(error){if(!cancelled)setStatus("unavailable: "+(error instanceof Error?error.message:String(error)));}
   };
   void boot();
-  return()=>{cancelled=true;abort.abort();observer?.disconnect();controls?.dispose();if(scene)disposeTree(scene);environment?.dispose();renderer?.dispose();renderer?.domElement.remove();if(ready){delete element.dataset.drawCalls;delete element.dataset.triangles;}};
+  return()=>{cancelled=true;abort.abort();observer?.disconnect();controls?.dispose();if(scene)disposeTree(scene);environment?.dispose();skyTexture?.dispose();renderer?.dispose();renderer?.domElement.remove();if(ready){delete element.dataset.drawCalls;delete element.dataset.triangles;}};
  },[choice]);
  return <section aria-label="Robot asset inspection studio" style={{display:"grid",gap:10}}>
   <label>Inspect model <select aria-label="Inspection model" value={choice} onChange={e=>{setStatus("loading");setChoice(e.target.value as Choice);}}>{choices.map(m=><option key={m.id} value={m.id}>{m.label}</option>)}</select></label>
