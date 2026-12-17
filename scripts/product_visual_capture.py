@@ -233,7 +233,7 @@ def main() -> int:
                 page.on("pageerror", lambda exc: errors.append(str(exc)))
                 try:
                     page.goto(origin+"/", wait_until="domcontentloaded", timeout=25000)
-                    page.locator("#world-story-hero").click(timeout=20000)
+                    page.locator("#world-story").click(timeout=20000)
                     page.wait_for_function("""() => {
                       const d=document.querySelector('.pg-campus-render')?.dataset;
                       return d?.firstFrameReady==='true' && d?.storyDisplay==='clean' && Number(d?.flightProgress)>.015;
