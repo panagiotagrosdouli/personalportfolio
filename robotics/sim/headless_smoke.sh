@@ -15,8 +15,15 @@ setsid gz sim -s -r --headless-rendering "$dir/world.sdf" >"$out/gazebo.log" 2>&
 pids+=("$!")
 setsid ros2 run ros_gz_bridge parameter_bridge --ros-args -p config_file:="$dir/bridge.yaml" >"$out/bridge.log" 2>&1 &
 pids+=("$!")
-for topic in /clock /scan /odom /tf; do
-  timeout 60 ros2 topic echo "$topic" --once --qos-reliability best_effort >"$out/${topic#/}.yaml"
-  test -s "$out/${topic#/}.yaml"
+for pair in "/clock rosgraph_msgs/msg/Clock" "/scan sensor_msgs/msg/LaserScan" "/odom nav_msgs/msg/Odometry" "/tf tf2_msgs/msg/TFMessage" "/ground_truth/poses tf2_msgs/msg/TFMessage"; do
+  read -r topic type <<< "$pair"
+  echo "Waiting for $topic ($type)"
+  file="$out/${topic//\//_}.yaml"
+  if ! timeout 90 ros2 topic echo "$topic" "$type" --once --qos-reliability best_effort >"$file"; then
+    tail -n 100 "$out/gazebo.log" "$out/bridge.log" >&2
+    timeout 10 ros2 topic list -t >&2 || true
+    exit 1
+  fi
+  test -s "$file"
 done
 echo "Sensor/bridge smoke passed; navigation not tested."
