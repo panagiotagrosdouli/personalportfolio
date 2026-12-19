@@ -15,3 +15,9 @@ test -s "$out/map.yaml"
 timeout 20 ros2 run tf2_ros tf2_echo map base_link >"$out/map_tf.log" 2>&1 || [[ $? == 124 ]]
 grep -q "Translation:" "$out/map_tf.log"
 echo "SLAM map and map-to-base transform observed"
+
+mkdir -p "$out/navigation"
+if ! bash "$dir/nav2_smoke.sh" "$out/navigation"; then
+  tail -n 100 "$out/navigation/nav2.log" "$out/navigation/preflight.log" "$out/navigation/goal.log" >&2 || true
+  exit 1
+fi
