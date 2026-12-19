@@ -153,23 +153,23 @@ def main() -> int:
                 failures.append({"capture":"mobile-portrait-resource","error":str(exc)})
             finally:
                 page.close()
-            # Capture the real default automatic entry, distinct from the explicit profile.
+            # Capture the real guided entry, distinct from the default profile.
             context = browser.new_context(viewport={"width":1440,"height":900},
                                           color_scheme="dark", reduced_motion="no-preference",
                                           record_video_dir=str(TARGET / "entry-recording"))
             page = context.new_page()
             try:
-                page.goto(origin+"/", wait_until="domcontentloaded", timeout=25000)
+                page.goto(origin+"/?view=experience", wait_until="domcontentloaded", timeout=25000)
                 page.wait_for_function("() => document.documentElement.dataset.cinematicIntroReady === 'true'", timeout=15000)
                 if page.locator("html[data-cinematic-auto-started=true]").count()!=1:
-                    failures.append({"capture":"automatic-entry","error":"Default homepage did not start the simulation"})
-                page.screenshot(path=str(TARGET/"automatic-entry.png"), animations="disabled")
+                    failures.append({"capture":"guided-entry","error":"Guided entry did not start the simulation"})
+                page.screenshot(path=str(TARGET/"guided-entry.png"), animations="disabled")
                 if page.locator(".pg-opening-cover,.pg-mission-opening").count():
-                    failures.append({"capture":"automatic-entry","error":"Rejected full-screen opening returned"})
+                    failures.append({"capture":"guided-entry","error":"Rejected full-screen opening returned"})
                 page.wait_for_function("""() => document.querySelector('.pg-campus-render')?.dataset.frameMs ||
                     document.querySelector('.pg-reduced-summary')""", timeout=75000)
-                page.screenshot(path=str(TARGET/"automatic-entry-observed.png"), animations="disabled")
-                records.append({"automaticEntry":page.evaluate("""() => ({
+                page.screenshot(path=str(TARGET/"guided-entry-observed.png"), animations="disabled")
+                records.append({"guidedEntry":page.evaluate("""() => ({
                     outcome:document.documentElement.dataset.previewBudgetOutcome || null,
                     frameMs:document.querySelector('.pg-campus-render')?.dataset.frameMs || null,
                     missionPhase:document.querySelector('.pg-campus-render')?.dataset.missionPhase || null,
@@ -195,11 +195,11 @@ def main() -> int:
                                 paused:!!document.querySelector('.pg-flight-pause[open]')||host?.dataset.flightPaused==='true',
                                 sameCanvas:window.__previewOriginalCanvas===host?.querySelector('canvas'),scale:Number(host?.dataset.simulationTimeScale)};
                     }""")
-                    records.append({"automaticFlightContinuity":{"before":before,"after":after}})
+                    records.append({"guidedFlightContinuity":{"before":before,"after":after}})
                     if before["paused"] or after["paused"] or not after["sameCanvas"] or before["scale"] != 1.5 or after["scale"] != 1.5:
-                        failures.append({"capture":"automatic-flight-continuity","before":before,"after":after})
-                page.screenshot(path=str(TARGET/"automatic-entry-outcome.png"),animations="disabled")
-                records.append({"automaticEntryOutcome":page.evaluate("""() => ({outcome:document.documentElement.dataset.previewBudgetOutcome,position:document.querySelector('.pg-campus-render')?.dataset.dronePosition || null,phase:document.querySelector('.pg-campus-render')?.dataset.missionPhase || null})""")})
+                        failures.append({"capture":"guided-flight-continuity","before":before,"after":after})
+                page.screenshot(path=str(TARGET/"guided-entry-outcome.png"),animations="disabled")
+                records.append({"guidedEntryOutcome":page.evaluate("""() => ({outcome:document.documentElement.dataset.previewBudgetOutcome,position:document.querySelector('.pg-campus-render')?.dataset.dronePosition || null,phase:document.querySelector('.pg-campus-render')?.dataset.missionPhase || null})""")})
                 if page.evaluate("() => (document.documentElement.dataset.previewBudgetOutcome || '').startsWith('partial-')"):
                     panel = page.locator(".pg-preview-interruption")
                     panel.wait_for(state="visible", timeout=10000)
@@ -212,18 +212,18 @@ def main() -> int:
                         truthful: el.querySelector('[role=status]').textContent.includes('interrupted, not completed'),
                         transcriptChapters: el.querySelectorAll('details li').length
                     })""")
-                    records.append({"automaticInterruption":state})
+                    records.append({"guidedInterruption":state})
                     if not state["collapsed"] or state["overflow"] or not state["truthful"] or state["transcriptChapters"] < 1 or not dismiss.is_visible() or not restart.is_visible():
-                        failures.append({"capture":"automatic-interruption","data":state})
+                        failures.append({"capture":"guided-interruption","data":state})
                     transcript.locator("summary").click()
                     if not transcript.evaluate("el => el.open"):
-                        failures.append({"capture":"automatic-interruption","error":"Narrative did not expand"})
+                        failures.append({"capture":"guided-interruption","error":"Narrative did not expand"})
                     transcript.locator("summary").click()
                     dismiss.click()
                     page.wait_for_function("() => !document.querySelector('.pg-preview-interruption,.pg-campus-render') && !document.querySelector('#main-content')?.inert", timeout=10000)
 
             except Exception as exc:
-                failures.append({"capture":"automatic-entry","error":str(exc)})
+                failures.append({"capture":"guided-entry","error":str(exc)})
             finally:
                 context.close()
                 browser.close()

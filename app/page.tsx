@@ -66,7 +66,7 @@ export default function Home() {
         <section className={`clean-section ${story.journey}`} aria-labelledby="thesis-heading">
           <header className={story.sectionHeader}><h2 id="thesis-heading">Diploma thesis</h2></header>
           <Link prefetch={false} className="clean-thesis" href="/projects/diploma-thesis">
-            <div className="clean-thesis-image"><Image src={base + "/datasets/imptc/sample_01_overview.jpg"} alt="Smart-intersection dataset sample used in the diploma thesis" fill sizes="(max-width: 760px) 90vw, 460px" /></div>
+            <div className="clean-thesis-image"><Image src={base + "/datasets/imptc/sample_01_overview.jpg"} alt="Smart-intersection dataset sample used in the diploma thesis" fill sizes="(max-width: 760px) 90vw, 460px" loading="eager" /></div>
             <div className="clean-thesis-copy">
               <h3>Vulnerable Road User Trajectory Prediction ↗</h3>
               <p>{publicProfile.graduation} · Grade {publicProfile.thesisGrade}</p>
