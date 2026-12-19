@@ -27,3 +27,9 @@ for pair in "/clock rosgraph_msgs/msg/Clock" "/scan sensor_msgs/msg/LaserScan" "
   test -s "$file"
 done
 echo "Sensor/bridge smoke passed; navigation not tested."
+
+if ! bash "$dir/mapping_smoke.sh" "$out/mapping"; then
+  tail -n 100 "$out/mapping/slam.log" "$out/mapping/map_tf.log" "$out/gazebo.log" "$out/bridge.log" >&2 || true
+  exit 1
+fi
+echo "SLAM smoke passed; autonomous navigation not tested."
