@@ -1,13 +1,10 @@
 type Destination = {label:string;href:string;keywords:string;primary?:boolean};
 export const publicNavigation: readonly Destination[] = [
   {label:"Home",href:"/",keywords:"home panagiota grosdouli overview αρχική παναγιώτα"},
-  {label:"Research",href:"/research",primary:true,keywords:"research robotics perception prediction methodology uncertainty έρευνα μεθοδολογία ρομποτική"},
-  {label:"Trajectory lab",href:"/research/lab",keywords:"synthetic motion forecasting interactive demonstration trajectory lab προσομοίωση"},
-  {label:"Projects",href:"/projects",primary:true,keywords:"projects thesis selected research έργα"},
+  {label:"Projects",href:"/projects",primary:true,keywords:"projects future work έργα"},
   {label:"About",href:"/about",primary:true,keywords:"about biography background education duth university internship ozzie σπουδές πανεπιστήμιο πρακτική"},
   {label:"CV",href:"/cv",primary:true,keywords:"curriculum vitae resume pdf skills education degree experience βιογραφικό δεξιότητες"},
-  {label:"Creative",href:"/creative",primary:true,keywords:"eylo books writing music dj creative βιβλία μουσική"},
-  {label:"Diploma thesis",href:"/projects/diploma-thesis",keywords:"thesis trajectory prediction methodology experiments models road safety imptc ade fde nll διπλωματική τροχιές πρόβλεψη"},
+  {label:"Diploma thesis",href:"/projects/diploma-thesis",primary:true,keywords:"thesis trajectory prediction methodology experiments models road safety imptc ade fde nll διπλωματική τροχιές πρόβλεψη"},
   {label:"Contact",href:"/contact",keywords:"contact email linkedin github collaboration επικοινωνία συνεργασία"},
 ];
 const normalize=(value:string)=>value.toLowerCase().normalize("NFD").replace(/\p{Diacritic}/gu,"").trim();
