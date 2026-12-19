@@ -22,6 +22,7 @@ jobs:
       - run: |
           source /opt/ros/jazzy/setup.bash
           python3 -m compileall -q robotics/sim
+          python3 -m unittest discover -s robotics/sim -p 'test_*.py'
           for script in robotics/sim/*.sh; do bash -n "$script"; done
           python3 robotics/sim/configure_nav2.py /tmp/nav2-generated.yaml
           python3 robotics/sim/navigation_goal.py --help
