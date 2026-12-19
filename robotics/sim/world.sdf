@@ -30,5 +30,9 @@
       </plugin>
       <plugin filename="gz-sim-diff-drive-system" name="gz::sim::systems::DiffDrive"><left_joint>left_joint</left_joint><right_joint>right_joint</right_joint><wheel_separation>0.4</wheel_separation><wheel_radius>0.1</wheel_radius><topic>/cmd_vel</topic><odom_topic>/odom</odom_topic><tf_topic>/tf</tf_topic><frame_id>odom</frame_id><child_frame_id>base_link</child_frame_id></plugin>
     </model>
+      <model name="wall_north"><static>true</static><pose>0 5 0.75 0 0 0</pose><link name="wall"><collision name="collision"><geometry><box><size>10 0.2 1.5</size></box></geometry></collision><visual name="visual"><geometry><box><size>10 0.2 1.5</size></box></geometry></visual></link></model>
+    <model name="wall_south"><static>true</static><pose>0 -5 0.75 0 0 0</pose><link name="wall"><collision name="collision"><geometry><box><size>10 0.2 1.5</size></box></geometry></collision><visual name="visual"><geometry><box><size>10 0.2 1.5</size></box></geometry></visual></link></model>
+    <model name="wall_east"><static>true</static><pose>5 0 0.75 0 0 0</pose><link name="wall"><collision name="collision"><geometry><box><size>0.2 10 1.5</size></box></geometry></collision><visual name="visual"><geometry><box><size>0.2 10 1.5</size></box></geometry></visual></link></model>
+    <model name="wall_west"><static>true</static><pose>-5 0 0.75 0 0 0</pose><link name="wall"><collision name="collision"><geometry><box><size>0.2 10 1.5</size></box></geometry></collision><visual name="visual"><geometry><box><size>0.2 10 1.5</size></box></geometry></visual></link></model>
   </world>
 </sdf>
