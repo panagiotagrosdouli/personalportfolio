@@ -1,0 +1,23 @@
+name: Robotics bootstrap checks
+on:
+  push:
+    branches: [research/robotics-platform-bootstrap]
+    paths: ['robotics/**', '.github/workflows/robotics-bootstrap.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  evaluation:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: robotics
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m pip install -r requirements.txt
+      - run: bash -n scripts/run_tum_vi.sh
+      - run: python -m pytest -q tests
