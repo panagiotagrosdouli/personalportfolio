@@ -1461,7 +1461,7 @@ def main() -> int:
             finally:
                 pending_scene.close()
 
-            # Test the explicit profile and default automatic preview on desktop and mobile, then verify resource cleanup.
+            # Test the explicit profile and the shareable guided preview on desktop and mobile, then verify resource cleanup.
             for name, width in (("desktop", 1440), ("mobile", 390)):
                 page = browser.new_page(viewport={"width": width, "height": 860}, device_scale_factor=2 if name=="mobile" else 1, reduced_motion="no-preference")
                 page_errors = []
@@ -1481,8 +1481,8 @@ def main() -> int:
                     if page.locator("link[data-mission-styles]").count() or page.evaluate("() => performance.getEntriesByType('resource').some(e=>e.name.includes('/mission-scene-'))"):
                         failures.append(f"{name} professional entry: scene CSS loaded before launch")
                     page.screenshot(path=str(TARGET / f"professional-entry-{name}.png"),full_page=False)
-                    # Normal homepage URL must automatically launch the simulation.
-                    page.goto(origin + "/", wait_until="domcontentloaded", timeout=25000)
+                    # The explicit guided URL launches the simulation; the ordinary homepage remains profile-first.
+                    page.goto(origin + "/?view=experience", wait_until="domcontentloaded", timeout=25000)
                     page.wait_for_function("() => document.documentElement.dataset.cinematicIntroReady === 'true'", timeout=10000)
                     if page.locator("html[data-cinematic-auto-started=true]").count()!=1:
                         failures.append(f"{name} first visit: automatic simulation missing")
