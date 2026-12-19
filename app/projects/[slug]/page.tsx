@@ -29,13 +29,13 @@ export default async function ProjectDetailPage({params}:{params:Promise<{slug:s
           <Link prefetch={false} href="/projects" className="clean-link">← Selected projects</Link>
           <p className="clean-label mt-8">Diploma thesis · {publicProfile.graduation} · {publicProfile.university}</p>
           <div className="pg-thesis-lead-grid"><div><p className="pg-case-kicker">FORECASTING MOTION / 2026</p><h1>{publicThesisSummary.title}</h1>
-          <p className="mt-5 max-w-3xl text-sm leading-7 text-[var(--clean-muted)]">Trajectory forecasting for pedestrians, cyclists, scooter riders and motorcyclists using the IMPTC dataset.</p>
-          <div className="pg-evidence-tags mt-5"><span>GRU / LSTM</span><span>Transformer / Mamba-inspired SSM</span><span>GCN / MDN</span></div>
+          <p className="mt-5 max-w-3xl text-sm leading-7 text-[var(--clean-muted)]">{publicThesisSummary.overview}</p>
+          <div className="pg-evidence-tags mt-5"><span>Deep learning</span><span>Motion forecasting</span><span>Uncertainty</span></div>
           <p className="pg-thesis-byline">{publicProfile.name} · {publicProfile.degree} · Grade {publicProfile.thesisGrade}</p></div>
         <figure className="pg-thesis-feature-image"><Image src={(process.env.GITHUB_ACTIONS==="true"?"/personalportfolio":"")+"/datasets/imptc/sample_01_overview.jpg"} alt="Smart-intersection dataset sample used in the diploma thesis" width={320} height={314} sizes="(max-width:760px) 90vw, 428px"/><figcaption>IMPTC dataset sample — research context, not a model prediction.</figcaption></figure></div></header>
         <div className="pg-thesis-summary-strip" aria-label="Thesis research overview">
           <div><p className="clean-label">RESEARCH QUESTION</p><p className="pg-reading-copy">{publicThesisSummary.scientificQuestion}</p></div>
-          <div><p className="clean-label">METHODOLOGY</p><p className="pg-reading-copy">{publicThesisSummary.technicalContribution} Evaluation included ADE, FDE and NLL, according to model output. Detailed experimental results are not publicly displayed.</p><Link prefetch={false} href="/research#method-heading" className="clean-link">Explore the full methodology ↗</Link></div>
+          <div><p className="clean-label">METHODOLOGY</p><p className="pg-reading-copy">{publicThesisSummary.technicalContribution}</p><p className="pg-reading-copy">{publicThesisSummary.publicationNotice}</p></div>
         </div>
       </article><Footer journey="thesis" /></main>;
 }

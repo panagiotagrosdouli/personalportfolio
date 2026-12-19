@@ -1,27 +1,14 @@
-// Canonical, public-facing thesis facts shared by the portfolio and methodology page.
-export const publicThesisSummary={
+// Public overview only; unpublished evidence is not included.
+export const publicThesisSummary = {
   "title": "Trajectory Prediction of Vulnerable Road Users at Smart Intersections for Road Safety and Autonomous Driving Applications",
-  "scientificQuestion": "Can multimodal context—motion, distance, traffic-light state, and spatial grids—improve VRU trajectory prediction over historical trajectory alone?",
-  "overview": "Trajectory forecasting for pedestrians, cyclists, scooter riders and motorcyclists using the IMPTC dataset.",
-  "technicalContribution": "Comparison of recurrent, attention-based, graph-based, state-space, and probabilistic trajectory prediction models, including contextual features and temporal sampling.",
+  "scientificQuestion": "How can autonomous systems anticipate the future motion of vulnerable road users in urban traffic environments?",
+  "overview": "This completed diploma thesis investigates future motion forecasting for pedestrians, cyclists, scooter riders and motorcyclists at smart intersections, with the aim of supporting road safety and autonomous driving.",
+  "technicalContribution": "Study of deterministic and probabilistic deep-learning approaches to motion forecasting, with attention to environmental context and uncertainty.",
   "methodology": [
-    "GRU/LSTM and deep fusion",
-    "Transformer and Mamba/SSM",
-    "GCN interaction modelling",
-    "Mixture Density Networks"
+    "Deterministic deep learning",
+    "Probabilistic motion forecasting"
   ],
-  "experiments": [
-    "Comparison of trajectory prediction model families",
-    "Multimodal ablations: trajectory-only, no-grid, no-traffic-light, no-velocity, and no-distance",
-    "MDN component-count and decoding-strategy studies",
-    "Temporal sampling analysis across 3–20 Hz",
-    "Prediction error across the forecasting horizon"
-  ],
-  "metrics": [
-    "ADE",
-    "FDE",
-    "Negative Log-Likelihood",
-    "Predictive uncertainty",
-    "Pearson correlation"
-  ]
+  "experiments": [],
+  "metrics": [],
+  "publicationNotice": "Detailed methodology and experimental results are reserved for potential future publication."
 } as const;
