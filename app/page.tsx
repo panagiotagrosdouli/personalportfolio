@@ -4,10 +4,8 @@ import Image from "next/image";
 import Link from "next/link";
 import { SiteNav } from "@/components/portfolio/SiteNav";
 import { Footer } from "@/components/portfolio/Footer";
-import { ExperienceController } from "@/components/portfolio/ExperienceController";
 import { canonical } from "@/lib/siteMetadata";
 import story from "@/components/portfolio/PersonalStory.module.css";
-import { WorldLaunch } from "@/components/portfolio/WorldLaunch";
 
 
 export const metadata: Metadata = {
@@ -37,7 +35,7 @@ export default function Home() {
             <p className={story.focus}>Robotics · AI · Computer Vision</p>
             <div className="clean-actions pg-professional-actions" aria-label="Professional links">
               {base?<a className="clean-primary print-hide" href={base+pdfPath} download>CV (PDF) ↗</a>:<Link prefetch={false} className="clean-primary" href="/cv">View CV ↗</Link>}
-              <Link prefetch={false} className="clean-link" href="/research">Research ↗</Link>
+              <Link prefetch={false} className="clean-link" href="/projects/diploma-thesis">Diploma thesis ↗</Link>
               <Link prefetch={false} className="clean-link" href="/contact">Contact ↗</Link>
               <a className="clean-link" href={publicProfile.contact.linkedin} target="_blank" rel="noopener noreferrer">LinkedIn ↗</a>
             </div>
@@ -74,13 +72,9 @@ export default function Home() {
           </Link>
         </section>
 
-        <section className={`clean-section ${story.lab}`} aria-labelledby="mission-feature-title">
-          <header className={story.sectionHeader}><h2 id="mission-feature-title">Explore my journey in 3D</h2><p>Perception · Prediction · Action</p></header>
-          <div className={`pg-experience-choice ${story.launch}`}><WorldLaunch /></div>
-        </section>
+        <section className="clean-section" aria-labelledby="projects-heading"><h2 id="projects-heading">Projects</h2><p className="pg-reading-copy">Coming soon.</p></section>
       </div>
       <Footer compact />
-      <ExperienceController autoStart />
     </main>
   );
 }
