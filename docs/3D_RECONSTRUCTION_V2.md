@@ -25,6 +25,20 @@ Verified-vs-synthetic: plan outline = OSM way 468190902 (mapped). Quoins, lintel
 
 **Outstanding visual check.** The mapped-campus code path needs `public/media/duth-ece-footprint.geojson`, fetched from api.openstreetmap.org at build time. That host was blocked in the authoring environment, so the mapped scene could not be rendered and none of the Batch 2 geometry has been seen. A headless-Chrome run only showed the existing fallback box buildings. Run `npm run assets:campus && npm run dev`, open the experience, and inspect facades, corners, kerb and pavement. No screenshots or frame-time numbers are claimed.
 
+## Batch 3 — offline campus asset, inspection harness, first real renders
+
+- **Campus asset no longer needs the OSM API.** `public/media/duth-ece-footprint.geojson` (+ derived plan/axonometric SVG and `duth-ece-metrics.json`) is now versioned. It was RECOVERED, not re-downloaded: rebuilt from the `ECE north-up outline (meters)` line a GitHub Actions run printed (50 vertices, 1 mm rounding). Extents 89.50 x 137.42 m and perimeter 674.79 m reproduce exactly; area is 4180.68 vs the logged 4180.66 m2. OSM way 468190902, © OpenStreetMap contributors, ODbL; OSM version/timestamp were not logged. `python3 scripts/fetch-campus-footprint.py --local` regenerates the derivatives offline. The reference photo is a separate checksum-verified CC0 download and is unchanged.
+- **Dev-only inspection harness**: `scripts/inspect-scenes.py` drives the production `CampusFlight` scene via a `window.__inspect` camera override (compiled out of production builds) and saves screenshots plus `renderer.info` counts. Rigs that mission staging keeps hidden are re-shown for inspection only. Views: campus-exterior, building-facade, facade-pedestrian, drone, turtlebot3, humanoid.
+- Kerb/pavement now actually render (previous 3.5 m clearance suppressed them everywhere); wall plaster albedo lightened (0xe5e2d9 -> 0xf2efe6).
+
+Defects seen in real software-GL screenshots (SwiftShader; no timing claims):
+1. Plaster texture repeats about every 1 m, visibly tiled on facades. The same procedural map feeds the sensor pipeline, so a display-only texture split is needed before changing it.
+2. Grass shows a regular small grid at distance.
+3. TurtleBot3 (authored URDF meshes) renders in one beige-grey tone with a flat teal bar across the front; per-link materials are not differentiated (the URDF defines black/dark/grey). The loader applies a single fallback material when a visual has no material.
+4. The UGV is displayed at 2.4x scale (root scale 2.40) for visibility; not a physical-size rendering.
+5. Drone close-up: boxy body, translucent disc rotors. Not yet rebuilt.
+6. iCub (licensed meshes) renders well; no defect noted at this distance.
+
 ## Not done / next candidates
 
 - Not yet wired into `CampusFlight.tsx` (normal-based point shading) or `landingAssessment.ts` (slope-aware landing). Needs a browser check of rendering cost before enabling.

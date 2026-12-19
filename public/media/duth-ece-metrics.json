@@ -1,0 +1,11 @@
+{
+  "source_way": 468190902,
+  "vertices": 50,
+  "east_west_m": 89.5,
+  "north_south_m": 137.42,
+  "mapped_plan_area_m2": 4180.68,
+  "perimeter_m": 674.79,
+  "projection": "local equirectangular approximation",
+  "height_assumed_m": 9.0,
+  "scope": "mapped polygon only; not a verified survey or gross floor area"
+}

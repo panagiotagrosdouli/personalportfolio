@@ -318,7 +318,7 @@ export function CampusFlight({
 
     const material = (color: number, metalness = 0, roughness = 0.7) =>
       new THREE.MeshStandardMaterial({ color, metalness, roughness });
-    const concrete = material(0xe5e2d9, 0, 0.78);
+    const concrete = material(0xf2efe6, 0, 0.78);
     const roof = material(0xa6a7a1, 0.05, 0.83);
     const road = material(0x5d6060, 0, 0.92);
     const grass = material(0x68774a, 0, 0.96);
@@ -1110,13 +1110,13 @@ export function CampusFlight({
         accessRoad.receiveShadow=true;scene.add(accessRoad);surfaces.push(accessRoad);
         // Campus Exterior V2: kerb and pavement on the building side of the illustrative road.
         // Display-only (not obstacles, not sensor surfaces), 0.14 m high, never added to the
-        // parking side. The sidewalk stops before reaching the entrance or facade.
+        // parking side. The sidewalk stops 0.6 m before the mapped bounds (including the entrance steps).
         {
           const ground=roadSamples.map(p=>({x:p.x,z:p.z}));
-          const mapped=new THREE.Box3().setFromObject(buildingGroup);
+          const mapped=new THREE.Box3().setFromObject(buildingGroup).union(new THREE.Box3().setFromObject(facadeGroup));
           const box2={minX:mapped.min.x,maxX:mapped.max.x,minZ:mapped.min.z,maxZ:mapped.max.z};
           // Road mesh side=-1 is offset -1 along (t.z,-t.x)... sweepProfile offsets go along (-tz,tx), so sign=-1 here.
-          const kept=leadingRunClearOfBox(ground,-5.4,box2,3.5);
+          const kept=leadingRunClearOfBox(ground,-5.4,box2,.6);
           if(kept>=4){
             const walk=ground.slice(0,kept);
             const kerbMat=new THREE.MeshStandardMaterial({color:0xaaaca2,roughness:.86,side:THREE.DoubleSide});
@@ -3469,6 +3469,27 @@ export function CampusFlight({
       try{
       if(storyDisplay)for(const o of displayOverlays)o.visible=false;
       if(displayGrassTexture){for(const m of displayGrassMaterials){originalGroundMaps.push([m,m.map]);m.map=displayGrassTexture;}}
+      if(process.env.NODE_ENV!=="production"){
+        // Development-only scene inspection (Playwright). Same production scene, geometry and
+        // materials; only the final display camera is overridden. Compiled out of production builds.
+        const w=window as unknown as {__inspect?:{pos?:[number,number,number];look?:[number,number,number];fov?:number;follow?:"drone"|"mobile"|"humanoid";offset?:[number,number,number];lookOffset?:[number,number,number]};__campusInspect?:unknown};
+        w.__campusInspect={THREE,scene,camera,drone,renderer,get mobile(){return mobileRig;},get humanoid(){return humanoid;},get frames(){return renderer.info.render.frame;},info:renderer.info};
+        const view=w.__inspect;
+        if(view){
+          const target=new THREE.Vector3();
+          if(view.follow==="drone")target.copy(drone.position);
+          else if(view.follow==="mobile"&&mobileRig)new THREE.Box3().setFromObject(mobileRig.root).getCenter(target);
+          else if(view.follow==="humanoid"&&humanoid)new THREE.Box3().setFromObject(humanoid.root).getCenter(target);
+          // Mission staging re-hides parked rigs every frame; inspection re-shows them just before drawing.
+          const rig=view.follow==="mobile"?mobileRig:view.follow==="humanoid"?humanoid:undefined;
+          if(rig)for(let o:THREE.Object3D|null=rig.root;o;o=o.parent)o.visible=true;
+          const o=view.offset??[0,0,0],l=view.lookOffset??[0,0,0];
+          if(view.follow)camera.position.set(target.x+o[0],target.y+o[1],target.z+o[2]);else if(view.pos)camera.position.set(...view.pos);
+          camera.fov=view.fov??60;camera.updateProjectionMatrix();
+          if(view.follow)camera.lookAt(target.x+l[0],target.y+l[1],target.z+l[2]);else if(view.look)camera.lookAt(...view.look);
+          camera.updateMatrixWorld();
+        }
+      }
       displayGpu?.begin();
       if(cinematicRenderer&&effectsAllowed){
         try{
