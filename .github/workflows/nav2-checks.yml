@@ -1,0 +1,30 @@
+name: Nav2 checks
+on:
+  push:
+    branches: [research/nav2-integration]
+    paths: ['robotics/sim/**', '.github/workflows/nav2-checks.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  smoke:
+    runs-on: ubuntu-24.04
+    container: ros:jazzy-ros-base
+    timeout-minutes: 20
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          apt-get update
+          apt-get install -y ros-jazzy-nav2-bringup ros-jazzy-slam-toolbox ros-jazzy-ros-gz-bridge
+      - run: |
+          source /opt/ros/jazzy/setup.bash
+          python3 -m compileall -q robotics/sim
+          for script in robotics/sim/*.sh; do bash -n "$script"; done
+          python3 robotics/sim/configure_nav2.py /tmp/nav2-generated.yaml
+          python3 robotics/sim/navigation_goal.py --help
+          python3 -c 'import xml.etree.ElementTree as ET; ET.parse("robotics/sim/world.sdf")'
+          ros2 pkg prefix slam_toolbox
+          ros2 pkg prefix ros_gz_bridge
