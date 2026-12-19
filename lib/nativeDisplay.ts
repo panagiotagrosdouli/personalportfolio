@@ -1,7 +1,8 @@
 /** Main display resolution only. Optional effects and shadows have separate
  * budgets. The WebGL dimension limit is not a GPU memory guarantee. */
 export type DisplayDimensionLimits={width:number;height:number};
-export function displayDimensionLimits(gl:Pick<WebGL2RenderingContext,"getParameter"|"MAX_VIEWPORT_DIMS"|"MAX_RENDERBUFFER_SIZE"|"MAX_TEXTURE_SIZE">):DisplayDimensionLimits{
+type DisplayGLContext={readonly MAX_VIEWPORT_DIMS:number;readonly MAX_RENDERBUFFER_SIZE:number;readonly MAX_TEXTURE_SIZE:number;getParameter:(key:number)=>unknown};
+export function displayDimensionLimits(gl:DisplayGLContext):DisplayDimensionLimits{
  const viewport=gl.getParameter(gl.MAX_VIEWPORT_DIMS) as Int32Array;
  const buffer=Number(gl.getParameter(gl.MAX_RENDERBUFFER_SIZE)),texture=Number(gl.getParameter(gl.MAX_TEXTURE_SIZE));
  return {width:Math.min(viewport[0],buffer,texture),height:Math.min(viewport[1],buffer,texture)};
@@ -15,7 +16,7 @@ export function nativeDisplayRatio(width:number,height:number,dpr:number,limits:
 
 /** Resize an existing display exactly once per CSS size or DPR transition.
  * Does not touch CSS sizing, render targets, simulation or sensor sampling. */
-export function createNativeDisplayResize(renderer:{getContext:()=>WebGL2RenderingContext;setDrawingBufferSize:(w:number,h:number,ratio:number)=>void},camera:{aspect:number;updateProjectionMatrix:()=>void}){
+export function createNativeDisplayResize(renderer:{getContext:()=>DisplayGLContext;setDrawingBufferSize:(w:number,h:number,ratio:number)=>void},camera:{aspect:number;updateProjectionMatrix:()=>void}){
  const limits=displayDimensionLimits(renderer.getContext());
  let lastWidth=0,lastHeight=0,lastRatio=0;
  return (width:number,height:number,dpr:number)=>{
