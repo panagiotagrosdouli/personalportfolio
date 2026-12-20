@@ -8,6 +8,9 @@ import { ExperienceController } from "@/components/portfolio/ExperienceControlle
 import { canonical } from "@/lib/siteMetadata";
 import story from "@/components/portfolio/PersonalStory.module.css";
 import { WorldLaunch } from "@/components/portfolio/WorldLaunch";
+import { DeferredPortfolioRobot } from "@/components/portfolio/DeferredPortfolioRobot";
+import { MissionWelcome } from "@/components/portfolio/MissionWelcome";
+import { RobotStory } from "@/components/portfolio/RobotStory";
 
 
 export const metadata: Metadata = {
@@ -35,6 +38,7 @@ export default function Home() {
             <p className="clean-lead">{publicProfile.role}</p>
             <p className="pg-hero-degree">{publicProfile.degree} · {publicProfile.universityShort} · {publicProfile.graduation}</p>
             <p className={story.focus}>Robotics · AI · Computer Vision</p>
+            <MissionWelcome />
             <div className="clean-actions pg-professional-actions" aria-label="Professional links">
               {base?<a className="clean-primary print-hide" href={base+pdfPath} download>CV (PDF) ↗</a>:<Link prefetch={false} className="clean-primary" href="/cv">View CV ↗</Link>}
               <Link prefetch={false} className="clean-link" href="/research">Research ↗</Link>
@@ -46,8 +50,11 @@ export default function Home() {
             <figure className="clean-portrait pg-profile-portrait">
               <picture><source type="image/webp" srcSet={portraitSrcSet} sizes={portraitSizes}/><Image src={base + "/profile-640.webp"} alt="Portrait of Panagiota Grosdouli" width={640} height={480} loading="eager" fetchPriority="high" /></picture>
             </figure>
+            <DeferredPortfolioRobot />
           </div>
         </section>
+
+        <RobotStory />
 
         <section className={`clean-section ${story.journey}`} aria-labelledby="engineering-focus-heading">
           <header className={story.sectionHeader}><h2 id="engineering-focus-heading">My journey</h2></header>
