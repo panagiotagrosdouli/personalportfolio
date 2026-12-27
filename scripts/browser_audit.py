@@ -63,6 +63,7 @@ CAPTURE = {
     "/cv/": "cv",
     "/contact/": "contact",
     "/projects/diploma-thesis/": "diploma-thesis",
+    "/projects/duth-campus-simulation/": "duth-campus-simulation",
 }
 
 
