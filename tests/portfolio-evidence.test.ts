@@ -6,11 +6,11 @@ import { selectedProjectSlugs } from "../data/selectedResearch";
 import { projects } from "../data/projects";
 
 describe("portfolio research integrity", () => {
-  it("exposes only the diploma thesis as a public research case study", () => {
-    expect(publicProjectSlugs).toEqual(["diploma-thesis"]);
+  it("exposes the public thesis and campus simulation routes without expanding the selected research set", () => {
+    expect(publicProjectSlugs).toEqual(["diploma-thesis", "duth-campus-simulation"]);
     expect(selectedProjectSlugs).toEqual(["diploma-thesis"]);
     expect(featuredStudies.map(study=>study.href)).toEqual(["/projects/diploma-thesis"]);
-    expect(publicRoutes.filter(route=>route.startsWith("/projects/"))).toEqual(["/projects/diploma-thesis"]);
+    expect(publicRoutes.filter(route=>route.startsWith("/projects/"))).toEqual(["/projects/diploma-thesis", "/projects/duth-campus-simulation"]);
     expect(new Set(featuredStudies.map(study => study.href)).size).toBe(featuredStudies.length);
   });
   it("links only to supported static research routes", () => {
