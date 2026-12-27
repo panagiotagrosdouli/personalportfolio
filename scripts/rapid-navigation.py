@@ -4,7 +4,7 @@ import sys
 from playwright.sync_api import sync_playwright
 
 ROUTES = ("", "creative/", "contact/", "projects/", "about/", "research/",
-          "cv/", "projects/safecrossai/", "projects/diploma-thesis/")
+          "cv/", "projects/safecrossai/", "projects/diploma-thesis/", "projects/duth-campus-simulation/")
 BASE = sys.argv[1].rstrip("/") + "/"
 errors = []
 with sync_playwright() as pw:
