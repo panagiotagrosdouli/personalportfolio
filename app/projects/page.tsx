@@ -35,7 +35,7 @@ export default function ProjectsPage() {
             </div>
           </Link>
         </section>
-        <section className="clean-section pg-project-simulation" aria-labelledby="simulation-project-title"><p className="clean-label">INTERACTIVE / EDUCATIONAL SIMULATION</p><h2 id="simulation-project-title">Perception into action</h2><p className="pg-reading-copy">Explore a simulated campus mission linking aerial observations, local ground mapping and a humanoid motion decision. This is separate from completed thesis research and industry work.</p><Link prefetch={false} href="/?view=portfolio#mission-feature-title" className="clean-primary">Enter the robotics world ↗</Link></section>
+        <section className="clean-section pg-project-simulation" aria-labelledby="simulation-project-title"><p className="clean-label">INTERACTIVE / EDUCATIONAL SIMULATION</p><h2 id="simulation-project-title">DUTH Campus Mission</h2><p className="pg-reading-copy">A browser-based 3D simulation inspired by campus-walk experiences: aerial survey, ground mapping and a humanoid handoff inside a photo-informed reconstruction of the DUTH campus in Xanthi.</p><div className="clean-actions"><Link prefetch={false} href="/projects/duth-campus-simulation" className="clean-primary">Open the simulation case study ↗</Link><Link prefetch={false} href="/?view=portfolio#mission-feature-title" className="clean-link">Enter the robotics world ↗</Link></div></section>
       </div>
       <Footer journey="projects" />
     </main>

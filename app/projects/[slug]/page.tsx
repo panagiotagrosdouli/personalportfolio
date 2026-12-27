@@ -9,6 +9,7 @@ import { Footer } from "@/components/portfolio/Footer";
 
 import { publicProjectSlugs } from "@/data/publicRoutes";
 import { publicThesisSummary } from "@/data/publicThesisSummary";
+import { DuthCampusSimulationCaseStudy } from "@/components/portfolio/DuthCampusSimulationCaseStudy";
 
 export const dynamicParams = false;
 export function generateStaticParams() { return [...publicProjectSlugs, "safecrossai"].map(slug => ({slug})); }
@@ -16,12 +17,14 @@ export async function generateMetadata({params}:{params:Promise<{slug:string}>})
   const {slug: requestedSlug} = await params;
   const slug=requestedSlug==="safecrossai"?"diploma-thesis":requestedSlug;
   if (!publicProjectSlugs.includes(slug)) return { title: "Page not found", robots: { index: false, follow: false } };
+  if (slug === "duth-campus-simulation") return { title: "DUTH Campus Mission", description: "Interactive educational 3D campus simulation for perception, mapping and robotic decision-making.", alternates: { canonical: canonical("projects/duth-campus-simulation") } };
   return { title: publicThesisSummary.title, description: publicThesisSummary.scientificQuestion, alternates: { canonical: canonical("projects/" + slug) }, ...(requestedSlug==="safecrossai"?{robots:{index:false,follow:true}}:{}) };
 }
 export default async function ProjectDetailPage({params}:{params:Promise<{slug:string}>}) {
   const {slug: requestedSlug} = await params;
   const slug=requestedSlug==="safecrossai"?"diploma-thesis":requestedSlug;
   if (!publicProjectSlugs.some(value=>value===slug)) notFound();
+  if (slug === "duth-campus-simulation") return <DuthCampusSimulationCaseStudy />;
 
   return <main className="folio clean-portfolio pg-inner pg-thesis-study"><SiteNav />
       <article id="main-content" tabIndex={-1} className="clean-wrap clean-projects-body">
