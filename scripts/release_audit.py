@@ -54,8 +54,8 @@ def main() -> int:
         except Exception as exc:
             failures.append(f"Launch metadata verification: {exc}")
         # A removed case study must not exist in the actual static export.
-        if set(r for r in routes if r.startswith("/projects/") and r != "/projects/") != {"/projects/diploma-thesis/"}:
-            failures.append("Public sitemap does not contain only the approved thesis case study")
+        if set(r for r in routes if r.startswith("/projects/") and r != "/projects/") != {"/projects/diploma-thesis/", "/projects/duth-campus-simulation/"}:
+            failures.append("Public sitemap does not contain the approved thesis and campus simulation case studies")
         for slug in EXCLUDED:
             if (OUT / "projects" / slug).exists():
                 failures.append(f"Excluded project still exported: {slug}")
