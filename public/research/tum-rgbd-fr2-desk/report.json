@@ -1,0 +1,544 @@
+{
+  "schema_version": "1.0",
+  "experiment_id": "tum-rgbd-fr2-desk-third-party-estimates",
+  "created_utc": "2026-12-19T15:36:32Z",
+  "git": {
+    "commit": "8f7723ea1f6fea2896e18ea686f9fbc36a4af3a2",
+    "dirty": true
+  },
+  "software": {
+    "python": "3.13.18",
+    "numpy": "2.5.3",
+    "scipy": "1.18.1",
+    "robotics_eval": "0.1.0",
+    "matplotlib": "3.11.2"
+  },
+  "environment": {
+    "platform": "Linux-6.18.44-fc-v3140-x86_64-with-glibc2.39",
+    "machine": "x86_64",
+    "cpu_count": 2,
+    "container": false,
+    "note": "Software environment of the evaluation run, not of the original recording."
+  },
+  "seed": 42,
+  "n_runs": 1,
+  "config": {
+    "experiment_id": "tum-rgbd-fr2-desk-third-party-estimates",
+    "seed": 42,
+    "dataset_id": "tum-rgbd-freiburg2-desk",
+    "reference": {
+      "file": "fr2_desk_groundtruth.txt",
+      "format": "tum",
+      "frame": "mocap-world",
+      "duplicates": "drop_first_duplicate"
+    },
+    "methods": [
+      {
+        "id": "orb-frame-trajectory",
+        "name": "ORB-family estimate, per-frame trajectory (third-party, as bundled with evo)",
+        "role": "baseline",
+        "file": "fr2_desk_ORB.txt",
+        "format": "tum",
+        "frame": "estimator-start",
+        "alignment": "se3",
+        "gap_detection": true,
+        "producer": {
+          "kind": "third-party-output",
+          "description": "File name suggests an ORB-SLAM-family run on fr2/desk; exact estimator, version, sensor mode and configuration are NOT documented in the evo repository",
+          "run_by_this_repository": false
+        },
+        "limitations": [
+          "Producer configuration unknown."
+        ]
+      },
+      {
+        "id": "orb-keyframe-mono",
+        "name": "ORB-family estimate, monocular keyframe trajectory (third-party, as bundled with evo)",
+        "role": "compared",
+        "file": "fr2_desk_ORB_kf_mono.txt",
+        "format": "tum",
+        "frame": "estimator-start",
+        "alignment": "sim3",
+        "gap_detection": false,
+        "producer": {
+          "kind": "third-party-output",
+          "description": "File name suggests monocular keyframe output; scale is unobservable, so a Sim(3) alignment fits an unknown scale to the ground truth",
+          "run_by_this_repository": false
+        },
+        "limitations": [
+          "Keyframes only (sparse); Sim(3) alignment uses ground truth to fix scale, which a deployed monocular system cannot do.",
+          "Not directly comparable with the per-frame trajectory: different pose sets, different sensing assumptions."
+        ]
+      }
+    ],
+    "evaluation": {
+      "max_dt_s": 0.02,
+      "rpe_frames": [
+        1
+      ],
+      "rpe_metres": [
+        0.1,
+        0.5
+      ],
+      "error_threshold_m": 0.05,
+      "gravity_aligned": false
+    },
+    "export_trajectories": true,
+    "export_max_points": 500
+  },
+  "scope_labels": {
+    "reference_trajectory": "GROUND TRUTH",
+    "estimated_trajectories": "ALGORITHM ESTIMATE",
+    "recordings": "REAL RECORDED DATA",
+    "plots": "ILLUSTRATIVE VISUALIZATION"
+  },
+  "dataset": {
+    "id": "tum-rgbd-freiburg2-desk",
+    "name": "TUM RGB-D",
+    "sequence": "rgbd_dataset_freiburg2_desk",
+    "source": "https://cvg.cit.tum.de/data/datasets/rgbd-dataset",
+    "license": "CC BY 4.0",
+    "license_verified": true,
+    "redistribution_of_raw_data": "allowed",
+    "raw_data_available": false,
+    "sensor_kind": "real_recording",
+    "sensor_calibration_reference": "TUM RGB-D calibration page (not used: only trajectories are evaluated)",
+    "ground_truth": {
+      "available": true,
+      "kind": "optical motion capture, ~100 Hz",
+      "coverage": "entire trajectory"
+    },
+    "coordinate_frames": {
+      "reference": "mocap world frame",
+      "estimate": "estimator's own start-pose frame (first pose = identity); related by the alignment stated per method",
+      "note": "No metric frame is assumed shared; alignment is estimated from the data."
+    },
+    "attribution": "Sturm, Engelhard, Endres, Burgard, Cremers: A Benchmark for the Evaluation of RGB-D SLAM Systems, IROS 2012. CC BY 4.0.",
+    "reference_input": {
+      "path": "fr2_desk_groundtruth.txt",
+      "sha256": "0d8e0119a4e9592b886c5ca954472c3270c01814dd2059fbe196d5c24c8f3d17",
+      "preprocessing": [
+        "removed 1 row(s) with a repeated timestamp (kept first) in fr2_desk_groundtruth.txt"
+      ]
+    }
+  },
+  "methods": [
+    {
+      "id": "orb-frame-trajectory",
+      "name": "ORB-family estimate, per-frame trajectory (third-party, as bundled with evo)",
+      "role": "baseline",
+      "scope_label": "ALGORITHM ESTIMATE",
+      "producer": {
+        "kind": "third-party-output",
+        "description": "File name suggests an ORB-SLAM-family run on fr2/desk; exact estimator, version, sensor mode and configuration are NOT documented in the evo repository",
+        "run_by_this_repository": false
+      },
+      "input": {
+        "path": "fr2_desk_ORB.txt",
+        "sha256": "9601009dd5124a841ce58f5d9681f28cdaadde651db02e2e9151e335f4aa5ef4",
+        "preprocessing": []
+      },
+      "n_poses": 2893,
+      "evaluation": {
+        "n_estimate_poses": 2893,
+        "n_reference_poses": 20956,
+        "n_associated": 2223,
+        "association": {
+          "max_dt_s": 0.02,
+          "time_offset_s": 0.0,
+          "rule": "nearest reference per estimate, one-to-one"
+        },
+        "alignment": {
+          "mode": "se3",
+          "scale": 1.0,
+          "rotation_deg_from_identity": 132.66141705030174,
+          "translation_m": [
+            -0.1611954683025878,
+            -1.4459759695647159,
+            1.4782603947464545
+          ]
+        },
+        "ate_translation_m": {
+          "rmse": 0.008143967169519107,
+          "mean": 0.007514459233164901,
+          "median": 0.00743156511119837,
+          "std": 0.0031396024734523026,
+          "min": 0.000332183880422701,
+          "max": 0.0243289893789047,
+          "n": 2223
+        },
+        "ate_translation_rmse_ci95_m": {
+          "level": 0.95,
+          "low": 0.0075274527498969445,
+          "high": 0.008803201586996077,
+          "block": 47,
+          "n_boot": 1000,
+          "seed": 42,
+          "scope": "within-run sampling variability only"
+        },
+        "ate_rotation_deg": {
+          "rmse": 0.9931225011890319,
+          "mean": 0.9630064268813086,
+          "median": 0.9515002474686822,
+          "std": 0.24271572704143782,
+          "min": 0.1338315149173965,
+          "max": 2.0235959061284428,
+          "n": 2223
+        },
+        "velocity_rmse_m_s": 0.11900436901008991,
+        "reference_path_length_m": 18.858236113214993,
+        "associated_duration_s": 98.82109999656677,
+        "estimate_time_coverage": {
+          "est_start_s": 1311868164.363181,
+          "est_end_s": 1311868263.185529,
+          "ref_start_s": 1311868163.8697,
+          "ref_end_s": 1311868263.2342
+        },
+        "yaw_error_deg": null,
+        "yaw_note": "not computed: common frame is not declared gravity-aligned",
+        "rpe": [
+          {
+            "delta": 1,
+            "unit": "frames",
+            "translation_m": {
+              "rmse": 0.0035817941242797806,
+              "mean": 0.0030946555527353236,
+              "median": 0.002784419320694566,
+              "std": 0.0018034290001687316,
+              "min": 0.00013196900558819368,
+              "max": 0.020686297025963717,
+              "n": 2222
+            },
+            "rotation_deg": {
+              "rmse": 0.28647300882483173,
+              "mean": 0.23390568647626567,
+              "median": 0.19052422688696663,
+              "std": 0.16539321213163213,
+              "min": 0.0060389459196344775,
+              "max": 1.2614736105089448,
+              "n": 2222
+            },
+            "n_pairs": 2222
+          },
+          {
+            "delta": 0.1,
+            "unit": "m",
+            "translation_m": {
+              "rmse": 0.006195701914178774,
+              "mean": 0.005573958217601083,
+              "median": 0.005177577875416544,
+              "std": 0.002705126983673018,
+              "min": 0.0004372112662361645,
+              "max": 0.01937878400878195,
+              "n": 2090
+            },
+            "rotation_deg": {
+              "rmse": 0.4144119501969145,
+              "mean": 0.35834243589064735,
+              "median": 0.3143411792854738,
+              "std": 0.20815370067805009,
+              "min": 0.020072982948138536,
+              "max": 1.651198248995878,
+              "n": 2090
+            },
+            "n_pairs": 2090,
+            "translation_percent_of_segment": 5.364362850771796
+          },
+          {
+            "delta": 0.5,
+            "unit": "m",
+            "translation_m": {
+              "rmse": 0.009217843086004106,
+              "mean": 0.008528400943301302,
+              "median": 0.00833152317067969,
+              "std": 0.0034978577027219328,
+              "min": 0.0009206967680236203,
+              "max": 0.022993307977467552,
+              "n": 2005
+            },
+            "rotation_deg": {
+              "rmse": 0.5374947760833263,
+              "mean": 0.47927636590858036,
+              "median": 0.43766728163738755,
+              "std": 0.24329981380660695,
+              "min": 0.02697049042264313,
+              "max": 1.6538114120676235,
+              "n": 2005
+            },
+            "n_pairs": 2005,
+            "translation_percent_of_segment": 1.6878474680077697
+          }
+        ],
+        "drift_percent": {
+          "value": 3.526105159389783,
+          "definition": "mean over segment lengths of mean(translational RPE / reference segment length) x 100",
+          "segment_lengths_m": [
+            0.1,
+            0.5
+          ]
+        },
+        "failure_intervals": {
+          "tracking_gaps": [],
+          "gap_detection": "enabled",
+          "median_sample_period_s": 0.03216898441314697,
+          "gap_threshold_s": 0.16084492206573486,
+          "error_exceedance": [],
+          "error_threshold_m": 0.05
+        },
+        "not_measured": {
+          "loop_closure_count": "not exported by the estimator output file",
+          "map_coverage_completeness": "no map artifact in this experiment",
+          "latency_cpu_memory": "not recorded in third-party trajectory files",
+          "uncertainty": "estimator covariance not present in the output file; none invented"
+        }
+      },
+      "limitations": [
+        "Producer configuration unknown."
+      ]
+    },
+    {
+      "id": "orb-keyframe-mono",
+      "name": "ORB-family estimate, monocular keyframe trajectory (third-party, as bundled with evo)",
+      "role": "compared",
+      "scope_label": "ALGORITHM ESTIMATE",
+      "producer": {
+        "kind": "third-party-output",
+        "description": "File name suggests monocular keyframe output; scale is unobservable, so a Sim(3) alignment fits an unknown scale to the ground truth",
+        "run_by_this_repository": false
+      },
+      "input": {
+        "path": "fr2_desk_ORB_kf_mono.txt",
+        "sha256": "bf5550abc204be564b9922375c2e3a53570867faaf96adcace0bdc07a3affaac",
+        "preprocessing": []
+      },
+      "n_poses": 157,
+      "evaluation": {
+        "n_estimate_poses": 157,
+        "n_reference_poses": 20956,
+        "n_associated": 122,
+        "association": {
+          "max_dt_s": 0.02,
+          "time_offset_s": 0.0,
+          "rule": "nearest reference per estimate, one-to-one"
+        },
+        "alignment": {
+          "mode": "sim3",
+          "scale": 2.2283437508638917,
+          "rotation_deg_from_identity": 119.14687408948855,
+          "translation_m": [
+            0.09833034082417869,
+            -2.4076928995736644,
+            1.5822754456914894
+          ]
+        },
+        "ate_translation_m": {
+          "rmse": 0.007899783266103584,
+          "mean": 0.007251459516963458,
+          "median": 0.007146047752769188,
+          "std": 0.0031341522817582273,
+          "min": 0.0011973091957617813,
+          "max": 0.01576644993110065,
+          "n": 122
+        },
+        "ate_translation_rmse_ci95_m": {
+          "level": 0.95,
+          "low": 0.006946892223819337,
+          "high": 0.008794195526962943,
+          "block": 11,
+          "n_boot": 1000,
+          "seed": 42,
+          "scope": "within-run sampling variability only"
+        },
+        "ate_rotation_deg": {
+          "rmse": 0.9107485442836811,
+          "mean": 0.8756268900598604,
+          "median": 0.8641430021098142,
+          "std": 0.2504804589562655,
+          "min": 0.19954752228027706,
+          "max": 1.3733386883524639,
+          "n": 122
+        },
+        "velocity_rmse_m_s": 0.021839165752271746,
+        "reference_path_length_m": 15.824176971551855,
+        "associated_duration_s": 91.0207998752594,
+        "estimate_time_coverage": {
+          "est_start_s": 1311868171.131477,
+          "est_end_s": 1311868262.150528,
+          "ref_start_s": 1311868163.8697,
+          "ref_end_s": 1311868263.2342
+        },
+        "yaw_error_deg": null,
+        "yaw_note": "not computed: common frame is not declared gravity-aligned",
+        "rpe": [
+          {
+            "delta": 1,
+            "unit": "frames",
+            "translation_m": {
+              "rmse": 0.00719610382930555,
+              "mean": 0.005861027629707597,
+              "median": 0.00504729144723189,
+              "std": 0.00417519645597068,
+              "min": 0.0005815983743744566,
+              "max": 0.033516247944389364,
+              "n": 121
+            },
+            "rotation_deg": {
+              "rmse": 0.3893034709367272,
+              "mean": 0.3386023981666122,
+              "median": 0.3039588717599223,
+              "std": 0.19210832475247439,
+              "min": 0.054242023854380636,
+              "max": 0.9831285704635534,
+              "n": 121
+            },
+            "n_pairs": 121
+          },
+          {
+            "delta": 0.1,
+            "unit": "m",
+            "translation_m": {
+              "rmse": 0.005334780420459294,
+              "mean": 0.004973611584775708,
+              "median": 0.005108528309071348,
+              "std": 0.0019295258325041165,
+              "min": 0.0019610016546280132,
+              "max": 0.009836428227912048,
+              "n": 21
+            },
+            "rotation_deg": {
+              "rmse": 0.2834286849569063,
+              "mean": 0.24817955464986555,
+              "median": 0.2088989196608561,
+              "std": 0.1368894740664732,
+              "min": 0.05295471564794416,
+              "max": 0.5548533019712033,
+              "n": 21
+            },
+            "n_pairs": 21,
+            "translation_percent_of_segment": 4.498905453721193
+          },
+          {
+            "delta": 0.5,
+            "unit": "m",
+            "translation_m": {
+              "rmse": 0.009895518023387142,
+              "mean": 0.009262048424232321,
+              "median": 0.008629973694366484,
+              "std": 0.0034836383191076733,
+              "min": 0.0012744883132315222,
+              "max": 0.017974099105977828,
+              "n": 69
+            },
+            "rotation_deg": {
+              "rmse": 0.5008990894750401,
+              "mean": 0.45281410019959334,
+              "median": 0.41556728593652903,
+              "std": 0.21414781926827337,
+              "min": 0.14822217882269895,
+              "max": 1.167841528373541,
+              "n": 69
+            },
+            "n_pairs": 69,
+            "translation_percent_of_segment": 1.704504652307762
+          }
+        ],
+        "drift_percent": {
+          "value": 3.101705053014477,
+          "definition": "mean over segment lengths of mean(translational RPE / reference segment length) x 100",
+          "segment_lengths_m": [
+            0.1,
+            0.5
+          ]
+        },
+        "failure_intervals": {
+          "tracking_gaps": null,
+          "gap_detection": "disabled: keyframe-only output has no continuous frame stream",
+          "median_sample_period_s": null,
+          "gap_threshold_s": null,
+          "error_exceedance": [],
+          "error_threshold_m": 0.05
+        },
+        "not_measured": {
+          "loop_closure_count": "not exported by the estimator output file",
+          "map_coverage_completeness": "no map artifact in this experiment",
+          "latency_cpu_memory": "not recorded in third-party trajectory files",
+          "uncertainty": "estimator covariance not present in the output file; none invented"
+        }
+      },
+      "limitations": [
+        "Keyframes only (sparse); Sim(3) alignment uses ground truth to fix scale, which a deployed monocular system cannot do.",
+        "Not directly comparable with the per-frame trajectory: different pose sets, different sensing assumptions."
+      ]
+    }
+  ],
+  "comparison": {
+    "primary_metric": "ate_translation_rmse_m",
+    "table": [
+      {
+        "id": "orb-frame-trajectory",
+        "name": "ORB-family estimate, per-frame trajectory (third-party, as bundled with evo)",
+        "alignment": "se3",
+        "n_associated": 2223,
+        "ate_translation_rmse_m": 0.008143967169519107,
+        "ate_ci95_low_m": 0.0075274527498969445,
+        "ate_ci95_high_m": 0.008803201586996077,
+        "ate_rotation_rmse_deg": 0.9931225011890319,
+        "rpe_1frame_translation_rmse_m": 0.0035817941242797806,
+        "drift_percent": 3.526105159389783,
+        "scale_applied": 1.0
+      },
+      {
+        "id": "orb-keyframe-mono",
+        "name": "ORB-family estimate, monocular keyframe trajectory (third-party, as bundled with evo)",
+        "alignment": "sim3",
+        "n_associated": 122,
+        "ate_translation_rmse_m": 0.007899783266103584,
+        "ate_ci95_low_m": 0.006946892223819337,
+        "ate_ci95_high_m": 0.008794195526962943,
+        "ate_rotation_rmse_deg": 0.9107485442836811,
+        "rpe_1frame_translation_rmse_m": 0.00719610382930555,
+        "drift_percent": 3.101705053014477,
+        "scale_applied": 2.2283437508638917
+      }
+    ],
+    "statement": "On this sequence and under the stated alignment, 'ORB-family estimate, monocular keyframe trajectory (third-party, as bundled with evo)' has a lower ATE translation RMSE (0.0079 m) than 'ORB-family estimate, per-frame trajectory (third-party, as bundled with evo)' (0.008144 m). Their within-run 95% block-bootstrap intervals overlap, so this measurement does not separate the two methods. This is one deterministic evaluation of one recording; it does not establish that either method is generally more accurate, and the estimators' configurations are unknown or differ.",
+    "scope": "single deterministic evaluation; n_runs=1; no cross-run variability"
+  },
+  "outputs": [
+    {
+      "path": "metrics.csv",
+      "kind": "table",
+      "sha256": "62c4156a95eae0c18a4dcb50ec1c77ab49ef40d24763ca3225251ea34165a223",
+      "published_to_web": true
+    },
+    {
+      "path": "trajectory_xy.png",
+      "kind": "plot",
+      "sha256": "2dbfd3a7e187e47cb0cc260dfffbcc101322c09a4a1f5654f2a43df88520169d",
+      "published_to_web": true
+    },
+    {
+      "path": "ate_over_time.png",
+      "kind": "plot",
+      "sha256": "900ef5c3e591696c9d2d887f3e2ec046933516e206e5b0495ef0884647f13fb4",
+      "published_to_web": true
+    },
+    {
+      "path": "trajectories.json",
+      "kind": "trajectory-data",
+      "sha256": "cd254ca1631e995826caccad270e651094dc10a8be999210e0bfbe117df7d626",
+      "published_to_web": true
+    }
+  ],
+  "failure_state": {
+    "state": "completed",
+    "reason": "all methods evaluated"
+  },
+  "limitations": [
+    "Handheld Kinect recording in an office; not an aerial platform and without IMU.",
+    "Ground truth from motion capture covers the whole trajectory; alignment is fitted on the same poses it is scored on (standard ATE practice), which hides global frame errors.",
+    "Trajectory files are third-party outputs; this repository did not run the estimators or process raw sensor data in this experiment.",
+    "Raw sensor data (images, IMU, LiDAR) were not available in the authoring environment.",
+    "Uncertainty, loop-closure count, map quality, latency, CPU and memory are not measurable from trajectory files and are reported as not measured."
+  ]
+}

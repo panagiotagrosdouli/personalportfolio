@@ -1,0 +1,3 @@
+id,name,alignment,n_associated,ate_translation_rmse_m,ate_ci95_low_m,ate_ci95_high_m,ate_rotation_rmse_deg,rpe_1frame_translation_rmse_m,drift_percent,scale_applied
+orb,"ORB-family estimate (third-party, as bundled with evo)",se3,4541,1.3034497145650576,1.1572173785099793,1.4365917304624891,0.7563005166348512,0.028120380926890533,0.8712336344222015,1.0
+sptam,"S-PTAM-family estimate (third-party, as bundled with evo)",se3,4541,3.7384879075826243,3.402876597992629,4.0629404664099535,1.7255397220511262,0.03491937276217847,1.8009734854045585,1.0

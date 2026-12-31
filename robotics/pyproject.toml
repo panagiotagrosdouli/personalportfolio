@@ -1,0 +1,10 @@
+[project]
+name = "robotics-eval"
+version = "0.1.0"
+description = "Trajectory evaluation and experiment reporting shared by real-recording and simulator pipelines"
+requires-python = ">=3.11"
+dependencies = ["numpy", "scipy", "matplotlib", "jsonschema"]
+[project.optional-dependencies]
+dev = ["pytest", "evo"]
+[tool.pytest.ini_options]
+testpaths = ["tests"]

@@ -1,0 +1,3 @@
+id,name,alignment,n_associated,ate_translation_rmse_m,ate_ci95_low_m,ate_ci95_high_m,ate_rotation_rmse_deg,rpe_1frame_translation_rmse_m,drift_percent,scale_applied
+orb-frame-trajectory,"ORB-family estimate, per-frame trajectory (third-party, as bundled with evo)",se3,2223,0.008143967169519107,0.0075274527498969445,0.008803201586996077,0.9931225011890319,0.0035817941242797806,3.526105159389783,1.0
+orb-keyframe-mono,"ORB-family estimate, monocular keyframe trajectory (third-party, as bundled with evo)",sim3,122,0.007899783266103584,0.006946892223819337,0.008794195526962943,0.9107485442836811,0.00719610382930555,3.101705053014477,2.2283437508638917

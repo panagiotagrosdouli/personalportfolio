@@ -1,0 +1,77 @@
+{
+  "manifest_version": "1.0",
+  "note": "Dataset facts below are tagged verified:true only when read from the official page during this work (2026-12-18/19). Everything else is explicitly unverified.",
+  "selected_first_vertical_slice": {
+    "dataset": "tum-vi-room",
+    "backend": "orb-slam3-stereo-inertial",
+    "status": "NOT EXECUTED in the authoring environment: the raw-data host (cdn3.vision.in.tum.de) is refused by the sandbox network policy and a C++ SLAM build is out of scope there. Scripts are provided and unrun.",
+    "why_dataset": "CC BY 4.0 (verified); hardware-synchronised stereo+IMU at 20/200 Hz; 'room' sequences carry motion-capture ground truth for the entire trajectory (verified), unlike corridor/magistrale/outdoors/slides which only have start and end segments.",
+    "why_backend": "ORB-SLAM3 ships a stereo-inertial TUM-VI executable that reads the exported EuRoC-format archives directly (no ROS needed), saves TUM-format trajectories, and is GPL-3.0 open source. These backend facts are from the author's knowledge of the project and must be re-verified against the pinned commit before the first run."
+  },
+  "candidates": [
+    {
+      "id": "euroc-mav", "name": "EuRoC MAV", "url": "https://projects.asl.ethz.ch/datasets/euroc-mav/",
+      "platform": "micro aerial vehicle", "sensors": "stereo WVGA mono 2x20 Hz + MEMS IMU 200 Hz", "ground_truth": "Vicon 6D pose (Vicon room) / Leica MS50 3D position (machine hall)",
+      "calibration": "camera intrinsics, camera-IMU extrinsics, spatio-temporally aligned ground truth",
+      "license": "NOT STATED on the official ASL page; ETH Research Collection record was not retrievable", "license_verified": false, "redistribution": "unknown",
+      "verified_sources": ["https://projects.asl.ethz.ch/datasets/euroc-mav/"],
+      "verdict": "Best aerial fit scientifically, but redistribution status unverified: use as a user-downloaded local dataset, never commit its data."
+    },
+    {
+      "id": "tum-vi", "name": "TUM VI Benchmark", "url": "https://cvg.cit.tum.de/data/datasets/vi-dataset",
+      "platform": "handheld rig", "sensors": "stereo mono 1024x1024 @20 Hz 16-bit + IMU 200 Hz, hardware sync, photometric calibration",
+      "ground_truth": "motion capture 120 Hz; entire trajectory for room1-6, start/end segments only for corridor/magistrale/outdoors/slides",
+      "calibration": "calibration sequences and exported calibrated archives provided", "license": "CC BY 4.0 (data), BSD-2-Clause (code)", "license_verified": true,
+      "redistribution": "allowed with attribution", "verified_sources": ["https://cvg.cit.tum.de/data/datasets/vi-dataset"],
+      "verdict": "Selected: permissive licence, full-trajectory ground truth in room sequences. Handheld, not a drone: stated as a limitation."
+    },
+    {
+      "id": "kitti-odometry", "name": "KITTI Vision Benchmark (odometry)", "url": "https://www.cvlibs.net/datasets/kitti/",
+      "platform": "car", "sensors": "stereo cameras, Velodyne HDL-64, RTK GPS/IMU", "ground_truth": "RTK-corrected GPS/IMU",
+      "license": "CC BY-NC-SA 3.0", "license_verified": true, "redistribution": "allowed only non-commercially, share-alike",
+      "verified_sources": ["https://cvlibs.net/datasets/kitti/", "https://registry.opendata.aws/kitti/"],
+      "verdict": "Not a drone dataset; NC-SA. Used only for metric cross-validation, derived metrics only."
+    },
+    {
+      "id": "tum-rgbd", "name": "TUM RGB-D benchmark", "url": "https://cvg.cit.tum.de/data/datasets/rgbd-dataset",
+      "platform": "handheld Kinect / Pioneer robot", "sensors": "RGB-D 640x480 @30 Hz", "ground_truth": "motion capture ~100 Hz",
+      "license": "CC BY 4.0 (data), BSD-2-Clause (code)", "license_verified": true, "redistribution": "allowed with attribution",
+      "verified_sources": ["https://cvg.cit.tum.de/data/datasets/rgbd-dataset"],
+      "verdict": "Not aerial and no IMU; only its ground truth and two third-party estimator outputs are used to validate the evaluation layer."
+    }
+  ],
+  "validation_data": {
+    "origin": "test data of the open-source evo project (GPL-3.0), https://github.com/MichaelGrupp/evo",
+    "evo_commit": "d50976ebc62cbcc8c962b1137ac02fb7e903b914",
+    "producer_provenance": "evo does not document which estimator/configuration produced the estimate files; file names suggest ORB-SLAM-family and S-PTAM output. Treated as UNVERIFIED third-party estimates. This repository did not run them.",
+    "files": {
+      "fr2_desk_groundtruth.txt": {"sha256": "0d8e0119a4e9592b886c5ca954472c3270c01814dd2059fbe196d5c24c8f3d17", "dataset": "tum-rgbd", "kind": "ground_truth"},
+      "fr2_desk_ORB.txt": {"sha256": "9601009dd5124a841ce58f5d9681f28cdaadde651db02e2e9151e335f4aa5ef4", "dataset": "tum-rgbd", "kind": "estimate"},
+      "fr2_desk_ORB_kf_mono.txt": {"sha256": "bf5550abc204be564b9922375c2e3a53570867faaf96adcace0bdc07a3affaac", "dataset": "tum-rgbd", "kind": "estimate"},
+      "V102_groundtruth.csv": {"sha256": "fed415eee44313584b9c4f61010dac146d5e4a4a35301db25b1ecd7d4d91b5f0", "dataset": "euroc-mav", "kind": "ground_truth"},
+      "V102.txt": {"sha256": "b8dd5ce6907cb00a57521767113fbe9fb640034208941aae5a7ee6ee81d2ecdc", "dataset": "euroc-mav", "kind": "estimate"},
+      "KITTI_00_gt.txt": {"sha256": "90791a4113df979b149fa9e1104e960ea59f525a8318a202dbb6aec1a3d88793", "dataset": "kitti-odometry", "kind": "ground_truth"},
+      "KITTI_00_gt_times.txt": {"sha256": "99a2899466cdc28dd292b4856d214a8b0aab035b91b02bb6afcb4ff363e7d421", "dataset": "kitti-odometry", "kind": "timestamps"},
+      "KITTI_00_ORB.txt": {"sha256": "13437093039ccd585d03feb327a6f809a5e12a05a3be33d26192025411eded10", "dataset": "kitti-odometry", "kind": "estimate"},
+      "KITTI_00_SPTAM.txt": {"sha256": "d364788759ed2c281be91b82fba9bb17d5e77811f1fb6953873b35208ccee0cf", "dataset": "kitti-odometry", "kind": "estimate"}
+    }
+  },
+  "datasets": {
+    "tum-rgbd-freiburg2-desk": {
+      "id": "tum-rgbd-freiburg2-desk", "name": "TUM RGB-D", "sequence": "rgbd_dataset_freiburg2_desk", "source": "https://cvg.cit.tum.de/data/datasets/rgbd-dataset",
+      "license": "CC BY 4.0", "license_verified": true, "redistribution_of_raw_data": "allowed", "raw_data_available": false,
+      "sensor_kind": "real_recording", "sensor_calibration_reference": "TUM RGB-D calibration page (not used: only trajectories are evaluated)",
+      "ground_truth": {"available": true, "kind": "optical motion capture, ~100 Hz", "coverage": "entire trajectory"},
+      "coordinate_frames": {"reference": "mocap world frame", "estimate": "estimator's own start-pose frame (first pose = identity); related by the alignment stated per method", "note": "No metric frame is assumed shared; alignment is estimated from the data."},
+      "attribution": "Sturm, Engelhard, Endres, Burgard, Cremers: A Benchmark for the Evaluation of RGB-D SLAM Systems, IROS 2012. CC BY 4.0."
+    },
+    "kitti-odometry-00": {
+      "id": "kitti-odometry-00", "name": "KITTI odometry", "sequence": "00", "source": "https://www.cvlibs.net/datasets/kitti/",
+      "license": "CC BY-NC-SA 3.0", "license_verified": true, "redistribution_of_raw_data": "not_allowed", "raw_data_available": false,
+      "sensor_kind": "real_recording", "sensor_calibration_reference": "KITTI odometry calibration (not used: only trajectories are evaluated)",
+      "ground_truth": {"available": true, "kind": "RTK GPS/IMU poses", "coverage": "entire trajectory"},
+      "coordinate_frames": {"reference": "KITTI camera-0 start frame", "estimate": "estimator start frame", "note": "KITTI poses are in the left-camera frame; alignment estimated from the data."},
+      "attribution": "Geiger, Lenz, Stiller, Urtasun: Vision meets Robotics: The KITTI Dataset, IJRR 2013. CC BY-NC-SA 3.0; only derived metrics are redistributed."
+    }
+  }
+}

@@ -1,0 +1,17 @@
+{
+  "experiment_id": "kitti-00-third-party-estimates",
+  "seed": 42,
+  "dataset_id": "kitti-odometry-00",
+  "reference": {"file": "KITTI_00_gt.txt", "times_file": "KITTI_00_gt_times.txt", "format": "kitti", "frame": "kitti-camera0-start"},
+  "methods": [
+    {"id": "orb", "name": "ORB-family estimate (third-party, as bundled with evo)", "role": "baseline", "file": "KITTI_00_ORB.txt", "times_file": "KITTI_00_gt_times.txt", "format": "kitti",
+     "frame": "estimator-start", "alignment": "se3", "gap_detection": true,
+     "producer": {"kind": "third-party-output", "description": "File name suggests ORB-SLAM-family output on KITTI 00; configuration undocumented; uses the GT timestamps file, i.e. one pose per frame", "run_by_this_repository": false}},
+    {"id": "sptam", "name": "S-PTAM-family estimate (third-party, as bundled with evo)", "role": "compared", "file": "KITTI_00_SPTAM.txt", "times_file": "KITTI_00_gt_times.txt", "format": "kitti",
+     "frame": "estimator-start", "alignment": "se3", "gap_detection": true,
+     "producer": {"kind": "third-party-output", "description": "File name suggests S-PTAM output on KITTI 00; configuration undocumented", "run_by_this_repository": false}}
+  ],
+  "evaluation": {"max_dt_s": 0.001, "rpe_frames": [1], "rpe_metres": [100, 200, 400], "error_threshold_m": 20.0, "gravity_aligned": false},
+  "export_trajectories": false,
+  "limitations": ["Car dataset, not aerial.", "KITTI is CC BY-NC-SA 3.0: only derived metrics are published here, no trajectories.", "Estimates share the ground-truth timestamp file; their own timestamps were not recorded in the bundled files."]
+}

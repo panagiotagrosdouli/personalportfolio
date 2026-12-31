@@ -1,0 +1,57 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/panagiotagrosdouli/personalportfolio/robotics/schemas/experiment_report.schema.json",
+  "title": "Robotics experiment report",
+  "type": "object",
+  "required": ["schema_version", "experiment_id", "created_utc", "git", "software", "environment", "seed", "config", "dataset", "methods", "comparison", "outputs", "failure_state", "limitations", "n_runs", "scope_labels"],
+  "properties": {
+    "schema_version": {"const": "1.0"},
+    "experiment_id": {"type": "string", "minLength": 3},
+    "created_utc": {"type": "string", "format": "date-time"},
+    "git": {"type": "object", "required": ["commit", "dirty"], "properties": {"commit": {"type": "string"}, "dirty": {"type": ["boolean", "null"]}}},
+    "software": {"type": "object", "required": ["python", "numpy", "scipy", "robotics_eval"]},
+    "environment": {"type": "object", "required": ["platform", "cpu_count", "container"]},
+    "seed": {"type": "integer"},
+    "n_runs": {"type": "integer", "minimum": 1},
+    "config": {"type": "object"},
+    "scope_labels": {
+      "type": "object",
+      "description": "Every artifact family carries exactly one scope label.",
+      "additionalProperties": {"enum": ["REAL RECORDED DATA", "SIMULATOR-GENERATED DATA", "ALGORITHM ESTIMATE", "GROUND TRUTH", "ILLUSTRATIVE VISUALIZATION"]}
+    },
+    "dataset": {
+      "type": "object",
+      "required": ["id", "name", "sequence", "source", "license", "license_verified", "redistribution_of_raw_data", "raw_data_available", "ground_truth", "sensor_calibration_reference", "coordinate_frames", "sensor_kind"],
+      "properties": {
+        "license_verified": {"type": "boolean"},
+        "redistribution_of_raw_data": {"enum": ["allowed", "not_allowed", "unknown"]},
+        "raw_data_available": {"type": "boolean"},
+        "sensor_kind": {"enum": ["real_recording", "simulator"]},
+        "ground_truth": {"type": "object", "required": ["available", "kind"]},
+        "coordinate_frames": {"type": "object", "required": ["reference", "estimate", "note"]}
+      }
+    },
+    "methods": {
+      "type": "array", "minItems": 2,
+      "items": {
+        "type": "object",
+        "required": ["id", "name", "role", "scope_label", "producer", "input", "n_poses", "evaluation", "limitations"],
+        "properties": {
+          "role": {"enum": ["baseline", "compared", "proposed"]},
+          "scope_label": {"const": "ALGORITHM ESTIMATE"},
+          "producer": {"type": "object", "required": ["kind", "description", "run_by_this_repository"], "properties": {"run_by_this_repository": {"type": "boolean"}}},
+          "input": {"type": "object", "required": ["path", "sha256"]},
+          "evaluation": {"type": "object", "required": ["ate_translation_m", "ate_rotation_deg", "rpe", "alignment", "failure_intervals", "not_measured"]}
+        }
+      }
+    },
+    "comparison": {
+      "type": "object",
+      "required": ["primary_metric", "table", "statement", "scope"],
+      "properties": {"table": {"type": "array"}, "statement": {"type": "string"}, "scope": {"type": "string"}}
+    },
+    "outputs": {"type": "array", "items": {"type": "object", "required": ["path", "kind", "sha256"]}},
+    "failure_state": {"type": "object", "required": ["state", "reason"], "properties": {"state": {"enum": ["completed", "completed_with_warnings", "failed", "blocked"]}}},
+    "limitations": {"type": "array", "minItems": 1, "items": {"type": "string"}}
+  }
+}

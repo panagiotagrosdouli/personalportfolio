@@ -1,0 +1,19 @@
+{
+  "experiment_id": "tum-rgbd-fr2-desk-third-party-estimates",
+  "seed": 42,
+  "dataset_id": "tum-rgbd-freiburg2-desk",
+  "reference": {"file": "fr2_desk_groundtruth.txt", "format": "tum", "frame": "mocap-world", "duplicates": "drop_first_duplicate"},
+  "methods": [
+    {"id": "orb-frame-trajectory", "name": "ORB-family estimate, per-frame trajectory (third-party, as bundled with evo)", "role": "baseline",
+     "file": "fr2_desk_ORB.txt", "format": "tum", "frame": "estimator-start", "alignment": "se3", "gap_detection": true,
+     "producer": {"kind": "third-party-output", "description": "File name suggests an ORB-SLAM-family run on fr2/desk; exact estimator, version, sensor mode and configuration are NOT documented in the evo repository", "run_by_this_repository": false},
+     "limitations": ["Producer configuration unknown."]},
+    {"id": "orb-keyframe-mono", "name": "ORB-family estimate, monocular keyframe trajectory (third-party, as bundled with evo)", "role": "compared",
+     "file": "fr2_desk_ORB_kf_mono.txt", "format": "tum", "frame": "estimator-start", "alignment": "sim3", "gap_detection": false,
+     "producer": {"kind": "third-party-output", "description": "File name suggests monocular keyframe output; scale is unobservable, so a Sim(3) alignment fits an unknown scale to the ground truth", "run_by_this_repository": false},
+     "limitations": ["Keyframes only (sparse); Sim(3) alignment uses ground truth to fix scale, which a deployed monocular system cannot do.", "Not directly comparable with the per-frame trajectory: different pose sets, different sensing assumptions."]}
+  ],
+  "evaluation": {"max_dt_s": 0.02, "rpe_frames": [1], "rpe_metres": [0.1, 0.5], "error_threshold_m": 0.05, "gravity_aligned": false},
+  "export_trajectories": true, "export_max_points": 500,
+  "limitations": ["Handheld Kinect recording in an office; not an aerial platform and without IMU.", "Ground truth from motion capture covers the whole trajectory; alignment is fitted on the same poses it is scored on (standard ATE practice), which hides global frame errors."]
+}
