@@ -24,7 +24,7 @@ async def main():
          "campus-exterior":{"pos":[c[0]-105,70,c[2]+120],"look":[c[0],2,c[2]],"fov":50},
          "building-facade":{"pos":[mn[0]-16,5.5,c[2]-6],"look":[mn[0]+1,4.2,c[2]-6],"fov":55},
          "facade-pedestrian":{"pos":[mn[0]-7,1.7,c[2]+6],"look":[mn[0]+1,3.2,c[2]+14],"fov":65},
-         "drone":{"follow":"drone","offset":[.9,.45,.9],"lookOffset":[0,0,0],"fov":40},
+         "drone":{"follow":"drone","offset":[1.7,.85,1.7],"lookOffset":[0,0,0],"fov":40},
          "turtlebot3":{"follow":"mobile","offset":[1.2,.7,1.2],"lookOffset":[0,.15,0],"fov":40},
          "humanoid":{"follow":"humanoid","offset":[2.4,1.3,2.4],"lookOffset":[0,.8,0],"fov":40},
         }

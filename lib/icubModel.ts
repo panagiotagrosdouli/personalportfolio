@@ -26,7 +26,7 @@ function applyOrigin(object: THREE.Object3D, origin: Element | null) {
   object.position.set(x, y, z);
   object.quaternion.setFromEuler(new THREE.Euler(roll, pitch, yaw, "ZYX"));
 }
-function linkMaterial(visual: Element, materials: Map<string, Element>) {
+function linkMaterial(visual: Element, materials: Map<string, Element>, srgb = false) {
   const local = visual.querySelector("material");
   const name = local?.getAttribute("name");
   const definition = local?.querySelector("color") ?? (name ? materials.get(name)?.querySelector("color") : null);
@@ -35,7 +35,8 @@ function linkMaterial(visual: Element, materials: Map<string, Element>) {
   const values = rgba.trim().split(/\s+/).map(Number);
   if (values.length < 3 || !values.slice(0, 3).every(Number.isFinite)) return null;
   return new THREE.MeshStandardMaterial({
-    color: new THREE.Color(values[0], values[1], values[2]),
+    // URDF rgba values are display colours (RViz/Gazebo show them directly): interpret them as sRGB when asked.
+    color: srgb ? new THREE.Color().setRGB(values[0], values[1], values[2], THREE.SRGBColorSpace) : new THREE.Color(values[0], values[1], values[2]),
     transparent: (values[3] ?? 1) < 1,
     opacity: values[3] ?? 1,
     metalness: 0.28,
@@ -106,7 +107,7 @@ async function loadUrdfRobot(basePath: string, model: "icub" | "turtlebot3", lab
       const convertedModel = model === "icub" && sourceExtension === "dae";
       const path = convertedModel ? sourcePath.replace(/\.dae$/i, ".glb") : sourcePath;
       const url = meshUrl(basePath, model, path);
-      const material = linkMaterial(visual, materials) ?? new THREE.MeshStandardMaterial({ color: 0x87939b, metalness: 0.28, roughness: 0.56 });
+      const material = linkMaterial(visual, materials, model === "turtlebot3") ?? new THREE.MeshStandardMaterial({ color: 0x87939b, metalness: 0.28, roughness: 0.56 });
       createdMaterials.add(material);
       const extension = convertedModel ? "glb" : sourceExtension;
       if (extension === "stl") {

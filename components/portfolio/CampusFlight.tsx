@@ -386,7 +386,20 @@ export function CampusFlight({
     };
 
     // One continuous world-space ground surface, shared by both campus layouts.
-    const continuousGround=new THREE.Mesh(new THREE.PlaneGeometry(2000,2000),grass);
+    // Subdivided so low-frequency, non-periodic tint can live in vertex colours: this hides the repeating
+    // 4 m / 8 m grass tile grid at distance without touching the texture, collision or sensor simulation.
+    const groundGeometry=new THREE.PlaneGeometry(2000,2000,100,100);
+    {
+      const p=groundGeometry.getAttribute("position"),tint=new Float32Array(p.count*3);
+      for(let i=0;i<p.count;i++){
+        const wx=p.getX(i),wz=-p.getY(i); // plane is rotated -90 degrees about X
+        const n=Math.sin(wx*.021+Math.sin(wz*.013)*2.1)*Math.sin(wz*.017+Math.sin(wx*.011)*1.7)+.6*Math.sin(wx*.0067+wz*.0041+1.3)*Math.sin(wz*.0057-wx*.0031);
+        tint[i*3]=1+.2*n;tint[i*3+1]=1+.15*n;tint[i*3+2]=1+.06*n;
+      }
+      groundGeometry.setAttribute("color",new THREE.BufferAttribute(tint,3));
+    }
+    grass.vertexColors=true;
+    const continuousGround=new THREE.Mesh(groundGeometry,grass);
     continuousGround.rotation.x=-Math.PI/2;continuousGround.position.y=-.025;
     // UVs in 20 m tiles rather than a single image stretched over 2 km.
     const groundUV=continuousGround.geometry.getAttribute("uv");
@@ -1368,42 +1381,52 @@ export function CampusFlight({
       const mesh = (g:THREE.BufferGeometry,m:THREE.Material,x:number,y:number,z:number,parent:THREE.Object3D=rig) => {
         const part=new THREE.Mesh(g,m);part.position.set(x,y,z);part.castShadow=true;part.receiveShadow=true;parent.add(part);return part;
       };
-      // Chamfered fuselage, nose pointing along -Z.
-      const shape=new THREE.Shape();
-      shape.moveTo(-.15,-.35);shape.lineTo(.15,-.35);shape.lineTo(.24,-.22);shape.lineTo(.23,.22);
-      shape.lineTo(.14,.31);shape.lineTo(-.14,.31);shape.lineTo(-.23,.22);shape.lineTo(-.24,-.22);shape.closePath();
-      const hull=new THREE.ExtrudeGeometry(shape,{depth:.12,bevelEnabled:true,bevelThickness:.035,bevelSize:.025,bevelSegments:2,steps:1});
-      hull.rotateX(-Math.PI/2);
-      mesh(hull,shell,0,.12,0);
-      mesh(new THREE.BoxGeometry(.37,.105,.48),carbon,0,.09,0);
-      // Compact survey payload housing, optical head and landing runners.
-      // Visual housing is illustrative; the simulated ray pattern remains authoritative.
-      mesh(new THREE.BoxGeometry(.21,.035,.24),carbon,0,.29,.02);
-      const surveyHead=mesh(new THREE.CylinderGeometry(.062,.066,.034,24),metal,0,.324,.02);surveyHead.name="survey-sensor-housing";
-      mesh(new THREE.CylinderGeometry(.065,.065,.016,24),lens,0,.338,.02);
-      mesh(new THREE.BoxGeometry(.18,.012,.02),led,0,.19,-.36);
-      mesh(new THREE.BoxGeometry(.18,.13,.14),carbon,0,.105,-.34);
-      for(const x of [-.145,.145])mesh(new THREE.BoxGeometry(.045,.022,.49),carbon,x,.012,0);
-      for(const x of [-.12,.12])mesh(new THREE.BoxGeometry(.022,.025,.18),metal,x,.245,.01);
-      const cameraLens=mesh(new THREE.CylinderGeometry(.052,.065,.045,20),lens,0,.105,-.43);
-      cameraLens.rotation.x=Math.PI/2;
-      for(const x of [-.145,.145])for(const z of [-.19,.19]){
-        mesh(new THREE.CylinderGeometry(.012,.012,.008,8),metal,x,.279,z);
-        mesh(new THREE.BoxGeometry(.045,.07,.07),carbon,x,.035,z);
+      // V2 airframe: smooth ellipsoidal shell, tube arms, motor bells and a nose gimbal. Nose points along -Z.
+      // Geometry is illustrative (not a specific commercial airframe); the simulated ray pattern remains authoritative.
+      const ellipsoid=(rx:number,ry:number,rz:number)=>new THREE.SphereGeometry(1,40,24).scale(rx,ry,rz);
+      mesh(ellipsoid(.2,.072,.31),shell,0,.15,0);
+      mesh(ellipsoid(.145,.05,.21),shell,0,.205,.03);
+      mesh(new THREE.CapsuleGeometry(.07,.2,6,20).rotateX(Math.PI/2).scale(1.5,.62,1),carbon,0,.075,.02);
+      mesh(new THREE.TorusGeometry(.2,.006,8,48).rotateX(Math.PI/2).scale(1,1,1.55),teal,0,.148,0);
+      // Nose gimbal: housing, ring and lens.
+      mesh(new THREE.SphereGeometry(.058,24,16),carbon,0,.105,-.3);
+      const gimbalRing=mesh(new THREE.TorusGeometry(.06,.007,8,28),metal,0,.105,-.3);gimbalRing.rotation.y=Math.PI/2;
+      const cameraLens=mesh(new THREE.CylinderGeometry(.03,.036,.036,20),lens,0,.1,-.352);cameraLens.rotation.x=Math.PI/2;
+      mesh(new THREE.CapsuleGeometry(.007,.14,4,8).rotateZ(Math.PI/2),led,0,.165,-.315);
+      mesh(new THREE.CapsuleGeometry(.007,.14,4,8).rotateZ(Math.PI/2),redNav,0,.15,.318);
+      // Survey sensor on a neck: the named housing keeps its position for the sensor visuals.
+      mesh(new THREE.CylinderGeometry(.022,.03,.06,16),metal,0,.255,.02);
+      const surveyHead=mesh(new THREE.CylinderGeometry(.062,.066,.034,32),metal,0,.324,.02);surveyHead.name="survey-sensor-housing";
+      mesh(new THREE.CylinderGeometry(.056,.056,.012,32),lens,0,.34,.02);
+      // GNSS mast and puck.
+      mesh(new THREE.CylinderGeometry(.005,.005,.1,8),carbon,0,.27,.22);
+      mesh(new THREE.CylinderGeometry(.04,.042,.014,24),shell,0,.325,.22);
+      mesh(new THREE.CylinderGeometry(.034,.034,.004,24),led,0,.334,.22);
+      // Landing skids on slim struts.
+      for(const x of [-.17,.17]){
+        mesh(new THREE.CapsuleGeometry(.009,.5,4,8).rotateX(Math.PI/2),carbon,x,.012,0);
+        for(const z of [-.19,.19]){const strut=mesh(new THREE.CylinderGeometry(.007,.007,.14,8),carbon,x*.88,.075,z);strut.rotation.z=Math.sign(x)*.28;}
       }
       const bladeShape=new THREE.Shape();
       bladeShape.moveTo(.018,-.015);bladeShape.quadraticCurveTo(.12,-.052,.26,-.033);
       bladeShape.quadraticCurveTo(.32,-.02,.315,.012);bladeShape.quadraticCurveTo(.21,.052,.09,.026);
       bladeShape.lineTo(.018,.012);bladeShape.closePath();
-      const bladeGeometry=new THREE.ExtrudeGeometry(bladeShape,{depth:.008,bevelEnabled:false});
+      const bladeGeometry=new THREE.ExtrudeGeometry(bladeShape,{depth:.006,bevelEnabled:true,bevelThickness:.002,bevelSize:.002,bevelSegments:1,steps:1});
+      {// Aerodynamic-looking pitch: twist decreases from hub to tip (visual only).
+        const pos=bladeGeometry.getAttribute("position");
+        for(let i=0;i<pos.count;i++){const r=Math.max(0,pos.getX(i)),a=.5-r*1.1,y=pos.getY(i),z=pos.getZ(i);pos.setY(i,y*Math.cos(a)-z*Math.sin(a));pos.setZ(i,y*Math.sin(a)+z*Math.cos(a));}
+        bladeGeometry.computeVertexNormals();
+      }
       for(const x of [-.51,.51])for(const z of [-.46,.46]){
-        const arm=mesh(new THREE.BoxGeometry(Math.hypot(x,z)*.82,.065,.105),carbon,x*.57,.12,z*.57);
+        const len=Math.hypot(x,z)*.92;
+        const arm=mesh(new THREE.CylinderGeometry(.017,.022,len,14).rotateZ(Math.PI/2),carbon,x*.5,.14,z*.5);
         arm.rotation.y=-Math.atan2(z,x);
-        mesh(new THREE.CylinderGeometry(.076,.085,.12,16),carbon,x,.16,z);
-        mesh(new THREE.CylinderGeometry(.073,.073,.035,16),metal,x,.23,z);
-        mesh(new THREE.CylinderGeometry(.078,.078,.012,16),teal,x,.19,z);
+        mesh(new THREE.BoxGeometry(.1,.045,.07),carbon,x*.28,.14,z*.28).rotation.y=-Math.atan2(z,x);
+        mesh(new THREE.CylinderGeometry(.036,.04,.035,20),carbon,x,.165,z);
+        mesh(new THREE.CylinderGeometry(.044,.044,.05,28),metal,x,.208,z);
+        mesh(new THREE.TorusGeometry(.044,.004,6,28).rotateX(Math.PI/2),teal,x,.186,z);
         // Position lamps are illustrative airframe details, not regulatory certification.
-        mesh(new THREE.BoxGeometry(.09,.035,.065),x<0?redNav:greenNav,x,.13,z+Math.sign(z)*.075);
+        mesh(new THREE.SphereGeometry(.017,12,8),x<0?redNav:greenNav,x,.14,z+Math.sign(z)*.05);
         const mount=new THREE.Group();mount.position.set(x,.26,z);mount.rotation.x=-Math.PI/2;rig.add(mount);
         const rotor=new THREE.Group();mount.add(rotor);
         mesh(new THREE.CylinderGeometry(.035,.035,.02,12).rotateX(Math.PI/2),metal,0,0,0,rotor);
@@ -1428,7 +1451,7 @@ export function CampusFlight({
       // Construct immediately, but do not expose the aircraft until the site
       // and its launch coordinate have been selected together.
       drone.visible=false;modelReady=true;
-      element.dataset.droneReady="false";element.dataset.droneModel="engineered-quadcopter";element.dataset.droneDetail="survey-payload-and-landing-runners";
+      element.dataset.droneReady="false";element.dataset.droneModel="engineered-quadcopter";element.dataset.droneDetail="v2-smooth-shell-tube-arms-gimbal-skids";
     };
     buildDrone();
 
