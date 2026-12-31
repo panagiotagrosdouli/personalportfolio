@@ -24,9 +24,14 @@ class LaunchScoreGateTests(unittest.TestCase):
         rows[1] = rows[0]
         self.assertFalse(perfect_lighthouse_target(rows))
 
-    def test_guided_preview_cannot_be_omitted(self):
-        rows = [row for row in reports() if row["surface"] != "guided-preview"]
-        self.assertFalse(perfect_lighthouse_target(rows))
+    def test_guided_preview_is_still_required_but_is_not_a_launch_budget(self):
+        rows = reports()
+        guided = next(row for row in rows if row["surface"] == "guided-preview")
+        guided["scores"]["performance"] = .39
+        guided["lab_metrics"]["largest-contentful-paint"] = 9000
+        guided["lab_metrics"]["total-blocking-time"] = 9000
+        self.assertTrue(perfect_lighthouse_target(rows))
+        self.assertFalse(perfect_lighthouse_target([row for row in rows if row["surface"] != "guided-preview"]))
 
     def test_missing_category(self):
         rows = reports()

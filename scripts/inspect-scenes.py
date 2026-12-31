@@ -16,7 +16,7 @@ async def main():
         pg=await b.new_page(viewport={"width":1280,"height":800})
         await pg.goto(BASE,wait_until="domcontentloaded",timeout=120000);await pg.wait_for_timeout(3000)
         await pg.get_by_text("Begin the experience").first.click()
-        await pg.wait_for_function("()=>window.__campusInspect&&document.querySelector('[data-facade-exterior-v2-details]')",timeout=120000)
+        await pg.wait_for_function("()=>window.__campusInspect&&document.querySelector('[data-drone-model]')",timeout=120000)
         await pg.wait_for_timeout(4000)
         box=await pg.evaluate(JS_CENTER)
         mn,mx,c=box["min"],box["max"],box["c"]

@@ -2,13 +2,14 @@
  * and receive input before loading the expensive simulation. */
 export const AUTO_PREVIEW_STARTUP_GRACE_MS=450;
 
-/** The public profile is the default entry, even on a fresh session. The
- * shareable guided URL opts into the original guarded preview. Explicit
- * launch buttons remain independent of this URL policy. */
+/** The professional homepage is the default entry. The guarded simulation is
+ * reserved for the explicit shareable `?view=experience` URL; deep links,
+ * reduced motion and data-saving preferences still bypass autoplay. */
 export function shouldStartGuidedPreview({search,hash,reducedMotion,saveData}:{
  search:string;hash:string;reducedMotion:boolean;saveData:boolean;
 }):boolean{
- return !hash&&!reducedMotion&&!saveData&&new URLSearchParams(search).get("view")==="experience";
+ const view=new URLSearchParams(search).get("view");
+ return !hash&&!reducedMotion&&!saveData&&view==="experience";
 }
 type PreviewScheduler={
  requestFrame:(callback:()=>void)=>number;

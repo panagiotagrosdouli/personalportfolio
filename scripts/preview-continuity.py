@@ -5,20 +5,21 @@ import statistics
 import os
 import sys
 from playwright.sync_api import sync_playwright
+from urllib.parse import urlsplit, urlunsplit, parse_qsl, urlencode
 
 with sync_playwright() as pw:
     browser = pw.chromium.launch(executable_path=os.getenv("CHROME_PATH"),
                                  args=["--enable-unsafe-swiftshader", "--use-angle=swiftshader"])
     page = browser.new_page(viewport={"width": 390, "height": 844}, device_scale_factor=2)
     # Paired benchmark only: the control uses the same built application,
-    # same viewport and renderer, changing just the compact WebGL context's
+    # same viewport and renderer, changing just the full cinematic WebGL context's
     # antialias request before creation. No production query/override hook.
     expected_aa = os.getenv("PG_PREVIEW_EXPECT_AA")
     if expected_aa not in (None, "true", "false"):
         raise ValueError("Invalid expected antialias state")
     force_aa = os.getenv("PG_PREVIEW_CONTROL_AA") == "1"
     # Three may normalize alpha before requesting the browser context.
-    # Match the compact renderer's AA and power request instead, then verify
+    # Match the cinematic renderer's AA and power request instead, then verify
     # the overridden canvas is the actual flight canvas, not another renderer.
     page.add_init_script("""(() => {
       const original = HTMLCanvasElement.prototype.getContext;
@@ -31,8 +32,8 @@ with sync_playwright() as pw:
       HTMLCanvasElement.prototype.getContext = function(type, options, ...rest) {
         if (type !== 'webgl2' && type !== 'webgl' && type !== 'experimental-webgl')
           return original.call(this, type, options, ...rest);
-        const change = force && options?.antialias === false && options?.powerPreference === 'low-power';
-        const ctx = original.call(this, type, change ? {...options, antialias:true} : options, ...rest);
+        const change = force && options?.antialias === true && options?.powerPreference === 'high-performance';
+        const ctx = original.call(this, type, change ? {...options, antialias:false} : options, ...rest);
         if (change && ctx && !overridden.has(this)) {
           overridden.add(this);
           window.previewAAOverrides++;
@@ -57,6 +58,10 @@ with sync_playwright() as pw:
             inFrame:d.droneInFrame==='true',lineOfSight:d.droneLineOfSight==='true',
             droneCollision:d.droneCollision,cameraCollision:d.cameraCollision,
             mainRenderCpuMs:+d.mainRenderCpuMs,lidarCpuMs:+d.lidarCpuMs,aerialSensorCpuMs:+d.aerialSensorCpuMs,
+            gpuQueueStatus:d.gpuQueueStatus??null,gpuQueueSkipped:+d.gpuQueueSkipped,gpuQueueCompleted:+d.gpuQueueCompleted,gpuQueueWaitMs:+d.gpuQueueWaitMs,
+            gpuTimingStatus:d.gpuTimingStatus??null,gpuDisplayMs:d.displayGpuMs===undefined?null:+d.displayGpuMs,
+            rasterRatio:+d.rasterRatio,rasterPolicy:d.rasterPolicy??null,displayLodHiddenBatches:+d.displayLodHiddenBatches,
+            asyncReadWaitMs:d.asyncReadWaitMs===undefined?null:+d.asyncReadWaitMs,
             rgb:+d.downwardRgbSeconds,range:+d.lastRangeReturnSeconds,
             voxels:+d.pointCloudSamples,scans:+d.lidarScanCount,visualUpdates:+d.visualUpdates,
             paused:!!document.querySelector('.pg-flight-pause[open]') || d.flightPaused==='true'};
@@ -71,7 +76,10 @@ with sync_playwright() as pw:
     stage = "navigation"
     try:
         stage = "navigation"
-        page.goto(sys.argv[1])
+        url = urlsplit(sys.argv[1])
+        query = dict(parse_qsl(url.query, keep_blank_values=True))
+        query['view'] = 'experience'
+        page.goto(urlunsplit((url.scheme, url.netloc, url.path, urlencode(query), '')))
         stage = "sensor-milestone"
         page.wait_for_function("document.documentElement.dataset.previewBudgetOutcome", timeout=65000)
         assert page.evaluate("document.documentElement.dataset.previewBudgetOutcome") == "sensor-observed", page.evaluate("[document.documentElement.dataset.previewBudgetOutcome,samples.at(-1)]")
@@ -86,11 +94,11 @@ with sync_playwright() as pw:
         assert page.evaluate("originalView && originalView===document.querySelector('.pg-campus-render canvas')")
         assert page.evaluate("!samples.some(s=>s.paused) && !document.querySelector('.pg-flight-pause[open]')")
         # Retain actual rendered-frame evidence, including slow software-rendered
-        # runs; the requested 3x scale is not proof of achieved playback speed.
+        # runs; the requested 1.5x aerial scale is not proof of achieved playback speed.
         stage = "cadence-window"
         page.wait_for_function("samples.at(-1).wall >= window.milestone.wall+5000 || samples.at(-1).time >= window.milestone.time+12", timeout=25000)
         frames = page.evaluate("samples.filter(s => s.wall >= window.milestone.wall && Number.isFinite(s.time) && Number.isFinite(s.frameMs))")
-        assert len(frames) >= 2 and all(s["scale"] == 3 for s in frames), frames[-1] if frames else "No valid rendered frames"
+        assert len(frames) >= 2 and all(s["scale"] == 1.5 for s in frames), frames[-1] if frames else "No valid rendered frames"
         assert not any(s["paused"] for s in frames)
         stage = "context-validation"
         if expected_aa is not None:
@@ -124,7 +132,12 @@ with sync_playwright() as pw:
                         collisionFrames=sum(s["droneCollision"]!="none" or s["cameraCollision"]!="none" for s in frames),
                         mainRenderCpuP95Ms=p95([s["mainRenderCpuMs"] for s in frames]),
                         lidarCpuP95Ms=p95([s["lidarCpuMs"] for s in frames]),
-                        opticalCpuP95Ms=p95([s["aerialSensorCpuMs"] for s in frames]))
+                        opticalCpuP95Ms=p95([s["aerialSensorCpuMs"] for s in frames]),
+                        gpuQueueWaitP95Ms=p95([s["gpuQueueWaitMs"] for s in frames]),
+                        gpuQueueSkipped=frames[-1]["gpuQueueSkipped"],gpuQueueCompleted=frames[-1]["gpuQueueCompleted"],
+                        gpuDisplayP95Ms=p95([s["gpuDisplayMs"] for s in frames]),
+                        asyncReadWaitP95Ms=p95([s["asyncReadWaitMs"] for s in frames]),
+                        rasterPolicy=frames[-1]["rasterPolicy"],rasterRatio=frames[-1]["rasterRatio"])
         stage = "screenshot"
         if len(sys.argv) > 2:
             page.screenshot(path=sys.argv[2])
@@ -152,7 +165,15 @@ with sync_playwright() as pw:
             })"""))
         except Exception as probe_error:
             diagnostic["probeError"]=str(probe_error)[:500]
-        print("PG_PREVIEW_FAILURE "+json.dumps(diagnostic,allow_nan=False),file=sys.stderr,flush=True)
+        def finite_json(value):
+            if isinstance(value, float) and not math.isfinite(value):
+                return None
+            if isinstance(value, dict):
+                return {k: finite_json(v) for k,v in value.items()}
+            if isinstance(value, list):
+                return [finite_json(v) for v in value]
+            return value
+        print("PG_PREVIEW_FAILURE "+json.dumps(finite_json(diagnostic),allow_nan=False),file=sys.stderr,flush=True)
         if len(sys.argv)>2:
             try:
                 page.screenshot(path=sys.argv[2]+".incomplete.png",timeout=5000)

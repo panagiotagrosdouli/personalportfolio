@@ -9,6 +9,7 @@ export const publicNavigation: readonly Destination[] = [
   {label:"CV",href:"/cv",primary:true,keywords:"curriculum vitae resume pdf skills education degree experience βιογραφικό δεξιότητες"},
   {label:"Creative",href:"/creative",primary:true,keywords:"eylo books writing music dj creative βιβλία μουσική"},
   {label:"Diploma thesis",href:"/projects/diploma-thesis",keywords:"thesis trajectory prediction methodology experiments models road safety imptc ade fde nll διπλωματική τροχιές πρόβλεψη"},
+  {label:"DUTH Campus Simulation",href:"/projects/duth-campus-simulation",keywords:"DUTH campus simulation drone SLAM Android humanoid robotics 3D Three.js Xanthi university προσομοίωση πανεπιστήμιο"},
   {label:"Contact",href:"/contact",keywords:"contact email linkedin github collaboration επικοινωνία συνεργασία"},
 ];
 const normalize=(value:string)=>value.toLowerCase().normalize("NFD").replace(/\p{Diacritic}/gu,"").trim();

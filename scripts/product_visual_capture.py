@@ -91,8 +91,11 @@ def main() -> int:
                     key = f"trajectory-lab-{device}-{theme}"
                     try:
                         page.goto(origin+"/research/", wait_until="load", timeout=25000)
-                        if page.locator("#main-content h2, #main-content details, #main-content input, #main-content canvas").count():
-                            failures.append({"capture":key,"error":"Removed Research overview content remains visible"})
+                        if page.locator("#main-content input, #main-content canvas, #robotics-lab, .pg-lab-grid").count():
+                            failures.append({"capture":key,"error":"Unexpected interactive Research overview content"})
+                        notes = page.locator("section[aria-labelledby=robotics-notes] details")
+                        if notes.count()!=1 or notes.evaluate("el => el.open"):
+                            failures.append({"capture":key,"error":"Research simulation notes missing or not collapsed"})
                         page.goto(origin+"/research/lab/",wait_until="load",timeout=25000)
                         page.get_by_role("button",name="Launch trajectory lab",exact=False).click(timeout=15000)
                         plot = page.get_by_role("img",name="Observed trajectory, constant velocity forecast",exact=False)
@@ -150,7 +153,7 @@ def main() -> int:
                 failures.append({"capture":"mobile-portrait-resource","error":str(exc)})
             finally:
                 page.close()
-            # Capture the real opted-in guided entry, distinct from the default profile.
+            # Capture the real guided entry, distinct from the default profile.
             context = browser.new_context(viewport={"width":1440,"height":900},
                                           color_scheme="dark", reduced_motion="no-preference",
                                           record_video_dir=str(TARGET / "entry-recording"))
@@ -158,13 +161,15 @@ def main() -> int:
             try:
                 page.goto(origin+"/?view=experience", wait_until="domcontentloaded", timeout=25000)
                 page.wait_for_function("() => document.documentElement.dataset.cinematicIntroReady === 'true'", timeout=15000)
-                page.screenshot(path=str(TARGET/"automatic-entry.png"), animations="disabled")
+                if page.locator("html[data-cinematic-auto-started=true]").count()!=1:
+                    failures.append({"capture":"guided-entry","error":"Guided entry did not start the simulation"})
+                page.screenshot(path=str(TARGET/"guided-entry.png"), animations="disabled")
                 if page.locator(".pg-opening-cover,.pg-mission-opening").count():
-                    failures.append({"capture":"automatic-entry","error":"Rejected full-screen opening returned"})
+                    failures.append({"capture":"guided-entry","error":"Rejected full-screen opening returned"})
                 page.wait_for_function("""() => document.querySelector('.pg-campus-render')?.dataset.frameMs ||
                     document.querySelector('.pg-reduced-summary')""", timeout=75000)
-                page.screenshot(path=str(TARGET/"automatic-entry-observed.png"), animations="disabled")
-                records.append({"automaticEntry":page.evaluate("""() => ({
+                page.screenshot(path=str(TARGET/"guided-entry-observed.png"), animations="disabled")
+                records.append({"guidedEntry":page.evaluate("""() => ({
                     outcome:document.documentElement.dataset.previewBudgetOutcome || null,
                     frameMs:document.querySelector('.pg-campus-render')?.dataset.frameMs || null,
                     missionPhase:document.querySelector('.pg-campus-render')?.dataset.missionPhase || null,
@@ -190,11 +195,11 @@ def main() -> int:
                                 paused:!!document.querySelector('.pg-flight-pause[open]')||host?.dataset.flightPaused==='true',
                                 sameCanvas:window.__previewOriginalCanvas===host?.querySelector('canvas'),scale:Number(host?.dataset.simulationTimeScale)};
                     }""")
-                    records.append({"automaticFlightContinuity":{"before":before,"after":after}})
-                    if before["paused"] or after["paused"] or not after["sameCanvas"] or before["scale"] != 3 or after["scale"] != 3:
-                        failures.append({"capture":"automatic-flight-continuity","before":before,"after":after})
-                page.screenshot(path=str(TARGET/"automatic-entry-outcome.png"),animations="disabled")
-                records.append({"automaticEntryOutcome":page.evaluate("""() => ({outcome:document.documentElement.dataset.previewBudgetOutcome,position:document.querySelector('.pg-campus-render')?.dataset.dronePosition || null,phase:document.querySelector('.pg-campus-render')?.dataset.missionPhase || null})""")})
+                    records.append({"guidedFlightContinuity":{"before":before,"after":after}})
+                    if before["paused"] or after["paused"] or not after["sameCanvas"] or before["scale"] != 1.5 or after["scale"] != 1.5:
+                        failures.append({"capture":"guided-flight-continuity","before":before,"after":after})
+                page.screenshot(path=str(TARGET/"guided-entry-outcome.png"),animations="disabled")
+                records.append({"guidedEntryOutcome":page.evaluate("""() => ({outcome:document.documentElement.dataset.previewBudgetOutcome,position:document.querySelector('.pg-campus-render')?.dataset.dronePosition || null,phase:document.querySelector('.pg-campus-render')?.dataset.missionPhase || null})""")})
                 if page.evaluate("() => (document.documentElement.dataset.previewBudgetOutcome || '').startsWith('partial-')"):
                     panel = page.locator(".pg-preview-interruption")
                     panel.wait_for(state="visible", timeout=10000)
@@ -207,18 +212,18 @@ def main() -> int:
                         truthful: el.querySelector('[role=status]').textContent.includes('interrupted, not completed'),
                         transcriptChapters: el.querySelectorAll('details li').length
                     })""")
-                    records.append({"automaticInterruption":state})
+                    records.append({"guidedInterruption":state})
                     if not state["collapsed"] or state["overflow"] or not state["truthful"] or state["transcriptChapters"] < 1 or not dismiss.is_visible() or not restart.is_visible():
-                        failures.append({"capture":"automatic-interruption","data":state})
+                        failures.append({"capture":"guided-interruption","data":state})
                     transcript.locator("summary").click()
                     if not transcript.evaluate("el => el.open"):
-                        failures.append({"capture":"automatic-interruption","error":"Narrative did not expand"})
+                        failures.append({"capture":"guided-interruption","error":"Narrative did not expand"})
                     transcript.locator("summary").click()
                     dismiss.click()
                     page.wait_for_function("() => !document.querySelector('.pg-preview-interruption,.pg-campus-render') && !document.querySelector('#main-content')?.inert", timeout=10000)
 
             except Exception as exc:
-                failures.append({"capture":"automatic-entry","error":str(exc)})
+                failures.append({"capture":"guided-entry","error":str(exc)})
             finally:
                 context.close()
                 browser.close()
@@ -232,7 +237,7 @@ def main() -> int:
                 errors = []
                 page.on("pageerror", lambda exc: errors.append(str(exc)))
                 try:
-                    page.goto(origin+"/", wait_until="domcontentloaded", timeout=25000)
+                    page.goto(origin+"/?view=portfolio", wait_until="domcontentloaded", timeout=25000)
                     page.locator("#world-story").click(timeout=20000)
                     page.wait_for_function("""() => {
                       const d=document.querySelector('.pg-campus-render')?.dataset;
@@ -258,6 +263,50 @@ def main() -> int:
                     print(json.dumps({"capture":report["capture"],"status":report["status"],"error":report.get("error")}),flush=True)
                     page.close()
             browser.close()
+        # Demand-rendered model studio: actual builders/URDF assets, not concept art.
+        with sync_playwright() as pw:
+            browser = pw.chromium.launch(headless=True)
+            page = browser.new_page(viewport={"width": 1280, "height": 900}, device_scale_factor=1, color_scheme="dark", reduced_motion="reduce")
+            errors = []
+            page.on("pageerror", lambda exc: errors.append(str(exc)))
+            try:
+                page.goto(origin+"/?view=portfolio", wait_until="domcontentloaded", timeout=25000)
+                page.locator(".pg-story-advanced summary").click()
+                page.locator("#world-model-inspection").click(timeout=15000)
+                dialog = page.get_by_role("dialog", name="3D robot model studio")
+                dialog.wait_for(state="visible",timeout=15000)
+                model = dialog.get_by_role("combobox",name="Inspection model")
+                for name in ("uav","cinematic-uav","ugv","android","turtlebot","icub","campus","indoor","multifloor","advanced-campus"):
+                    if model.input_value() != name:
+                        model.select_option(name)
+                    host = dialog.locator("[data-model-state]")
+                    host.locator("canvas").wait_for(state="visible", timeout=45000)
+                    page.wait_for_function("""name => {const d=document.querySelector('[data-model-state]')?.dataset;return d?.modelState === 'ready' && d?.renderedAsset === name;}""",arg=name,timeout=45000)
+                    stats = host.evaluate("""el => ({drawCalls:Number(el.dataset.drawCalls),triangles:Number(el.dataset.triangles),canvas:!!el.querySelector('canvas')})""")
+                    if not stats["canvas"] or stats["drawCalls"] <= 0 or stats["triangles"] <= 0:
+                        failures.append({"capture":"model-inspection-"+name,"data":stats})
+                    dialog.screenshot(path=str(TARGET/("model-inspection-"+name+".png")))
+                    # Confirm the captured scene belongs to the selected asset, not a stale canvas.
+                    if model.input_value() != name:
+                        failures.append({"capture":"model-inspection-selection","expected":name})
+                    records.append({"capture":"model-inspection-"+name,"testedCommit":tested,**stats})
+                dialog.get_by_role("button",name="Close").click()
+                dialog.wait_for(state="hidden")
+                page.goto(origin+"/reconstruction/",wait_until="domcontentloaded",timeout=25000)
+                page.wait_for_function("""() => {const d=document.querySelector('[data-model-state]')?.dataset;return d?.modelState==='ready'&&d?.renderedAsset==='advanced-campus';}""",timeout=45000)
+                host=page.locator("[data-model-state]")
+                stats=host.evaluate("""el=>({drawCalls:Number(el.dataset.drawCalls),triangles:Number(el.dataset.triangles),assetTriangles:Number(el.dataset.assetTriangles)})""")
+                if stats["assetTriangles"]!=13936 or stats["triangles"]<=0 or stats["drawCalls"]<=0 or page.locator(".pg-experience-loading,.pg-campus-render,.pg-intro-overlay").count():
+                    failures.append({"capture":"standalone-reconstruction","error":"Unexpected model triangle count or simulation launch","data":stats})
+                page.screenshot(path=str(TARGET/"standalone-reconstruction.png"),animations="disabled")
+                records.append({"capture":"standalone-reconstruction","testedCommit":tested,**stats})
+            except Exception as exc:
+                failures.append({"capture":"robot-model-inspection","error":str(exc),"pageErrors":errors})
+            finally:
+                if errors:
+                    failures.append({"capture":"robot-model-inspection-page-errors","errors":errors})
+                page.close()
+                browser.close()
         # Same-build paired comparison, separate fresh Chromium processes.
         # Fixed control-first order, not a randomized performance experiment.
         # Both incomplete and slow arms remain visible; no release gate changes.
@@ -265,7 +314,7 @@ def main() -> int:
             env = dict(os.environ, PG_PREVIEW_EXPECT_AA=expected, PG_PREVIEW_CONTROL_AA="1" if force else "0")
             try:
                 run = subprocess.run([sys.executable, str(Path(__file__).with_name("preview-continuity.py")),
-                                      origin+"/", str(TARGET/(filename+".png"))],
+                                      origin+"/?view=experience", str(TARGET/(filename+".png"))],
                                      capture_output=True, text=True, timeout=150, env=env)
                 if run.returncode == 0:
                     flight = json.loads(run.stdout.strip().splitlines()[-1])
@@ -290,8 +339,8 @@ def main() -> int:
                               "failureDiagnostic":report.get("failureDiagnostic"),
                               "error":report.get("error"),"exitCode":report.get("exitCode")}),flush=True)
             return report
-        control = mobile_flight("aa-control", "mobile-flight-aa-control", "true", True)
-        report = mobile_flight("no-aa-candidate", "mobile-flight-cadence", "false", False)
+        control = mobile_flight("aa-control", "mobile-flight-aa-control", "true", False)
+        report = mobile_flight("no-aa-candidate", "mobile-flight-cadence", "false", True)
         paired = {"testedCommit":tested,"order":["aa-control","no-aa-candidate"],
                   "scope":"single paired software-rendered Chromium comparison; not hardware FPS or release acceptance",
                   "controlStatus":control["status"],"candidateStatus":report["status"]}

@@ -3,11 +3,19 @@ import {AUTO_PREVIEW_STARTUP_GRACE_MS,schedulePreviewAfterPaint,shouldStartGuide
 
 describe("guided preview entry policy",()=>{
  const ordinary={search:"",hash:"",reducedMotion:false,saveData:false};
- it("never starts rendering for an ordinary, tracking, or professional URL",()=>{
-  for(const search of ["","?utm_source=linkedin","?view=portfolio","?view=unknown"])
+ it("starts only on the explicit guided URL",()=>{
+  for(const search of ["","?utm_source=linkedin","?view=portfolio","?view=experience"])
+   expect(shouldStartGuidedPreview({...ordinary,search})).toBe(search.includes("view=experience"));
+  expect(shouldStartGuidedPreview({...ordinary,search:"?view=experience&utm_source=linkedin"})).toBe(true);
+ });
+ it("keeps explicit professional and unknown views free of autoplay",()=>{
+  for(const search of ["?view=portfolio","?view=portfolio&utm_source=linkedin","?view=unknown"])
    expect(shouldStartGuidedPreview({...ordinary,search})).toBe(false);
  });
- it("requires a deliberate guided URL and respects visitor preferences",()=>{
+ it("respects visitor preferences and direct anchors",()=>{
+  expect(shouldStartGuidedPreview({...ordinary,hash:"#professional-profile"})).toBe(false);
+  expect(shouldStartGuidedPreview({...ordinary,reducedMotion:true})).toBe(false);
+  expect(shouldStartGuidedPreview({...ordinary,saveData:true})).toBe(false);
   const guided={...ordinary,search:"?view=experience"};
   expect(shouldStartGuidedPreview(guided)).toBe(true);
   expect(shouldStartGuidedPreview({...guided,hash:"#professional-profile"})).toBe(false);

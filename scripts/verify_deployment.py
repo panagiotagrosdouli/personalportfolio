@@ -27,6 +27,7 @@ for attempt in range(8):
             ("/research/lab/", b"Trajectory lab"),
             ("/projects/", b"Diploma thesis"),
             ("/projects/diploma-thesis/", b"Trajectory Prediction"),
+            ("/projects/duth-campus-simulation/", b"DUTH Campus Mission"),
             ("/creative/", b"EYLO AI"),
             ("/cv/", b"Panagiota Grosdouli"),
             ("/contact/", b"Contact"),
@@ -34,7 +35,7 @@ for attempt in range(8):
             if expected not in read(path):
                 raise ValueError(f"Live route missing expected content: {path}")
         verify_launch_metadata(base, read)
-        print(f"Verified public deployment {sha}: all nine public routes, release marker, PDF and launch metadata.")
+        print(f"Verified public deployment {sha}: all ten public routes, release marker, PDF and launch metadata.")
         break
     except Exception as exc:
         last_error=exc

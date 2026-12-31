@@ -52,3 +52,12 @@ export function previewContextAntialias(accelerated:boolean){return !accelerated
 export function fullCinematicDisplay(){
  return {antialias:true,powerPreference:"high-performance" as const,rasterCeiling:2,rasterBudget:4_000_000,shadows:true,shadowIntervalMs:120};
 }
+
+/** Adaptive first-visit display. The pixel budget is a soft target: retain
+ * the same CSS/high-DPI clarity floor as research mode even under load.
+ * Lighting and optional effects may be reduced by the caller; optical
+ * sensor resolution and simulation timing are independent. */
+export function automaticDisplayRatio(width:number,height:number,dpr:number,tier:DisplayTier,ceiling:number,budget:number){
+ if(tier==="normal")return sharpCampusPixelRatio(width,height,dpr,ceiling,budget);
+ return sharpCampusPixelRatio(width,height,dpr,Math.min(ceiling,1.5),tier==="low"?650_000:280_000);
+}

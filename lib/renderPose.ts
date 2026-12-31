@@ -29,3 +29,15 @@ export class RenderPoseInterpolator {
   this.applied=false;
  }
 }
+
+/** The sensor transform is Ry(yaw) Rz(-roll) Rx(pitch). Three's default XYZ
+ * would display a different orientation under simultaneous roll/pitch/yaw. */
+export function applyAerialDisplayAttitude(object:Pick<Object3D,"rotation">,attitude:{roll:number;pitch:number;yaw:number}){
+ object.rotation.set(attitude.pitch,attitude.yaw,-attitude.roll,"YZX");
+}
+/** Laboratory chassis faces local -Z; map heading 0 points along world +X.
+ * Positive shaft travel rolls the displayed tire about local -X. */
+export function applyGroundDisplayAttitude(chassis:Pick<Object3D,"rotation">,wheels:readonly Pick<Object3D,"rotation">[],heading:number,shaftAngles:readonly number[]){
+ chassis.rotation.y=-Math.PI/2-heading;
+ wheels.forEach((wheel,i)=>{wheel.rotation.x=-shaftAngles[i];});
+}

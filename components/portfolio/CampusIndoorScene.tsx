@@ -1,34 +1,28 @@
 "use client";
 import {useEffect,useRef,useState} from "react";
 import * as THREE from "three";
+import {createNativeDisplayResize} from "../../lib/nativeDisplay";
+import {observeDisplayResolution} from "../../lib/displayResolution";
+import {createIndoorExteriorCutaway} from "../../lib/campusIndoorModel";
 import type {CampusIndoorMission} from "../../lib/campusIndoorMission";
-import {INDOOR_WALL_HEIGHT} from "../../lib/campusIndoorWorld";
 type View="overview"|"follow";
 /** The plant scene uses exactly the immutable wall rectangles of the
  * selected floor. It is not a map reconstruction and supplies no sensor
  * or planner inputs. All observed paths come from the mission. */
 function makeIndoorScene(host:HTMLDivElement,mission:CampusIndoorMission){
  const renderer=new THREE.WebGLRenderer({antialias:true,powerPreference:"low-power"});
- renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,1.5));
+ 
  renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;
  renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.1;
  host.appendChild(renderer.domElement);
  const scene=new THREE.Scene();scene.background=new THREE.Color(0x263744);
- const camera=new THREE.PerspectiveCamera(42,1,.05,120);
+ const camera=new THREE.PerspectiveCamera(42,1,.05,120),resize=createNativeDisplayResize(renderer,camera);
  scene.add(new THREE.HemisphereLight(0xeaf4ff,0x75818b,2.1));
  const light=new THREE.DirectionalLight(0xffefd9,2.7);light.position.set(-5,18,-8);light.castShadow=true;
  light.shadow.mapSize.set(1024,1024);Object.assign(light.shadow.camera,{left:-25,right:25,top:25,bottom:-25,near:1,far:65});light.target.position.set(12,0,9);scene.add(light,light.target);
  const mat=(color:number,roughness=.8,metalness=0)=>new THREE.MeshStandardMaterial({color,roughness,metalness});
- const floorMat=mat(0xabb3b4,.95),wallMat=mat(0xe4e1d8,.84),trim=mat(0x4d626d),body=mat(0xe6e9e9,.44,.2),dark=mat(0x25333b,.85),sensor=mat(0x3596ab,.35,.3);
- const floor=new THREE.Mesh(new THREE.BoxGeometry(24,.16,18),floorMat);floor.position.set(12,-.08,9);floor.receiveShadow=true;scene.add(floor);
- const lines:number[]=[];for(let x=0;x<=24;x++)lines.push(x,.006,0,x,.006,18);for(let z=0;z<=18;z++)lines.push(0,.006,z,24,.006,z);
- const gridGeometry=new THREE.BufferGeometry();gridGeometry.setAttribute("position",new THREE.Float32BufferAttribute(lines,3));
- scene.add(new THREE.LineSegments(gridGeometry,new THREE.LineBasicMaterial({color:0x829094,transparent:true,opacity:.38})));
- const walls:THREE.Mesh[]=[];
- for(const w of mission.world.walls){
-  const mesh=new THREE.Mesh(new THREE.BoxGeometry(w.east-w.west,INDOOR_WALL_HEIGHT,w.south-w.north),wallMat);
-  mesh.position.set((w.west+w.east)/2,INDOOR_WALL_HEIGHT/2,(w.north+w.south)/2);mesh.castShadow=true;mesh.receiveShadow=true;scene.add(mesh);walls.push(mesh);
- }
+ const trim=mat(0x4d626d),body=mat(0xe6e9e9,.44,.2),dark=mat(0x25333b,.85),sensor=mat(0x3596ab,.35,.3);
+ const interior=createIndoorExteriorCutaway(mission.world);scene.add(interior.root);
  const robot=new THREE.Group();scene.add(robot);
  const box=(w:number,h:number,d:number,x:number,y:number,z:number,material:THREE.Material)=>{const mesh=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),material);mesh.position.set(x,y,z);mesh.castShadow=true;robot.add(mesh);};
  box(.46,.22,.52,0,.22,0,body);box(.33,.08,.36,0,.37,0,trim);
@@ -49,12 +43,12 @@ function makeIndoorScene(host:HTMLDivElement,mission:CampusIndoorMission){
  const home=mark(0x1d526c,.35);home.position.x=mission.world.spawn.x;home.position.z=mission.world.spawn.z;
  const estimate=mark(0xa34ccb,.38);estimate.position.y=.023;
  function update(m:CampusIndoorMission,view:View){
-  const w=Math.max(1,host.clientWidth),h=Math.max(1,host.clientHeight);renderer.setSize(w,h,false);camera.aspect=w/h;camera.updateProjectionMatrix();
+  const w=Math.max(1,host.clientWidth),h=Math.max(1,host.clientHeight);resize(w,h,window.devicePixelRatio);
   const p=m.actualPosition;robot.position.set(p.x,0,p.z);robot.rotation.y=-Math.PI/2-m.actualHeading;
   estimate.visible=!!m.localization;estimate.position.x=m.position.x;estimate.position.z=m.position.z;
   const setTrace=(target:ReturnType<typeof trace>,points:readonly {x:number;z:number}[],y:number)=>{const n=Math.min(points.length,capacity);for(let i=0;i<n;i++){const p=points[points.length-n+i];target.array.set([p.x,y,p.z],i*3);}target.attribute.needsUpdate=true;target.geometry.setDrawRange(0,n);};
   setTrace(actual,m.track,.025);setTrace(estimated,m.localization?m.estimatedTrack:[],.03);setTrace(planned,[m.position,...m.path],.035);
-  for(const wall of walls){wall.scale.y=view==="overview"?.46:1;wall.position.y=INDOOR_WALL_HEIGHT*wall.scale.y/2;}
+  interior.setCutaway(view==="overview"?.46:1);
   if(view==="overview"){camera.position.set(32,34,32);camera.lookAt(12,0,9);}
   else{camera.position.set(p.x-3.5*Math.cos(m.actualHeading),5,p.z-3.5*Math.sin(m.actualHeading));camera.lookAt(p.x,.35,p.z);}
   renderer.render(scene,camera);
@@ -79,7 +73,7 @@ export function CampusIndoorScene({mission,revision}:{mission:CampusIndoorMissio
  useEffect(()=>{
   if(!enabled||!scene.current||!host.current)return;
   const render=()=>{try{scene.current?.update(mission,view);}catch{setFailed(true);}};
-  const frame=requestAnimationFrame(render);const observer=new ResizeObserver(render);observer.observe(host.current);return()=>{cancelAnimationFrame(frame);observer.disconnect();};
+  const frame=requestAnimationFrame(render);const observer=new ResizeObserver(render);observer.observe(host.current);const stop=observeDisplayResolution(window,render);return()=>{cancelAnimationFrame(frame);observer.disconnect();stop();};
  },[mission,revision,view,enabled]);
  return <section aria-label="Synthetic indoor 3D plant view" style={{display:"grid",gap:6}}>
   <div style={{display:"flex",gap:8,flexWrap:"wrap",alignItems:"center"}}>

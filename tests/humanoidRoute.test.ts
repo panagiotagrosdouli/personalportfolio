@@ -79,3 +79,17 @@ it("rejects non-finite gait timestamps instead of returning fabricated joint sam
  expect(sampleHumanoidRoute(plan,-1)).toEqual(sampleHumanoidRoute(plan,0));
  expect(sampleHumanoidRoute(plan,plan.duration+1)).toEqual(sampleHumanoidRoute(plan,plan.duration));
 });
+
+it("settles arm pose independently of the preceding playback sample",()=>{
+ const plan=buildHumanoidRoute([{x:250,y:250},{x:295,y:250}]);if(!plan)throw Error("route");
+ const rig=createAndroid(),fresh=createAndroid();
+ const moving=Array.from({length:Math.ceil(plan.duration/.03)},(_,i)=>i*.03).find(t=>{const p=sampleHumanoidRoute(plan,t);return Math.abs(p.lift[0]-p.lift[1])>.015;});
+ expect(moving).toBeDefined();
+ applyHumanoidRoute(rig,plan,moving!);
+ applyHumanoidRoute(rig,plan,plan.duration);
+ applyHumanoidRoute(fresh,plan,plan.duration);
+ for(const side of ["l","r"])for(const joint of ["shoulder_pitch","elbow"]){
+  const key=side+"_"+joint;
+  expect(rig.joints.get(key)!.node.quaternion.angleTo(fresh.joints.get(key)!.node.quaternion)).toBeLessThan(1e-6);
+ }
+});
