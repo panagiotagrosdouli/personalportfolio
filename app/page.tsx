@@ -26,6 +26,12 @@ const portraitSrcSet = `${base}/profile-320.webp 320w, ${base}/profile-480.webp 
 // Match the actual editorial grid, including its compact mobile portrait.
 const portraitSizes = "(max-width: 350px) 78px, (max-width: 600px) 104px, (max-width: 760px) 420px, (max-width: 1200px) 40vw, 480px";
 
+const profileHighlights = [
+  { value: publicProfile.graduation, label: "Integrated MEng", detail: publicProfile.universityShort },
+  { value: publicProfile.thesisGrade, label: "Diploma thesis", detail: "final grade" },
+  { value: publicProfile.internship.year, label: "Robotics & CV", detail: "industry internship" },
+] as const;
+
 export default function Home() {
   return (
     <main className={`folio clean-portfolio pg-signature-home ${story.home}`}>
@@ -34,10 +40,12 @@ export default function Home() {
       <div id="main-content" tabIndex={-1} className="clean-wrap">
         <section id="professional-profile" className="clean-intro cinematic-hero pg-narrative-hero">
           <div className="pg-hero-copy">
+            <p className="pg-identity-kicker"><span aria-hidden="true" /> Electrical &amp; Computer Engineering · Robotics</p>
             <h1>{publicProfile.name}</h1>
             <p className="clean-lead">{publicProfile.role}</p>
             <p className="pg-hero-degree">{publicProfile.degree} · {publicProfile.universityShort} · {publicProfile.graduation}</p>
             <p className={story.focus}>Robotics · AI · Computer Vision</p>
+            <p className={story.heroStatement}>I build systems that perceive dynamic environments, forecast human motion and make safer decisions around people.</p>
             <MissionWelcome />
             <div className="clean-actions pg-professional-actions" aria-label="Professional links">
               {base?<a className="clean-primary print-hide" href={base+pdfPath} download>CV (PDF) ↗</a>:<Link prefetch={false} className="clean-primary" href="/cv">View CV ↗</Link>}
@@ -45,6 +53,9 @@ export default function Home() {
               <Link prefetch={false} className="clean-link" href="/contact">Contact ↗</Link>
               <a className="clean-link" href={publicProfile.contact.linkedin} target="_blank" rel="noopener noreferrer">LinkedIn ↗</a>
             </div>
+            <ul className={story.highlights} aria-label="Profile highlights">
+              {profileHighlights.map((item) => <li key={item.label}><strong>{item.value}</strong><span>{item.label}</span><small>{item.detail}</small></li>)}
+            </ul>
           </div>
           <div className="pg-hero-media">
             <figure className="clean-portrait pg-profile-portrait">
